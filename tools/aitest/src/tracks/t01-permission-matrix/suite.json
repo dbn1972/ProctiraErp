@@ -1,0 +1,17 @@
+{
+  "id": "t01-permission-matrix",
+  "title": "Permission matrix: every catalogue role and UAT role user x every gateway API route and web route, compared with the RBAC registry, the web route guards and the user manual",
+  "cadence": ["weekly"],
+  "reason": "About 48 roles x 949 API routes plus a second institution-scope pass on reads and 209 web routes is about 70 k requests and needs a web build; too long for nightly.",
+  "unit": "t01-permission-matrix",
+  "profile": "core",
+  "webApps": ["web"],
+  "runner": "vitest",
+  "include": ["src/tracks/t01-permission-matrix/permission-matrix.aitest.ts"],
+  "timeoutMinutes": 150,
+  "stack": {
+    "serviceEnv": {
+      "gateway": { "RATE_LIMIT_MAX_REQUESTS": "1000000" }
+    }
+  }
+}

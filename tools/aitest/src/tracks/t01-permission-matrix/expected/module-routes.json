@@ -1,0 +1,305 @@
+{
+  "$comment": "Manual Appendix B module row -> the read screens of apps/web it covers (create/edit forms are left out: the manual says opening a module does not mean changing it), the gateway GET routes whose data those screens show (apiReads) and the gateway writes that decide Y versus R (apiWrites). Paths use the inventory's :param form. 'part' splits the combined health registers / access log row.",
+  "modules": {
+    "Dashboard": {
+      "screens": [{ "route": "/" }],
+      "apiReads": [],
+      "apiWrites": []
+    },
+    "Notifications and Help": {
+      "screens": [{ "route": "/notifications" }, { "route": "/help" }],
+      "apiReads": ["/api/v1/notifications/preferences"],
+      "apiWrites": []
+    },
+    "Institutions, classes, curriculum and timetable": {
+      "screens": [
+        { "route": "/institutions" },
+        { "route": "/institutions/[id]/overview" },
+        { "route": "/institutions/[id]/classes" },
+        { "route": "/institutions/[id]/grades" },
+        { "route": "/institutions/[id]/schedule" },
+        { "route": "/institutions/[id]/infrastructure" },
+        { "route": "/institutions/[id]/curriculum" },
+        { "route": "/institutions/[id]/timetable" },
+        { "route": "/institutions/[id]/gradebook" }
+      ],
+      "apiReads": [
+        "/api/v1/institutions",
+        "/api/v1/classes",
+        "/api/v1/curriculum/units",
+        "/api/v1/timetable/sections"
+      ],
+      "apiWrites": [
+        { "method": "PUT", "path": "/api/v1/institutions/:id" },
+        { "method": "POST", "path": "/api/v1/classes" }
+      ]
+    },
+    "Register institution": {
+      "screens": [{ "route": "/institutions/new" }],
+      "apiReads": [],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/institutions" }]
+    },
+    "Academic periods, calendar and bell schedules": {
+      "screens": [
+        { "route": "/academic-periods" },
+        { "route": "/academic-periods/[id]/calendar" },
+        { "route": "/academic-periods/[id]/bell-schedules" }
+      ],
+      "apiReads": ["/api/v1/academic-periods"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/academic-periods" }]
+    },
+    "Students": {
+      "screens": [
+        { "route": "/students" },
+        { "route": "/students/[id]" },
+        { "route": "/students/records" }
+      ],
+      "apiReads": ["/api/v1/students"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/students" }]
+    },
+    "Admissions": {
+      "screens": [
+        { "route": "/admissions" },
+        { "route": "/admissions/enquiries" },
+        { "route": "/admissions/merit" },
+        { "route": "/admissions/seat-matrix" }
+      ],
+      "apiReads": ["/api/v1/registrations/applications", "/api/v1/admissions/enquiries"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/admissions/enquiries" }]
+    },
+    "Attendance": {
+      "screens": [
+        { "route": "/attendance" },
+        { "route": "/attendance/ops" },
+        { "route": "/attendance/reports" }
+      ],
+      "apiReads": ["/api/v1/attendance/roster"],
+      "apiWrites": []
+    },
+    "Assessments and report cards": {
+      "screens": [
+        { "route": "/assessments" },
+        { "route": "/assessments/items" },
+        { "route": "/assessments/outcomes" },
+        { "route": "/assessments/report-cards" },
+        { "route": "/assessments/results" }
+      ],
+      "apiReads": ["/api/v1/grading-schemes", "/api/v1/assessment-items"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/grading-schemes" }]
+    },
+    "Examinations": {
+      "screens": [
+        { "route": "/examinations" },
+        { "route": "/examinations/[id]" },
+        { "route": "/examinations/[id]/candidates" },
+        { "route": "/examinations/[id]/results" },
+        { "route": "/examinations/board-exports" }
+      ],
+      "apiReads": ["/api/v1/examinations"],
+      "apiWrites": []
+    },
+    "Schedule examination": {
+      "screens": [{ "route": "/examinations/new" }],
+      "apiReads": [],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/examinations" }]
+    },
+    "Learning": {
+      "screens": [
+        { "route": "/lms" },
+        { "route": "/lms/content" },
+        { "route": "/lms/lessons" },
+        { "route": "/lms/discussions" },
+        { "route": "/lms/analytics" }
+      ],
+      "apiReads": ["/api/v1/lms/assignments", "/api/v1/lms/content"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/lms/assignments" }]
+    },
+    "Staff, HR and payroll": {
+      "screens": [
+        { "route": "/staff" },
+        { "route": "/staff/[id]" },
+        { "route": "/staff/attendance" },
+        { "route": "/staff/contracts" },
+        { "route": "/staff/leaves" },
+        { "route": "/staff/payroll" },
+        { "route": "/staff/substitutions" }
+      ],
+      "apiReads": ["/api/v1/staff"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/staff" }]
+    },
+    "Fees": {
+      "screens": [
+        { "route": "/fees" },
+        { "route": "/fees/invoices" },
+        { "route": "/fees/plans" },
+        { "route": "/fees/receipts" },
+        { "route": "/fees/structures" },
+        { "route": "/fees/dunning" },
+        { "route": "/fees/reconciliation" },
+        { "route": "/fees/reports" },
+        { "route": "/fees/scholarship-netting" }
+      ],
+      "apiReads": ["/api/v1/fees/invoices", "/api/v1/fees/structures"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/fees/invoices" }]
+    },
+    "Scholarships": {
+      "screens": [
+        { "route": "/scholarships" },
+        { "route": "/scholarships/applications" },
+        { "route": "/scholarships/applications/[id]" },
+        { "route": "/scholarships/disbursements" },
+        { "route": "/scholarships/programs/[id]" }
+      ],
+      "apiReads": ["/api/v1/scholarships/programs", "/api/v1/scholarships/applications"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/scholarships/programs" }]
+    },
+    "Library": {
+      "screens": [
+        { "route": "/library" },
+        { "route": "/library/[id]" },
+        { "route": "/library/opac" },
+        { "route": "/library/holds" }
+      ],
+      "apiReads": ["/api/v1/library/items", "/api/v1/library/loans"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/library/items" }]
+    },
+    "Hostel": {
+      "screens": [
+        { "route": "/hostel" },
+        { "route": "/hostel/assignments" },
+        { "route": "/hostel/attendance" },
+        { "route": "/hostel/structure" },
+        { "route": "/hostel/leaves" },
+        { "route": "/hostel/gate-passes" },
+        { "route": "/hostel/visitors" },
+        { "route": "/hostel/mess" },
+        { "route": "/hostel/fees" }
+      ],
+      "apiReads": ["/api/v1/hostel/assignments", "/api/v1/hostel/blocks"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/hostel/blocks" }]
+    },
+    "Transport": {
+      "screens": [
+        { "route": "/transport" },
+        { "route": "/transport/routes" },
+        { "route": "/transport/vehicles" },
+        { "route": "/transport/assignments" },
+        { "route": "/transport/attendance" },
+        { "route": "/transport/alerts" },
+        { "route": "/transport/live" },
+        { "route": "/transport/fees" }
+      ],
+      "apiReads": ["/api/v1/transport/routes", "/api/v1/transport/vehicles"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/transport/vehicles" }]
+    },
+    "Health records": {
+      "screens": [
+        { "route": "/health" },
+        { "route": "/health/[studentId]" },
+        { "route": "/health/allergies" },
+        { "route": "/health/screenings" },
+        { "route": "/health/special-needs" },
+        { "route": "/health/counselling" }
+      ],
+      "apiReads": ["/api/v1/health/records"],
+      "apiWrites": []
+    },
+    "Health registers and health-data access log": {
+      "screens": [
+        { "route": "/health/incidents", "part": "registers" },
+        { "route": "/health/vaccinations", "part": "registers" },
+        { "route": "/health/phi-access", "part": "access-log" }
+      ],
+      "apiReads": ["/api/v1/health/incidents", "/api/v1/health/phi-access"],
+      "apiWrites": []
+    },
+    "Communication": {
+      "screens": [
+        { "route": "/communication" },
+        { "route": "/communication/campaigns" },
+        { "route": "/communication/circulars" },
+        { "route": "/communication/delivery" },
+        { "route": "/communication/emergency" }
+      ],
+      "apiReads": ["/api/v1/communication/circulars"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/communication/circulars" }]
+    },
+    "Workflows and approvals": {
+      "screens": [
+        { "route": "/workflows" },
+        { "route": "/workflows/approvals" },
+        { "route": "/workflows/instances" }
+      ],
+      "apiReads": ["/api/v1/workflows/definitions", "/api/v1/workflows/instances"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/workflows/definitions" }]
+    },
+    "Reports catalogue": {
+      "screens": [{ "route": "/reports" }, { "route": "/reports/schedules" }],
+      "apiReads": ["/api/v1/reports/catalogue"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/reports/schedules" }]
+    },
+    "Role dashboards": {
+      "screens": [{ "route": "/reports/dashboard" }, { "route": "/reports/dashboards" }],
+      "apiReads": ["/api/v1/reports/dashboard"],
+      "apiWrites": []
+    },
+    "Data warehouse": {
+      "screens": [
+        { "route": "/data-warehouse" },
+        { "route": "/data-warehouse/map" },
+        { "route": "/data-warehouse/field-mapping" }
+      ],
+      "apiReads": ["/api/v1/data-warehouse/indicators"],
+      "apiWrites": []
+    },
+    "Data pipelines": {
+      "screens": [{ "route": "/pipelines" }],
+      "apiReads": ["/api/v1/pipelines"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/pipelines" }]
+    },
+    "Administration": {
+      "screens": [
+        { "route": "/admin" },
+        { "route": "/admin/users" },
+        { "route": "/admin/roles" },
+        { "route": "/admin/permissions" },
+        { "route": "/admin/tenant" },
+        { "route": "/admin/notification-rules" }
+      ],
+      "apiReads": ["/api/v1/tenant/users", "/api/v1/tenant/roles"],
+      "apiWrites": [{ "method": "POST", "path": "/api/v1/tenant/users" }]
+    },
+    "Audit logs, Billing, Tenant lifecycle": {
+      "screens": [
+        { "route": "/audit-logs" },
+        { "route": "/billing" },
+        { "route": "/tenant-lifecycle" }
+      ],
+      "apiReads": ["/api/v1/audit-logs", "/api/v1/billing/plans", "/api/v1/tenant-lifecycle"],
+      "apiWrites": []
+    },
+    "Parent portal": {
+      "screens": [
+        { "route": "/parent" },
+        { "route": "/parent/attendance" },
+        { "route": "/parent/fees" },
+        { "route": "/parent/grades" },
+        { "route": "/parent/messages" },
+        { "route": "/parent/timetable" }
+      ],
+      "apiReads": ["/api/v1/parent-portal/children"],
+      "apiWrites": []
+    },
+    "Student portal": {
+      "screens": [
+        { "route": "/student" },
+        { "route": "/student/attendance" },
+        { "route": "/student/grades" },
+        { "route": "/student/timetable" },
+        { "route": "/student/library" }
+      ],
+      "apiReads": [],
+      "apiWrites": []
+    }
+  }
+}
