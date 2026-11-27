@@ -17,6 +17,12 @@
   },
   "dependencies": {
     "@proctira/auth": "workspace:*",
+    "@proctira/backend-assessment": "workspace:*",
+    "@proctira/backend-fees": "workspace:*",
+    "@proctira/backend-gradebook": "workspace:*",
+    "@proctira/backend-institution": "workspace:*",
+    "@proctira/backend-staff": "workspace:*",
+    "@proctira/database": "workspace:*",
     "@proctira/tenant-isolation-tests": "workspace:*"
   },
   "devDependencies": {
