@@ -68,7 +68,7 @@ jobs:
             fi
             SUITES="$(SUITES="$SUITES" ONE="$INPUT_SUITE" node -e '
               const all = JSON.parse(process.env.SUITES);
-              if (!all.includes(process.env.ONE)) { console.error(`suite ${process.env.ONE} is not in this cadence`); process.exit(1); }
+              if (!all.includes(process.env.ONE)) { console.error("suite " + process.env.ONE + " is not in this cadence"); process.exit(1); }
               process.stdout.write(JSON.stringify([process.env.ONE]));')"
           fi
           echo "cadence=$CADENCE" >> "$GITHUB_OUTPUT"
