@@ -1,0 +1,67 @@
+# t08 resilience overlay: one toxiproxy in front of every datastore of the
+# same throwaway project (proctira-aitest-*; compose.ts refuses any other).
+#
+# Loaded through suite.json stack.extraComposeFiles, so every composeExec call
+# for this stack (up, kill, stop, pause, exec, down -v) includes it.
+#
+# The datastores stop publishing their client ports and toxiproxy publishes
+# the same host ports instead (POSTGRES_PORT, REDIS_PORT, ...), so the
+# gateways, workers, migrations, seeds and the suite reach every datastore
+# through a proxy without any URL or secret changing. Network faults are
+# toxics added with `compose exec toxiproxy /toxiproxy-cli` (no API port is
+# published). Management ports (RabbitMQ, MinIO console) stay direct, so the
+# suite can still observe a broker while its client port is degraded.
+#
+# Every datastore depends on toxiproxy, so `compose up <datastores>` (what
+# upStack runs) starts the proxy first; Kafka's advertised EXTERNAL listener is
+# 127.0.0.1:${KAFKA_PORT}, which is now the proxy as well.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0@sha256:9378ed52a28bc50edc1350f936f518f31fa95f0d15917d6eb40b8e376d1a214e
+    restart: 'no'
+    command: ['-host=0.0.0.0', '-config=/config/toxiproxy.json']
+    labels:
+      com.proctira.aitest.unit: ${AITEST_UNIT:?AITEST_UNIT is set by aitest}
+    volumes:
+      - ./tools/aitest/src/tracks/t08-resilience-recovery/toxiproxy.json:/config/toxiproxy.json:ro
+    ports:
+      - '${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:?POSTGRES_PORT is set by aitest}:15432'
+      - '${BIND_ADDRESS:-127.0.0.1}:${REDIS_PORT:?REDIS_PORT is set by aitest}:16379'
+      - '${BIND_ADDRESS:-127.0.0.1}:${KAFKA_PORT:?KAFKA_PORT is set by aitest}:19092'
+      - '${BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_PORT:?RABBITMQ_PORT is set by aitest}:25672'
+      - '${BIND_ADDRESS:-127.0.0.1}:${MINIO_API_PORT:?MINIO_API_PORT is set by aitest}:19000'
+      - '${BIND_ADDRESS:-127.0.0.1}:${KEYCLOAK_PORT:?KEYCLOAK_PORT is set by aitest}:18080'
+    networks:
+      - proctira
+  postgres:
+    ports: !reset []
+    depends_on:
+      toxiproxy:
+        condition: service_started
+  redis:
+    ports: !reset []
+    depends_on:
+      toxiproxy:
+        condition: service_started
+  kafka:
+    ports: !reset []
+    depends_on:
+      toxiproxy:
+        condition: service_started
+  rabbitmq:
+    ports: !override
+      - '${BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_MGMT_PORT:?RABBITMQ_MGMT_PORT is set by aitest}:15672'
+    depends_on:
+      toxiproxy:
+        condition: service_started
+  minio:
+    ports: !override
+      - '${BIND_ADDRESS:-127.0.0.1}:${MINIO_CONSOLE_PORT:?MINIO_CONSOLE_PORT is set by aitest}:9001'
+    depends_on:
+      toxiproxy:
+        condition: service_started
+  keycloak:
+    ports: !reset []
+    depends_on:
+      toxiproxy:
+        condition: service_started

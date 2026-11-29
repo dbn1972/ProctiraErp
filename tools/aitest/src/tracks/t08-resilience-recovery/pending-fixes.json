@@ -1,0 +1,4 @@
+{
+  "$comment": "Cases whose correct-behaviour assertion fails today, mapped to their finding id (program plan D9). Each still runs and reports pending-fix. Restore by applying P/t08-resilience-recovery/patches/<finding id>.patch after the fix merges.",
+  "cases": {}
+}
