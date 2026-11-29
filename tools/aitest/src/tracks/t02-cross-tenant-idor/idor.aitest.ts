@@ -8,7 +8,9 @@
  * GET routes with path ids only, one direction.
  *
  * Expectation for every case: 401/403/404 (400 only for malformed-id kinds),
- * no victim-tenant data in the body, and no change to either tenant's data.
+ * no victim marker in the body, and no change to the victim tenant's data.
+ * Non-empty 2xx bodies for foreign/guessed path ids and attacker-side state
+ * changes are flagged in triage.csv for a person to read (expect.ts).
  * Failing assertions are findings (findings.csv) and their case ids live in
  * pending-fixes.json so the committed suite asserts only correct behaviour.
  */
@@ -22,6 +24,7 @@ import {
   runListsAndExports,
   setupHarness,
   writeCoverage,
+  writeTriage,
   type IdorHarness,
 } from './harness.js';
 
@@ -33,7 +36,10 @@ const findings = new FindingsWriter(ctx.outDir, '02');
 let h: IdorHarness;
 
 afterAll(() => {
-  if (h) writeCoverage(h);
+  if (h) {
+    writeCoverage(h);
+    writeTriage(h, ctx.outDir);
+  }
   recorder.write();
   findings.write();
 });

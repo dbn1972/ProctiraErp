@@ -31,19 +31,38 @@ Harness (`tools/aitest/src/tracks/t02-cross-tenant-idor/`):
   id) with no leak and no state change passes; a leak, a victim-tenant snapshot
   change, or a 500/501 fails. 502/503/504 (unavailable proxy upstream on this
   profile) and body-less 5xx on POST/PUT/PATCH are skipped as inconclusive.
+  A 2xx with a non-empty body for a foreign or guessed **path** id passes but
+  is flagged `unexpected-2xx` in `triage.csv` (see Oracle scope).
 - `harness.ts` + `idor.aitest.ts` — the live suite: the id sweep (both
   directions A↔S), list-filter probes, export/report routes, and tenant
   header/host tampering. State change is checked with one victim+attacker
-  snapshot around the mutating phase, localised per route only when a diff
-  appears.
+  snapshot around the mutating phase, localised per route batch only when a
+  diff appears. A victim diff fails the route's cases (`#state`) and is a
+  finding. An attacker diff is recorded in `triage.csv` as
+  `attacker-state-change` (the attacker may change its own data, but an
+  attacker row that now references a victim row needs a person to judge). A
+  phase diff that no single batch reproduces is recorded as
+  `unlocalised-state-change`.
 
 ### Oracle scope (known limitation)
 
-The leak oracle keys on the victim tenant id stamped on records, victim PII, and
-the victim slug. A 2xx that returns only the caller's own tenant data or a
-generic default for an arbitrary id is not a leak. A purely numeric or
-field-level leak in a record carrying **no** id / name / tenant marker is out of
-scope; those APIs stamp `tenantId` on every row, so this is narrow.
+The leak oracle keys on three victim markers: a record stamped with the victim
+`tenantId`, a victim composite name / email, and the victim slug. It does not
+look for bare victim row ids. A body that carries victim values (amounts, marks,
+attendance) without any of these markers is **not** detected as a leak; whether
+every response DTO keeps `tenantId` has not been checked route by route.
+
+To keep that gap visible, every 2xx with a non-empty body for a foreign or
+guessed path id is written to `triage.csv` (`unexpected-2xx`, with the first
+300 bytes of the body) and counted in results.md coverage. These cases pass,
+because some routes legitimately answer any id with a computed default (for
+example attendance config, an empty DSAR audit log, library clearance), and
+nothing in the response tells that apart from a marker-less leak. Read
+`triage.csv` after each run; a confirmed leak becomes a finding.
+
+State snapshots cover the tables that held rows for each tenant when the leak
+index was built; a write into a table that was empty for that tenant is not
+seen.
 
 ## Run it
 
@@ -69,6 +88,13 @@ Unit tests (PR CI): `pnpm --filter @proctira/aitest test -- src/tracks/t02-cross
   directions, lists, exports, header tampering), ~5–7 minutes on `core`.
 
 Both run from `.github/workflows/aitest-scheduled.yml`.
+
+## Outputs
+
+`results.md` / `results.json` (counts and coverage), `findings.csv` (failing
+cases), `triage.csv` (`unexpected-2xx`, `attacker-state-change`,
+`unlocalised-state-change` rows for a person to read). The scheduled workflow
+uploads all four.
 
 ## Pending fixes and patches
 

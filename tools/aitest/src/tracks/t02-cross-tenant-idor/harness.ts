@@ -9,7 +9,11 @@
  * All three record into the same ResultsRecorder and FindingsWriter so the
  * track produces one results.md and one findings.csv (CONVENTIONS section 3).
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
+  csvCell,
   diffSnapshots,
   fetchApiInventory,
   isVolatile,
@@ -32,6 +36,7 @@ import {
   moduleOf,
   type Evaluation,
   type FailureKind,
+  type FlagKind,
 } from './expect.js';
 import type { LeakIndex } from './leak-detector.js';
 import { detectLeak } from './leak-detector.js';
@@ -47,6 +52,16 @@ export const directionKey = (d: Direction): string => `${d.attacker}->${d.victim
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 export const isMutatingMethod = (m: string): boolean => MUTATING.has(m);
 
+/** One informational row of triage.csv (never a failure; a person reads it). */
+export interface TriageRow {
+  kind: FlagKind;
+  caseId: string;
+  route: string;
+  detail: string;
+  /** First bytes of the response body (synthetic tenants only). */
+  body: string;
+}
+
 export interface IdorHarness {
   ctx: StackContext;
   routes: ApiRoute[];
@@ -57,12 +72,19 @@ export interface IdorHarness {
   findings: FindingsWriter;
   seenFindings: Set<string>;
   scope: 'full' | 'get-path';
+  triage: TriageRow[];
   coverage: {
     routesWithIds: Set<string>;
     routesExercised: Set<string>;
     exportRoutes: Set<string>;
     exportExercised: Set<string>;
     listRoutes: Set<string>;
+    /** List routes that received at least one victim-filter probe (not skipped). */
+    listProbed: Set<string>;
+    /** Path-id cases answered 2xx (denominator of the unexpected-2xx flag). */
+    path2xx: number;
+    /** Mutating route batches whose attacker-side state was checked. */
+    attackerBatchesChecked: number;
   };
 }
 
@@ -92,12 +114,16 @@ export async function setupHarness(
     findings,
     seenFindings: new Set(),
     scope,
+    triage: [],
     coverage: {
       routesWithIds: new Set(),
       routesExercised: new Set(),
       exportRoutes: new Set(),
       exportExercised: new Set(),
       listRoutes: new Set(),
+      listProbed: new Set(),
+      path2xx: 0,
+      attackerBatchesChecked: 0,
     },
   };
 }
@@ -143,7 +169,6 @@ function finding(
   const prc_match = module === 'academic-periods' && kind === 'server-error' ? 'PRC-M283' : '';
   const verb: Record<FailureKind, string> = {
     leak: 'returned victim-tenant data',
-    'unexpected-2xx': 'returned a non-empty body',
     'state-change': 'changed tenant state',
     'server-error': 'responded 5xx',
   };
@@ -215,37 +240,96 @@ export async function runIdorSweep(h: IdorHarness): Promise<void> {
     const afterAtk = await snap(h, d.attacker);
     const victimDiff = diffSnapshots(before, after);
     const attackerDiff = diffSnapshots(beforeAtk, afterAtk);
+    // The phase-level attacker snapshot covers every batch; localisation narrows a diff.
+    h.coverage.attackerBatchesChecked += mutatingByRoute.size;
     if (victimDiff.length === 0 && attackerDiff.length === 0) continue;
 
-    // Localise: re-run each route batch with its own before/after snapshot.
-    for (const [rk, cases] of mutatingByRoute) {
-      const b = await snap(h, d.victim);
-      for (const c of cases) await send(api, c);
-      const a = await snap(h, d.victim);
-      const vd = diffSnapshots(b, a);
-      if (vd.length === 0) continue;
+    // Localise: re-run each route batch with its own before/after snapshots of
+    // the tenant(s) whose phase diff was non-empty.
+    const loc = await localiseDiffs([...mutatingByRoute], {
+      victim: victimDiff.length > 0 ? () => snap(h, d.victim) : null,
+      attacker: attackerDiff.length > 0 ? () => snap(h, d.attacker) : null,
+      send: async (cases) => {
+        for (const c of cases) await send(api, c);
+      },
+    });
+    for (const { rk, cases, tables } of loc.victim) {
       const first = cases[0];
-      if (first) {
-        finding(
-          h,
-          first,
-          'state-change',
-          `victim tables changed: ${vd.map((x) => x.table).join(', ')}`,
-          true,
-          rk,
-        );
-        // mark each case of this route as failed on the state dimension
-        for (const c of cases) {
-          const prior = evals.get(c.caseId);
-          if (prior?.pass !== false) {
-            h.recorder.record(`${c.caseId}#state`, false, {
-              detail: `victim state changed after ${rk}: ${vd.map((x) => x.table).join(', ')}`,
-            });
-          }
+      if (!first) continue;
+      finding(h, first, 'state-change', `victim tables changed: ${tables.join(', ')}`, true, rk);
+      // mark each case of this route as failed on the state dimension
+      for (const c of cases) {
+        const prior = evals.get(c.caseId);
+        if (prior?.pass !== false) {
+          h.recorder.record(`${c.caseId}#state`, false, {
+            detail: `victim state changed after ${rk}: ${tables.join(', ')}`,
+          });
         }
       }
     }
+    // The attacker may legitimately change its own data, but a write driven by
+    // a victim id (e.g. an attacker row that now references a victim row) is
+    // what the attacker snapshot is for: record each for triage, never drop it.
+    for (const { rk, cases, tables } of loc.attacker) {
+      h.triage.push({
+        kind: 'attacker-state-change',
+        caseId: cases[0]?.caseId ?? rk,
+        route: rk,
+        detail: `${directionKey(d)}: attacker tables changed after ${rk} with ${cases.length} cross-tenant/guessed-id cases: ${tables.join(', ')}`,
+        body: '',
+      });
+    }
+    for (const [who, diff, rows] of [
+      ['victim', victimDiff, loc.victim],
+      ['attacker', attackerDiff, loc.attacker],
+    ] as const) {
+      if (diff.length > 0 && rows.length === 0) {
+        h.triage.push({
+          kind: 'unlocalised-state-change',
+          caseId: `idor:${directionKey(d)}:mutating-phase`,
+          route: '(mutating phase)',
+          detail: `${who} tables changed during the mutating phase but no single route batch reproduced it: ${diff.map((x) => x.table).join(', ')}`,
+          body: '',
+        });
+      }
+    }
   }
+}
+
+/**
+ * Re-sends each route batch between before/after snapshots of the tenants
+ * given (null = not checked) and returns the batches whose snapshot changed.
+ */
+export async function localiseDiffs<C>(
+  batches: ReadonlyArray<readonly [string, readonly C[]]>,
+  o: {
+    victim: (() => Promise<TenantSnapshot>) | null;
+    attacker: (() => Promise<TenantSnapshot>) | null;
+    send: (cases: readonly C[]) => Promise<void>;
+  },
+): Promise<{
+  victim: Array<{ rk: string; cases: readonly C[]; tables: string[] }>;
+  attacker: Array<{ rk: string; cases: readonly C[]; tables: string[] }>;
+}> {
+  const out = {
+    victim: [] as Array<{ rk: string; cases: readonly C[]; tables: string[] }>,
+    attacker: [] as Array<{ rk: string; cases: readonly C[]; tables: string[] }>,
+  };
+  if (!o.victim && !o.attacker) return out;
+  for (const [rk, cases] of batches) {
+    const bv = o.victim ? await o.victim() : null;
+    const ba = o.attacker ? await o.attacker() : null;
+    await o.send(cases);
+    if (o.victim && bv) {
+      const tables = diffSnapshots(bv, await o.victim()).map((x) => x.table);
+      if (tables.length > 0) out.victim.push({ rk, cases, tables });
+    }
+    if (o.attacker && ba) {
+      const tables = diffSnapshots(ba, await o.attacker()).map((x) => x.table);
+      if (tables.length > 0) out.attacker.push({ rk, cases, tables });
+    }
+  }
+  return out;
 }
 
 /** Sends/evaluates one case, records it, returns the evaluation. */
@@ -280,6 +364,16 @@ function recordCase(
   }
   const e = evaluateResponse(c, res, idx);
   h.recorder.record(c.caseId, e.pass, { detail: e.detail });
+  if (c.position === 'path' && res.status >= 200 && res.status < 300) h.coverage.path2xx += 1;
+  if (e.flag) {
+    h.triage.push({
+      kind: e.flag,
+      caseId: c.caseId,
+      route: `${c.route.method} ${c.route.path}`,
+      detail: e.detail,
+      body: res.text.slice(0, 300),
+    });
+  }
   if (!e.pass && e.failureKind)
     finding(h, c, e.failureKind, e.detail, stateChange, e.leakHits?.join('; '));
   void deferState;
@@ -338,6 +432,7 @@ export async function runListsAndExports(h: IdorHarness): Promise<void> {
         });
         continue;
       }
+      h.coverage.listProbed.add(`${route.method} ${route.path}`);
       const leak = detectLeak(res.text, res.json, idx, new Set([vid]));
       const pass = !leak.leaked && res.status < 500;
       h.recorder.record(caseId, pass, {
@@ -453,8 +548,32 @@ export function writeCoverage(h: IdorHarness): void {
     c.exportRoutes.size,
   );
   h.recorder.coverage(
-    'list (collection) GET routes probed with victim filters',
-    c.listRoutes.size,
+    'list (collection) GET routes probed with at least one victim filter',
+    c.listProbed.size,
     c.listRoutes.size,
   );
+  const flagged = (k: FlagKind) => h.triage.filter((t) => t.kind === k).length;
+  h.recorder.coverage(
+    'path-id 2xx with a non-empty body, flagged for triage (not failed; triage.csv)',
+    flagged('unexpected-2xx'),
+    c.path2xx,
+  );
+  h.recorder.coverage(
+    'mutating route batches with attacker-side state changes, flagged for triage (triage.csv)',
+    flagged('attacker-state-change'),
+    c.attackerBatchesChecked,
+  );
+}
+
+const TRIAGE_HEADER = 'kind,case_id,route,detail,body';
+
+/** Writes triage.csv (informational rows; empty file with header when none). */
+export function writeTriage(h: Pick<IdorHarness, 'triage'>, outDir: string): string {
+  mkdirSync(outDir, { recursive: true });
+  const file = join(outDir, 'triage.csv');
+  const rows = h.triage.map((t) =>
+    [t.kind, t.caseId, t.route, t.detail, t.body].map(csvCell).join(','),
+  );
+  writeFileSync(file, `${[TRIAGE_HEADER, ...rows].join('\n')}\n`);
+  return file;
 }

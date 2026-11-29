@@ -1,14 +1,16 @@
 /**
  * Cross-tenant leak oracle for one response.
  *
- * A response leaks when it carries victim-owned data:
- * - any id of a victim-tenant row (from the database, not only the fixture
- *   sample) that is not also an attacker id and was not sent by the attacker
- *   (an echoed request id is not a leak);
- * - the victim tenant id or slug;
- * - a victim person name or email that does not occur in attacker data;
- * - a JSON record whose `tenantId` is another tenant (checked with
- *   assertNoForeignTenant from @proctira/tenant-isolation-tests/helpers).
+ * A response leaks when it carries a victim marker:
+ * - a JSON record whose `tenantId`/`tenant_id` is another tenant (checked with
+ *   assertNoForeignTenant from @proctira/tenant-isolation-tests/helpers);
+ * - a victim composite person name or email that does not occur in attacker
+ *   data;
+ * - the victim tenant slug (unless the attacker sent it).
+ * Bare victim row ids are not checked (an attacker row may legitimately store
+ * a foreign reference id), and a body with victim values but none of these
+ * markers is not detected here; expect.ts flags non-empty 2xx bodies for
+ * foreign/guessed path ids for triage instead.
  */
 import {
   assertNoForeignTenant,

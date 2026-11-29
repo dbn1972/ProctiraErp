@@ -1,9 +1,10 @@
 /**
  * Builds the LeakIndex for a victim/attacker pair from the throwaway database
- * (bootstrap superuser, READ ONLY): every victim row id, every attacker row
- * id, and victim person names/emails that do not also occur in attacker data.
- * Also reports which tenant tables hold rows, so the state-change snapshots can
- * skip empty tables. Reads once per run; the suites reuse the result.
+ * (bootstrap superuser, READ ONLY): the victim tenant id and slug, and victim
+ * composite person names/emails that do not also occur in attacker data (no
+ * row-id sets; see leak-detector.ts). Also reports which tenant tables hold
+ * rows for each tenant, so the state-change snapshots can skip empty tables.
+ * Reads once per run; the suites reuse the result.
  */
 import type { Client as PgClient } from 'pg';
 
