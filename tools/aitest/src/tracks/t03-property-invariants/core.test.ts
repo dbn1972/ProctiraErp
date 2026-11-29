@@ -5,6 +5,7 @@ import {
   caseId,
   commandName,
   CommandStats,
+  errorSignature,
   InvariantError,
   isDomainRejection,
   pick,
@@ -34,6 +35,34 @@ describe('t03 core', () => {
     expect(() => log.check('a', false, () => 'ignored')).not.toThrow();
     expect(() => log.check('b', false, () => 'boom')).toThrow(InvariantError);
     expect(log.violations.size).toBe(0);
+  });
+
+  it('routes signature-matching violations to their own key', () => {
+    const sig = { key: 'a@known', invariant: 'a', match: /^known/, finding: 'AIT-T03-999' };
+    const log = new ViolationLog(new Set(['a']), null, [sig]);
+    log.check('a', false, () => 'known defect');
+    log.check('a', false, () => 'new defect');
+    expect(log.violations.get('a@known')).toEqual({ count: 1, firstDetail: 'known defect' });
+    expect(log.violations.get('a')).toEqual({ count: 1, firstDetail: 'new defect' });
+    const focused = new ViolationLog(new Set(['a']), 'a@known', [sig]);
+    expect(() => focused.check('a', false, () => 'new defect')).not.toThrow();
+    expect(() => focused.check('a', false, () => 'known defect')).toThrow(InvariantError);
+    const base = new ViolationLog(new Set(['a']), 'a', [sig]);
+    expect(() => base.check('a', false, () => 'known defect')).not.toThrow();
+    expect(() => base.check('a', false, () => 'new defect')).toThrow(InvariantError);
+  });
+
+  it('errorSignature names the sqlstate and constraint', () => {
+    const pg = Object.assign(new Error('duplicate key value violates unique constraint "x_uidx"'), {
+      code: '23505',
+      constraint: 'x_uidx',
+    });
+    expect(errorSignature(pg)).toBe('[23505 x_uidx] ');
+    const prisma = new Error(
+      'Invalid `tx.enrollment.create()` invocation\nPostgresError { code: "23514", message: "new row for relation \\"enrollments\\" violates check constraint \\"enrollments_enrolled_requires_class\\"" }',
+    );
+    expect(errorSignature(prisma)).toBe('[23514 enrollments_enrolled_requires_class] ');
+    expect(errorSignature(new TypeError('x is undefined'))).toBe('');
   });
 
   it('accepts per-command unexpected-error invariants', () => {

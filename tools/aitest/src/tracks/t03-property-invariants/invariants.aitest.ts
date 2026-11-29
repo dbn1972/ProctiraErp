@@ -5,8 +5,10 @@
  * sequences (fresh random tenant per sequence), checks every invariant after
  * every command, then shrinks each violated invariant to a minimal
  * reproduction in AITEST_OUT_DIR/counterexamples/. Case ids are
- * `prop:<domain>:<invariant>`; cases listed in pending-fixes.json are
- * reported `pending-fix` (known defect, finding id) instead of failing.
+ * `prop:<domain>:<invariant>`. A known defect is listed in pending-fixes.json
+ * as a signature case `prop:<domain>:<invariant>@<name>` with a `match` regex
+ * on the violation detail: matching violations are reported `pending-fix`
+ * under that case, and any other violation of the invariant still fails.
  *
  * Reproduce one case: AITEST_FOCUS=<case> AITEST_SEED=<seed> AITEST_PATH=<path>
  * [AITEST_REPLAY_PATH=<p>] pnpm --filter @proctira/aitest aitest run t03-property-invariants
@@ -17,9 +19,14 @@ import { join } from 'node:path';
 import { closeSharedPgPools, getSharedPgPool } from '@proctira/database';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { loadPendingFixes, loadStackContext, ResultsRecorder } from '../../foundation/index.js';
+import {
+  loadPendingFixes,
+  loadPendingMatchers,
+  loadStackContext,
+  ResultsRecorder,
+} from '../../foundation/index.js';
 
-import { caseId, type Domain } from './core.js';
+import { caseId, signaturesFor, type Domain } from './core.js';
 import { feesSpec } from './fees-live.js';
 import { closeGradesPrisma, gradesSpec } from './grades-live.js';
 import { closePayrollPrisma, payrollSpec } from './payroll-live.js';
@@ -45,12 +52,14 @@ const focus = env['AITEST_FOCUS']?.trim() || undefined;
 const only = (env['AITEST_DOMAINS'] ?? 'fees,payroll,grades,promotion').split(',');
 const reports: DomainReport[] = [];
 const pending = loadPendingFixes(__dirname);
+const matchers = loadPendingMatchers(__dirname);
 
 // Report cards are written under the run's output folder, not the repo default.
 env['SIS_REPORT_CARD_DIR'] ??= join(ctx.outDir, 'report-cards');
 
-const options = (): RunOptions => ({
+const options = (name: Domain): RunOptions => ({
   numRuns,
+  signatures: signaturesFor(name, pending, matchers),
   seed,
   outDir: ctx.outDir,
   ...(focus ? { focus } : {}),
@@ -101,7 +110,7 @@ async function domain<M extends object, R extends RealBase, C>(
     }
     return;
   }
-  const report = await runDomain(spec, options());
+  const report = await runDomain(spec, options(name));
   reports.push(report);
   summariseDomain(recorder, spec, report, Boolean(focus), pending);
   expect(report.harnessError, report.harnessError ?? '').toBeNull();

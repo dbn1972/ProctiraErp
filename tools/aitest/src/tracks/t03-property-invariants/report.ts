@@ -6,7 +6,7 @@
  */
 import { FindingsWriter, type ResultsRecorder } from '../../foundation/index.js';
 
-import { caseId, UNEXPECTED } from './core.js';
+import { caseId, SIGNATURE_SEP, UNEXPECTED } from './core.js';
 import type { DomainReport, DomainSpec, RealBase } from './runner.js';
 
 export function summariseDomain<M extends object, R extends RealBase, C>(
@@ -23,19 +23,28 @@ export function summariseDomain<M extends object, R extends RealBase, C>(
     const ce = report.counterexamples.find((c) => c.invariant === inv);
     return `${v.count} violation(s); first: ${v.firstDetail}${ce ? `; shrunk: ${ce.commands.slice(0, 400)}; ${ce.reproduce}` : '; not reproduced in focus run'}`;
   };
-  const perCommand = [...report.violations.keys()].filter((k) => k.startsWith(`${UNEXPECTED}:`));
-  const unlisted = perCommand.filter((k) => !pending.has(caseId(spec.domain, k)));
+  // Violation keys are `<invariant>` (no known signature matched: always a
+  // real case) or `<invariant>@<signature>` (matched a pending entry's regex).
+  const isSig = (k: string) => k.includes(SIGNATURE_SEP);
+  const keys = [...report.violations.keys()];
+  const perCommand = keys.filter((k) => k.startsWith(`${UNEXPECTED}:`) && !isSig(k));
+  const domainPrefix = `prop:${spec.domain}:`;
+  const listedSig = [...pending.keys()]
+    .filter((k) => k.startsWith(domainPrefix) && isSig(k))
+    .map((k) => k.slice(domainPrefix.length));
+  const sigKeys = [...new Set([...keys.filter(isSig), ...listedSig])];
   for (const inv of spec.invariants) {
     const id = caseId(spec.domain, inv.id);
     if (inv.id === UNEXPECTED) {
-      if (focused && unlisted.length === 0) {
+      if (focused && perCommand.length === 0) {
         recorder.record(id, 'skip', { reason: 'focused run of another case' });
       } else {
-        recorder.record(id, unlisted.length === 0, {
+        const known = sigKeys.filter((k) => k.startsWith(`${UNEXPECTED}:`));
+        recorder.record(id, perCommand.length === 0, {
           detail:
-            unlisted.length === 0
-              ? `${held}; known per-command cases: ${perCommand.join(' ') || 'none'}`
-              : unlisted.map(describe).join(' | '),
+            perCommand.length === 0
+              ? `${held}; known-defect signature cases: ${known.join(' ') || 'none'}`
+              : perCommand.map(describe).join(' | '),
         });
       }
       continue;
@@ -47,16 +56,17 @@ export function summariseDomain<M extends object, R extends RealBase, C>(
     }
     recorder.record(id, v === undefined, { detail: v ? describe(inv.id) : held });
   }
-  // Per-command crash cases: violated ones, and listed ones that held (fixed-pending-restore).
-  const prefix = `prop:${spec.domain}:${UNEXPECTED}:`;
-  const listed = [...pending.keys()]
-    .filter((k) => k.startsWith(prefix))
-    .map((k) => k.slice(`prop:${spec.domain}:`.length));
-  for (const inv of new Set([...perCommand, ...listed])) {
-    const v = report.violations.get(inv);
+  // Per-command crash cases that matched no known signature: always real failures.
+  for (const inv of perCommand) {
+    recorder.record(caseId(spec.domain, inv), false, { detail: describe(inv) });
+  }
+  // Known-defect signature cases: violated ones (pending-fix) and listed ones
+  // that held (fixed-pending-restore).
+  for (const key of sigKeys) {
+    const v = report.violations.get(key);
     if (focused && !v) continue;
-    recorder.record(caseId(spec.domain, inv), v === undefined, {
-      detail: v ? describe(inv) : held,
+    recorder.record(caseId(spec.domain, key), v === undefined, {
+      detail: v ? describe(key) : held,
     });
   }
   let run = 0;
@@ -89,7 +99,7 @@ export function writeFindings(outDir: string, reports: readonly DomainReport[]):
   for (const r of reports) {
     for (const [inv, v] of r.violations) {
       const id = caseId(r.domain, inv);
-      const meta = META.get(id);
+      const meta = META.get(caseId(r.domain, inv.split(SIGNATURE_SEP)[0] ?? inv));
       const ce = r.counterexamples.find((c) => c.invariant === inv);
       w.add({
         severity: (meta?.severity as 'high') ?? 'medium',

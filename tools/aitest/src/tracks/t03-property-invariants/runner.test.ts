@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ResultsRecorder } from '../../foundation/index.js';
-import { agree, attempt, COMMON_INVARIANTS, type InvariantMeta } from './core.js';
+import { agree, attempt, COMMON_INVARIANTS, signaturesFor, type InvariantMeta } from './core.js';
 import { summariseDomain } from './report.js';
 import { reproduceLine, runDomain, type DomainSpec, type RealBase } from './runner.js';
 
@@ -114,12 +114,58 @@ describe('t03 runner', () => {
     });
     expect(replay.counterexamples[0]?.commands).toMatch(/^Dec,Dec,Dec/);
 
+    const none = new Map<string, string>();
+    const rec = new ResultsRecorder(out, 't03-property-invariants', { pending: none });
+    summariseDomain(rec, spec, report, false, none);
+    expect(rec.failures().map((c) => c.caseId)).toEqual([
+      'prop:fees:non-negative',
+      'prop:fees:model-agreement',
+    ]);
+  });
+
+  it('a pending signature covers only the violations it matches', async () => {
+    const out = mkdtempSync(join(tmpdir(), 't03-runner-sig-'));
+    const run = async (match: RegExp) => {
+      const id = 'prop:fees:non-negative@floor';
+      const pending = new Map([[id, 'AIT-T03-999']]);
+      const matchers = new Map([[id, { finding: 'AIT-T03-999', match }]]);
+      const report = await runDomain(spec, {
+        numRuns: 200,
+        seed: 1234,
+        outDir: out,
+        shrinkMs: 20_000,
+        signatures: signaturesFor('fees', pending, matchers),
+      });
+      const rec = new ResultsRecorder(out, 't03-property-invariants', { pending });
+      summariseDomain(rec, spec, report, false, pending);
+      return { report, rec, byId: new Map(rec.summary().cases.map((c) => [c.caseId, c])) };
+    };
+
+    // The signature matches every violation: only the signature case is pending.
+    const all = await run(/^value -\d+$/);
+    expect(all.byId.get('prop:fees:non-negative@floor')?.outcome).toBe('pending-fix');
+    expect(all.byId.get('prop:fees:non-negative@floor')?.finding).toBe('AIT-T03-999');
+    expect(all.byId.get('prop:fees:non-negative')?.outcome).toBe('pass');
+    const ce = all.report.counterexamples.find((c) => c.invariant === 'non-negative@floor');
+    expect(ce?.caseId).toBe('prop:fees:non-negative@floor');
+    expect(ce?.commands).toMatch(/^Dec,Dec,Dec/);
+
+    // A violation the signature does not match still fails the base case.
+    const narrow = await run(/^value -1$/);
+    expect(narrow.byId.get('prop:fees:non-negative@floor')?.outcome).toBe('pending-fix');
+    expect(narrow.byId.get('prop:fees:non-negative')?.outcome).toBe('fail');
+    expect(narrow.byId.get('prop:fees:non-negative')?.detail).toMatch(/first: value -[2-9]/);
+
+    // No violation matches (the known defect is gone): the signature case
+    // reports fixed-pending-restore and the other violations still fail.
+    const fixed = await run(/^value 999$/);
+    expect(fixed.byId.get('prop:fees:non-negative@floor')?.outcome).toBe('fixed-pending-restore');
+    expect(fixed.byId.get('prop:fees:non-negative')?.outcome).toBe('fail');
+  });
+
+  it('rejects a plain t03 pending entry that would mask a whole invariant', () => {
     const pending = new Map([['prop:fees:non-negative', 'AIT-T03-999']]);
-    const rec = new ResultsRecorder(out, 't03-property-invariants', { pending });
-    summariseDomain(rec, spec, report, false, pending);
-    const byId = new Map(rec.summary().cases.map((c) => [c.caseId, c.outcome]));
-    expect(byId.get('prop:fees:non-negative')).toBe('pending-fix');
-    expect(rec.failures().map((c) => c.caseId)).toEqual(['prop:fees:model-agreement']);
+    expect(() => signaturesFor('fees', pending, new Map())).toThrow(/signature case/);
   });
 
   it('reproduction line names the case, seed and paths', () => {

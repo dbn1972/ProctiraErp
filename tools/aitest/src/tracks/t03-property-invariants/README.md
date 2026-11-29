@@ -76,10 +76,23 @@ checkers and runner run in PR CI with the rest of `@proctira/aitest`.
 
 ## Known defects
 
-`pending-fixes.json` lists cases that currently fail with their finding id. They
-still run and are reported `pending-fix`; when one starts passing it is reported
+`pending-fixes.json` lists each known defect as a **signature case**,
+`prop:<domain>:<invariant>@<name>`, with its finding id and a `match` regex
+that is tested against the violation detail. A violation that matches is
+recorded under the signature case and reported `pending-fix`. Any other
+violation of the same invariant is recorded under `prop:<domain>:<invariant>`
+and fails the nightly, so a new money or grade regression is never hidden by a
+known one. `signaturesFor` (core.ts) rejects a plain whole-invariant entry.
+The details carry what the signatures need: the sqlstate and constraint of a
+database error (`[23505 staff_payroll_runs_posted_once_uidx] ...`), the reversed
+netting on a fee invoice, the letter the caller supplied for a grade entry, and
+the GPA the service would compute if it preferred letters over scores.
+`pending-signatures.test.ts` checks each regex against the known detail and
+against near misses that must stay failures.
+
+When no violation matches a signature, the case is reported
 `fixed-pending-restore`. After the fix merges, apply
-`P/t03-property-invariants/patches/<finding>.patch` (it removes the entry) and
-rerun the suite. A violation that needs a rare sequence may be missed by one
+`P/t03-property-invariants/patches/<finding>.patch` (it removes the entries)
+and rerun the suite. A violation that needs a rare sequence may be missed by one
 nightly run; confirm a `fixed-pending-restore` with the reproduction line above
-before restoring.
+(`AITEST_FOCUS=prop:<domain>:<invariant>@<name>`) before restoring.

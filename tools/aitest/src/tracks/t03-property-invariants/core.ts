@@ -45,16 +45,66 @@ export interface ViolationRecord {
 }
 
 /**
+ * A known defect's signature on one invariant (from a pending-fixes.json entry
+ * with a matcher). A violation whose detail matches is recorded under
+ * `<invariant>@<name>`; every other violation of the invariant stays under
+ * `<invariant>`, so a new defect on the same invariant still fails.
+ */
+export interface Signature {
+  /** `<invariant>@<name>`, the case id suffix after `prop:<domain>:`. */
+  key: string;
+  invariant: string;
+  match: RegExp;
+  finding: string;
+}
+
+export const SIGNATURE_SEP = '@';
+
+/**
+ * Signatures of one domain from the track's pending entries. Every pending
+ * entry of the track must be a signature case (`prop:<domain>:<inv>@<name>`
+ * with a `match`): a plain entry would mask the whole invariant.
+ */
+export function signaturesFor(
+  domain: Domain,
+  pending: ReadonlyMap<string, string>,
+  matchers: ReadonlyMap<string, { finding: string; match: RegExp }>,
+): Signature[] {
+  for (const id of pending.keys()) {
+    if (!id.includes(SIGNATURE_SEP) || !matchers.has(id)) {
+      throw new Error(
+        `t03 pending entry ${id} must be a signature case prop:<domain>:<invariant>@<name> with a "match" regex, so it covers only the known defect`,
+      );
+    }
+  }
+  const prefix = `prop:${domain}:`;
+  const out: Signature[] = [];
+  for (const [id, m] of matchers) {
+    if (!id.startsWith(prefix)) continue;
+    const key = id.slice(prefix.length);
+    out.push({ key, invariant: key.slice(0, key.indexOf(SIGNATURE_SEP)), ...m });
+  }
+  return out;
+}
+
+/**
  * Per-run violation sink. In observe mode it only records. In focus mode the
- * focused invariant throws InvariantError; other invariants are ignored so the
- * shrinker keeps reproducing the same defect.
+ * focused key (invariant, or invariant@signature) throws InvariantError; other
+ * keys are ignored so the shrinker keeps reproducing the same defect.
  */
 export class ViolationLog {
   readonly violations = new Map<string, ViolationRecord>();
   constructor(
     private readonly known: ReadonlySet<string>,
     private readonly focus: string | null = null,
+    private readonly signatures: readonly Signature[] = [],
   ) {}
+
+  /** The violation key: the first matching signature's key, else the invariant. */
+  keyFor(invariant: string, detail: string): string {
+    const s = this.signatures.find((x) => x.invariant === invariant && x.match.test(detail));
+    return s ? s.key : invariant;
+  }
 
   check(invariant: string, ok: boolean, detail: () => string): void {
     if (!this.known.has(invariant) && !invariant.startsWith(`${UNEXPECTED}:`)) {
@@ -62,14 +112,35 @@ export class ViolationLog {
     }
     if (ok) return;
     const d = detail();
+    const key = this.keyFor(invariant, d);
     if (this.focus !== null) {
-      if (invariant === this.focus) throw new InvariantError(invariant, d);
+      if (key === this.focus) throw new InvariantError(key, d);
       return;
     }
-    const prior = this.violations.get(invariant);
+    const prior = this.violations.get(key);
     if (prior) prior.count += 1;
-    else this.violations.set(invariant, { count: 1, firstDetail: d });
+    else this.violations.set(key, { count: 1, firstDetail: d });
   }
+}
+
+/**
+ * `[<sqlstate> <constraint>] ` for a database error (pg error fields, or the
+ * code/constraint embedded in a Prisma message), else ''. Lets a pending
+ * signature name the exact constraint even when the message is truncated.
+ */
+export function errorSignature(error: Error): string {
+  const e = error as { code?: unknown; constraint?: unknown };
+  const msg = error.message;
+  const code =
+    typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)
+      ? e.code
+      : /\bcode: "([0-9A-Z]{5})"/.exec(msg)?.[1];
+  const constraint =
+    typeof e.constraint === 'string' && e.constraint
+      ? e.constraint
+      : /constraint \\?"([\w.]+)\\?"/.exec(msg)?.[1];
+  if (!code && !constraint) return '';
+  return `[${code ?? '?'} ${constraint ?? '?'}] `;
 }
 
 /**
@@ -138,7 +209,7 @@ export function agree<T>(
     log.check(
       `${UNEXPECTED}:${commandName(label)}`,
       false,
-      () => `${label}: ${got.error.message.slice(0, 600)}`,
+      () => `${label}: ${errorSignature(got.error)}${got.error.message.slice(0, 600)}`,
     );
     return false;
   }

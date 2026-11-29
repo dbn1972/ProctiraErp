@@ -355,9 +355,18 @@ export function checkFeesSnapshot(log: ViolationLog, m: FeesModel, s: FeesSnapsh
       ),
       (r) => r.amount,
     );
+    // Reversed netting rows are set to `rejected` (fees-service.ts
+    // reverseScholarshipNetting); the sum lets a pending signature recognise the
+    // known void-invoice reversal defect (AIT-T03-001) without masking others.
+    const reversedNetting = sumBy(
+      s.concessions.filter(
+        (c) => c.invoiceId === inv.id && c.sourceDisbursementId != null && c.status === 'rejected',
+      ),
+      (c) => c.amount ?? 0,
+    );
     const bal = balances.get(inv.id) ?? zero;
     const isVoid = db.status === 'void';
-    const tag = `${inv.number} (${inv.kind}, status ${db.status}, face ${db.face}, paid ${paid}, refunded ${refunded})`;
+    const tag = `${inv.number} (${inv.kind}, status ${db.status}, face ${db.face}, paid ${paid}, refunded ${refunded}, reversed netting ${reversedNetting})`;
 
     log.check(
       'ar-equals-outstanding',
@@ -376,7 +385,7 @@ export function checkFeesSnapshot(log: ViolationLog, m: FeesModel, s: FeesSnapsh
       'revenue-equals-recognised',
       revenue === expectedRevenue && bal.bad_debt_expense === wo,
       () =>
-        `${tag}: revenue ${revenue} (expected ${expectedRevenue}), bad debt ${bal.bad_debt_expense} (expected ${wo})`,
+        `${tag}: revenue ${revenue} (expected ${expectedRevenue}, excess ${revenue - expectedRevenue}), bad debt ${bal.bad_debt_expense} (expected ${wo})`,
     );
     const lines = inv.issued - cn - wo - manual - netting;
     log.check(

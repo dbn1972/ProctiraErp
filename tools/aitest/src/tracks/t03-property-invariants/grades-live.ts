@@ -115,16 +115,20 @@ async function checkEntries(m: GradesModel, r: GradesReal): Promise<void> {
   for (const row of rows) {
     const letter = row.letter_grade == null ? null : String(row.letter_grade);
     const score = row.numeric_score == null ? null : Number(row.numeric_score);
+    const e = m.entries.find((x) => x.id === row.id);
     if (letter !== null) {
       const band = score === null ? null : bandForPercent(score, r.bands);
+      // `supplied` is the letter the last EnterMark sent: a stored letter equal
+      // to it is the known unchecked-letter defect (AIT-T03-003); a letter the
+      // service derived itself (supplied none) is a different defect.
+      const supplied = e ? (e.letter === null ? 'none' : `'${e.letter}'`) : 'n/a';
       r.log.check(
         'entry-grade-matches-scale',
         labels.has(letter) && (band === null || band.label === letter),
         () =>
-          `entry ${String(row.id).slice(0, 8)}: letter '${letter}' with score ${String(score)}; scale band ${band?.label ?? 'none'}; scale labels ${[...labels].join('/')}`,
+          `entry ${String(row.id).slice(0, 8)}: letter '${letter}' with score ${String(score)}; scale band ${band?.label ?? 'none'}; scale labels ${[...labels].join('/')}; supplied ${supplied}`,
       );
     }
-    const e = m.entries.find((x) => x.id === row.id);
     if (!e) continue;
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
     const status: Workflow = row.published_at
@@ -570,6 +574,26 @@ class ComputeGpa extends GradesCommand {
     const valid = points.filter((p): p is number => p !== null);
     const expected =
       valid.length > 0 ? roundHalfUp(valid.reduce((a, b) => a + b, 0) / valid.length, 3) : null;
+    // What the service computes if it prefers a stored letter over the score
+    // (gpa-engine.ts resolveGradePoints): used only to recognise the known
+    // defect AIT-T03-003 in the detail, never as the expected value.
+    const letterFirstPoints = approved.map((e) => {
+      const byLetter =
+        e.letter === null
+          ? undefined
+          : r.bands.find((b) => b.label.trim().toUpperCase() === e.letter!.trim().toUpperCase());
+      return (byLetter ?? bandForPercent(e.score, r.bands))?.points ?? null;
+    });
+    const lfValid = letterFirstPoints.filter((p): p is number => p !== null);
+    const letterFirst =
+      lfValid.length > 0
+        ? roundHalfUp(lfValid.reduce((a, b) => a + b, 0) / lfValid.length, 3)
+        : null;
+    const gpa = got.value.snapshot.weightedGpa;
+    const letterFirstSame =
+      gpa === null || letterFirst === null
+        ? gpa === letterFirst
+        : Math.abs(Number(gpa) - letterFirst) < 0.0006;
     const lettersOk = courses.every((c) => {
       const band = c.numericScore == null ? null : bandForPercent(c.numericScore, r.bands);
       return band === null || c.letterGrade === band.label;
@@ -582,7 +606,7 @@ class ComputeGpa extends GradesCommand {
         expected !== null &&
         Math.abs(Number(got.value.snapshot.weightedGpa) - expected) < 0.0006,
       () =>
-        `${String(this)}: GPA ${String(got.value.snapshot.weightedGpa)} over ${courses.length} course(s) ${JSON.stringify(courses.map((c) => [c.courseCode, c.numericScore, c.letterGrade, c.gradePoints]))}; expected ${String(expected)} over ${approved.length} approved on the scale ${JSON.stringify(r.bands.map((b) => [b.label, b.min, b.max, b.points]))}`,
+        `${String(this)}: GPA ${String(got.value.snapshot.weightedGpa)} over ${courses.length} course(s) ${JSON.stringify(courses.map((c) => [c.courseCode, c.numericScore, c.letterGrade, c.gradePoints]))}; expected ${String(expected)} over ${approved.length} approved on the scale ${JSON.stringify(r.bands.map((b) => [b.label, b.min, b.max, b.points]))}; letter-first GPA ${String(letterFirst)} (service ${letterFirstSame ? 'equals' : 'differs from'} it)`,
     );
     return true;
   }

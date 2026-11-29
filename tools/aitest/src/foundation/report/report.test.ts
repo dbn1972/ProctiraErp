@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { csvCell, FINDINGS_HEADER, FindingsWriter } from './findings.js';
-import { loadPendingFixes } from './pending.js';
+import { loadPendingFixes, loadPendingMatchers } from './pending.js';
 import { outcomeFor, ResultsRecorder } from './results.js';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'aitest-report-'));
@@ -57,6 +57,36 @@ describe('pending fixes and results', () => {
     writeFileSync(
       join(dir, 'pending-fixes.json'),
       JSON.stringify({ cases: { 'c-1': 'PRC-H001' } }),
+    );
+    expect(() => loadPendingFixes(dir)).toThrow(/finding id/);
+  });
+  it('loads matcher entries alongside plain ones', () => {
+    const dir = tmp();
+    writeFileSync(
+      join(dir, 'pending-fixes.json'),
+      JSON.stringify({
+        cases: {
+          plain: 'AIT-T03-001',
+          'inv@sig': { finding: 'AIT-T03-002', match: '^Replace\\(.*uidx' },
+        },
+      }),
+    );
+    expect([...loadPendingFixes(dir)]).toEqual([
+      ['plain', 'AIT-T03-001'],
+      ['inv@sig', 'AIT-T03-002'],
+    ]);
+    const m = loadPendingMatchers(dir);
+    expect([...m.keys()]).toEqual(['inv@sig']);
+    expect(m.get('inv@sig')?.finding).toBe('AIT-T03-002');
+    expect(m.get('inv@sig')?.match.test('Replace(month#1): posted_once_uidx')).toBe(true);
+    writeFileSync(
+      join(dir, 'pending-fixes.json'),
+      JSON.stringify({ cases: { x: { finding: 'AIT-T03-001', match: '' } } }),
+    );
+    expect(() => loadPendingMatchers(dir)).toThrow(/non-empty regex/);
+    writeFileSync(
+      join(dir, 'pending-fixes.json'),
+      JSON.stringify({ cases: { x: { match: 'a' } } }),
     );
     expect(() => loadPendingFixes(dir)).toThrow(/finding id/);
   });

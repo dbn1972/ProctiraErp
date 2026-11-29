@@ -1,11 +1,29 @@
 {
-  "$comment": "Known defects found by t03 (program findings register P/t03-property-invariants/findings.csv). Each case still runs and is reported pending-fix. Restore: apply P/t03-property-invariants/patches/<finding>.patch after the fix merges.",
+  "$comment": "Known defects found by t03 (program findings register P/t03-property-invariants/findings.csv). Each entry is a signature case prop:<domain>:<invariant>@<name> whose match regex is tested against the violation detail: only matching violations are reported pending-fix here, and any other violation of the same invariant is recorded under prop:<domain>:<invariant> and fails. Plain (whole-invariant) entries are rejected by signaturesFor in core.ts. Restore: apply P/t03-property-invariants/patches/<finding>.patch after the fix merges.",
   "cases": {
-    "prop:fees:ar-equals-outstanding": "AIT-T03-001",
-    "prop:fees:revenue-equals-recognised": "AIT-T03-001",
-    "prop:payroll:no-unexpected-error:Replace": "AIT-T03-002",
-    "prop:grades:entry-grade-matches-scale": "AIT-T03-003",
-    "prop:grades:gpa-matches-scale": "AIT-T03-003",
-    "prop:promotion:no-unexpected-error:Rollover": "AIT-T03-004"
+    "prop:fees:ar-equals-outstanding@void-reversed-netting": {
+      "finding": "AIT-T03-001",
+      "match": "status void, face \\d+, paid \\d+, refunded \\d+, reversed netting ([1-9]\\d*)\\): AR \\1, expected 0 \\(void invoice owes nothing\\)$"
+    },
+    "prop:fees:revenue-equals-recognised@void-reversed-netting": {
+      "finding": "AIT-T03-001",
+      "match": "status void, face \\d+, paid \\d+, refunded \\d+, reversed netting ([1-9]\\d*)\\): revenue \\d+ \\(expected \\d+, excess \\1\\), bad debt (\\d+) \\(expected \\2\\)$"
+    },
+    "prop:payroll:no-unexpected-error:Replace@posted-once-uidx": {
+      "finding": "AIT-T03-002",
+      "match": "^Replace\\(month#\\d+\\): \\[23505 staff_payroll_runs_posted_once_uidx\\] "
+    },
+    "prop:grades:entry-grade-matches-scale@supplied-letter": {
+      "finding": "AIT-T03-003",
+      "match": "^entry \\S+: letter '([^']*)' with score [^;]+; scale band [^;]+; scale labels [^;]+; supplied '\\1'$"
+    },
+    "prop:grades:gpa-matches-scale@letter-first": {
+      "finding": "AIT-T03-003",
+      "match": "^ComputeGpa\\(student#\\d+\\): GPA \\S+ over (\\d+) course\\(s\\) .*; expected \\S+ over \\1 approved on the scale .*; letter-first GPA \\S+ \\(service equals it\\)$"
+    },
+    "prop:promotion:no-unexpected-error:Rollover@enrolled-requires-class": {
+      "finding": "AIT-T03-004",
+      "match": "^Rollover\\(real\\): \\[23514 enrollments_enrolled_requires_class\\] "
+    }
   }
 }

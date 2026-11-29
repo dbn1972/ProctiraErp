@@ -21,6 +21,7 @@ import {
   ViolationLog,
   type Domain,
   type InvariantMeta,
+  type Signature,
   type ViolationRecord,
 } from './core.js';
 
@@ -74,8 +75,10 @@ export interface RunOptions {
   numRuns: number;
   seed: number;
   outDir: string;
-  /** Focus/replay one case (`prop:<domain>:<invariant>`). */
+  /** Focus/replay one case (`prop:<domain>:<invariant>[@<signature>]`). */
   focus?: string;
+  /** Known-defect signatures of this domain (pending entries with a matcher). */
+  signatures?: readonly Signature[];
   path?: string;
   replayPath?: string;
   /** Time budget per focused shrink. */
@@ -108,6 +111,7 @@ function property<M extends object, R extends RealBase, C>(
     commands: number;
   },
   replayPath?: string,
+  signatures: readonly Signature[] = [],
 ) {
   const known = new Set(spec.invariants.map((i) => i.id));
   return fc.asyncProperty(
@@ -118,7 +122,7 @@ function property<M extends object, R extends RealBase, C>(
       ...(replayPath ? { replayPath } : {}),
     }),
     async (config, cmds) => {
-      const log = new ViolationLog(known, focus);
+      const log = new ViolationLog(known, focus, signatures);
       const stats = new CommandStats();
       const { model, real } = await spec.setup(log, stats, config);
       try {
@@ -154,7 +158,7 @@ async function focusOne<M extends object, R extends RealBase, C>(
 ): Promise<CounterExample | null> {
   const sink = { violations: new Map(), stats: new CommandStats(), runs: 0, commands: 0 };
   const id = caseId(spec.domain, invariant);
-  const details = await fc.check(property(spec, invariant, sink, o.replayPath), {
+  const details = await fc.check(property(spec, invariant, sink, o.replayPath, o.signatures), {
     seed: o.seed,
     numRuns: o.path ? 1 : (o.focusRuns ?? o.numRuns),
     ...(o.path ? { path: o.path } : {}),
@@ -233,7 +237,7 @@ export async function runDomain<M extends object, R extends RealBase, C>(
     report.ms = Date.now() - started;
     return report;
   }
-  const observed = await fc.check(property(spec, null, sink), {
+  const observed = await fc.check(property(spec, null, sink, undefined, o.signatures), {
     seed: o.seed,
     numRuns: o.numRuns,
   });
