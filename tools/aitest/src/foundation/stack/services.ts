@@ -14,7 +14,13 @@ import { waitPortsUnbound, type PortName } from '../ports.js';
 import { expandPlaceholders } from './compose.js';
 import { readEnvFile } from './secrets.js';
 import { redisUrl, stackDbUrls, stackSecrets } from './state.js';
-import { WEB_APPS, type NodeService, type StackState, type WebApp } from './types.js';
+import {
+  WEB_APPS,
+  type NodeService,
+  type ServiceRecord,
+  type StackState,
+  type WebApp,
+} from './types.js';
 
 interface ServiceDef {
   pkg: string;
@@ -281,10 +287,7 @@ export async function waitForHttp(
 }
 
 /** Starts one service (building it first if needed) and waits for its health URL. */
-export async function launchService(
-  s: StackState,
-  svc: NodeService,
-): Promise<{ pid: number; port: number; log: string }> {
+export async function launchService(s: StackState, svc: NodeService): Promise<ServiceRecord> {
   const def = SERVICE_DEFS[svc];
   await buildService(s, svc);
   const log = join(s.projectDir, 'logs', `${svc}.log`);
@@ -325,12 +328,49 @@ export async function launchService(
         log,
         timeoutMs: def.entry === 'next' ? 180_000 : 120_000,
       });
-      return { pid, port, log };
+      const startTime = processStartTime(pid);
+      return { pid, port, log, ...(startTime ? { startTime } : {}) };
     } catch (err) {
       await killGroup(pid);
       const lostBind = readFileSync(log, 'utf8').slice(logStart).includes('EADDRINUSE');
       if (!lostBind || attempt >= 3) throw err;
     }
+  }
+}
+
+/** Start time (clock ticks since boot, field 22 of /proc/<pid>/stat), or null. */
+export function processStartTime(pid: number): string | null {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // comm (field 2) may hold spaces or parens: count fields after the last ')'.
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True only when rec.pid is still a service this stack launched. A state file
+ * can outlive its processes (crash, reboot, killed runner) and the PID can
+ * then belong to an unrelated process on the shared host, which must never be
+ * signalled. With a recorded start time, PID + start time identify the
+ * process exactly (Next apps rewrite their command line to `next-server`, so
+ * the start time is the check that works for every service). A state file
+ * written before start times were recorded falls back to the command line
+ * naming the stack's repo root. Without /proc (non-Linux) nothing is owned.
+ */
+export function ownsProcess(
+  s: Pick<StackState, 'repoRoot'>,
+  rec: Pick<ServiceRecord, 'pid' | 'startTime'>,
+): boolean {
+  if (!Number.isInteger(rec.pid) || rec.pid <= 1 || !isAlive(rec.pid)) return false;
+  if (rec.startTime !== undefined) return processStartTime(rec.pid) === rec.startTime;
+  try {
+    return readFileSync(`/proc/${rec.pid}/cmdline`, 'utf8')
+      .replace(/\0/g, ' ')
+      .includes(s.repoRoot);
+  } catch {
+    return false;
   }
 }
 

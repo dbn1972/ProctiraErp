@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { portsFor } from '../ports.js';
 
 import { generateSecrets, renderEnvFile, writeEnvFile } from './secrets.js';
-import { serviceEnv, serviceUrl } from './services.js';
+import { isAlive, sleep, spawnDetached } from '../exec.js';
+import { killGroup, ownsProcess, processStartTime, serviceEnv, serviceUrl } from './services.js';
 import { datastoresFor, gatewayCount, portsUsed, servicesFor, validateOptions } from './stack.js';
 import type { StackState } from './types.js';
 
@@ -123,5 +124,33 @@ describe('service environment', () => {
       GATEWAY_URL: 'http://127.0.0.1:34260',
       TENANT_FALLBACK_SLUG: 'sunrise-public-school',
     });
+  });
+});
+
+describe.runIf(process.platform === 'linux')('stale state: process ownership', () => {
+  it('signals only the process this stack launched', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'aitest-owns-'));
+    const pid = spawnDetached(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', root], {
+      cwd: root,
+      env: { PATH: process.env['PATH'] ?? '' },
+      logFile: join(root, 'svc.log'),
+    });
+    try {
+      const startTime = processStartTime(pid);
+      expect(startTime).toMatch(/^\d+$/);
+      expect(ownsProcess({ repoRoot: root }, { pid, startTime: startTime! })).toBe(true);
+      expect(ownsProcess({ repoRoot: root }, { pid })).toBe(true);
+      // The start time decides when recorded (Next rewrites its command line).
+      expect(ownsProcess({ repoRoot: '/elsewhere' }, { pid, startTime: startTime! })).toBe(true);
+      // A reused PID: same number, different start time; or, for a state file
+      // without a start time, a command line that does not name the repo root.
+      expect(ownsProcess({ repoRoot: root }, { pid, startTime: '1' })).toBe(false);
+      expect(ownsProcess({ repoRoot: '/some/other/worktree' }, { pid })).toBe(false);
+      expect(ownsProcess({ repoRoot: root }, { pid: 1 })).toBe(false);
+    } finally {
+      await killGroup(pid, 'SIGKILL', 0);
+    }
+    for (let i = 0; i < 20 && isAlive(pid); i++) await sleep(50);
+    expect(ownsProcess({ repoRoot: root }, { pid })).toBe(false);
   });
 });

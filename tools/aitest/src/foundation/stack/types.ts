@@ -57,6 +57,8 @@ export interface ServiceRecord {
   pid: number;
   port: number;
   log: string;
+  /** /proc/<pid>/stat start time at launch; guards against a reused PID. */
+  startTime?: string;
 }
 
 export interface StackState {

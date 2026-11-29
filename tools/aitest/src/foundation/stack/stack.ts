@@ -25,9 +25,23 @@ import { applySyntheticSeed } from '../seed/seed.js';
 import { assertAitestProject, composeEnv, composeRun, type ComposeTarget } from './compose.js';
 import { migrateStack, waitForPostgres } from './migrate.js';
 import { generateSecrets, renderEnvFile, writeEnvFile } from './secrets.js';
-import { killGroup, launchService, SERVICE_DEFS, serviceUrl, waitForHttp } from './services.js';
+import {
+  killGroup,
+  launchService,
+  ownsProcess,
+  SERVICE_DEFS,
+  serviceUrl,
+  waitForHttp,
+} from './services.js';
 import { projectDirFor, saveState, tryLoadState } from './state.js';
-import type { NodeService, Profile, StackOptions, StackState, WebApp } from './types.js';
+import type {
+  NodeService,
+  Profile,
+  ServiceRecord,
+  StackOptions,
+  StackState,
+  WebApp,
+} from './types.js';
 
 export type { NodeService, Profile, StackOptions, StackState, WebApp, Worker } from './types.js';
 
@@ -146,8 +160,8 @@ async function isHealthy(s: StackState): Promise<boolean> {
   if (containers.length < wanted.length) return false;
   if (containers.some((c) => !c.status.startsWith('Up') || c.status.includes('unhealthy')))
     return false;
-  for (const [svc, rec] of Object.entries(s.services) as Array<[NodeService, { pid: number }]>) {
-    if (!isAlive(rec.pid)) return false;
+  for (const [svc, rec] of Object.entries(s.services) as Array<[NodeService, ServiceRecord]>) {
+    if (!ownsProcess(s, rec)) return false;
     try {
       await waitForHttp(`${serviceUrl(s, svc)}${SERVICE_DEFS[svc].health}`, { timeoutMs: 5_000 });
     } catch {
@@ -309,8 +323,11 @@ export async function downStack(t: string | StackState, o: DownOptions = {}): Pr
     ({ project, unit, portBase } = t);
   }
   assertAitestProject(project);
-  for (const rec of Object.values(s?.services ?? {})) {
-    if (rec) await killGroup(rec.pid);
+  for (const [svc, rec] of Object.entries(s?.services ?? {})) {
+    if (!rec || !s) continue;
+    if (ownsProcess(s, rec)) await killGroup(rec.pid);
+    else if (isAlive(rec.pid))
+      log(`not signalling pid ${rec.pid} (${svc}): it is no longer this stack's process`);
   }
   const repoRoot = s?.repoRoot ?? resolve(o.repoRoot ?? repoRootFromHere());
   let envFile = s?.envFile;
@@ -369,13 +386,14 @@ export async function stopService(
 ): Promise<void> {
   const rec = s.services[svc];
   if (!rec) throw new Error(`${svc} is not part of stack ${s.project}`);
+  if (!ownsProcess(s, rec)) return; // already gone, or the PID now belongs to another process
   await killGroup(rec.pid, signal, signal === 'SIGKILL' ? 0 : 10_000);
 }
 
 /** Restart one host service and wait for its health URL; updates the state file. */
 export async function startService(s: StackState, svc: NodeService): Promise<void> {
   const rec = s.services[svc];
-  if (rec && isAlive(rec.pid)) return;
+  if (rec && ownsProcess(s, rec)) return;
   s.services[svc] = await launchService(s, svc);
   saveState(s);
 }
