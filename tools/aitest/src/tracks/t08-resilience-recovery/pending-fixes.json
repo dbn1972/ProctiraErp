@@ -1,4 +1,22 @@
 {
   "$comment": "Cases whose correct-behaviour assertion fails today, mapped to their finding id (program plan D9). Each still runs and reports pending-fix. Restore by applying P/t08-resilience-recovery/patches/<finding id>.patch after the fix merges.",
-  "cases": {}
+  "cases": {
+    "net:postgres:reset_peer:graceful": "AIT-T08-001",
+    "net:postgres:reset_peer:liveness": "AIT-T08-001",
+    "net:postgres:reset_peer:readiness": "AIT-T08-001",
+    "net:postgres:reset_peer:no-crash": "AIT-T08-001",
+    "net:postgres:reset_peer:recovery": "AIT-T08-001",
+    "net:postgres:reset_peer:replay-exactly-once": "AIT-T08-001",
+    "chaos:redis:kill:liveness": "AIT-T08-002",
+    "chaos:redis:kill:readiness": "AIT-T08-002",
+    "net:redis:timeout:liveness": "AIT-T08-002",
+    "net:redis:timeout:readiness": "AIT-T08-002",
+    "chaos:redis:kill:auth-not-misreported": "AIT-T08-003",
+    "net:redis:timeout:auth-not-misreported": "AIT-T08-003",
+    "chaos:rabbitmq:kill:outbox": "AIT-T08-004",
+    "chaos:keycloak:kill:login-graceful": "AIT-T08-005",
+    "restore:restore-as-migrator": "AIT-T08-006",
+    "restore:privileges-step": "AIT-T08-006",
+    "restore:migrator-can-migrate": "AIT-T08-006"
+  }
 }
