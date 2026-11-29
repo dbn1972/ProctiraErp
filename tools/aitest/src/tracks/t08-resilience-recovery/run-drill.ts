@@ -225,6 +225,9 @@ async function login(
 
 let drillSeq = 0;
 
+/** Idempotency in-flight lock TTL (60 s) plus margin. */
+export const IDEMPOTENCY_LOCK_WAIT_MS = 75_000;
+
 const graceOpts = (s: StackState) => ({
   devInternalMessages: (s.options.nodeEnv ?? 'development') === 'development',
 });
@@ -318,7 +321,8 @@ export async function runDrill(env: DrillEnv, x: DrillSpec): Promise<DrillReport
   const rowsBeforeReplay = await rowsByMarker(env, runId);
 
   // Client retry: every write that never got a 2xx is sent again with the same
-  // key, to a gateway that is serving (8 at a time, 3 attempts each).
+  // key, to a gateway that is serving (8 at a time, 3 attempts each plus
+  // waits on an in-flight idempotency lock).
   const replays: LedgerEntry[] = [];
   const serving: number[] = [];
   for (let g = 0; g < env.s.urls.gateways.length; g++) {
@@ -335,14 +339,21 @@ export async function runDrill(env: DrillEnv, x: DrillSpec): Promise<DrillReport
       while (next < pending.length) {
         const e = pending[next++]!;
         let last: LedgerEntry | undefined;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // 409 IDEMPOTENCY_CONFLICT: the key is still locked by an attempt a
+        // killed instance never finished; the lock lapses after its TTL
+        // (lockTtlSeconds 60, apps/api-gateway/src/plugins/idempotency.ts), so
+        // keep retrying for one TTL plus margin.
+        const lockDeadline = Date.now() + IDEMPOTENCY_LOCK_WAIT_MS;
+        for (let attempt = 0; attempt < 3;) {
           last = await load.write(serving[(w + attempt) % serving.length]!, e.marker, 'replay');
-          if (
-            isAck(last) ||
-            (last.status >= 400 && last.status < 500 && last.status !== 409 && last.status !== 429)
-          )
-            break;
-          await sleep(1_000 * (attempt + 1));
+          if (isAck(last)) break;
+          if (last.status === 409 && Date.now() < lockDeadline) {
+            await sleep(5_000);
+            continue;
+          }
+          if (last.status >= 400 && last.status < 500 && last.status !== 429) break;
+          attempt++;
+          await sleep(1_000 * attempt);
         }
         if (last) replays.push(last);
       }

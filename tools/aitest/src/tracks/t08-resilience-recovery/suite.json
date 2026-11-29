@@ -2,7 +2,7 @@
   "id": "t08-resilience-recovery",
   "title": "Resilience and recovery drills: kill/stop/pause Postgres, Redis, RabbitMQ, Kafka, Keycloak and a gateway instance, network toxics, backup/restore with RTO/RPO",
   "cadence": ["weekly"],
-  "reason": "Chaos drills need the full stack (two gateways, workers, Keycloak, toxiproxy) and take about 40 minutes plus a destructive backup/restore; weekly keeps recovery behaviour proven without spending PR or nightly capacity.",
+  "reason": "Chaos drills need the full stack (two gateways, workers, Keycloak, toxiproxy) and take about 25 minutes end to end (bring-up, 14 drills, destructive backup/restore; measured 23 min on 2026-11-29); weekly keeps recovery behaviour proven without spending PR or nightly capacity.",
   "unit": "t08-resilience-recovery",
   "profile": "full",
   "gateways": 2,

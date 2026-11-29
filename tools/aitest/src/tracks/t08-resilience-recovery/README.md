@@ -17,7 +17,8 @@ pnpm --filter @proctira/aitest aitest run t08-resilience-recovery --out <dir>
 `aitest run` brings up the stack from `suite.json` (full profile, two gateway
 processes, `etl-worker`, `exam-document-worker`, Keycloak, and the toxiproxy
 overlay), runs `resilience.aitest.ts`, and tears everything down (containers,
-volumes, state dir). About 40 minutes of drills plus the restore drill.
+volumes, state dir). About 25 minutes end to end (23 min measured on
+2026-11-29: bring-up, 14 drills, restore drill).
 
 Development switches (exported by the caller, they win over suite defaults):
 
@@ -38,7 +39,7 @@ AITEST_OUT_DIR=<dir> node --import tsx tools/aitest/src/tracks/t08-resilience-re
 
 Weekly in `.github/workflows/aitest-scheduled.yml` (Saturday 02:30 UTC), picked
 up from `suite.json` (`cadence: ["weekly"]`). Not nightly: the full stack and
-the destructive restore take about an hour and need the whole 50-port block.
+the destructive restore take about 25 minutes and need the whole 50-port block.
 `pending-fix` cases do not fail the leg; any `fail` does.
 
 ## Stack shape
@@ -72,13 +73,16 @@ invoices as the bursar, tenant S; the marker is also the Idempotency-Key)
 on both gateways, plus `/health/live` and `/health/ready` sampling every
 second, and records:
 
-- `:graceful` - every answer from a gateway meant to serve, during the fault and recovery, is a 2xx/4xx or a JSON 5xx that leaks no stack frame, source path, driver error code, internal host:port, connection string or ORM message (`graceful.ts`); no request hangs past the 15 s client timeout.
+- `:graceful` - every answer from a gateway meant to serve, during the fault and recovery, is a 2xx/4xx or a JSON 5xx that leaks no stack frame, source path, driver error code, internal host:port, connection string or ORM message (`graceful.ts`; the development-mode `message` of an INTERNAL_ERROR body is exempt because production replaces it); no request hangs past the 45 s client timeout (pool acquisition 10 s + query 30 s).
+- `:auth-not-misreported` - no write with a valid token is answered 401/403 while a dependency is down.
+- `:no-false-failure` - no write answered 4xx was committed anyway.
+- `:no-crash` - every gateway and worker process survives the fault.
 - `:liveness` - `/health/live` stays 200.
 - `:readiness` - as in the table (`/health/ready` probes Postgres and Redis only, `apps/api-gateway/src/plugins/health.ts`).
 - `:availability` - writes keep succeeding when the dependency is not on the write path.
 - `:recovery` - from the moment the fault is removed, every gateway is ready and accepts a write within 120 s.
 - `:no-loss` - no acknowledged (2xx) marker is missing (`ledger.ts`).
-- `:replay-exactly-once` - every write that never got a 2xx is replayed with the same key; afterwards every marker is stored exactly once.
+- `:replay-exactly-once` - every write that never got a 2xx is replayed with the same key (a 409 in-flight conflict is retried for one idempotency lock TTL, 60 s, plus margin); afterwards every marker is stored exactly once.
 - `:outbox` - probe rows written to `transactional_outbox` like the domain writers (runtime role, tenant GUC) before and during the fault are all published by the gateway's own relay and delivered to a probe queue bound on `proctira.events` (`outbox.ts`).
 - `:login-graceful` / `:login-recovery` - `POST /api/v1/auth/password` while Keycloak is down answers 502/503/504 JSON, and works again after.
 - `:worker-recovery:<worker>` - worker `/health/ready` comes back.
