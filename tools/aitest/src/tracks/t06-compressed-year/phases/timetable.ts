@@ -47,14 +47,19 @@ export async function copyBellSchedules(w: World, source: string, target: string
   }
 }
 
-/** Teacher double bookings in a period's active meetings (SQL). */
+/**
+ * Teacher double bookings in a period (SQL), with the clash rule of
+ * clash-helper.ts isActive(): every non-deleted meeting counts unless its status
+ * is cancelled, inactive or deleted (the Sunrise seed keeps a deliberate clash
+ * with an 'archived' row, db/seeds/006 PRC-M396 note).
+ */
 async function teacherClashes(w: World, period: string) {
   return w.q<{ teacher: string; day: number; bell_period_id: string; ids: string[] }>(
     `SELECT m.teacher_staff_id::text AS teacher, m.day_of_week AS day,
-            m.bell_period_id::text AS bell_period_id, array_agg(m.id::text ORDER BY m.id) AS ids
+            m.bell_period_id::text AS bell_period_id, array_agg(m.id::text ORDER BY (m.status = 'active') DESC, m.id) AS ids
        FROM section_meetings m JOIN sections s ON s.id = m.section_id
       WHERE m.tenant_id = $1 AND s.academic_period_id = $2 AND m.deleted_at IS NULL
-        AND m.status = 'active' AND m.teacher_staff_id IS NOT NULL
+        AND lower(m.status) NOT IN ('cancelled', 'inactive', 'deleted') AND m.teacher_staff_id IS NOT NULL
       GROUP BY 1, 2, 3 HAVING count(*) > 1`,
     [S, period],
   );
@@ -67,30 +72,17 @@ export async function timetableAtBoundary(
   prefix: string,
 ) {
   const { rec } = w;
-  // Only active meetings can clash; a deleted meeting is kept with status 'archived'.
   const clashes = await teacherClashes(w, source);
   const conflicts = await w.as('admin').get('/api/v1/timetable/conflicts', {
     query: { institutionId: w.institutionId, academicPeriodId: source },
   });
-  const listed =
-    (
-      conflicts.json as
-        { data?: Array<{ meetingId: string; againstMeetingId?: string }> } | undefined
-    )?.data ?? [];
-  const statuses = await w.q<{ id: string; status: string }>(
-    `SELECT id::text AS id, status FROM section_meetings WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
-    [S, listed.flatMap((c) => [c.meetingId, c.againstMeetingId ?? c.meetingId])],
-  );
-  const statusOf = new Map(statuses.map((r) => [r.id, r.status]));
-  const withInactive = listed.filter(
-    (c) =>
-      statusOf.get(c.meetingId) !== 'active' || statusOf.get(c.againstMeetingId ?? '') !== 'active',
-  );
+  const listed = JSON.stringify(conflicts.json ?? {});
+  const unlisted = clashes.filter((c) => !c.ids.every((id) => listed.includes(id)));
   rec.record(
-    `${prefix}:conflicts-only-active-meetings`,
-    conflicts.status === 200 && withInactive.length === 0 && listed.length >= clashes.length,
+    `${prefix}:source-conflicts-listed`,
+    conflicts.status === 200 && unlisted.length === 0,
     {
-      detail: `SQL clashes among active meetings: ${clashes.length}; GET conflicts -> ${conflicts.status}, ${listed.length} listed, ${withInactive.length} involve a non-active meeting (${withInactive.map((c) => `${String(statusOf.get(c.meetingId))} vs ${String(statusOf.get(c.againstMeetingId ?? ''))}`).join(', ') || 'none'})`,
+      detail: `SQL teacher clashes in the source year: ${clashes.length}; GET conflicts -> ${brief(conflicts)}; not listed ${unlisted.length}`,
     },
   );
   // The rollover's timetable copy answers a clash as a client error, never a 5xx.
@@ -104,7 +96,7 @@ export async function timetableAtBoundary(
     detail: `rollover dryRun copyTimetable -> ${brief(dry)}`,
   });
   if (clashes.length > 0) {
-    // The school resolves a real clash: drop the later meeting of each double booking.
+    // The school resolves the clash: keep the active meeting, delete the others of each double booking.
     for (const c of clashes) {
       for (const id of c.ids.slice(1)) {
         await w.must(
@@ -121,7 +113,7 @@ export async function timetableAtBoundary(
                AND institution_id = $3 AND deleted_at IS NULL)::text AS sections,
             (SELECT count(*) FROM section_meetings m JOIN sections s ON s.id = m.section_id
               WHERE m.tenant_id = $1 AND s.academic_period_id = $2 AND s.institution_id = $3
-                AND m.deleted_at IS NULL AND s.deleted_at IS NULL AND m.status = 'active')::text AS meetings`,
+                AND m.deleted_at IS NULL AND s.deleted_at IS NULL)::text AS meetings`,
     [S, source, w.institutionId],
   );
   const clone = await w.as('admin').post('/api/v1/timetable/clone-period', {
