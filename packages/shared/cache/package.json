@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@proctira/common": "workspace:*",
-    "ioredis": "^6.0.0"
+    "ioredis": "^6.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.12.0",
