@@ -1,0 +1,1794 @@
+{
+  "source": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e",
+    "heading": "Appendix B: Role matrix",
+    "line": 15604
+  },
+  "columns": [
+    {
+      "label": "Platform admin",
+      "roleId": "super-admin"
+    },
+    {
+      "label": "School admin",
+      "roleId": "admin"
+    },
+    {
+      "label": "Principal",
+      "roleId": "principal"
+    },
+    {
+      "label": "Teacher",
+      "roleId": "teacher"
+    },
+    {
+      "label": "Office staff",
+      "roleId": "staff"
+    },
+    {
+      "label": "Bursar",
+      "roleId": "bursar"
+    },
+    {
+      "label": "Registrar",
+      "roleId": "registrar"
+    },
+    {
+      "label": "Hostel warden",
+      "roleId": "warden"
+    },
+    {
+      "label": "Transport officer",
+      "roleId": "transport_officer"
+    },
+    {
+      "label": "Nurse",
+      "roleId": "nurse"
+    },
+    {
+      "label": "Librarian",
+      "roleId": "librarian"
+    },
+    {
+      "label": "Parent",
+      "roleId": "guardian"
+    },
+    {
+      "label": "Student",
+      "roleId": "student"
+    }
+  ],
+  "modules": [
+    "Dashboard",
+    "Notifications and Help",
+    "Institutions, classes, curriculum and timetable",
+    "Register institution",
+    "Academic periods, calendar and bell schedules",
+    "Students",
+    "Admissions",
+    "Attendance",
+    "Assessments and report cards",
+    "Examinations",
+    "Schedule examination",
+    "Learning",
+    "Staff, HR and payroll",
+    "Fees",
+    "Scholarships",
+    "Library",
+    "Hostel",
+    "Transport",
+    "Health records",
+    "Health registers and health-data access log",
+    "Communication",
+    "Workflows and approvals",
+    "Reports catalogue",
+    "Role dashboards",
+    "Data warehouse",
+    "Data pipelines",
+    "Administration",
+    "Audit logs, Billing, Tenant lifecycle",
+    "Parent portal",
+    "Student portal"
+  ],
+  "cells": {
+    "Dashboard": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "Y",
+        "notes": []
+      },
+      "registrar": {
+        "value": "Y",
+        "notes": []
+      },
+      "warden": {
+        "value": "Y",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "Y",
+        "notes": []
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": []
+      },
+      "librarian": {
+        "value": "Y",
+        "notes": []
+      },
+      "guardian": {
+        "value": "P",
+        "notes": []
+      },
+      "student": {
+        "value": "S",
+        "notes": []
+      }
+    },
+    "Notifications and Help": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "Y",
+        "notes": []
+      },
+      "registrar": {
+        "value": "Y",
+        "notes": []
+      },
+      "warden": {
+        "value": "Y",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "Y",
+        "notes": []
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": []
+      },
+      "librarian": {
+        "value": "Y",
+        "notes": []
+      },
+      "guardian": {
+        "value": "Y",
+        "notes": []
+      },
+      "student": {
+        "value": "Y",
+        "notes": []
+      }
+    },
+    "Institutions, classes, curriculum and timetable": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": [5]
+      },
+      "staff": {
+        "value": "R",
+        "notes": [6]
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Register institution": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Academic periods, calendar and bell schedules": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "R",
+        "notes": []
+      },
+      "staff": {
+        "value": "R",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Students": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Admissions": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": [1]
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Attendance": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Assessments and report cards": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Examinations": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "Y",
+        "notes": [2]
+      }
+    },
+    "Schedule examination": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Learning": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Staff, HR and payroll": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "Y",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Fees": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "Y",
+        "notes": []
+      },
+      "registrar": {
+        "value": "R",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Scholarships": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Library": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "Y",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Hostel": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "R",
+        "notes": []
+      },
+      "warden": {
+        "value": "Y",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Transport": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "R",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "Y",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Health records": {
+      "super-admin": {
+        "value": "-",
+        "notes": []
+      },
+      "admin": {
+        "value": "-",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Health registers and health-data access log": {
+      "super-admin": {
+        "value": "-",
+        "notes": []
+      },
+      "admin": {
+        "value": "-",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": [3]
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Communication": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Workflows and approvals": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Reports catalogue": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Role dashboards": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "Y",
+        "notes": []
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": []
+      },
+      "staff": {
+        "value": "Y",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Data warehouse": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "principal": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "staff": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Data pipelines": {
+      "super-admin": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "admin": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "principal": {
+        "value": "Y",
+        "notes": [7]
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Administration": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Audit logs, Billing, Tenant lifecycle": {
+      "super-admin": {
+        "value": "Y",
+        "notes": []
+      },
+      "admin": {
+        "value": "-",
+        "notes": []
+      },
+      "principal": {
+        "value": "-",
+        "notes": []
+      },
+      "teacher": {
+        "value": "-",
+        "notes": []
+      },
+      "staff": {
+        "value": "-",
+        "notes": []
+      },
+      "bursar": {
+        "value": "-",
+        "notes": []
+      },
+      "registrar": {
+        "value": "-",
+        "notes": []
+      },
+      "warden": {
+        "value": "-",
+        "notes": []
+      },
+      "transport_officer": {
+        "value": "-",
+        "notes": []
+      },
+      "nurse": {
+        "value": "-",
+        "notes": []
+      },
+      "librarian": {
+        "value": "-",
+        "notes": []
+      },
+      "guardian": {
+        "value": "-",
+        "notes": []
+      },
+      "student": {
+        "value": "-",
+        "notes": []
+      }
+    },
+    "Parent portal": {
+      "super-admin": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "admin": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "principal": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "staff": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "bursar": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "registrar": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "warden": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "transport_officer": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "librarian": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "guardian": {
+        "value": "Y",
+        "notes": []
+      },
+      "student": {
+        "value": "S",
+        "notes": []
+      }
+    },
+    "Student portal": {
+      "super-admin": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "admin": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "principal": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "teacher": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "staff": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "bursar": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "registrar": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "warden": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "transport_officer": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "nurse": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "librarian": {
+        "value": "Y",
+        "notes": [4]
+      },
+      "guardian": {
+        "value": "P",
+        "notes": []
+      },
+      "student": {
+        "value": "Y",
+        "notes": []
+      }
+    }
+  },
+  "notes": {
+    "1": "Registrars see **Admissions** in the sidebar, but opening it shows **Access denied**. Ask your school administrator if you need to work with admissions.",
+    "2": "Students who open the address of the staff **Examinations** screen can see it. Students normally use the student portal for their exams.",
+    "3": "Nurses see a card explaining that these registers cover every school and need the health administrator role.",
+    "4": "Staff accounts can open the portal screens, but the portals show only children or records linked to the signed-in account (from the application code).",
+    "5": "Teachers can view every institution tab except **Timetable**, which shows \"Timetable data could not be loaded\" for them. They can change only the gradebook (for the sections they teach) and the curriculum (for the subjects they teach). Principals and school administrators can change the curriculum for any subject (from the application code).",
+    "6": "Office staff can view the institution list, **Overview**, the school report, **Classes**, **Grades**, **Schedule** and **Infrastructure**, but cannot change them. **Timetable**, **Gradebook** and **Curriculum** show an error for them.",
+    "7": "Roles marked with this note have no sidebar entry for the module. They can still open it by typing its address: /workflows, /data-warehouse or /pipelines. For workflows, the **View all** link in **Pending approvals** on the **Dashboard** also opens the approvals list. Only platform administrators see **Data Warehouse** in the sidebar, and no role sees an entry for data pipelines."
+  },
+  "otherRoles": [
+    {
+      "label": "Health administrator",
+      "roleIds": ["health_admin"],
+      "modules": ["Health records", "Health registers and health-data access log"],
+      "parts": {
+        "Health registers and health-data access log": ["registers", "access-log"]
+      },
+      "text": "Health records, the organisation-wide health registers and the health-data access log"
+    },
+    {
+      "label": "Health officer",
+      "roleIds": ["health_officer"],
+      "modules": ["Health records", "Health registers and health-data access log"],
+      "parts": {
+        "Health registers and health-data access log": ["access-log"]
+      },
+      "text": "Health records and the health-data access log"
+    },
+    {
+      "label": "School nurse, counsellor",
+      "roleIds": ["school_nurse", "counsellor"],
+      "modules": ["Health records"],
+      "parts": {},
+      "text": "Health records"
+    },
+    {
+      "label": "Communications officer",
+      "roleIds": ["communications_officer"],
+      "modules": ["Communication"],
+      "parts": {},
+      "text": "**Communication**"
+    },
+    {
+      "label": "Examinations officer",
+      "roleIds": ["examinations_officer"],
+      "modules": ["Examinations"],
+      "parts": {},
+      "text": "**Examinations**"
+    },
+    {
+      "label": "HR officer, staff administrator, admissions officer",
+      "roleIds": ["hr_officer", "staff_admin", "admissions_officer"],
+      "modules": ["Staff, HR and payroll"],
+      "parts": {},
+      "text": "**Staff**"
+    },
+    {
+      "label": "Finance officer, accountant",
+      "roleIds": ["finance_officer", "accountant"],
+      "modules": ["Fees"],
+      "parts": {},
+      "text": "**Fees**"
+    },
+    {
+      "label": "Hostel manager, hostel administrator, hostel clerk",
+      "roleIds": ["hostel_manager", "hostel_admin", "hostel_clerk"],
+      "modules": ["Hostel"],
+      "parts": {},
+      "text": "**Hostel**"
+    },
+    {
+      "label": "Transport manager, fleet manager, transport administrator",
+      "roleIds": ["transport_manager", "fleet_manager", "transport_admin"],
+      "modules": ["Transport"],
+      "parts": {},
+      "text": "**Transport**"
+    }
+  ]
+}

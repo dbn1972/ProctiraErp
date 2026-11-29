@@ -81,7 +81,12 @@ updates:
   # Helm charts have no `dependencies` and reference only first-party
   # proctira/* images, so the helm ecosystem is not applicable.
   - package-ecosystem: docker-compose
-    directories: ['/', '/infra/observability', '/infrastructure/docker', '/infrastructure/uat-ec2']
+    directories:
+      - /
+      - /infra/observability
+      - /infrastructure/docker
+      - /infrastructure/uat-ec2
+      - /tools/aitest/stack
     schedule:
       interval: weekly
       day: monday
