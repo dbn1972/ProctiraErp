@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { repoRootFromHere } from '../repo.js';
@@ -5,7 +9,7 @@ import { repoRootFromHere } from '../repo.js';
 import { listSuites } from '../../../bin/list-suites.mjs';
 
 import { discoverSuites, suitesForCadence } from './discover.js';
-import { suiteCommand, suiteEnv } from './runner.js';
+import { stateForTeardown, suiteCommand, suiteEnv } from './runner.js';
 import type { StackState } from '../stack/types.js';
 import { validateSuiteSpec, type SuiteSpec } from './spec.js';
 
@@ -78,6 +82,27 @@ describe('suite discovery', () => {
       expect(env['AITEST_OUT_DIR']).toBe('/out');
     } finally {
       delete process.env['AITEST_X_OVERRIDE'];
+    }
+  });
+});
+
+describe('stateForTeardown', () => {
+  it('prefers the state file (services restarted by the suite) over the in-memory state', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aitest-teardown-'));
+    try {
+      const stateFile = join(dir, 'state.json');
+      const old = {
+        stateFile,
+        services: { gateway: { pid: 111, port: 1, log: 'x' } },
+      } as unknown as StackState;
+      expect(stateForTeardown(old)).toBe(old);
+      writeFileSync(
+        stateFile,
+        JSON.stringify({ ...old, services: { gateway: { pid: 222, port: 1, log: 'x' } } }),
+      );
+      expect(stateForTeardown(old).services.gateway?.pid).toBe(222);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

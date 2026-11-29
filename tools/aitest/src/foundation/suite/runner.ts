@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { serverGuard } from '../guard.js';
 import { repoRootFromHere } from '../repo.js';
 import { downStack, upStack } from '../stack/stack.js';
-import { loadState, redisUrl, stackDbUrls } from '../stack/state.js';
+import { loadState, redisUrl, stackDbUrls, tryLoadState } from '../stack/state.js';
 import type { StackState } from '../stack/types.js';
 
 import { discoverSuites } from './discover.js';
@@ -70,6 +70,15 @@ function failedCount(outDir: string): number {
   return doc.counts?.fail ?? 0;
 }
 
+/**
+ * The suite may restart host services (startService in chaos suites), which
+ * records the new PIDs in the state file; tear down what the file says now,
+ * or a restarted gateway is orphaned holding its port.
+ */
+export function stateForTeardown(s: StackState): StackState {
+  return tryLoadState(s.stateFile) ?? s;
+}
+
 /** Returns the exit code: non-zero when the suite process failed or recorded failures. */
 export async function runSuite(id: string, o: RunSuiteOptions = {}): Promise<number> {
   const repoRoot = o.repoRoot ?? repoRootFromHere();
@@ -111,7 +120,7 @@ export async function runSuite(id: string, o: RunSuiteOptions = {}): Promise<num
     );
     return child !== 0 || failed > 0 ? 1 : 0;
   } finally {
-    if (owned && !o.keepStack) await downStack(s);
+    if (owned && !o.keepStack) await downStack(stateForTeardown(s));
   }
 }
 
