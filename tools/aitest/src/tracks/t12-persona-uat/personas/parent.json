@@ -1,0 +1,221 @@
+{
+  "persona": "parent",
+  "user": "uat-parent",
+  "role": "guardian",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Family portal",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "view-child",
+      "manualRef": "23. Parent portal § Welcome",
+      "goal": "See the linked child on the portal home",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Home in the parent portal menu.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Home",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Each linked child, with your relationship (for example Guardian) and the link status (for example Active)",
+          "action": "expect",
+          "target": {
+            "text": "Aarav"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Aarav",
+        "manualResult": "The parent portal home. It lists your linked children and links to every part of the portal."
+      }
+    },
+    {
+      "id": "attendance",
+      "manualRef": "23. Parent portal § Check your child's attendance",
+      "goal": "Check the child's attendance",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the menu, select Attendance.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Attendance",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "If you have more than one child, choose the child in Child.",
+          "action": "select",
+          "target": {
+            "label": "Child",
+            "exact": true
+          },
+          "value": "Aarav",
+          "optional": true
+        }
+      ],
+      "outcome": {
+        "expectText": "present",
+        "manualResult": "You see the percentage present, the number of days present, absent and late, and the status of each recent day."
+      }
+    },
+    {
+      "id": "fees",
+      "manualRef": "23. Parent portal § Check a fee invoice and how to pay it",
+      "goal": "Check the open invoice and try to pay it",
+      "requires": ["principal:issue-invoice"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the menu, select Fees.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Under Invoices, find the invoice. Check the amount, the remaining balance and the due date.",
+          "action": "expect",
+          "target": {
+            "text": "Persona UAT term fee {{run}}"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Select Pay (sandbox).",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Pay (sandbox)"
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "In the Pay this invoice? dialog, check the amount, then select Pay now.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Pay now"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Online payment is not available yet",
+        "manualResult": "Proctira shows \"Online payment is not available yet…\" and nothing is paid (from the application code)."
+      }
+    },
+    {
+      "id": "notices",
+      "manualRef": "23. Parent portal § Notices",
+      "goal": "Read the school notices",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Notices in the parent portal menu.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Notices",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Each notice's title, text, channel and date sent",
+          "action": "expect",
+          "target": {
+            "role": "heading",
+            "name": "Notices"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Notices",
+        "manualResult": "Shows school announcements sent to your family."
+      }
+    },
+    {
+      "id": "sign-out",
+      "manualRef": "23. Parent portal § Welcome",
+      "goal": "Sign out of the parent portal",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Signs you out and returns you to the sign-in screen",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign out",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Welcome back",
+        "manualResult": "Signs you out and returns you to the sign-in screen"
+      }
+    }
+  ]
+}
