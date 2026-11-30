@@ -1,6 +1,8 @@
 /**
  * Board marksheet / exam export generators — CSV + structured JSON (PDF-lite).
- * Writes under /opt/cursor/artifacts/sis-board-exports/ (or ARTIFACT_ROOT override).
+ * Writes under SIS_BOARD_EXPORT_DIR. Outside a deployed environment it defaults
+ * to /opt/cursor/artifacts/sis-board-exports/; when deployed it must be set
+ * (PRC-M514, fail closed).
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,6 +10,7 @@ import { join } from 'node:path';
 
 import type { BoardPackDefinition } from './board-pack-registry.js';
 import type { BoardExportCandidate } from './gradebook-repository.js';
+import { configuredArtifactRoot } from './transcript-artifact.js';
 
 export type BoardExportContext = {
   jobId: string;
@@ -35,8 +38,12 @@ export type BoardExportArtifacts = {
   packJson: string;
 };
 
-function defaultArtifactRoot(): string {
-  return process.env.SIS_BOARD_EXPORT_DIR?.trim() || '/opt/cursor/artifacts/sis-board-exports';
+/** Dev/test default only; deployed images cannot write here (PRC-M514). */
+export const DEV_BOARD_EXPORT_DIR = '/opt/cursor/artifacts/sis-board-exports';
+
+/** Board export artifact root: SIS_BOARD_EXPORT_DIR, required when deployed (PRC-M514). */
+export function boardExportArtifactRoot(): string {
+  return configuredArtifactRoot('SIS_BOARD_EXPORT_DIR', DEV_BOARD_EXPORT_DIR);
 }
 
 // PRC-M516 / NEW-g5_academic-005: neutralise spreadsheet formula injection.
@@ -244,7 +251,7 @@ export function buildPdfLiteHtml(ctx: BoardExportContext): string {
 }
 
 export function writeBoardExportArtifacts(ctx: BoardExportContext): BoardExportArtifacts {
-  const root = ctx.artifactRoot ?? defaultArtifactRoot();
+  const root = ctx.artifactRoot ?? boardExportArtifactRoot();
   const artifactDir = join(root, ctx.pack.code, ctx.jobId);
   mkdirSync(artifactDir, { recursive: true });
 

@@ -468,20 +468,33 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     await form.getByLabel('Rupees (e.g. 5000.50)').check();
     await form
       .locator('#recon-csv')
-      .fill(`invoiceNumber,amount\n${invoice.invoiceNumber},999.99\n${missing},12.34`);
+      // CIFIX-SR-4: the ₹500.00 line names the same invoice, but no payment of that amount
+      // was recorded, so it must stay an open exception with no payment attached.
+      .fill(
+        `invoiceNumber,amount\n${invoice.invoiceNumber},999.99\n${invoice.invoiceNumber},500.00\n${missing},12.34`,
+      );
     await form.getByTestId('submit-recon').click();
     await expect(page.getByTestId('recon-summary')).toHaveText(
-      `Imported ${filename} — matched 1, exceptions 1.`,
+      `Imported ${filename} — matched 1, exceptions 2.`,
     );
     await expect(page).toHaveURL(/\/fees\/reconciliation\?batch=[0-9a-f-]{36}$/);
     const batchId = new URL(page.url()).searchParams.get('batch')!;
 
     const batch = page.locator(`[data-testid="recon-batch-row"][data-batch-id="${batchId}"]`);
-    await expect(batch).toContainText(`${filename} · matched 1 · exceptions 1`);
+    await expect(batch).toContainText(`${filename} · matched 1 · exceptions 2`);
+    await expect(page.getByTestId('recon-match-row')).toHaveCount(1);
     await expect(page.getByTestId('recon-match-row')).toContainText(
       `${invoice.invoiceNumber}₹999.99 · matched`,
     );
-    const exception = page.getByTestId('recon-exception-row');
+    await expect(page.getByTestId('recon-exception-row')).toHaveCount(2);
+    const sameInvoice = page
+      .getByTestId('recon-exception-row')
+      .filter({ hasText: `${invoice.invoiceNumber}₹500.00` });
+    await expect(sameInvoice).toContainText(
+      `${invoice.invoiceNumber}₹500.00 · no recorded payment of this amount on the invoice · open`,
+    );
+    await expect(sameInvoice).toHaveAttribute('data-exception-status', 'open');
+    const exception = page.getByTestId('recon-exception-row').filter({ hasText: missing });
     await expect(exception).toContainText(`${missing}₹12.34 · invoice not found · open`);
 
     // Resolve the exception with an audit note.
@@ -492,12 +505,17 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     await expect(exception).toHaveAttribute('data-exception-status', 'ignored');
     await expect(exception.getByTestId('recon-exception-audit')).toContainText(`— ${note}`);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('recon-exception-row')).toContainText(
-      '₹12.34 · invoice not found · ignored',
-    );
-    await expect(page.getByTestId('recon-exception-audit')).toContainText(
+    const reloaded = page.getByTestId('recon-exception-row').filter({ hasText: missing });
+    await expect(reloaded).toContainText('₹12.34 · invoice not found · ignored');
+    await expect(reloaded.getByTestId('recon-exception-audit')).toContainText(
       `by ${admin.sub} — ${note}`,
     );
+    // Resolving the other exception left the same-invoice line open.
+    await expect(
+      page
+        .getByTestId('recon-exception-row')
+        .filter({ hasText: `${invoice.invoiceNumber}₹500.00` }),
+    ).toHaveAttribute('data-exception-status', 'open');
 
     const rows = await send<{ data: Array<Record<string, unknown>> }>(
       request,
@@ -515,6 +533,14 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
           paymentId: paid.receipt.paymentId,
         }),
         expect.objectContaining({
+          invoiceNumber: invoice.invoiceNumber,
+          amountCents: 50_000,
+          matched: false,
+          invoiceId: invoice.id,
+          paymentId: null,
+          exceptionStatus: 'open',
+        }),
+        expect.objectContaining({
           invoiceNumber: missing,
           amountCents: 1_234,
           matched: false,
@@ -524,7 +550,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
         }),
       ]),
     );
-    expect(rows.data).toHaveLength(2);
+    expect(rows.data).toHaveLength(3);
   });
 
   test('/fees/scholarship-netting: the netting form credits a paid disbursement to an invoice', async ({

@@ -4051,6 +4051,9 @@ importers:
       '@proctira/database':
         specifier: workspace:*
         version: link:../../packages/shared/database
+      '@proctira/logging':
+        specifier: workspace:*
+        version: link:../../packages/shared/logging
       '@proctira/queue-abstraction':
         specifier: workspace:*
         version: link:../../packages/shared/queue-abstraction
