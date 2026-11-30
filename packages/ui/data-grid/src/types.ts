@@ -19,6 +19,35 @@ export interface DataGridExportOptions {
   includeHeaders?: boolean;
 }
 
+/**
+ * Every user-facing DataGrid string (PRC-L195). Pass a partial `labels` prop
+ * to translate; unset keys fall back to the English defaults.
+ */
+export interface DataGridLabels {
+  toolbar: string;
+  filterPlaceholder: (header: string) => string;
+  filterAria: (header: string) => string;
+  exportAria: string;
+  exportButton: string;
+  scrollableSuffix: string;
+  sortBy: (header: string) => string;
+  sortedAscending: (header: string) => string;
+  sortedDescending: (header: string) => string;
+  loading: string;
+  error: string;
+  retry: string;
+  empty: string;
+  pagination: string;
+  pageOf: (page: number, pageCount: number) => string;
+  totalRows: (count: number) => string;
+  firstPage: string;
+  previousPage: string;
+  nextPage: string;
+  lastPage: string;
+  rowsPerPage: string;
+  rowsPerPageAria: string;
+}
+
 export interface DataGridColumn<TData> {
   id: string;
   header: string;
@@ -73,12 +102,14 @@ export interface DataGridProps<TData> {
    * `role="alert"` row instead of the empty-state message.
    */
   error?: unknown;
-  /** Message shown for `error`. Defaults to `"Could not load data."` */
+  /** Message shown for `error`. Defaults to `labels.error` (`"Could not load data."`). */
   errorMessage?: string;
   /** When provided with `error`, renders a Retry button in the alert row. */
   onRetry?: () => void;
   /** Accessible label for the data grid */
   ariaLabel: string;
+  /** Translated UI strings; unset keys use the English defaults (PRC-L195). */
+  labels?: Partial<DataGridLabels>;
   /** Additional CSS class name */
   className?: string;
 }

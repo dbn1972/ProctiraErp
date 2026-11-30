@@ -2,7 +2,23 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useId } from 'react';
 
-import type { AreaPickerProps, AreaNode } from './types';
+import type { AreaPickerLabels, AreaPickerProps, AreaNode } from './types';
+
+/** English defaults for every AreaPicker string (PRC-L195). */
+export const DEFAULT_AREA_PICKER_LABELS: AreaPickerLabels = {
+  placeholder: 'Select area...',
+  selectedCount: (count) => `${count} areas selected`,
+  expand: (name) => `Expand ${name}`,
+  collapse: (name) => `Collapse ${name}`,
+  select: (name) => `Select ${name}`,
+  deselect: (name) => `Deselect ${name}`,
+  loadFailed: (name) => `Could not load ${name}.`,
+  retryAria: (name) => `Retry loading ${name}`,
+  retry: 'Retry',
+  search: 'Search areas',
+  searchPlaceholder: 'Search areas...',
+  loading: 'Loading areas...',
+};
 
 /**
  * AreaPicker component for hierarchical tree selection of geographic/administrative areas.
@@ -24,7 +40,7 @@ export function AreaPicker({
   onSelect,
   multiple = false,
   maxDepth,
-  placeholder = 'Select area...',
+  placeholder: placeholderProp,
   disabled = false,
   loading = false,
   onLoadChildren,
@@ -32,7 +48,10 @@ export function AreaPicker({
   ariaLabel,
   className = '',
   searchable = false,
+  labels: labelOverrides,
 }: AreaPickerProps) {
+  const t = useMemo(() => ({ ...DEFAULT_AREA_PICKER_LABELS, ...labelOverrides }), [labelOverrides]);
+  const placeholder = placeholderProp ?? t.placeholder;
   const [isOpen, setIsOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -206,7 +225,7 @@ export function AreaPicker({
           } catch (error) {
             // Surface the failure in-tree (role=alert + retry) instead of an
             // unhandled rejection; keep the node collapsed so retry re-fetches.
-            setLoadErrors((prev) => new Map(prev).set(nodeId, `Could not load ${node.name}.`));
+            setLoadErrors((prev) => new Map(prev).set(nodeId, t.loadFailed(node.name)));
             onLoadError?.(nodeId, error);
             return;
           } finally {
@@ -220,7 +239,7 @@ export function AreaPicker({
       }
       setExpandedIds(newExpanded);
     },
-    [expandedIds, nodeMap, onLoadChildren, onLoadError, getChildren],
+    [expandedIds, nodeMap, onLoadChildren, onLoadError, getChildren, t],
   );
 
   const handleSelect = useCallback(
@@ -313,7 +332,7 @@ export function AreaPicker({
       }
       return placeholder;
     }
-    return `${selectedIds.length} areas selected`;
+    return t.selectedCount(selectedIds.length);
   };
 
   const renderNode = (node: AreaNode, depth: number = 0): React.ReactNode => {
@@ -366,7 +385,7 @@ export function AreaPicker({
               tabIndex={-1}
               onClick={() => void toggleExpand(node.id)}
               className="proctira-area-picker__expand-btn"
-              aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+              aria-label={isExpanded ? t.collapse(node.name) : t.expand(node.name)}
               disabled={disabled}
             >
               {isLoading ? (
@@ -385,7 +404,7 @@ export function AreaPicker({
             onClick={() => handleSelect(node)}
             className={`proctira-area-picker__select-btn ${!isSelectable ? 'proctira-area-picker__select-btn--disabled' : ''}`}
             disabled={disabled || !isSelectable}
-            aria-label={`${isSelected ? 'Deselect' : 'Select'} ${node.name}`}
+            aria-label={isSelected ? t.deselect(node.name) : t.select(node.name)}
           >
             {multiple && (
               <span
@@ -409,10 +428,10 @@ export function AreaPicker({
               type="button"
               onClick={() => void toggleExpand(node.id)}
               className="proctira-area-picker__retry-btn"
-              aria-label={`Retry loading ${node.name}`}
+              aria-label={t.retryAria(node.name)}
               disabled={disabled}
             >
-              Retry
+              {t.retry}
             </button>
           </div>
         )}
@@ -451,7 +470,7 @@ export function AreaPicker({
           {searchable && (
             <div className="proctira-area-picker__search">
               <label htmlFor={searchInputId} className="sr-only">
-                Search areas
+                {t.search}
               </label>
               <input
                 ref={searchInputRef}
@@ -459,15 +478,15 @@ export function AreaPicker({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search areas..."
+                placeholder={t.searchPlaceholder}
                 className="proctira-area-picker__search-input"
-                aria-label="Search areas"
+                aria-label={t.search}
               />
             </div>
           )}
           {loading ? (
             <div className="proctira-area-picker__loading" aria-live="polite">
-              Loading areas...
+              {t.loading}
             </div>
           ) : (
             <ul role="tree" className="proctira-area-picker__tree" aria-label={ariaLabel}>

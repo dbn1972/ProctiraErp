@@ -1,4 +1,4 @@
-export { DataGrid } from './DataGrid';
+export { DataGrid, DEFAULT_DATA_GRID_LABELS } from './DataGrid';
 export type {
   DataGridProps,
   DataGridColumn,
@@ -6,4 +6,5 @@ export type {
   FilterState,
   PaginationState,
   DataGridExportOptions,
+  DataGridLabels,
 } from './types';
