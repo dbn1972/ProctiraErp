@@ -19,7 +19,18 @@ import {
   TableRow,
 } from '@proctira/ui/components';
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
-import { listReportRuns, listReportSchedules, listReportTemplates } from '@/lib/reports/api';
+import {
+  listReportRunsPage,
+  listReportSchedules,
+  listReportTemplates,
+  REPORT_RUNS_PAGE_SIZE,
+} from '@/lib/reports/api';
+import {
+  buildHref,
+  PlatformPagination,
+  readParam,
+  type SearchParams,
+} from '@/components/platform/PlatformSurfaceState';
 import { humanizeStatus } from '@/lib/status-label';
 
 import { ReportScheduleForm } from './schedule-form';
@@ -29,15 +40,22 @@ import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ReportSchedulesPage() {
+export default async function ReportSchedulesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+} = {}) {
   // A-batch: check before any report read.
   if (!(await hasDashboardDomainRouteAccess('reports', '/reports'))) {
     return <RouteAccessDenied />;
   }
-  const [{ schedules, source }, { templates }, { runs }] = await Promise.all([
+  // PRC-L143: the run history is read one server-side page at a time.
+  const rawRunsPage = Number(readParam((await searchParams) ?? {}, 'runsPage'));
+  const runsPage = Number.isInteger(rawRunsPage) && rawRunsPage >= 1 ? rawRunsPage : 1;
+  const [{ schedules, source }, { templates }, { runs, meta: runsMeta }] = await Promise.all([
     listReportSchedules(),
     listReportTemplates(),
-    listReportRuns(),
+    listReportRunsPage({ page: runsPage, pageSize: REPORT_RUNS_PAGE_SIZE }),
   ]);
 
   return (
@@ -118,7 +136,7 @@ export default async function ReportSchedulesPage() {
           <CardDescription>Manual and scheduled catalogue runs for this tenant.</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          {runs.length === 0 ? (
+          {runsMeta.totalItems === 0 ? (
             <p className="px-6 py-10 text-center text-sm text-muted-foreground">No runs yet.</p>
           ) : (
             <Table aria-label="Report run history">
@@ -150,6 +168,15 @@ export default async function ReportSchedulesPage() {
               </TableBody>
             </Table>
           )}
+          {runsMeta.totalItems > 0 ? (
+            <div className="border-t px-4 py-3">
+              <PlatformPagination
+                meta={runsMeta}
+                hrefFor={(p) => buildHref('/reports/schedules', { runsPage: p })}
+                itemLabel="report runs"
+              />
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </section>

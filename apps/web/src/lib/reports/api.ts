@@ -151,6 +151,38 @@ export async function listReportRuns(templateId?: string): Promise<{
   return { runs: [], source: 'scaffold' };
 }
 
+/** Rows per page of the tenant run history (PRC-L143). */
+export const REPORT_RUNS_PAGE_SIZE = 25;
+
+/**
+ * PRC-L143: one page of the tenant's run history. The gateway counts and pages only
+ * runs the caller is entitled to, so `meta.totalItems` never includes a hidden run.
+ */
+export async function listReportRunsPage(query: { page: number; pageSize?: number }): Promise<{
+  runs: ReportRun[];
+  meta: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  source: ScaffoldDataSource;
+}> {
+  const page = Math.max(1, Math.floor(query.page) || 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? REPORT_RUNS_PAGE_SIZE));
+  const result = await gatewayFetch<{
+    data: ReportRun[];
+    meta?: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  }>(`/reports/runs?page=${page}&pageSize=${pageSize}`, {
+    throwOnError: false,
+    next: { revalidate: 0 },
+  });
+  if (result.ok) {
+    const runs = (Array.isArray(result.data?.data) ? result.data.data : []).map(withWebDownload);
+    return {
+      runs,
+      meta: result.data?.meta ?? { page, pageSize, totalItems: runs.length, totalPages: 1 },
+      source: 'gateway',
+    };
+  }
+  return { runs: [], meta: { page, pageSize, totalItems: 0, totalPages: 0 }, source: 'scaffold' };
+}
+
 export async function generateReport(input: GenerateReportInput): Promise<{
   run: ReportRun | null;
   source: ScaffoldDataSource;
