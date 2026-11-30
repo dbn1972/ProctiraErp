@@ -32,12 +32,12 @@ is no `tenant_id` label by design (W1-SEC-07), so journey SLOs are platform-wide
 
 ## Journeys
 
-| Journey | Routes (`route` label, api-gateway) | Availability SLO | Latency SLO (p95) | Error budget (30d) |
-| --- | --- | --- | --- | --- |
-| Login | `/api/v1/auth/{login,callback,password,password/mfa,ticket,refresh}` (all methods) | 99.9% | < 1 s | 0.1% of requests, about 43 min of full outage |
-| Attendance write | `POST\|PUT\|PATCH\|DELETE /api/v1/attendance/**` except `/api/v1/attendance/reports/**` | 99.5% | < 1 s | 0.5%, about 3.6 h |
-| Fees payment | `POST /api/v1/fees/payments`, `POST /api/v1/fees/invoices/:id/pay`, `POST /api/v1/parent-portal/fees/invoices/:id/pay` | 99.9% | < 2 s | 0.1%, about 43 min |
-| Report cards read | `GET /api/v1/report-cards/jobs/**`, `GET /api/v1/gradebook/report-cards[/**]` | 99.5% | < 3 s | 0.5%, about 3.6 h |
+| Journey           | Routes (`route` label, api-gateway)                                                                                    | Availability SLO | Latency SLO (p95) | Error budget (30d)                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------- | --------------------------------------------- |
+| Login             | `/api/v1/auth/{login,callback,password,password/mfa,ticket,refresh}` (all methods)                                     | 99.9%            | < 1 s             | 0.1% of requests, about 43 min of full outage |
+| Attendance write  | `POST\|PUT\|PATCH\|DELETE /api/v1/attendance/**` except `/api/v1/attendance/reports/**`                                | 99.5%            | < 1 s             | 0.5%, about 3.6 h                             |
+| Fees payment      | `POST /api/v1/fees/payments`, `POST /api/v1/fees/invoices/:id/pay`, `POST /api/v1/parent-portal/fees/invoices/:id/pay` | 99.9%            | < 2 s             | 0.1%, about 43 min                            |
+| Report cards read | `GET /api/v1/report-cards/jobs/**`, `GET /api/v1/gradebook/report-cards[/**]`                                          | 99.5%            | < 3 s             | 0.5%, about 3.6 h                             |
 
 Where the routes come from:
 
@@ -88,11 +88,11 @@ act on, fix the cause or relax the target, and record the change here.
 
 For each journey `<j>` in `login`, `attendance`, `fees_payment`, `report_cards`:
 
-| Rule | Meaning |
-| --- | --- |
+| Rule                                                               | Meaning                                                     |
+| ------------------------------------------------------------------ | ----------------------------------------------------------- |
 | `journey:<j>:error_ratio:rate5m`, `:rate30m`, `:rate1h`, `:rate6h` | 5xx ÷ all requests on the journey's routes over that window |
-| `journey:<j>:requests:rate1h` | Requests per second on the journey's routes over 1 h |
-| `journey:<j>:latency_p95:rate5m` | p95 latency in seconds over 5 m |
+| `journey:<j>:requests:rate1h`                                      | Requests per second on the journey's routes over 1 h        |
+| `journey:<j>:latency_p95:rate5m`                                   | p95 latency in seconds over 5 m                             |
 
 Each series carries `journey` = `login`, `attendance`, `fees-payment` or `report-cards`.
 The denominators use `clamp_min(..., 1e-9)`, so a journey with no traffic records an
@@ -103,11 +103,11 @@ error ratio of 0 instead of NaN.
 Multi-window, multi-burn-rate alerts (Google SRE Workbook, chapter 5). Budget `B` is
 `1 − SLO` (0.001 for 99.9%, 0.005 for 99.5%).
 
-| Alert | Condition | for | Severity | Meaning |
-| --- | --- | --- | --- | --- |
-| `<J>JourneyBurnRateFast` | error ratio > 14.4·B on 5m **and** 1h, and ≥ 60 requests in the last hour | 2m | critical | 2% of the 30-day budget spent in 1 h; budget gone in about 2 days |
-| `<J>JourneyBurnRateSlow` | error ratio > 6·B on 30m **and** 6h | 15m | warning | 5% of the budget spent in 6 h; budget gone in about 5 days |
-| `<J>JourneyLatencyHigh` | p95 over 5m above the latency SLO | 15m | warning | The journey is slow enough that users notice |
+| Alert                    | Condition                                                                 | for | Severity | Meaning                                                           |
+| ------------------------ | ------------------------------------------------------------------------- | --- | -------- | ----------------------------------------------------------------- |
+| `<J>JourneyBurnRateFast` | error ratio > 14.4·B on 5m **and** 1h, and ≥ 60 requests in the last hour | 2m  | critical | 2% of the 30-day budget spent in 1 h; budget gone in about 2 days |
+| `<J>JourneyBurnRateSlow` | error ratio > 6·B on 30m **and** 6h                                       | 15m | warning  | 5% of the budget spent in 6 h; budget gone in about 5 days        |
+| `<J>JourneyLatencyHigh`  | p95 over 5m above the latency SLO                                         | 15m | warning  | The journey is slow enough that users notice                      |
 
 `<J>` is `Login`, `Attendance`, `FeesPayment` or `ReportCards`, so there are 12 alerts.
 The 60-requests-per-hour floor on the fast alert stops one failed request at night

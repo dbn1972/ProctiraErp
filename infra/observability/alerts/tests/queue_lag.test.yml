@@ -11,9 +11,9 @@ tests:
     input_series:
       - series: 'up{job="api-gateway",service="api-gateway"}'
         values: '1x40'
-      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="report-card.generate"}'
+      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="tenant.*.report-card.generate"}'
         values: '1500x40'
-      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="notification.send"}'
+      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="tenant.*.exam.document.generate"}'
         values: '200x40'
       - series: 'queue_delivery_failures_total{job="api-gateway",service="api-gateway",disposition="retry",type="report-card.generate"}'
         values: '0+2x40'
@@ -29,11 +29,11 @@ tests:
               team: ops
               slo: queue_lag
               service: api-gateway
-              topic: report-card.generate
+              topic: 'tenant.*.report-card.generate'
             exp_annotations:
-              summary: 'api-gateway queue report-card.generate has more than 1000 waiting messages'
+              summary: 'api-gateway queue tenant.*.report-card.generate has more than 1000 waiting messages'
               description: |
-                api-gateway reports 1500 ready messages on report-card.generate
+                api-gateway reports 1500 ready messages on tenant.*.report-card.generate
                 for more than 10 minutes. Consumers are slow, stuck or under-scaled.
               runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueLagHigh.md'
               dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
@@ -50,7 +50,7 @@ tests:
   # Lag 6000 for 10m: critical (and high) fire.
   - interval: 1m
     input_series:
-      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="report-card.generate"}'
+      - series: 'slo_queue_lag_messages{job="api-gateway",service="api-gateway",topic="tenant.*.report-card.generate"}'
         values: '6000x30'
     alert_rule_test:
       - eval_time: 15m
@@ -61,11 +61,11 @@ tests:
               team: ops
               slo: queue_lag
               service: api-gateway
-              topic: report-card.generate
+              topic: 'tenant.*.report-card.generate'
             exp_annotations:
-              summary: 'api-gateway queue report-card.generate has more than 5000 waiting messages'
+              summary: 'api-gateway queue tenant.*.report-card.generate has more than 5000 waiting messages'
               description: |
-                api-gateway reports 6000 ready messages on report-card.generate
+                api-gateway reports 6000 ready messages on tenant.*.report-card.generate
                 for more than 10 minutes. Work such as report card generation or
                 notifications is badly delayed. Page on-call.
               runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueLagCritical.md'

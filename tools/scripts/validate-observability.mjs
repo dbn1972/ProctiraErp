@@ -58,8 +58,12 @@ const expectedAlertGroups = {
     'AuthLoginJourneyErrorBudgetBurn',
     'AuthAuditWriteFailing',
   ],
-  'infra/observability/alerts/journeys.yml': ['Login', 'Attendance', 'FeesPayment', 'ReportCards']
-    .flatMap((j) => ['BurnRateFast', 'BurnRateSlow', 'LatencyHigh'].map((s) => `${j}Journey${s}`)),
+  'infra/observability/alerts/journeys.yml': [
+    'Login',
+    'Attendance',
+    'FeesPayment',
+    'ReportCards',
+  ].flatMap((j) => ['BurnRateFast', 'BurnRateSlow', 'LatencyHigh'].map((s) => `${j}Journey${s}`)),
 };
 
 async function loadYaml() {
