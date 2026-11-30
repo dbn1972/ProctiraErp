@@ -513,6 +513,27 @@ export class GradebookService {
     return this.repo.createCreditRule(row);
   }
 
+  /**
+   * PRC-M515: a letter grade must be a band label on one of the tenant's grading scales
+   * when the tenant has configured any. With no scale bands the free-text behaviour is
+   * kept (no default rule is invented).
+   */
+  private async assertLetterGradeOnTenantScale(
+    tenantId: string,
+    letterGrade: string,
+  ): Promise<void> {
+    const scales = await this.repo.listGradingScales(tenantId);
+    const labels = new Set(
+      scales.flatMap((scale) => scale.bands.map((band) => band.label.trim().toLowerCase())),
+    );
+    if (labels.size === 0) return;
+    if (!labels.has(letterGrade.trim().toLowerCase())) {
+      throw new ValidationError(
+        `letterGrade ${letterGrade} is not a band on this school's grading scales`,
+      );
+    }
+  }
+
   async upsertGradeEntry(
     tenantId: string,
     input: UpsertGradeEntryInput,
@@ -521,6 +542,7 @@ export class GradebookService {
     if (input.numericScore == null && !input.letterGrade) {
       throw new ValidationError('numericScore or letterGrade is required');
     }
+    if (input.letterGrade) await this.assertLetterGradeOnTenantScale(tenantId, input.letterGrade);
     if (user) {
       // PRC-H066: sectionId required; teacher must teach it; student must be enrolled in it.
       await this.assertGradeWriteScope(

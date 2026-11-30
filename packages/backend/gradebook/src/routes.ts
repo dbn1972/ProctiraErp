@@ -8,7 +8,7 @@
  * - Official transcript issue (versioned, immutable prior versions)
  */
 import { AppError } from '@proctira/common';
-import { validate } from '@proctira/validation';
+import { resolveOptInPagination, sliceToPage, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { isGradePublished, isGradeWorkflowAction } from './grade-workflow.js';
@@ -266,6 +266,15 @@ export async function registerGradebookRoutes(
     // published grades. Non-staff, non-portal callers are denied.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
     if (scope.kind === 'denied') return;
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid') {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid pagination parameters',
+        statusCode: 400,
+        errors: paging.errors,
+      });
+    }
     try {
       const query = request.query as { sectionId?: string; studentId?: string };
       if (scope.kind === 'self') {
@@ -282,6 +291,9 @@ export async function registerGradebookRoutes(
         scope.kind === 'self'
           ? rows.filter((row) => isGradePublished(row.metadata, row.publishedAt))
           : rows;
+      // PRC-M515: page only on request, after the visibility filter; an unpaged
+      // request still returns every entry in the frozen { data } shape.
+      if (paging.paged) return reply.send(sliceToPage(visible, paging.page, paging.pageSize));
       return reply.send({ data: visible });
     } catch (error) {
       return sendDomainError(reply, error);
