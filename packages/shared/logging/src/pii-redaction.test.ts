@@ -102,6 +102,15 @@ describe('redactLogFields (console adapters)', () => {
     expect(out['self']).toBe('[Circular]');
   });
 
+  it('review N-4: an object referenced twice without a cycle is printed both times', () => {
+    const shared = { classId: 'c-1', phone: '+919800000001' };
+    const out = redactLogFields({ from: shared, to: shared, list: [shared, shared] });
+    const expected = { classId: 'c-1', phone: REDACTED };
+    expect(out['from']).toEqual(expected);
+    expect(out['to']).toEqual(expected);
+    expect(out['list']).toEqual([expected, expected]);
+  });
+
   it('leaves non-plain values (Error, Date) untouched', () => {
     const err = new Error('boom');
     const when = new Date(0);

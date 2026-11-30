@@ -85,7 +85,9 @@ function redactValue(value: unknown, depth: number, seen: WeakSet<object>): unkn
     if (seen.has(value)) return '[Circular]';
     if (depth >= MAX_DEPTH) return '[Truncated]';
     seen.add(value);
-    return value.map((item) => redactValue(item, depth + 1, seen));
+    const items = value.map((item) => redactValue(item, depth + 1, seen));
+    seen.delete(value);
+    return items;
   }
   if (isPlainObject(value)) {
     if (seen.has(value)) return '[Circular]';
@@ -95,6 +97,9 @@ function redactValue(value: unknown, depth: number, seen: WeakSet<object>): unkn
     for (const [key, inner] of Object.entries(value)) {
       out[key] = REDACT_KEYS.has(key) ? REDACTED : redactValue(inner, depth + 1, seen);
     }
+    // `seen` holds only the ancestors of the current node, so an object that
+    // is referenced twice without a cycle is printed both times (review N-4).
+    seen.delete(value);
     return out;
   }
   return value;
