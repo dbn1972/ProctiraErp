@@ -20,6 +20,7 @@
     "@proctira/backend-examination": "workspace:*",
     "@proctira/common": "workspace:*",
     "@proctira/database": "workspace:*",
+    "@proctira/logging": "workspace:*",
     "@proctira/queue-abstraction": "workspace:*"
   },
   "devDependencies": {
