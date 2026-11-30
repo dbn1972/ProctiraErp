@@ -6,12 +6,13 @@
  * ExternalSecret and its Secret were pruned on an image-tag rollback).
  *
  * Run with: node --test tools/scripts/deploy-service-helm.test.mjs
- * Failing-first: ROLLBACK_WORKFLOW=<old rollback.yml> runs the wiring test
- * against another copy of the workflow.
+ * Failing-first: ROLLBACK_WORKFLOW=<old rollback.yml> runs the wiring and the
+ * cosign-failure behaviour tests against another copy of the workflow.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -163,6 +164,97 @@ test('rollback.yml image-tag rollback keeps externalSecret.enabled=true (via the
   );
   assert.ok(lines.some((l) => l.includes('bash tools/scripts/deploy-service-helm.sh rollback')));
   assert.ok(lines.some((l) => l.includes('bash tools/scripts/deploy-platform-helm.sh rollback')));
+});
+/**
+ * PRC-M513 behaviour: run rollback.yml's "Plan / execute rollback" script with
+ * DRY_RUN=false and stubbed docker/cosign/helm/kubectl on PATH. A failing
+ * `cosign verify` must stop the job before any helm call. The old script
+ * called verify_image inside `$(...)`, where bash drops errexit, so the
+ * failure was swallowed and the unverified image was rolled out.
+ */
+function runRollbackStep(env) {
+  const wf = loadWorkflow(readFileSync(rollbackPath, 'utf8'), rollbackPath);
+  const step = Object.values(wf.jobs)
+    .flatMap((j) => j.steps ?? [])
+    .find((s) => s.name === 'Plan / execute rollback');
+  assert.ok(step?.run, 'rollback.yml has a "Plan / execute rollback" run step');
+  const dir = mkdtempSync(join(tmpdir(), 'rollback-step-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const log = join(dir, 'calls.log');
+  writeFileSync(log, '');
+  const stub = (name, body) => {
+    writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  stub('docker', `printf '"%s"\\n' '${DIGEST}'`);
+  stub('cosign', `echo "cosign $*" >> '${log}'; exit "\${COSIGN_STUB_STATUS:-0}"`);
+  stub('helm', `echo "helm $*" >> '${log}'`);
+  stub('kubectl', `echo "kubectl $*" >> '${log}'`);
+  const script = join(dir, 'step.sh');
+  writeFileSync(script, step.run);
+  const summary = join(dir, 'summary.md');
+  writeFileSync(summary, '');
+  // GitHub's `shell: bash` invocation.
+  const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      GITHUB_STEP_SUMMARY: summary,
+      GITHUB_REPOSITORY: 'dbn1972/ProctiraErp',
+      ENVIRONMENT: 'production',
+      SERVICES: 'api-gateway',
+      PLATFORM: 'false',
+      REVISION: '',
+      IMAGE_TAG: 'prev1234-20261101000000',
+      DRY_RUN: 'false',
+      REGISTRY: 'ghcr.io',
+      IMAGE_NAMESPACE: 'dbn1972',
+      EXTERNAL_SECRET_STORE: 'proctira-aws-sm',
+      PLATFORM_EXISTING_SECRET: 'proctira-platform-runtime',
+      ...env,
+    },
+  });
+  const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  const summaryText = readFileSync(summary, 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  return { ...res, calls, summaryText };
+}
+test('rollback.yml image-tag rollback stops when cosign verify fails (no helm call)', () => {
+  const res = runRollbackStep({ COSIGN_STUB_STATUS: '1' });
+  assert.ok(
+    res.calls.some((c) => c.startsWith('cosign verify')),
+    `cosign verify ran: ${res.calls}`,
+  );
+  assert.notEqual(res.status, 0, 'a failed signature check must fail the step');
+  assert.deepEqual(
+    res.calls.filter((c) => /^(helm|kubectl) /.test(c)),
+    [],
+    'no helm/kubectl call after a failed cosign verify',
+  );
+  assert.doesNotMatch(res.summaryText, /^verified /m, 'summary must not claim verified');
+});
+test('rollback.yml platform image-tag rollback stops when cosign verify fails', () => {
+  const res = runRollbackStep({ COSIGN_STUB_STATUS: '1', SERVICES: '', PLATFORM: 'true' });
+  assert.notEqual(res.status, 0);
+  assert.deepEqual(
+    res.calls.filter((c) => /^(helm|kubectl) /.test(c)),
+    [],
+  );
+});
+test('rollback.yml image-tag rollback deploys the verified digest when cosign verify passes', () => {
+  const res = runRollbackStep({ COSIGN_STUB_STATUS: '0' });
+  assert.equal(res.status, 0, res.stderr);
+  const helm = res.calls.filter((c) => c.startsWith('helm '));
+  assert.equal(helm.length, 1, res.calls.join('\n'));
+  assert.match(helm[0], /^helm upgrade --install proctira-api-gateway /);
+  assert.ok(helm[0].includes(`image.digest=${DIGEST}`), helm[0]);
+  assert.ok(helm[0].includes('externalSecret.enabled=true'), helm[0]);
+  assert.match(
+    res.summaryText,
+    new RegExp(`^verified ghcr.io/dbn1972/proctira/api-gateway@${DIGEST}$`, 'm'),
+  );
 });
 test('deploy.yml deploy job calls the same script', () => {
   const wf = loadWorkflow(readFileSync(deployPath, 'utf8'), deployPath);

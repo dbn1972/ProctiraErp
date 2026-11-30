@@ -158,9 +158,14 @@ jobs:
 
           # PRC-M513: resolve the tag to a digest and verify its keyless
           # signature (release.yml / deploy.yml identity) before any rollout.
-          # Prints the verified digest. Dry runs only plan the check.
+          # Sets VERIFIED_DIGEST (empty on a dry run, which only plans the
+          # check). Call it directly, never inside $(...): bash drops errexit
+          # in command substitution, which swallowed a failed verify. The
+          # explicit `|| exit 1` keeps it fail-closed either way.
+          VERIFIED_DIGEST=""
           verify_image() {
             local repository="$1" digest
+            VERIFIED_DIGEST=""
             if [ "${DRY_RUN}" = "1" ]; then
               echo "[plan] cosign verify ${repository}:${IMAGE_TAG}" >&2
               return 0
@@ -174,9 +179,12 @@ jobs:
             cosign verify \
               --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${repository}@${digest}" > /dev/null
+              "${repository}@${digest}" > /dev/null || {
+              echo "::error::cosign verify failed for ${repository}@${digest}; refusing rollback" >&2
+              exit 1
+            }
             echo "verified ${repository}@${digest}" >> "$GITHUB_STEP_SUMMARY"
-            printf '%s' "${digest}"
+            VERIFIED_DIGEST="${digest}"
           }
 
           # Dry run: the scripts print their helm argv (DRY_RUN=1) into the
@@ -220,7 +228,8 @@ jobs:
                 exit 1
               fi
               for IMG in etl-worker exam-document-worker dr-tools; do
-                verify_image "$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$IMG")" > /dev/null
+                IMG_REPOSITORY="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$IMG")"
+                verify_image "${IMG_REPOSITORY}"
               done
               plan_or_apply bash tools/scripts/deploy-platform-helm.sh upgrade
             else
@@ -267,8 +276,8 @@ jobs:
 
             if [ -n "${IMAGE_TAG}" ]; then
               IMAGE_REPOSITORY="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$SERVICE")"
-              IMAGE_DIGEST="$(verify_image "${IMAGE_REPOSITORY}")"
-              IMAGE_REPOSITORY="${IMAGE_REPOSITORY}" IMAGE_DIGEST="${IMAGE_DIGEST}" \
+              verify_image "${IMAGE_REPOSITORY}"
+              IMAGE_REPOSITORY="${IMAGE_REPOSITORY}" IMAGE_DIGEST="${VERIFIED_DIGEST}" \
                 plan_or_apply bash tools/scripts/deploy-service-helm.sh upgrade "${SERVICE}"
             else
               REVISION="${REVISION:-0}" \
