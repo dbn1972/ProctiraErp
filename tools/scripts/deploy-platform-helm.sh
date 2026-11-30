@@ -109,6 +109,18 @@ VALUE_ARGS=(
   --set developerPortal.enabled=false
 )
 
+# Optional extra values files (colon-separated), applied after the overlays
+# above; used only by the production rehearsal (workers off, local PVC).
+# The --set pins above still win over any file.
+if [[ -n "${PLATFORM_EXTRA_VALUES_FILES:-}" ]]; then
+  IFS=':' read -ra EXTRA <<<"$PLATFORM_EXTRA_VALUES_FILES"
+  for f in "${EXTRA[@]}"; do
+    [[ -n "$f" ]] || continue
+    [[ -f "$f" ]] || die "PLATFORM_EXTRA_VALUES_FILES entry not found: ${f}"
+    VALUE_ARGS+=(--values "$f")
+  done
+fi
+
 if [[ "$MODE" == "template" ]]; then
   run "$HELM" template "$RELEASE" "$CHART" "${VALUE_ARGS[@]}"
 fi

@@ -1,0 +1,79 @@
+# =============================================================================
+# Production release rehearsal — datastore overlay (Track 5, throwaway only)
+# =============================================================================
+# Third file on top of the root docker-compose.yml and the single-node
+# production overlay. Runs ONLY the datastores the Kubernetes rehearsal needs
+# (postgres, redis, rabbitmq, minio, keycloak + its one-shot DB init); the
+# application runs in the kind cluster proctira-prodrehearsal and reaches these
+# containers over the compose network (tools/scripts/prod-rehearsal/kind-up.sh).
+#
+# Always driven by tools/scripts/prod-rehearsal/lib.sh, which pins the project
+# name and refuses anything else:
+#   docker compose -p proctira-prodrehearsal \
+#     -f docker-compose.yml \
+#     -f infrastructure/docker/docker-compose.production.yml \
+#     -f infrastructure/prod-rehearsal/docker-compose.prodrehearsal.yml \
+#     --env-file <task>/rehearsal/secrets/compose.env up -d postgres redis rabbitmq minio keycloak
+#
+# Host ports: 127.0.0.1 only, 35500-35509. Nothing restarts on its own.
+# App services and Kafka are parked behind the `rehearsal-off` profile.
+# =============================================================================
+
+x-rehearsal: &rehearsal
+  restart: 'no'
+  labels:
+    com.proctira.prodrehearsal: 'true'
+
+services:
+  postgres:
+    <<: *rehearsal
+    ports: !override
+      - '127.0.0.1:35500:5432'
+
+  redis:
+    <<: *rehearsal
+    ports: !override
+      - '127.0.0.1:35501:6379'
+
+  rabbitmq:
+    <<: *rehearsal
+    ports: !override
+      - '127.0.0.1:35502:5672'
+
+  minio:
+    <<: *rehearsal
+    ports: !override
+      - '127.0.0.1:35503:9000'
+
+  keycloak-db-init:
+    <<: *rehearsal
+
+  keycloak:
+    <<: *rehearsal
+    ports: !override
+      - '127.0.0.1:35505:8080'
+
+  # Not part of the rehearsal (QUEUE_BACKEND=rabbitmq; t08 showed the gateway
+  # boots without Kafka). Parked so `up` never starts them.
+  kafka:
+    profiles: ['rehearsal-off']
+  kafka-topics-init:
+    profiles: ['rehearsal-off']
+  api-gateway:
+    profiles: ['rehearsal-off']
+  etl-worker:
+    profiles: ['rehearsal-off']
+  exam-document-worker:
+    profiles: ['rehearsal-off']
+  web:
+    profiles: ['rehearsal-off']
+  registration-portal:
+    profiles: ['rehearsal-off']
+  public-website:
+    profiles: ['rehearsal-off']
+  admin-console:
+    profiles: ['rehearsal-off']
+  developer-portal:
+    profiles: ['rehearsal-off']
+  install-wizard:
+    profiles: ['rehearsal-off']

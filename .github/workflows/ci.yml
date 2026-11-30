@@ -1808,6 +1808,7 @@ jobs:
           node --test
           tools/scripts/deploy-service-helm.test.mjs
           tools/scripts/require-same-sha-ci.test.mjs
+          tools/scripts/prod-rehearsal/probe.test.mjs
 
       - name: Unit-test AST-backed runtime DDL gate
         run: node --test tools/scripts/check-no-runtime-ddl.test.mjs

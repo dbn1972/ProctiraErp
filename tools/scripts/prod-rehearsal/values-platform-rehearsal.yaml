@@ -1,0 +1,29 @@
+# =============================================================================
+# proctira-platform overlay for the production rehearsal (phase R2 only).
+# Applied by tools/scripts/deploy-platform-helm.sh through
+# PLATFORM_EXTRA_VALUES_FILES after values-production.yaml and
+# values-workers-only.yaml. Only the pg-backup CronJob is on: the workers and
+# the PHI retention CronJob are off, the backup writes to a local-path PVC and
+# is age-encrypted; offsite upload is off (no S3 in the rehearsal — the
+# production offsite bucket is an owner input, PRC-M624).
+# =============================================================================
+etlWorker:
+  enabled: false
+examDocumentWorker:
+  enabled: false
+dr:
+  enabled: true
+  backup:
+    enabled: true
+    schedule: '0 2 * * *'
+    activeDeadlineSeconds: 1800
+    storage:
+      size: 5Gi
+      storageClassName: standard
+    encrypt:
+      enabled: true
+    offsite:
+      enabled: false
+      uri: ''
+  phiRetention:
+    enabled: false

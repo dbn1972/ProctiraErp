@@ -1,0 +1,67 @@
+# =============================================================================
+# Thin-chart (infrastructure/helm/proctira-service) overlay for the production
+# rehearsal only. Applied AFTER values-production.yaml by
+# tools/scripts/deploy-service-helm.sh (EXTRA_VALUES_FILES), so the release keeps
+# production's shape: RollingUpdate maxUnavailable 0, probes, PDB, NetworkPolicy,
+# ExternalSecret. What changes for a one-node kind cluster:
+#   - 2 replicas, HPA off, small resources
+#   - PDB minAvailable 1 (2 would block every voluntary eviction on 2 replicas)
+#   - NetworkPolicy stays on; run.sh adds a generated values file with
+#     networkPolicy.egressCIDRs/extraIngress for the compose and kind subnets
+#   - images come from the kind node (loaded by images.sh), never pulled
+#   - non-secret rehearsal env (sandbox providers, local KMS/PHI stubs); secret
+#     values come only from the fake ClusterSecretStore and the generated
+#     values file under the task folder's rehearsal/secrets/ (never the repo)
+# =============================================================================
+replicaCount: 2
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: '1'
+    memory: 1Gi
+image:
+  pullPolicy: Never
+topologySpreadConstraints: []
+networkPolicy:
+  enabled: true
+  ingressNamespaces: []
+gatewayAuth:
+  keycloakIssuer: http://keycloak:8080/realms/proctira
+  keycloakClientId: proctira-gateway
+  keycloakRealm: proctira
+  keycloakRedirectUri: http://127.0.0.1:35600/api/v1/auth/callback
+  webUrl: http://127.0.0.1:35601
+env:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  QUEUE_BACKEND: rabbitmq
+  # Rehearsal has no provider keys (owner input); production keeps them off.
+  ALLOW_SANDBOX_PROVIDERS: '1'
+  PROVIDER_MODE: sandbox
+  CORS_ORIGINS: http://127.0.0.1:35601
+  TRUSTED_PROXY_CIDRS: 10.244.0.0/16
+  KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/proctira/protocol/openid-connect/certs
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: ap-south-1
+  S3_BUCKET: proctira
+  S3_FORCE_PATH_STYLE: 'true'
+  TENANT_BASE_DOMAIN: proctira.localhost
+  TENANT_FALLBACK_SLUG: india
+  GATEWAY_URL: http://proctira-api-gateway:80
+  AUTH_SERVICE_URL: http://proctira-api-gateway:80
+  NEXT_PUBLIC_API_URL: http://127.0.0.1:35600
+  PHI_ENVELOPE_PROVIDER: local-stub
+  ALLOW_PHI_KMS_STUB: '1'
+  PHI_KMS_KEY_ID: alias/proctira-rehearsal-phi-stub
+  WEBHOOK_SIGNING_KMS_CLIENT: local-stub
+  ALLOW_WEBHOOK_KMS_STUB: '1'
+  TRANSCRIPT_SIGNING_KMS_KEY_REF: env:TRANSCRIPT_SIGNING_SECRET
+  TRANSCRIPT_SIGNING_KEY_ID: rehearsal-transcript-1
+  RATE_LIMIT_MAX_REQUESTS: '6000'
