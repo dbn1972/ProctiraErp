@@ -212,10 +212,13 @@ Every service has `restart: unless-stopped` (from `docker-compose.yml`) and `doc
 - Schedule: `proctira-uatenv-backup.timer` (systemd user timer), daily at 02:30 server time with up to 10 minutes of random delay; missed runs catch up at boot. A user unit cannot order itself after the system `docker.service`, so `uatenv-backup.sh` waits up to 10 minutes (`UATENV_BACKUP_WAIT`) for `pg_isready` on `127.0.0.1:29010` before dumping.
 - What: `tools/scripts/pg-backup.sh` dumps database `proctira` as `proctira_backup` (custom format); `pg_dump` dumps database `keycloak` as its owner.
 - Encryption: gpg to the local key `proctira-uatenv-backup@localhost` in `secrets/gnupg` (`BACKUP_ENCRYPT=1`, so no plaintext dump is kept). Amazon Linux 2023 ships `gnupg2-minimal`, which has no `gpg-agent` (no key generation or decryption) and no `--trust-model` (used by `tools/scripts/backup-crypto.sh`). Without sudo, the scripts take `gpg` and `gpg-agent` from the signed `gnupg2` package of the same version (`dnf download`, `rpm -K` must report `digests signatures OK`) into `runtime/bin/` and point the keyring at that agent.
-- Where: `backups/proctira-<ts>.dump.gpg` and `backups/keycloak-<ts>.dump.gpg`, mode 600.
+- What, secrets: `MINIO_KMS_SECRET_KEY` from `secrets/uatenv.env`, the only secret whose loss destroys data (MinIO objects written with server-side encryption cannot be read without it). The value goes to gpg on stdin.
+- Where: `backups/proctira-<ts>.dump.gpg`, `backups/keycloak-<ts>.dump.gpg` and `backups/secrets-<ts>.env.gpg`, mode 600.
 - Retention: 7 days (`BACKUP_RETENTION_DAYS=7`).
 - Log: `runtime/logs/backup-nightly.log`.
 - Restore drill: `uatenv-restore-drill.sh` restores the newest dump into a scratch database `proctira_restore_drill_<ts>` with `tools/scripts/pg-restore.sh`, compares row counts with the source, writes `evidence/restore-drill-<ts>.json` and drops the scratch database.
+
+- Restoring the MinIO KMS key (ENV-MINIO-KMS): on a rebuilt host, or if `secrets/uatenv.env` is lost, put the key back before the MinIO container starts, then run `uatenv-secrets.sh`, which keeps an existing key and never regenerates it. Decrypt the newest `backups/secrets-<ts>.env.gpg` with the backup key and append its single `MINIO_KMS_SECRET_KEY=` line to `secrets/uatenv.env` (mode 600), for example `gpg --batch -d backups/secrets-<ts>.env.gpg >> secrets/uatenv.env`. If MinIO starts with a new key, every object encrypted with the old one answers `NotImplemented` (501) until the old key is restored. `uatenv-reset-data.sh` empties the bucket but keeps the key.
 
 Manual commands:
 
@@ -258,6 +261,7 @@ Payments cannot be exercised: with `NODE_ENV=production` the web refuses the san
 - One OIDC return address (`NEXT_PUBLIC_WEB_URL` = the Sunrise host), so tenant B users return to the Sunrise host after Keycloak login.
 - The backup key and the dumps are on the same host, and there is no offsite copy.
 - MinIO uses its root credentials as the application S3 keys (single-tenant UAT object store).
+- MinIO server-side encryption uses a static UAT-only key (`MINIO_KMS_SECRET_KEY`, ENV-MINIO-KMS) instead of a KMS, so the report blob store's SSE-S3 uploads succeed. Production is unchanged and needs SSE configured on its real object store (MinIO with a KMS such as KES, or AWS S3 SSE-S3/SSE-KMS); that is an owner-input item for production readiness.
 - The migrator URL is visible in the host process list while migrations run (see "Secrets").
 - No host reboot was exercised (shared host); restart behaviour is proven with `docker compose restart` and the restart policy.
 - The Keycloak bootstrap admin (`KEYCLOAK_ADMIN`) is Keycloak's temporary admin account; replace it with a permanent admin before any wider use.
