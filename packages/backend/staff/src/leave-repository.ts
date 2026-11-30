@@ -16,6 +16,8 @@ export interface StaffLeaveEntity {
   status: StaffLeaveStatus;
   decidedBy: string | null;
   decidedAt: Date | null;
+  /** PRC-L056: the decider's reason (db/sql/117 decision_reason); null when none given. */
+  decisionReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -110,6 +112,8 @@ export interface DecideLeaveAtomicInput {
   status: StaffLeaveStatus;
   decidedBy: string;
   decidedAt: Date;
+  /** PRC-L056: decider's reason, persisted to decision_reason (null when none). */
+  decisionReason: string | null;
   /** Days to debit from the leave's balance (approve of a balance-tracked type). */
   debitDays: number | null;
 }

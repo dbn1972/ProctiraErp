@@ -92,6 +92,8 @@ export default async function StaffLeavesPage(props: {
                     </p>
                     <StaffLeaveDecisionButtons
                       leaveId={leave.id}
+                      staffId={leave.staffId}
+                      decisionReason={leave.decisionReason ?? null}
                       status={leave.status}
                       staffName={staffName}
                       leaveType={leave.leaveType}
