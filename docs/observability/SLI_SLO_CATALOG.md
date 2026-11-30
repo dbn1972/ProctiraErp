@@ -28,7 +28,11 @@ is no `tenant_id` label by design (W1-SEC-07), so journey SLOs are platform-wide
   is the caller's error and does not spend the error budget.
 - **Latency SLI** = p95 of `http_request_duration_seconds` on the journey's routes over
   5 minutes, from `histogram_quantile(0.95, ...)`.
-- **Window**: 30 days rolling.
+- **Window**: 30 days rolling. Prometheus must keep at least 31 days of data
+  (`--storage.tsdb.retention.time=31d` in
+  `infra/observability/docker-compose.observability.yml`); with less, the 30-day
+  budget figures and the dashboard's "Error budget remaining (30d)" panel cover only
+  the retained days.
 
 ## Journeys
 
