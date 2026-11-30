@@ -8,6 +8,7 @@
  * call requireSession() and pass the access token through gatewayFetch.
  */
 import { GatewayError, gatewayFetch } from './gateway';
+import { clampPageSize } from './pagination';
 import {
   classifyListFailure,
   fetchList,
@@ -192,8 +193,29 @@ export function canAccessTenantWideHealthLists(
  * genuinely authorized user was refused by the service and the page said "no records"
  * instead of reporting the denial.
  */
-export async function listHealthRecordsResult(): Promise<ListResult<HealthRecord>> {
-  return fetchList<HealthRecord>('/health/records', { next: { revalidate: 0 } });
+export async function listHealthRecordsResult(
+  query?: HealthListPageQuery,
+): Promise<ListResult<HealthRecord>> {
+  return fetchList<HealthRecord>(`/health/records${healthPageQs(query)}`, {
+    next: { revalidate: 0 },
+  });
+}
+
+/** PRC-L408: one page of a health list (pageSize ≤ 100); omit for the full list. */
+export interface HealthListPageQuery {
+  page: number;
+  pageSize?: number;
+}
+
+/** Rows per page on the paged health lists. */
+export const HEALTH_LIST_PAGE_SIZE = 50;
+
+function healthPageQs(query?: HealthListPageQuery): string {
+  if (!query) return '';
+  const qs = new URLSearchParams();
+  qs.set('page', String(Math.max(1, Math.floor(query.page) || 1)));
+  qs.set('pageSize', String(clampPageSize(query.pageSize ?? HEALTH_LIST_PAGE_SIZE)));
+  return `?${qs.toString()}`;
 }
 
 /**
@@ -390,8 +412,12 @@ export async function createAllergy(input: CreateAllergyInput): Promise<AllergyR
  * Tenant-wide immunisation register (Wave 10 Option B). HL-O1: keeps why the register
  * is empty, so a 403 or 5xx is not shown as "No vaccinations recorded yet".
  */
-export async function listVaccinationsResult(): Promise<ListResult<VaccinationRecord>> {
-  return fetchList<VaccinationRecord>('/health/vaccinations', { next: { revalidate: 0 } });
+export async function listVaccinationsResult(
+  query?: HealthListPageQuery,
+): Promise<ListResult<VaccinationRecord>> {
+  return fetchList<VaccinationRecord>(`/health/vaccinations${healthPageQs(query)}`, {
+    next: { revalidate: 0 },
+  });
 }
 
 export async function createVaccination(input: CreateVaccinationInput): Promise<VaccinationRecord> {

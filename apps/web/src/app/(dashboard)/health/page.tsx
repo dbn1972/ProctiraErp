@@ -49,9 +49,16 @@ import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import {
   canAccessHealthRecords,
   canAccessTenantWideHealthLists,
+  HEALTH_LIST_PAGE_SIZE,
   listHealthRecordsResult,
   type HealthRecord,
 } from '@/lib/api/health';
+import {
+  buildHref,
+  PlatformPagination,
+  readPage,
+  type SearchParams,
+} from '@/components/platform/PlatformSurfaceState';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -85,7 +92,11 @@ function initialsOf(name: string): string {
 
 /* ------------------------------------------------------------------ page */
 
-export default async function HealthRecordsPage() {
+export default async function HealthRecordsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+} = {}) {
   const session = await requireSession('/health');
   const t = await getTranslations('health');
 
@@ -93,7 +104,9 @@ export default async function HealthRecordsPage() {
     return <AccessDeniedCard t={t} />;
   }
 
-  const result = await listHealthRecordsResult();
+  // PRC-L408: one server-side page instead of every record in the tenant.
+  const page = readPage((await searchParams) ?? {});
+  const result = await listHealthRecordsResult({ page, pageSize: HEALTH_LIST_PAGE_SIZE });
   if (!result.ok) {
     // This used to fall through to the table's own "no records" empty state, so a 403
     // from the health service — or the service being down — was indistinguishable from
@@ -117,10 +130,27 @@ export default async function HealthRecordsPage() {
       t('unknownStudent'),
     ),
   }));
-  const total = records.length;
+  // Totals come from the server over every visible record, not from this page.
+  const meta = (result.meta ?? {}) as {
+    page?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
+    withAllergies?: number;
+    withChronic?: number;
+  };
+  const total = meta.totalItems ?? records.length;
   const tenantWideLists = canAccessTenantWideHealthLists(session.user.roles ?? []);
-  const withAllergies = records.filter((r) => (r.allergies?.length ?? 0) > 0).length;
-  const withChronic = records.filter((r) => (r.chronicConditions?.length ?? 0) > 0).length;
+  const withAllergies =
+    meta.withAllergies ?? records.filter((r) => (r.allergies?.length ?? 0) > 0).length;
+  const withChronic =
+    meta.withChronic ?? records.filter((r) => (r.chronicConditions?.length ?? 0) > 0).length;
+  const pageMeta = {
+    page: meta.page ?? page,
+    pageSize: meta.pageSize ?? HEALTH_LIST_PAGE_SIZE,
+    totalItems: total,
+    totalPages: meta.totalPages ?? 1,
+  };
 
   return (
     <section aria-labelledby="health-heading" className="space-y-6">
@@ -250,6 +280,15 @@ export default async function HealthRecordsPage() {
               </Table>
             </div>
           )}
+          {total > 0 ? (
+            <div className="border-t px-4 py-3">
+              <PlatformPagination
+                meta={pageMeta}
+                hrefFor={(p) => buildHref('/health', { page: p })}
+                itemLabel="health records"
+              />
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </section>

@@ -11,8 +11,15 @@ import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import {
   canAccessHealthRecords,
   canAccessTenantWideHealthLists,
+  HEALTH_LIST_PAGE_SIZE,
   listVaccinationsResult,
 } from '@/lib/api/health';
+import {
+  buildHref,
+  PlatformPagination,
+  readPage,
+  type SearchParams,
+} from '@/components/platform/PlatformSurfaceState';
 import { TenantWideHealthListDenied } from '@/lib/auth/health-route-guards';
 import { personDisplayName } from '@/lib/entity-label';
 import { loadStudentLabelMap } from '@/lib/load-entity-labels';
@@ -20,10 +27,11 @@ import { createUnknownStudentLabeler } from '../_components/unknown-student-labe
 
 export const dynamic = 'force-dynamic';
 
-/** Rows rendered; the register says when more exist (HL-O5). */
-const REGISTER_ROW_LIMIT = 100;
-
-export default async function HealthVaccinationsPage() {
+export default async function HealthVaccinationsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+} = {}) {
   const session = await requireSession('/health/vaccinations');
   if (!canAccessHealthRecords(session.user.roles ?? [])) {
     return (
@@ -37,7 +45,9 @@ export default async function HealthVaccinationsPage() {
   if (!canAccessTenantWideHealthLists(session.user.roles ?? [])) {
     return <TenantWideHealthListDenied />;
   }
-  const result = await listVaccinationsResult();
+  // PRC-L408: the register is paged on the server (it used to stop at 100 rows).
+  const page = readPage((await searchParams) ?? {});
+  const result = await listVaccinationsResult({ page, pageSize: HEALTH_LIST_PAGE_SIZE });
   if (!result.ok) {
     // HL-O1: a refused or failed read is not "No vaccinations recorded yet", and the
     // create button is not offered to a caller the register refused.
@@ -57,11 +67,15 @@ export default async function HealthVaccinationsPage() {
   const unknownStudent = t('unknownStudent');
   // HN-F1 / PRC-M088: resolve every shown row's student by id; an unresolved one gets the
   // localized fallback (HN-R6), never an id fragment, and a unique link name (HN-R5).
-  const studentLabels = await loadStudentLabelMap(
-    rows.slice(0, REGISTER_ROW_LIMIT).map((r) => r.studentId),
-  );
+  const studentLabels = await loadStudentLabelMap(rows.map((r) => r.studentId));
   const unknownLink = createUnknownStudentLabeler(unknownStudent);
-  const shown = rows.slice(0, REGISTER_ROW_LIMIT).map((r) => {
+  const pageMeta = {
+    page: result.meta?.page ?? page,
+    pageSize: result.meta?.pageSize ?? HEALTH_LIST_PAGE_SIZE,
+    totalItems: result.meta?.totalItems ?? rows.length,
+    totalPages: result.meta?.totalPages ?? 1,
+  };
+  const shown = rows.map((r) => {
     const studentName = personDisplayName(studentLabels.get(r.studentId), '', unknownStudent);
     const detail = [
       r.vaccineName,
@@ -97,7 +111,7 @@ export default async function HealthVaccinationsPage() {
       </div>
       <Card>
         <CardContent className="p-6">
-          {rows.length === 0 ? (
+          {pageMeta.totalItems === 0 ? (
             <p className="text-sm text-muted-foreground" role="status">
               No vaccinations recorded yet. Create the first dose.
             </p>
@@ -123,12 +137,14 @@ export default async function HealthVaccinationsPage() {
               ))}
             </ul>
           )}
-          {rows.length > shown.length ? (
-            // HL-O5: the register used to cut at 100 rows without saying so.
-            <p className="mt-4 text-xs text-muted-foreground" role="status">
-              Showing {shown.length} of {rows.length} vaccinations.
-            </p>
-          ) : null}
+          {/* HL-O5 / PRC-L408: says how many exist and pages through them. */}
+          <div className="mt-4">
+            <PlatformPagination
+              meta={pageMeta}
+              hrefFor={(p) => buildHref('/health/vaccinations', { page: p })}
+              itemLabel="vaccinations"
+            />
+          </div>
         </CardContent>
       </Card>
     </div>

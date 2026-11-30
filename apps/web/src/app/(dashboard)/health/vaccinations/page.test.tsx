@@ -1,7 +1,7 @@
 /**
  * /health/vaccinations register.
  * HL-O1: a refused or failed read is not rendered as "No vaccinations recorded yet".
- * HL-O5: more than 100 doses says how many are shown instead of truncating silently.
+ * HL-O5 / PRC-L408: the register is paged on the server and says how many exist.
  * HN-F1 / HN-R5 / HN-R6: unresolved students get the localized unknown label (never an
  * id fragment) and links that screen readers can tell apart.
  */
@@ -103,18 +103,30 @@ describe('/health/vaccinations failed reads (HL-O1)', () => {
   });
 });
 
-describe('/health/vaccinations truncation (HL-O5)', () => {
-  it('more than 100 doses shows "Showing 100 of N"', async () => {
-    gatewayFetch.mockResolvedValue(okRows(Array.from({ length: 150 }, (_, i) => dose(OWN, i + 1))));
-    render(await HealthVaccinationsPage());
-    expect(screen.getAllByRole('listitem')).toHaveLength(100);
-    expect(screen.getByText('Showing 100 of 150 vaccinations.')).toBeInTheDocument();
+describe('/health/vaccinations paging (HL-O5, PRC-L408)', () => {
+  it('requests one page and shows the server total with page links', async () => {
+    gatewayFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        data: Array.from({ length: 50 }, (_, i) => dose(OWN, i + 51)),
+        meta: { page: 2, pageSize: 50, totalItems: 150, totalPages: 3 },
+      },
+    });
+    render(await HealthVaccinationsPage({ searchParams: Promise.resolve({ page: '2' }) }));
+    expect(gatewayFetch.mock.calls[0]![0]).toBe('/health/vaccinations?page=2&pageSize=50');
+    expect(screen.getAllByRole('listitem')).toHaveLength(50);
+    expect(screen.getByText(/Showing 51–100 of 150 vaccinations/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute(
+      'href',
+      '/health/vaccinations?page=3',
+    );
   });
 
-  it('100 or fewer doses show no truncation note', async () => {
+  it('defaults to the first page', async () => {
     gatewayFetch.mockResolvedValue(okRows([dose(OWN, 1)]));
     render(await HealthVaccinationsPage());
-    expect(screen.queryByText(/^Showing \d+ of \d+/)).toBeNull();
+    expect(gatewayFetch.mock.calls[0]![0]).toBe('/health/vaccinations?page=1&pageSize=50');
   });
 });
 
