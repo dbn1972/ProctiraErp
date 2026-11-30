@@ -7,7 +7,8 @@
 # `--import-realm` skips an existing realm, so the client, roles and security
 # settings from the rendered realm (secrets/generated/keycloak-realm.json) are
 # re-applied here through the admin REST API on 127.0.0.1:29020.
-# Users: one per catalogue role (see ROLE_USERS). Passwords are generated once
+# Users: one per catalogue role (see ROLE_USERS), plus the Playwright nightly
+# harness users (E2E_HARNESS_USERS). Passwords are generated once
 # and kept in secrets/uat-users.tsv (mode 600); they are never printed.
 # Admin credentials, tokens and passwords reach curl through `--config -`
 # (stdin) or mode-600 temp files, never argv.
@@ -22,6 +23,9 @@ USERS_TSV="$UATENV_SEC/uat-users.tsv"
 RENDERED_REALM="$UATENV_SEC/generated/keycloak-realm.json"
 SUNRISE_ID=00000000-0000-4000-8000-00000000a501
 TENANT_B_ID=00000000-0000-4000-8000-000000000001
+# CI fixture tenants, seeded on UAT by tools/e2e/seed-e2e-tenants.sql.
+TENANT_AA_ID=00000000-0000-4000-8000-0000000000aa
+TENANT_BB_ID=00000000-0000-4000-8000-0000000000bb
 TENANT_BASE="${UATENV_TENANT_BASE_DOMAIN:-proctira.localhost}"
 PORT_SUFFIX=":${UATENV_PUBLIC_PORT:-29080}"
 SCHEME="${UATENV_PUBLIC_SCHEME:-http}"
@@ -53,6 +57,26 @@ ROLE_USERS=(
   "uat-b-tenant-admin|admin|e2e-tenant-a|$TENANT_B_ID|Tenant B Admin"
   "uat-b-teacher|teacher|e2e-tenant-a|$TENANT_B_ID|Tenant B Teacher"
   "uat-platform-operator|platform_admin|$PLATFORM_TENANT|$PLATFORM_TENANT|Platform Operator"
+)
+# Playwright nightly harness users (UAT E3 item 9, UATENV-D28 Keycloak session mode): one
+# account per tenant and role the nightly specs sign in as, in e2e-tenant-a and the CI
+# fixture tenants. Same format as ROLE_USERS; kept apart so ROLE_USERS stays the UAT tester
+# and AI-test roster (tools/aitest/src/foundation/auth/roles.ts mirrors it).
+E2E_HARNESS_USERS=(
+  "uat-b-super-admin|super-admin|e2e-tenant-a|$TENANT_B_ID|Tenant B Super Admin"
+  "uat-b-principal|principal|e2e-tenant-a|$TENANT_B_ID|Tenant B Principal"
+  "uat-b-staff|staff|e2e-tenant-a|$TENANT_B_ID|Tenant B Staff"
+  "uat-b-nurse|nurse|e2e-tenant-a|$TENANT_B_ID|Tenant B Nurse"
+  "uat-b-health-admin|health_admin|e2e-tenant-a|$TENANT_B_ID|Tenant B Health Admin"
+  "uat-b-parent|guardian|e2e-tenant-a|$TENANT_B_ID|Tenant B Parent"
+  "uat-b-student|student|e2e-tenant-a|$TENANT_B_ID|Tenant B Student"
+  "uat-aa-super-admin|super-admin|e2e-tenant-aa|$TENANT_AA_ID|Tenant AA Super Admin"
+  "uat-aa-tenant-admin|admin|e2e-tenant-aa|$TENANT_AA_ID|Tenant AA Admin"
+  "uat-bb-super-admin|super-admin|e2e-tenant-bb|$TENANT_BB_ID|Tenant BB Super Admin"
+  "uat-bb-tenant-admin|admin|e2e-tenant-bb|$TENANT_BB_ID|Tenant BB Admin"
+  "uat-bb-principal|principal|e2e-tenant-bb|$TENANT_BB_ID|Tenant BB Principal"
+  "uat-bb-health-admin|health_admin|e2e-tenant-bb|$TENANT_BB_ID|Tenant BB Health Admin"
+  "uat-bb-parent|guardian|e2e-tenant-bb|$TENANT_BB_ID|Tenant BB Parent"
 )
 USER_DOMAIN="${UATENV_USER_DOMAIN:-proctira-uat.test}"
 
@@ -145,7 +169,7 @@ tsv_password() { # existing password for username, if any
 apply_users() {
   local out="$TMP/users.tsv" spec prefix role slug tid name username pw uid host
   (umask 077 && printf 'username\trole\ttenant_slug\tlogin_host\tpassword\n' >"$out")
-  for spec in "${ROLE_USERS[@]}"; do
+  for spec in "${ROLE_USERS[@]}" "${E2E_HARNESS_USERS[@]}"; do
     IFS='|' read -r prefix role slug tid name <<<"$spec"
     username="$prefix@$USER_DOMAIN"
     host="$SCHEME://$slug.$TENANT_BASE$PORT_SUFFIX"

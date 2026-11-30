@@ -49,6 +49,25 @@ describe('createSubstitutionAction (UATENV-D37)', () => {
     expect(res.status).toBe(400);
   });
 
+  it("explains that the substitute is not assigned at the meeting's institution (UATENV-D41)", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    createSubstitution.mockRejectedValue(
+      new GatewayError({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Staff member is not assigned to this institution',
+        correlationId: 'corr-5678efgh',
+      }),
+    );
+    const res = await createSubstitutionAction(input);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toBe(
+      "This staff member has no active assignment at the meeting's institution, so they cannot substitute there. Choose staff from that institution. (ref corr-5678efgh)",
+    );
+    expect(res.status).toBe(400);
+  });
+
   it('matches the MEETING_NOT_ACTIVE code even when the gateway wording changes (#805 M5)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     createSubstitution.mockRejectedValue(
