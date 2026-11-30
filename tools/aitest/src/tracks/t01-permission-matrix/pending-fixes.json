@@ -2,7 +2,6 @@
   "$comment": "Cases whose correct-behaviour assertion fails today (program plan D9). Each maps to its finding in the program folder t01-permission-matrix/findings.csv; patches/<finding id>.patch removes the entries of one finding. Regenerate from proposed-pending-fixes.json of a run (see README).",
   "cases": {
     "manual-api:admin:Audit logs, Billing, Tenant lifecycle": "AIT-T01-004",
-    "manual-api:counsellor:Health records": "AIT-T01-018",
     "manual-api:examinations_officer:Data warehouse": "AIT-T01-005",
     "manual-api:examinations_officer:Reports catalogue": "AIT-T01-008",
     "manual-api:examinations_officer:Role dashboards": "AIT-T01-009",
@@ -76,7 +75,6 @@
     "manual-write:transport_officer:Parent portal": "AIT-T01-022",
     "manual-write:warden:Notifications and Help": "AIT-T01-010",
     "manual-write:warden:Parent portal": "AIT-T01-022",
-    "screen-data:counsellor:Health records": "AIT-T01-013",
     "screen-data:staff:Attendance": "AIT-T01-011",
     "screen-data:staff:Examinations": "AIT-T01-012"
   }
