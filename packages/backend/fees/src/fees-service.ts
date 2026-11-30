@@ -2184,6 +2184,12 @@ export class FeesService {
    * `asOf` (whatever its status today), so later payments, voids and newer invoices do
    * not change a past month-end. Without `asOf` (or a future one) the live balances are
    * used. The by-status counts use today's status of the invoices issued by then.
+   *
+   * Known limits of a past `asOf` (review N2/N3): the outstanding figure is exact, but
+   * the overdue split uses today's invoice face and today's structure schedule, so a
+   * concession, credit note or structure edit after `asOf` can move a past month's
+   * overdue figure (never its outstanding one). An invoice with no receivable leg in
+   * the ledger (legacy or imported rows) is not in a past report.
    */
   async duesReport(tenantId: string, asOfInput?: Date) {
     const asOf = asOfInput ?? new Date();
