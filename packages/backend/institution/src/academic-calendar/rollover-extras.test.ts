@@ -61,8 +61,11 @@ describe('G-905 rollover extras', () => {
       'user-1',
     );
 
+    // AIT-T06-010: the copy also gets the target start date and the class map.
     expect(copyFeeStructures).toHaveBeenCalledWith('t1', 'user-1', 'src', 'tgt', {
       dryRun: true,
+      targetStartDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      classIdMap: expect.any(Map),
     });
     expect(copyTimetable).toHaveBeenCalledWith('t1', 'user-1', 'src', 'tgt', { dryRun: true });
     expect(copyLmsAssignments).toHaveBeenCalledWith('t1', 'user-1', 'src', 'tgt', {

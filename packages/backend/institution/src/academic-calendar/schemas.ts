@@ -102,7 +102,12 @@ export interface RolloverSummary {
     /** AIT-T03-004: students whose target grade has no section (a real run is refused). */
     unplaced?: Array<{ studentId: string; gradeId: string }>;
   };
-  feeStructures?: { cloned: number; source: number };
+  feeStructures?: {
+    cloned: number;
+    source: number;
+    /** AIT-T06-010: class-level structures with no class in the target period. */
+    skipped?: Array<{ structureId: string; code: string; classId: string }>;
+  };
   timetable?: { sectionsCloned: number; meetingsCloned: number };
   lmsAssignments?: { cloned: number; source: number };
   runId?: string;

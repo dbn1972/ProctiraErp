@@ -23,6 +23,7 @@ import type {
   FeeReceiptEntity,
   FeeReconciliationBatchEntity,
   FeeReconciliationRowEntity,
+  FeeStructureEntity,
   FeesMoneyAuditSink,
   FeesPageRequest,
   FeesRepository,
@@ -2840,13 +2841,25 @@ export class FeesService {
     );
   }
 
-  /** G-5 — clone fee structures (+ instalments) into a target academic period. */
+  /**
+   * G-5 — clone fee structures (+ instalments) into a target academic period.
+   * AIT-T06-010 (rollover): `targetStartDate` makes each copy start on the target year's
+   * first day (instalment due dates follow), and `classIdMap` (source class id -> the
+   * target year's class; '' for a class a dry run would create) points class-level
+   * copies at the target year's section. A class-level structure with no target class is
+   * skipped and listed, never widened to grade level. Without `classIdMap` the class id
+   * is copied unchanged (standalone clone route).
+   */
   async cloneStructuresForPeriod(
     tenantId: string,
     actorId: string,
     sourcePeriodId: string,
     targetPeriodId: string,
-    options: { dryRun?: boolean } = {},
+    options: {
+      dryRun?: boolean;
+      targetStartDate?: string;
+      classIdMap?: ReadonlyMap<string, string>;
+    } = {},
   ) {
     if (sourcePeriodId === targetPeriodId) {
       throw new BusinessRuleError('Source and target academic periods must differ');
@@ -2855,15 +2868,24 @@ export class FeesService {
       (s) => s.academicPeriodId === sourcePeriodId && s.status === 'active',
     );
     const targetExisting = await this.repository.listFeeStructures(tenantId);
+    const classMap = options.classIdMap;
+    const skipped: Array<{ structureId: string; code: string; classId: string }> = [];
+    const unmapped = (row: FeeStructureEntity) => {
+      if (!classMap || !row.classId || classMap.has(row.classId)) return false;
+      skipped.push({ structureId: row.id, code: row.code, classId: row.classId });
+      return true;
+    };
     if (options.dryRun) {
       let planned = 0;
       for (const row of source) {
         const code = `${row.code}`.slice(0, 24) + '_R';
-        if (!targetExisting.some((x) => x.academicPeriodId === targetPeriodId && x.code === code)) {
-          planned += 1;
+        if (targetExisting.some((x) => x.academicPeriodId === targetPeriodId && x.code === code)) {
+          continue;
         }
+        if (unmapped(row)) continue;
+        planned += 1;
       }
-      return { cloned: planned, source: source.length };
+      return { cloned: planned, source: source.length, ...(classMap ? { skipped } : {}) };
     }
     const created = [];
     for (const row of source) {
@@ -2871,6 +2893,8 @@ export class FeesService {
       if (targetExisting.some((t) => t.academicPeriodId === targetPeriodId && t.code === code)) {
         continue;
       }
+      if (unmapped(row)) continue;
+      const classId = row.classId ? (classMap ? classMap.get(row.classId) : row.classId) : null;
       const cloned = await this.createFeeStructure(tenantId, actorId, {
         code,
         name: row.name,
@@ -2881,7 +2905,8 @@ export class FeesService {
         institutionId: row.institutionId ?? undefined,
         academicPeriodId: targetPeriodId,
         gradeId: row.gradeId ?? undefined,
-        classId: row.classId ?? undefined,
+        classId: classId || undefined,
+        ...(options.targetStartDate ? { validFrom: options.targetStartDate } : {}),
       });
       const instalments = await this.repository.listStructureInstalments(tenantId, row.id);
       if (instalments.length > 0) {
@@ -2901,6 +2926,6 @@ export class FeesService {
       }
       created.push(cloned);
     }
-    return { cloned: created.length, source: source.length };
+    return { cloned: created.length, source: source.length, ...(classMap ? { skipped } : {}) };
   }
 }
