@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/layout/page-header';
 import { MissingResource } from '@/components/missing-resource';
 import { StubDataBanner } from '@/components/stub-data-banner';
+import { GatewayReadError } from '@/components/gateway-read-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,20 @@ export default async function TenantDetailPage({
   const { id } = await params;
   await requireRole('tenants', `/tenants/${id}`);
   const resolvedSearchParams = await searchParams;
-  const { tenant, source } = await getTenant(id);
+  const { tenant, source, error } = await getTenant(id);
+
+  // PRC-H005: a refused or failed read is an error, not "Not found".
+  if (!tenant && error) {
+    return (
+      <>
+        <PageHeader title="Tenant" description="Tenant details could not be loaded." />
+        <GatewayReadError error={error} />
+        <Button asChild variant="outline">
+          <Link href="/tenants">Back to tenants</Link>
+        </Button>
+      </>
+    );
+  }
   if (!tenant) {
     return (
       <MissingResource

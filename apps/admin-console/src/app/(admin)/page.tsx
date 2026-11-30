@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { StubDataBanner } from '@/components/stub-data-banner';
+import { GatewayReadError } from '@/components/gateway-read-error';
 import { listTenants } from '@/lib/api/tenants';
 import { listPlugins } from '@/lib/api/plugins';
 import { listBreakGlassRequests } from '@/lib/api/break-glass';
@@ -63,12 +64,12 @@ export default async function DashboardPage() {
         }
         detail="One or more upstream platform services are unreachable. Overview tiles and timelines use deterministic fixtures — not live production metrics."
       />
-
+      <GatewayReadError error={tenants.error} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatTile
           title="Active tenants"
-          value={String(activeTenants)}
-          subtitle={`${tenants.tenants.length} total`}
+          value={tenants.error ? '—' : String(activeTenants)}
+          subtitle={tenants.error ? 'Unavailable' : `${tenants.tenants.length} total`}
           icon={Building2}
           href="/tenants"
         />
