@@ -362,12 +362,13 @@ export interface CreateNurseIncidentInput {
   // HL-O2: no reportedBy; the server records the signed-in user (PRC-M520).
 }
 
-export async function listStudentAllergies(studentId: string): Promise<AllergyRecord[]> {
-  const result = await gatewayFetch<{ data: AllergyRecord[] }>(
-    `/health/allergies/student/${encodeURIComponent(studentId)}`,
-    { throwOnError: false, next: { revalidate: 0 } },
-  );
-  return result.data?.data ?? [];
+/** PRC-M146: allergies read that distinguishes "none on file" from a failed load. */
+export async function listStudentAllergiesResult(
+  studentId: string,
+): Promise<ListResult<AllergyRecord>> {
+  return fetchList<AllergyRecord>(`/health/allergies/student/${encodeURIComponent(studentId)}`, {
+    next: { revalidate: 0 },
+  });
 }
 
 export async function createAllergy(input: CreateAllergyInput): Promise<AllergyRecord> {
@@ -383,14 +384,6 @@ export async function createAllergy(input: CreateAllergyInput): Promise<AllergyR
     });
   }
   return result.data;
-}
-
-export async function listStudentVaccinations(studentId: string): Promise<VaccinationRecord[]> {
-  const result = await gatewayFetch<{ data: VaccinationRecord[] }>(
-    `/health/vaccinations/student/${encodeURIComponent(studentId)}`,
-    { throwOnError: false, next: { revalidate: 0 } },
-  );
-  return result.data?.data ?? [];
 }
 
 /**
