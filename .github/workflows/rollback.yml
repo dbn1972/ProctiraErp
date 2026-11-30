@@ -4,15 +4,23 @@
 # Atomic sibling to deploy.yml for the supported **single-wave** Helm mode
 # (RollingUpdate maxUnavailable=0; deploy uses --atomic --wait).
 # Release naming: proctira-${SERVICE} in namespace proctira-${environment}.
-# Modes:
+# Modes (thin-chart services, through tools/scripts/deploy-service-helm.sh,
+# the same script deploy.yml uses):
 #   1) helm rollback to a prior revision (default: previous = 0), or
-#   2) helm upgrade --atomic --wait to a known-good image tag.
+#   2) helm upgrade --atomic --wait to a known-good image tag, with the
+#      externalSecret flags (the old inline command dropped them and pruned the
+#      ExternalSecret + Secret) after cosign verify of that tag's digest.
+# platform=true rolls back the proctira-platform release (workers + DR
+# CronJobs) through tools/scripts/deploy-platform-helm.sh instead: helm
+# rollback to `revision`, or an upgrade pinned to `image_tag`.
 #
 # Manual only (workflow_dispatch). dry_run defaults to true (fail-closed /
 # plan-only). Apply requires Environment secrets.KUBECONFIG — missing secret
-# fails the job. Progressive canary controllers are NOT exercised here.
+# fails the job. PRC-M513: always checks out main, and a production rollback
+# must be dispatched from main. Progressive canary controllers are NOT
+# exercised here.
 # Local/CI gate: tools/scripts/deploy-rollback-check.sh
-# Runbook: docs/runbooks/deploy-rollback.md
+# Runbooks: docs/runbooks/deploy-rollback.md, docs/runbooks/release.md
 # =============================================================================
 
 name: Rollback
@@ -28,9 +36,15 @@ on:
           - staging
           - production
       services:
-        description: 'Comma-separated services (e.g. api-gateway,web)'
-        required: true
+        description: 'Comma-separated thin-chart services (e.g. api-gateway,web); empty when platform=true'
+        required: false
         type: string
+        default: ''
+      platform:
+        description: 'Roll back the proctira-platform release (workers + DR CronJobs) instead of services'
+        required: false
+        type: boolean
+        default: false
       revision:
         description: 'Helm revision to roll back to (0 = previous successful)'
         required: false
@@ -62,7 +76,22 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
+      # PRC-M513: a production rollback must be dispatched from main.
+      - name: Refuse production rollback from a non-main ref
+        if: inputs.environment == 'production'
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          if [ "${DISPATCH_REF}" != "refs/heads/main" ]; then
+            echo "::error::PRC-M513: production rollbacks must be dispatched from refs/heads/main (got ${DISPATCH_REF})"
+            exit 1
+          fi
+
+      # PRC-M513: the chart, values and scripts always come from main, never
+      # from the dispatching ref.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
 
       # Fail closed: apply path must not soft-succeed without cluster credentials.
       - name: Require KUBECONFIG for apply
@@ -92,55 +121,144 @@ jobs:
         with:
           version: 'v3.14.0'
 
+      # PRC-M513: an image-tag rollback verifies the tag's signature first, so
+      # the registry login and cosign are needed only on that path.
+      - name: Login to container registry
+        if: ${{ inputs.image_tag != '' && inputs.dry_run != true && inputs.dry_run != 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        if: ${{ inputs.image_tag != '' && inputs.dry_run != true && inputs.dry_run != 'true' }}
+
       - name: Plan / execute rollback
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           SERVICES: ${{ inputs.services }}
+          PLATFORM: ${{ inputs.platform }}
           REVISION: ${{ inputs.revision }}
           IMAGE_TAG: ${{ inputs.image_tag }}
           DRY_RUN: ${{ inputs.dry_run }}
           REGISTRY: ${{ env.REGISTRY }}
           IMAGE_NAMESPACE: ${{ env.IMAGE_NAMESPACE }}
+          # PRC-H062: store / platform Secret names are environment variables.
+          EXTERNAL_SECRET_STORE: ${{ vars.EXTERNAL_SECRET_STORE }}
+          PLATFORM_EXISTING_SECRET: ${{ vars.PLATFORM_EXISTING_SECRET }}
         run: |
           set -euo pipefail
           NAMESPACE="proctira-${ENVIRONMENT}"
-          IFS=',' read -ra SERVICE_ARRAY <<< "$SERVICES"
-
-          if [ -z "${SERVICES// /}" ]; then
-            echo "::error::services input is required"
+          if [ "${DRY_RUN}" = "true" ]; then export DRY_RUN=1; else export DRY_RUN=0; fi
+          if [ -n "${IMAGE_TAG}" ] && ! [[ "${IMAGE_TAG}" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then
+            echo "::error::invalid image_tag"
             exit 1
           fi
 
-          # The durable workers and DR image now belong to the proctira-platform
-          # release (deploy.yml deploy-platform). A thin-chart rollback here
-          # would recreate the retired proctira-etl-worker release (a second ETL
-          # consumer without its ExternalSecret allowlist) or invent bogus
-          # releases. Refuse until a platform rollback path exists; use
-          # `helm rollback proctira-platform <rev>` by hand meanwhile.
-          for SERVICE in "${SERVICE_ARRAY[@]}"; do
-            case "$(echo "$SERVICE" | xargs)" in
-              etl-worker|exam-document-worker|dr-tools)
-                echo "::error::${SERVICE} is deployed by the proctira-platform release; this workflow only rolls back thin-chart services"
-                exit 1
-                ;;
-            esac
-          done
+          # PRC-M513: resolve the tag to a digest and verify its keyless
+          # signature (release.yml / deploy.yml identity) before any rollout.
+          # Prints the verified digest. Dry runs only plan the check.
+          verify_image() {
+            local repository="$1" digest
+            if [ "${DRY_RUN}" = "1" ]; then
+              echo "[plan] cosign verify ${repository}:${IMAGE_TAG}" >&2
+              return 0
+            fi
+            digest="$(docker buildx imagetools inspect "${repository}:${IMAGE_TAG}" \
+              --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::could not resolve a digest for ${repository}:${IMAGE_TAG}" >&2
+              exit 1
+            fi
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${repository}@${digest}" > /dev/null
+            echo "verified ${repository}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+            printf '%s' "${digest}"
+          }
+
+          # Dry run: the scripts print their helm argv (DRY_RUN=1) into the
+          # summary. Apply: the scripts run helm; output stays in the job log.
+          plan_or_apply() {
+            if [ "${DRY_RUN}" = "1" ]; then
+              "$@" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              "$@"
+            fi
+          }
 
           {
             echo "## Rollback plan (W1-OPS-09)"
             echo ""
             echo "- Environment: \`${ENVIRONMENT}\`"
             echo "- Namespace: \`${NAMESPACE}\`"
-            echo "- Services: \`${SERVICES}\`"
-            echo "- Mode: $([ "${DRY_RUN}" = "true" ] && echo "dry-run" || echo "apply")"
+            if [ "${PLATFORM}" = "true" ]; then
+              echo "- Release: \`proctira-platform\` (workers + DR CronJobs)"
+            else
+              echo "- Services: \`${SERVICES}\`"
+            fi
+            echo "- Mode: $([ "${DRY_RUN}" = "1" ] && echo "dry-run" || echo "apply")"
             if [ -n "${IMAGE_TAG}" ]; then
-              echo "- Strategy: helm upgrade --atomic --wait to tag \`${IMAGE_TAG}\`"
+              echo "- Strategy: cosign verify, then helm upgrade --atomic --wait to tag \`${IMAGE_TAG}\`"
             else
               echo "- Strategy: helm rollback (revision=\`${REVISION:-0}\`)"
             fi
             echo ""
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${PLATFORM}" = "true" ]; then
+            if [ -n "${SERVICES// /}" ]; then
+              echo "::error::platform=true rolls back the proctira-platform release; leave services empty"
+              exit 1
+            fi
+            if [ -n "${IMAGE_TAG}" ]; then
+              if [ -z "${PLATFORM_EXISTING_SECRET}" ]; then
+                echo "::error::vars.PLATFORM_EXISTING_SECRET is not set for the ${ENVIRONMENT} environment (PRC-H062)"
+                exit 1
+              fi
+              for IMG in etl-worker exam-document-worker dr-tools; do
+                verify_image "$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$IMG")" > /dev/null
+              done
+              plan_or_apply bash tools/scripts/deploy-platform-helm.sh upgrade
+            else
+              REVISION="${REVISION:-0}" plan_or_apply bash tools/scripts/deploy-platform-helm.sh rollback
+            fi
+            if [ "${DRY_RUN}" != "1" ]; then
+              kubectl rollout status deployment/proctira-platform-etl-worker \
+                --namespace "${NAMESPACE}" --timeout=120s
+              kubectl rollout status deployment -l app.kubernetes.io/name=exam-document-worker \
+                --namespace "${NAMESPACE}" --timeout=120s
+            fi
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "${SERVICES// /}" ]; then
+            echo "::error::services input is required (or set platform=true)"
+            exit 1
+          fi
+          IFS=',' read -ra SERVICE_ARRAY <<< "$SERVICES"
+
+          # The durable workers and DR image belong to the proctira-platform
+          # release (deploy.yml deploy-platform). A thin-chart rollback would
+          # recreate the retired proctira-etl-worker release (a second ETL
+          # consumer without its ExternalSecret allowlist). Use platform=true.
+          for SERVICE in "${SERVICE_ARRAY[@]}"; do
+            case "$(echo "$SERVICE" | xargs)" in
+              etl-worker|exam-document-worker|dr-tools)
+                echo "::error::${SERVICE} is deployed by the proctira-platform release; dispatch with platform=true"
+                exit 1
+                ;;
+            esac
+          done
+
+          if [ -n "${IMAGE_TAG}" ] && [ -z "${EXTERNAL_SECRET_STORE}" ]; then
+            echo "::error::vars.EXTERNAL_SECRET_STORE is not set for the ${ENVIRONMENT} environment (PRC-H062)"
+            exit 1
+          fi
 
           for SERVICE in "${SERVICE_ARRAY[@]}"; do
             SERVICE="$(echo "$SERVICE" | xargs)"
@@ -149,32 +267,18 @@ jobs:
 
             if [ -n "${IMAGE_TAG}" ]; then
               IMAGE_REPOSITORY="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$SERVICE")"
-              CMD=(helm upgrade --install "${RELEASE}"
-                ./infrastructure/helm/proctira-service
-                --namespace "${NAMESPACE}"
-                --set "image.repository=${IMAGE_REPOSITORY}"
-                --set "image.tag=${IMAGE_TAG}"
-                --set "environment=${ENVIRONMENT}"
-                --set "service.name=${SERVICE}"
-                --values "./infrastructure/helm/proctira-service/values-${ENVIRONMENT}.yaml"
-                --atomic
-                --wait
-                --timeout 300s)
+              IMAGE_DIGEST="$(verify_image "${IMAGE_REPOSITORY}")"
+              IMAGE_REPOSITORY="${IMAGE_REPOSITORY}" IMAGE_DIGEST="${IMAGE_DIGEST}" \
+                plan_or_apply bash tools/scripts/deploy-service-helm.sh upgrade "${SERVICE}"
             else
-              CMD=(helm rollback "${RELEASE}" "${REVISION:-0}"
-                --namespace "${NAMESPACE}"
-                --wait
-                --timeout 300s)
+              REVISION="${REVISION:-0}" \
+                plan_or_apply bash tools/scripts/deploy-service-helm.sh rollback "${SERVICE}"
             fi
 
-            echo "${CMD[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
-
-            if [ "${DRY_RUN}" = "true" ]; then
+            if [ "${DRY_RUN}" = "1" ]; then
               echo "[dry-run] skipped apply for ${RELEASE}"
               continue
             fi
-
-            "${CMD[@]}"
 
             kubectl rollout status "deployment/${RELEASE}" \
               --namespace "${NAMESPACE}" \
@@ -195,7 +299,7 @@ jobs:
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "*ProctiraERP Rollback (W1-OPS-09)*\n• Environment: `${{ inputs.environment }}`\n• Services: `${{ inputs.services }}`\n• Revision: `${{ inputs.revision }}`\n• Image tag: `${{ inputs.image_tag }}`\n• Status: ${{ job.status }}"
+                    "text": "*ProctiraERP Rollback (W1-OPS-09)*\n• Environment: `${{ inputs.environment }}`\n• Services: `${{ inputs.services }}`\n• Platform: `${{ inputs.platform }}`\n• Revision: `${{ inputs.revision }}`\n• Image tag: `${{ inputs.image_tag }}`\n• Status: ${{ job.status }}"
                   }
                 }
               ]

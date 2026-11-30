@@ -3,8 +3,9 @@
 # W1-OPS-09 — Deploy atomic + rollback path dry-run check
 # =============================================================================
 # Verifies (no cluster required):
-#   1) deploy.yml uses helm --atomic --wait
-#   2) rollback.yml exists with workflow_dispatch + helm rollback / --atomic
+#   1) deploy.yml and rollback.yml run helm through tools/scripts/deploy-service-helm.sh,
+#      which passes --atomic --wait and the externalSecret flags (prod-readiness c1)
+#   2) rollback.yml exists with workflow_dispatch + revision / image-tag / platform paths
 #   3) dry_run defaults to true (fail-closed plan-only)
 #   4) chart single-wave baseline: RollingUpdate maxUnavailable: 0
 #   5) progressiveDelivery.canary.enabled defaults to false
@@ -37,22 +38,46 @@ bash -n "$0"
 [[ -f "$ROLLBACK_WF" ]] || die "missing ${ROLLBACK_WF}"
 [[ -f "$RUNBOOK" ]] || die "missing ${RUNBOOK} (W1-OPS-09 runbook)"
 
-echo "==> deploy.yml atomic progressive hooks"
-grep -qE -- '--atomic' "$DEPLOY_WF" || die "deploy.yml missing --atomic (W1-OPS-09)"
-grep -qE -- '--wait' "$DEPLOY_WF" || die "deploy.yml missing --wait"
+SERVICE_SCRIPT=tools/scripts/deploy-service-helm.sh
+PLATFORM_SCRIPT=tools/scripts/deploy-platform-helm.sh
+[[ -f "$SERVICE_SCRIPT" ]] || die "missing ${SERVICE_SCRIPT} (shared deploy/rollback helm invocation)"
+bash -n "$SERVICE_SCRIPT"
+bash -n "$PLATFORM_SCRIPT"
+
+# Prod-readiness c1: deploy.yml and rollback.yml both run the thin-chart helm
+# command through deploy-service-helm.sh, so the flags live in the script.
+echo "==> deploy-service-helm.sh atomic + ExternalSecret flags"
+grep -qE -- '--atomic' "$SERVICE_SCRIPT" || die "${SERVICE_SCRIPT} missing --atomic (W1-OPS-09)"
+grep -qE -- '--wait' "$SERVICE_SCRIPT" || die "${SERVICE_SCRIPT} missing --wait"
+grep -q -- '--set externalSecret.enabled=true' "$SERVICE_SCRIPT" \
+  || die "${SERVICE_SCRIPT} missing externalSecret.enabled=true (PRC-H062)"
+grep -q 'externalSecret.secretStoreRef.name=' "$SERVICE_SCRIPT" \
+  || die "${SERVICE_SCRIPT} missing externalSecret.secretStoreRef.name"
+grep -q 'externalSecret.sharedRemoteKey=' "$SERVICE_SCRIPT" \
+  || die "${SERVICE_SCRIPT} missing externalSecret.sharedRemoteKey"
+grep -q '"$HELM" rollback' "$SERVICE_SCRIPT" || die "${SERVICE_SCRIPT} missing rollback mode"
+grep -q '"$HELM" rollback' "$PLATFORM_SCRIPT" || die "${PLATFORM_SCRIPT} missing rollback mode"
+
+echo "==> deploy.yml / rollback.yml call the shared script"
+grep -q 'bash tools/scripts/deploy-service-helm.sh upgrade' "$DEPLOY_WF" \
+  || die "deploy.yml must deploy through ${SERVICE_SCRIPT}"
 grep -q 'maxUnavailable=0\|progressiveDelivery.canary' "$DEPLOY_WF" \
   || die "deploy.yml should document progressive / canary hook"
+grep -q 'bash tools/scripts/deploy-service-helm.sh upgrade' "$ROLLBACK_WF" \
+  || die "rollback.yml image_tag path must use ${SERVICE_SCRIPT} upgrade (keeps the ExternalSecret)"
+grep -q 'bash tools/scripts/deploy-service-helm.sh rollback' "$ROLLBACK_WF" \
+  || die "rollback.yml revision path must use ${SERVICE_SCRIPT} rollback"
+grep -q 'bash tools/scripts/deploy-platform-helm.sh rollback' "$ROLLBACK_WF" \
+  || die "rollback.yml missing the platform rollback path"
 
-echo "==> rollback.yml workflow_dispatch + helm rollback + fail-closed dry_run"
+echo "==> rollback.yml workflow_dispatch + fail-closed dry_run"
 grep -q 'workflow_dispatch:' "$ROLLBACK_WF" || die "rollback.yml missing workflow_dispatch"
-grep -q 'helm rollback' "$ROLLBACK_WF" || die "rollback.yml missing helm rollback"
-grep -qE -- '--atomic' "$ROLLBACK_WF" || die "rollback.yml image_tag path missing --atomic"
 grep -q 'dry_run' "$ROLLBACK_WF" || die "rollback.yml missing dry_run input"
 grep -q 'secrets.KUBECONFIG is required when dry_run=false' "$ROLLBACK_WF" \
   || die "rollback.yml missing KUBECONFIG fail-closed apply gate"
 
 # Minimal YAML shape: required input keys appear under on.workflow_dispatch.inputs
-for key in environment services revision image_tag dry_run; do
+for key in environment services platform revision image_tag dry_run; do
   grep -q "^[[:space:]]*${key}:" "$ROLLBACK_WF" || die "rollback.yml missing input ${key}"
 done
 
@@ -132,8 +157,9 @@ REVISION=0
 NAMESPACE="proctira-${ENVIRONMENT}"
 IFS=',' read -ra SERVICE_ARRAY <<< "$SERVICES"
 for SERVICE in "${SERVICE_ARRAY[@]}"; do
-  RELEASE="proctira-${SERVICE}"
-  echo "[plan] helm rollback ${RELEASE} ${REVISION} --namespace ${NAMESPACE} --wait --timeout 300s"
+  # Same argv rollback.yml would run (the script in DRY_RUN mode).
+  echo "[plan] $(DRY_RUN=1 ENVIRONMENT="${ENVIRONMENT}" NAMESPACE="${NAMESPACE}" REVISION="${REVISION}" \
+    bash "$SERVICE_SCRIPT" rollback "$SERVICE" | tail -n +2 | tr '\n' ' ')"
 done
 
 echo "deploy-rollback-check: PASS"

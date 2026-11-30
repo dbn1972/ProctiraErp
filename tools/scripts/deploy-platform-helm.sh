@@ -14,10 +14,13 @@
 # Usage (repo root):
 #   deploy-platform-helm.sh upgrade    # helm upgrade --install --atomic --wait
 #   deploy-platform-helm.sh template   # helm template (no cluster), to stdout
+#   deploy-platform-helm.sh rollback   # helm rollback proctira-platform $REVISION
+#                                      # (rollback.yml platform mode)
 #
 # Required env: ENVIRONMENT, IMAGE_TAG, PLATFORM_EXISTING_SECRET, REGISTRY,
-#               IMAGE_NAMESPACE
-# Optional env: HELM (default: helm)
+#               IMAGE_NAMESPACE (rollback needs only ENVIRONMENT)
+# Optional env: HELM (default: helm), REVISION (rollback; default 0 = previous),
+#               DRY_RUN=1 (print the helm argv one per line and exit 0)
 # =============================================================================
 set -euo pipefail
 
@@ -35,17 +38,39 @@ die() {
 }
 
 case "$MODE" in
-  upgrade | template) ;;
-  *) die "usage: deploy-platform-helm.sh upgrade|template" ;;
+  upgrade | template | rollback) ;;
+  *) die "usage: deploy-platform-helm.sh upgrade|template|rollback" ;;
 esac
 
-for var in ENVIRONMENT IMAGE_TAG PLATFORM_EXISTING_SECRET REGISTRY IMAGE_NAMESPACE; do
-  [[ -n "${!var:-}" ]] || die "${var} must be set (PRC-H062: fail closed)"
-done
+run() {
+  if [[ "${DRY_RUN:-}" == "1" || "${DRY_RUN:-}" == "true" ]]; then
+    echo "deploy-platform-helm: DRY_RUN argv:"
+    printf '%s\n' "$@"
+    exit 0
+  fi
+  exec "$@"
+}
+
+[[ -n "${ENVIRONMENT:-}" ]] || die "ENVIRONMENT must be set (PRC-H062: fail closed)"
 case "$ENVIRONMENT" in
   staging | production) ;;
   *) die "ENVIRONMENT must be staging or production (got '${ENVIRONMENT}')" ;;
 esac
+
+if [[ "$MODE" == "rollback" ]]; then
+  # Re-applies the stored manifest of that revision: the workers and DR
+  # CronJobs with the image pins and existingSecret that revision deployed.
+  REVISION="${REVISION:-0}"
+  [[ "$REVISION" =~ ^[0-9]+$ ]] || die "REVISION must be a non-negative integer (got '${REVISION}')"
+  run "$HELM" rollback "$RELEASE" "$REVISION" \
+    --namespace "proctira-${ENVIRONMENT}" \
+    --wait \
+    --timeout 600s
+fi
+
+for var in IMAGE_TAG PLATFORM_EXISTING_SECRET REGISTRY IMAGE_NAMESPACE; do
+  [[ -n "${!var:-}" ]] || die "${var} must be set (PRC-H062: fail closed)"
+done
 [[ -f "${CHART}/values-${ENVIRONMENT}.yaml" ]] || die "missing ${CHART}/values-${ENVIRONMENT}.yaml"
 [[ -f "${CHART}/values-workers-only.yaml" ]] || die "missing ${CHART}/values-workers-only.yaml"
 
@@ -85,11 +110,11 @@ VALUE_ARGS=(
 )
 
 if [[ "$MODE" == "template" ]]; then
-  exec "$HELM" template "$RELEASE" "$CHART" "${VALUE_ARGS[@]}"
+  run "$HELM" template "$RELEASE" "$CHART" "${VALUE_ARGS[@]}"
 fi
 
 # W1-OPS-09: --atomic rolls back on failure; --wait blocks on readiness.
-exec "$HELM" upgrade --install "$RELEASE" "$CHART" \
+run "$HELM" upgrade --install "$RELEASE" "$CHART" \
   --create-namespace \
   "${VALUE_ARGS[@]}" \
   --atomic \

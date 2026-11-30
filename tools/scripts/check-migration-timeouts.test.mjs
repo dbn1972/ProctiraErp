@@ -4,19 +4,21 @@
  * Run with: node --test tools/scripts/check-migration-timeouts.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 
 import {
   applySqlLockRecoveryContract,
+  contractPhaseIssues,
   applySqlTimeoutContract,
   databasePackageMigrateContract,
   evaluateDdlHazards,
   evaluateMigrationTimeouts,
   extractCreatedTables,
+  findContractPhaseStatements,
   findDdlHazards,
   isAtOrBeforeBaseline,
   loadDdlHazardWaiver,
@@ -607,4 +609,64 @@ test('PRC-M433: every shipped validate_under_force_rls waiver is remediated or d
       'db/sql/093_developer_portal_tenant_fks.sql',
     ],
   );
+});
+
+// Prod-readiness c3 (PRC-M258): contract-phase statements need a released-in marker.
+describe('contract-phase rule (expand -> deploy -> contract)', () => {
+  it('detects drop/rename/type changes on existing tables only', () => {
+    const found = findContractPhaseStatements(`
+      ALTER TABLE public.students DROP COLUMN legacy_code;
+      DROP TABLE IF EXISTS old_fees;
+      ALTER TABLE guardians RENAME COLUMN phone TO mobile;
+      ALTER TABLE invoices RENAME TO fee_invoices;
+      ALTER TABLE marks ALTER COLUMN score TYPE numeric(6,2);
+      ALTER TABLE x ALTER COLUMN y SET DATA TYPE text;
+      CREATE TABLE fresh (id uuid);
+      ALTER TABLE fresh DROP COLUMN id;
+      ALTER INDEX idx_a RENAME TO idx_b;
+      ALTER TABLE t DROP CONSTRAINT c;
+      -- DROP TABLE commented_out;
+    `);
+    assert.deepEqual(found.map((f) => `${f.kind}:${f.table}`).sort(), [
+      'alter_column_type:marks',
+      'alter_column_type:x',
+      'drop_column:students',
+      'drop_table:old_fees',
+      'rename_column:guardians',
+      'rename_table:invoices',
+    ]);
+  });
+
+  it('fails a post-baseline file without the marker, passes with it, exempts <= 331', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'contract-phase-'));
+    try {
+      writeFileSync(join(dir, '300_old.sql'), 'ALTER TABLE a DROP COLUMN b;\n');
+      writeFileSync(join(dir, '340_drop.sql'), 'ALTER TABLE a DROP COLUMN b;\n');
+      writeFileSync(join(dir, '341_expand.sql'), 'ALTER TABLE a ADD COLUMN c text;\n');
+      writeFileSync(
+        join(dir, '342_contract.sql'),
+        '-- proctira:contract-phase released-in=6272545a0ed2\nALTER TABLE a RENAME COLUMN b TO c;\n',
+      );
+      const issues = contractPhaseIssues(dir);
+      assert.equal(issues.length, 1, issues.join('\n'));
+      assert.match(
+        issues[0],
+        /db\/sql\/340_drop\.sql: contract-phase change \(drop_column on "a"\)/,
+      );
+      writeFileSync(
+        join(dir, '343_bad_marker.sql'),
+        '-- proctira:contract-phase released-in=\nDROP TABLE a;\n',
+      );
+      assert.equal(contractPhaseIssues(dir).length, 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('every db/sql file on disk satisfies the rule', () => {
+    assert.deepEqual(
+      contractPhaseIssues(join(dirname(fileURLToPath(import.meta.url)), '../../db/sql')),
+      [],
+    );
+  });
 });

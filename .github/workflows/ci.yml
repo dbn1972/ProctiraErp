@@ -1747,6 +1747,14 @@ jobs:
       - name: Unit-test runtime/deploy workflow contracts
         run: node --test tools/scripts/check-runtime-role-gate.test.mjs
 
+      # Prod-readiness c1-c2: shared deploy/rollback helm script (DRY_RUN argv),
+      # the release-shape contract and the same-SHA / Supply Chain deploy gate.
+      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307)
+        run: >-
+          node --test
+          tools/scripts/deploy-service-helm.test.mjs
+          tools/scripts/require-same-sha-ci.test.mjs
+
       - name: Unit-test AST-backed runtime DDL gate
         run: node --test tools/scripts/check-no-runtime-ddl.test.mjs
 

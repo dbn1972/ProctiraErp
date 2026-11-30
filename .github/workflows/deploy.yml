@@ -14,11 +14,20 @@
 # Image coordinates match release.yml:
 #   {CONTAINER_REGISTRY||ghcr.io}/{IMAGE_NAMESPACE||repository_owner}/proctira/service:<tag>
 # tools/scripts/image-repository.sh lowercases the host, namespace, and service
-# so GHCR accepts the name. Cosign stays on release.yml (same repository).
+# so GHCR accepts the name. PRC-M255: build-images adds BuildKit provenance +
+# SBOM and signs each pushed digest with keyless cosign (same identity as
+# release.yml); deploy resolves the digest, runs cosign verify and deploys by
+# digest through tools/scripts/deploy-service-helm.sh.
 #
 # Triggers:
 #   - workflow_run: After CI completes successfully on main/develop
-#   - workflow_dispatch: Manual deploy for any ref (with optional service list)
+#   - workflow_dispatch: Manual deploy (with optional service list). PRC-M513:
+#     production only from refs/heads/main and only for a SHA staging already
+#     runs (or an ancestor of it).
+#
+# Job order: ci-gate -> prepare -> build-images -> predeploy-backup (PRC-M258)
+#   -> migrate-database -> runtime-role-gate -> deploy + deploy-platform
+#   -> record-diff-base. Runbook: docs/runbooks/release.md
 # =============================================================================
 
 name: Deploy
@@ -80,7 +89,24 @@ jobs:
     outputs:
       head-sha: ${{ steps.resolve.outputs.head-sha }}
       head-branch: ${{ steps.resolve.outputs.head-branch }}
+    # deployments: read for the staging diff base (PRC-M513 staging-first).
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      deployments: read
     steps:
+      # PRC-M513: a manual production deploy must come from main. Checked before
+      # anything else so a feature-branch dispatch fails at once.
+      - name: Refuse production dispatch from a non-main ref
+        if: github.event_name == 'workflow_dispatch' && inputs.environment == 'production'
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          if [ "${DISPATCH_REF}" != "refs/heads/main" ]; then
+            echo "::error::PRC-M513: production deploys must be dispatched from refs/heads/main (got ${DISPATCH_REF})"
+            exit 1
+          fi
       # PRC-M256: context values reach the shell only through env (never inline in script).
       - name: Resolve commit and branch
         id: resolve
@@ -141,14 +167,15 @@ jobs:
           esac
 
       # W1-OPS-23: manual deploys must prove the selected SHA passed CI before
-      # any migration or rollout job can run.
+      # any migration or rollout job can run. The same sparse checkout serves the
+      # supply-chain and staging-first gates below on both trigger paths.
       - name: Checkout same-SHA CI gate
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.resolve.outputs.head-sha }}
           sparse-checkout: |
             tools/scripts/require-same-sha-ci.mjs
+            tools/scripts/deploy-diff-base.mjs
           sparse-checkout-cone-mode: false
 
       - name: Require successful CI on same SHA (manual deploy)
@@ -158,6 +185,47 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           HEAD_SHA: ${{ steps.resolve.outputs.head-sha }}
         run: node tools/scripts/require-same-sha-ci.mjs --sha "${HEAD_SHA}"
+
+      # PRC-L307: Deploy must not proceed while Supply Chain (advisory gate,
+      # SBOM, image signing) is red for this SHA. supply-chain.yml runs on every
+      # push to main, so main SHAs (the production path) always have a run; it
+      # may still be in progress when CI finishes, hence the bounded wait.
+      - name: Require successful Supply Chain push run on same SHA (main)
+        if: steps.resolve.outputs.head-branch == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head-sha }}
+        run: >-
+          node tools/scripts/require-same-sha-ci.mjs --sha "${HEAD_SHA}"
+          --workflow-file supply-chain.yml --workflow-name 'Supply Chain'
+          --event push --wait-seconds 1800
+
+      # PRC-M513: staging before production. A manual production deploy is
+      # allowed only for a SHA that staging already runs, or an ancestor of it
+      # (compare HEAD_SHA...STAGING_BASE is 'identical' or 'ahead').
+      - name: Require staging to run this SHA first (manual production deploy)
+        if: github.event_name == 'workflow_dispatch' && inputs.environment == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head-sha }}
+        run: |
+          set -euo pipefail
+          STAGING_BASE="$(node tools/scripts/deploy-diff-base.mjs get --scope staging)"
+          if ! [[ "${STAGING_BASE}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::PRC-M513: no recorded staging deploy; deploy this SHA to staging first"
+            exit 1
+          fi
+          STATUS="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${HEAD_SHA}...${STAGING_BASE}" --jq .status)"
+          case "${STATUS}" in
+            identical | ahead)
+              echo "Staging runs ${STAGING_BASE}; ${HEAD_SHA} is equal to or an ancestor of it" ;;
+            *)
+              echo "::error::PRC-M513: ${HEAD_SHA} has not been deployed to staging (staging runs ${STAGING_BASE}, compare status: ${STATUS})"
+              exit 1
+              ;;
+          esac
 
   # ---------------------------------------------------------------------------
   # Determine environment and affected services
@@ -333,6 +401,11 @@ jobs:
     name: Build Images
     runs-on: ubuntu-latest
     needs: [ci-gate, prepare, matrix-prep]
+    # PRC-M255: id-token for keyless cosign (Sigstore Fulcio via GitHub OIDC).
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix-prep.outputs.matrix) }}
@@ -372,6 +445,7 @@ jobs:
           echo "reference=${repo}:${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -384,16 +458,79 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           platforms: linux/amd64
+          # PRC-M255 — SLSA provenance + BuildKit SBOM attestations, as release.yml.
+          provenance: mode=max
+          sbom: true
+
+      # PRC-M255 — keyless cosign on the pushed digest (same installer pin and
+      # identity as release.yml). The deploy job verifies before rollout.
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Sign image digest (keyless)
+        env:
+          COSIGN_YES: 'true'
+          IMAGE: ${{ steps.image-ref.outputs.repository }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::PRC-M255: build-push-action returned no digest"
+            exit 1
+          fi
+          cosign sign "${IMAGE}@${IMAGE_DIGEST}"
+          echo "signed ${IMAGE}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # PRC-M258 — pre-deploy backup. One Job from the platform pg-backup CronJob
+  # (in-cluster backup role, age recipient, offsite upload) must complete before
+  # any migration runs. Fails closed when the CronJob is missing, except on the
+  # very first install (vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP == 'true').
+  # Procedure: docs/operations/migration-deploy-procedure.md
+  # ---------------------------------------------------------------------------
+  predeploy-backup:
+    name: Pre-deploy database backup (PRC-M258)
+    runs-on: ubuntu-latest
+    needs: [ci-gate, prepare, build-images]
+    if: needs.prepare.outputs.can-deploy == 'true'
+    environment: ${{ needs.prepare.outputs.environment }}
+    outputs:
+      artifact: ${{ steps.backup.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.ci-gate.outputs.head-sha }}
+          sparse-checkout: |
+            tools/scripts/predeploy-backup.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Configure kubectl
+        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5
+
+      - name: Set Kubernetes context
+        uses: azure/k8s-set-context@5f008dfddbbc9df61ba40a7aaa912c6033ba62fc # v5
+        with:
+          kubeconfig: ${{ secrets.KUBECONFIG }}
+
+      - name: Run pg-backup Job and wait for completion
+        id: backup
+        env:
+          ENVIRONMENT: ${{ needs.prepare.outputs.environment }}
+          HEAD_SHA: ${{ needs.ci-gate.outputs.head-sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP: ${{ vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP }}
+        run: bash tools/scripts/predeploy-backup.sh
 
   # ---------------------------------------------------------------------------
   # UP-P0-02 — Apply target migrations before any application rollout.
   # MIGRATOR_DATABASE_URL is a GitHub Environment secret scoped to this job;
   # it is never rendered into Helm values or mounted into application pods.
+  # PRC-M258: needs predeploy-backup, so no migration runs without a fresh dump.
   # ---------------------------------------------------------------------------
   migrate-database:
     name: Migrate target database
     runs-on: ubuntu-latest
-    needs: [ci-gate, prepare, build-images]
+    needs: [ci-gate, prepare, build-images, predeploy-backup]
     if: needs.prepare.outputs.can-deploy == 'true'
     environment: ${{ needs.prepare.outputs.environment }}
     steps:
@@ -451,6 +588,16 @@ jobs:
         with:
           version: 'v3.14.0'
 
+      # PRC-M255: deploy needs the registry to resolve and verify the digest.
+      - name: Login to container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
       - name: Deploy services via Helm
         env:
           ENVIRONMENT: ${{ needs.prepare.outputs.environment }}
@@ -460,8 +607,7 @@ jobs:
           # name is a GitHub *environment variable* (not a secret value).
           EXTERNAL_SECRET_STORE: ${{ vars.EXTERNAL_SECRET_STORE }}
         run: |
-          NAMESPACE="proctira-${ENVIRONMENT}"
-
+          set -euo pipefail
           # PRC-H062: fail closed. Without a secret store the release would start
           # pods with no DATABASE_URL / JWT_SECRET and be rolled back by --atomic
           # only after a confusing boot failure, or run half-configured.
@@ -469,7 +615,6 @@ jobs:
             echo "::error::vars.EXTERNAL_SECRET_STORE is not set for the ${ENVIRONMENT} environment (PRC-H062)" >&2
             exit 1
           fi
-          SHARED_REMOTE_KEY="proctira/${ENVIRONMENT}/shared"
 
           IFS=',' read -ra SERVICE_ARRAY <<< "$SERVICE_LIST"
 
@@ -488,28 +633,29 @@ jobs:
             echo "Deploying ${SERVICE} to ${ENVIRONMENT}..."
             IMAGE_REPOSITORY="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$SERVICE")"
 
-            # W1-OPS-09: --atomic auto-rolls back the release on failure;
-            # --wait blocks until resources are ready (or timeout).
-            # Supported mode: single-wave RollingUpdate maxUnavailable=0.
-            # Optional canary annotations: --set progressiveDelivery.canary.enabled=true
-            # (hooks only — not a proven prod canary path).
-            # PRC-H062 / PRC-M279: per-service key allowlist from the shared
-            # bundle; a service missing from serviceKeys fails the render.
-            helm upgrade --install "proctira-${SERVICE}" \
-              ./infrastructure/helm/proctira-service \
-              --namespace "${NAMESPACE}" \
-              --create-namespace \
-              --set image.repository="${IMAGE_REPOSITORY}" \
-              --set image.tag="${IMAGE_TAG}" \
-              --set environment="${ENVIRONMENT}" \
-              --set service.name="${SERVICE}" \
-              --set externalSecret.enabled=true \
-              --set-string externalSecret.secretStoreRef.name="${EXTERNAL_SECRET_STORE}" \
-              --set-string externalSecret.sharedRemoteKey="${SHARED_REMOTE_KEY}" \
-              --values "./infrastructure/helm/proctira-service/values-${ENVIRONMENT}.yaml" \
-              --atomic \
-              --wait \
-              --timeout 300s
+            # PRC-M255: deploy the exact digest build-images pushed and signed,
+            # after cosign verify with release.yml's identity.
+            IMAGE_DIGEST="$(docker buildx imagetools inspect "${IMAGE_REPOSITORY}:${IMAGE_TAG}" \
+              --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            if ! [[ "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::PRC-M255: could not resolve a digest for ${IMAGE_REPOSITORY}:${IMAGE_TAG}"
+              exit 1
+            fi
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${IMAGE_REPOSITORY}@${IMAGE_DIGEST}" > /dev/null
+            echo "verified ${IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+
+            # W1-OPS-09: tools/scripts/deploy-service-helm.sh runs
+            # helm upgrade --install --atomic --wait with the externalSecret
+            # flags (PRC-H062 / PRC-M279 per-service key allowlist). Supported
+            # mode: single-wave RollingUpdate maxUnavailable=0. Optional canary
+            # annotations: --set progressiveDelivery.canary.enabled=true (hooks
+            # only — not a proven prod canary path). rollback.yml calls the same
+            # script, so a rollback renders the same release shape.
+            IMAGE_REPOSITORY="${IMAGE_REPOSITORY}" IMAGE_DIGEST="${IMAGE_DIGEST}" \
+              bash tools/scripts/deploy-service-helm.sh upgrade "${SERVICE}"
           done
 
       - name: Verify deployment health
