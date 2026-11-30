@@ -17,6 +17,19 @@ export class PayrollRunAlreadyPostedError extends ConflictError {
     this.name = 'PayrollRunAlreadyPostedError';
   }
 }
+/**
+ * AIT-T03-002: a concurrent reverse-and-replace already reversed or replaced the
+ * month's current run (db/sql/083 reverses_once / db/sql/332 replaces_once unique
+ * indexes). HTTP 409; retry against the new current run.
+ */
+export class PayrollReplaceConflictError extends ConflictError {
+  constructor(month: string) {
+    super(
+      `staff_payroll_runs current run for ${month} was already reversed or replaced by a concurrent correction; retry`,
+    );
+    this.name = 'PayrollReplaceConflictError';
+  }
+}
 export type StaffContractType = 'permanent' | 'probation' | 'fixed_term' | 'visiting' | 'intern';
 export type StaffContractStatus = 'draft' | 'active' | 'expired' | 'terminated';
 export type StaffAttendanceStatus = 'present' | 'absent' | 'leave' | 'half_day';
