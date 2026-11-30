@@ -228,3 +228,28 @@ jobs:
           ./tools/scripts/helm-template-check.sh
           ./tools/scripts/deploy-rollback-check.sh
           ./tools/scripts/deploy-secrets-gate-check.sh
+      # prod-readiness Track 1: strict schema validation of every kustomize
+      # overlay and Helm render (core + ESO / cert-manager CRD schemas).
+      - name: Schema-validate rendered manifests (kubeconform)
+        env:
+          KUBECONFORM_VERSION: '0.8.0'
+          # PRC-L308: upstream CHECKSUMS value for kubeconform-linux-amd64.tar.gz.
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+          KUSTOMIZE_VERSION: '5.8.3'
+          # PRC-L308: upstream checksums.txt value for kustomize_v5.8.3_linux_amd64.tar.gz.
+          KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
+        run: |
+          set -euo pipefail
+          TOOLS="${RUNNER_TEMP}/k8s-tools"
+          mkdir -p "$TOOLS"
+          KC_TGZ="${RUNNER_TEMP}/kubeconform.tar.gz"
+          curl -sSfL -o "$KC_TGZ" \
+            "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  ${KC_TGZ}" | sha256sum -c -
+          tar -xzf "$KC_TGZ" -C "$TOOLS" kubeconform
+          KZ_TGZ="${RUNNER_TEMP}/kustomize.tar.gz"
+          curl -sSfL -o "$KZ_TGZ" \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${KUSTOMIZE_VERSION}/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          echo "${KUSTOMIZE_SHA256}  ${KZ_TGZ}" | sha256sum -c -
+          tar -xzf "$KZ_TGZ" -C "$TOOLS" kustomize
+          PATH="${TOOLS}:${PATH}" ./tools/scripts/kubeconform-check.sh
