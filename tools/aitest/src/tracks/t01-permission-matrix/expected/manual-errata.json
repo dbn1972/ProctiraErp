@@ -16,6 +16,14 @@
       "role": "registrar",
       "module": "Admissions",
       "value": "Y"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-005", "AIT-T01-027"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES examinations_officer report:read; apps/api-gateway/src/rbac-registry.ts PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "examinations_officer",
+      "module": "Data warehouse",
+      "value": "R"
     }
   ]
 }
