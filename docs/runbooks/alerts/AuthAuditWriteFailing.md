@@ -10,7 +10,7 @@
 ```promql
 sum(increase(auth_audit_events_total{outcome="failed"}[15m])) > 0
 or
-count(auth_audit_events_total{outcome="failed"} unless auth_audit_events_total{outcome="failed"} offset 15m) > 0
+count(auth_audit_events_total{outcome="failed"} > 0 unless auth_audit_events_total{outcome="failed"} offset 15m) > 0
 ```
 
 ## Meaning
@@ -21,7 +21,8 @@ is audited after the response is sent; `failed` means the audit sink was missing
 the write threw. `stored` and `log_only` (no tenant audit chain, for example a
 platform-scope event) are normal. The alert also fires once when a pod reports its
 first-ever failure, because Prometheus cannot see the first increment of a new
-series.
+series. A new series that is still at 0 (a counter initialised on pod start)
+does not fire it.
 
 ## Impact
 

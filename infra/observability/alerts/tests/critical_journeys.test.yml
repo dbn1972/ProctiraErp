@@ -77,6 +77,10 @@ tests:
       - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-a",outcome="failed"}'
         values: '0x20 1+1x40'
     alert_rule_test:
+      # The failed series is new but still 0 here: no alert (review B-1).
+      - eval_time: 10m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
       - eval_time: 20m
         alertname: AuthAuditWriteFailing
         exp_alerts: []
@@ -124,6 +128,24 @@ tests:
               dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
       # 30 minutes after that single failure, with no new ones, it resolves.
       - eval_time: 59m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+  # A counter initialised at 0 on pod start: the young failed series stays
+  # at 0, so the "new series" clause must not fire (review B-1).
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-d",outcome="stored"}'
+        values: '0+20x40'
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-d",outcome="failed"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+      - eval_time: 30m
         alertname: AuthAuditWriteFailing
         exp_alerts: []
   # Only stored / log_only outcomes: never fires.

@@ -62,11 +62,12 @@ groups:
         # The second clause catches the first failure on a pod: prom-client
         # creates the {outcome="failed"} series on its first increment, and
         # increase() cannot see a series' first sample. It fires while the
-        # series is younger than 15 minutes.
+        # series is younger than 15 minutes and above zero, so a counter that
+        # is initialised at 0 on pod start does not fire.
         expr: |
           sum(increase(auth_audit_events_total{outcome="failed"}[15m])) > 0
           or
-          count(auth_audit_events_total{outcome="failed"} unless auth_audit_events_total{outcome="failed"} offset 15m) > 0
+          count(auth_audit_events_total{outcome="failed"} > 0 unless auth_audit_events_total{outcome="failed"} offset 15m) > 0
         for: 5m
         labels:
           severity: warning
