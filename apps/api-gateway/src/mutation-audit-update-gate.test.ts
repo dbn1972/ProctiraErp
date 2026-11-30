@@ -8,6 +8,7 @@ import { ValidationError } from '@proctira/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authHeaders, createTestConfig, TEST_TENANT_ID } from './__tests__/gateway-test-kit.js';
 import { buildApp } from './app.js';
+import { AUDIT_REJECTION_THRESHOLD, AuditRejectionBreaker } from './mutation-audit.js';
 delete process.env['DATABASE_URL'];
 const student = {
   firstName: 'Ada',
@@ -96,6 +97,69 @@ describe('post-hoc UPDATE audit and the audit gate (UATENV-D40)', () => {
       expect(recordAudit).toHaveBeenCalledTimes(2);
     } finally {
       await app.close();
+    }
+  });
+  it('counts refused rows and fails closed once refusals pass the threshold (SEM-2)', async () => {
+    const app = await buildApp({ config: createTestConfig() });
+    await app.ready();
+    try {
+      process.env['NODE_ENV'] = 'production';
+      const headers = authHeaders(app, { roles: ['admin'] });
+      vi.spyOn(app.auditService, 'recordAudit').mockRejectedValue(
+        new ValidationError('Invalid audit input'),
+      );
+      for (let i = 0; i < AUDIT_REJECTION_THRESHOLD; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/v1/students',
+          headers,
+          payload: student,
+        });
+        expect(res.statusCode).toBe(201);
+        expect(res.headers['x-audit-status']).toBe('rejected');
+      }
+      expect(await app.metrics.metrics()).toMatch(
+        new RegExp(
+          `mutation_audit_rejected_rows_total\\{operation="CREATE",service="api-gateway"\\} ${AUDIT_REJECTION_THRESHOLD}`,
+        ),
+      );
+      // A systematic row-shape regression must not keep losing audit rows behind 2xx.
+      const refused = await app.inject({
+        method: 'POST',
+        url: '/api/v1/students',
+        headers,
+        payload: student,
+      });
+      expect(refused.statusCode).toBe(503);
+      expect(refused.json()).toMatchObject({ code: 'AUDIT_UNAVAILABLE' });
+    } finally {
+      await app.close();
+    }
+  });
+});
+describe('AuditRejectionBreaker (SEM-2)', () => {
+  it('trips at the threshold inside the window and drains after it', () => {
+    let t = 0;
+    const breaker = new AuditRejectionBreaker(3, 1000, () => t);
+    expect(breaker.record()).toBe(false);
+    t = 400;
+    expect(breaker.record()).toBe(false);
+    expect(breaker.tripped()).toBe(false);
+    t = 800;
+    expect(breaker.record()).toBe(true);
+    expect(breaker.tripped()).toBe(true);
+    // The first refusal leaves the window; two remain, below the threshold.
+    t = 1001;
+    expect(breaker.tripped()).toBe(false);
+    t = 2000;
+    expect(breaker.tripped()).toBe(false);
+  });
+  it('sparse refusals spread beyond the window never trip it', () => {
+    let t = 0;
+    const breaker = new AuditRejectionBreaker(2, 1000, () => t);
+    for (let i = 0; i < 10; i++) {
+      t = i * 1500;
+      expect(breaker.record()).toBe(false);
     }
   });
 });
