@@ -17,6 +17,7 @@ vi.mock('@/lib/api/students', () => ({
 vi.mock('@/lib/api/staff', () => ({ listStaff: api.listStaff, getStaff: api.getStaff }));
 vi.mock('@/lib/api/institutions', () => ({ listInstitutions: vi.fn(async () => []) }));
 import {
+  loadStaffLabelMap,
   loadStaffOptions,
   loadStudentDirectory,
   loadStudentLabelMap,
@@ -207,6 +208,42 @@ describe('PRC-L231 id-scoped label maps do not walk the directory', () => {
     expect(api.getStudent).toHaveBeenCalledWith('s-2500');
     expect(labels.get('s-5')).toBe('Student 5');
     expect(labels.get('s-2500')).toBe('Late Student');
+  });
+
+  // Review blocker: an unpaged list (PHI access log, allergies, ...) with more off-page
+  // ids than the 200-lookup cap showed "Unknown student" for the excess.
+  it('walks the full directory when more than 200 shown ids are off the first page', async () => {
+    api.listStudents.mockImplementation(async ({ page = 1 }: { page?: number }) => ({
+      data: page <= 30 ? fullPage((page - 1) * 100) : [],
+      meta: { totalItems: 3000, totalPages: 30 },
+    }));
+    api.getStudent.mockResolvedValue(null);
+    const offPage = Array.from({ length: 350 }, (_, i) => `s-${1000 + i}`);
+    const labels = await loadStudentLabelMap(['s-5', ...offPage]);
+    expect(labels.get('s-5')).toBe('Student 5');
+    for (const id of offPage) expect(labels.get(id)).toBe(`Student ${id.slice(2)}`);
+    // First page, then the full walk (30 pages); nothing left to look up by id.
+    expect(api.listStudents).toHaveBeenCalledTimes(31);
+    expect(api.getStudent).not.toHaveBeenCalled();
+  });
+
+  it('walks the full staff directory when more than 200 shown ids are off the first page', async () => {
+    const staffPage = (offset: number) =>
+      Array.from({ length: 100 }, (_, i) => ({
+        id: `t-${offset + i}`,
+        firstName: 'Staff',
+        lastName: String(offset + i),
+        position: 'TGT',
+      }));
+    api.listStaff.mockImplementation(async ({ page = 1 }: { page?: number }) => ({
+      data: page <= 5 ? staffPage((page - 1) * 100) : [],
+      meta: { totalItems: 500, totalPages: 5 },
+    }));
+    api.getStaff.mockResolvedValue(null);
+    const offPage = Array.from({ length: 320 }, (_, i) => `t-${150 + i}`);
+    const labels = await loadStaffLabelMap(offPage);
+    for (const id of offPage) expect(labels.get(id)).toBe(`TGT · Staff ${id.slice(2)}`);
+    expect(api.getStaff).not.toHaveBeenCalled();
   });
 
   it('still builds the full map when no ids are given', async () => {

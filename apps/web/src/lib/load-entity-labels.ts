@@ -114,15 +114,22 @@ export async function loadStaffDirectory(): Promise<DirectoryPage> {
 const MAX_ID_LOOKUPS = 200;
 const LOOKUP_CONCURRENCY = 8;
 
+function distinctMissing(
+  base: Map<string, string>,
+  ids: Iterable<string | null | undefined>,
+): string[] {
+  return [...new Set([...ids].filter((id): id is string => Boolean(id)))].filter(
+    (id) => !base.has(id),
+  );
+}
+
 async function fillMissing(
   base: Map<string, string>,
   ids: Iterable<string | null | undefined> | undefined,
   lookup: (id: string) => Promise<string | null>,
 ): Promise<Map<string, string>> {
   if (!ids) return base;
-  const missing = [...new Set([...ids].filter((id): id is string => Boolean(id)))]
-    .filter((id) => !base.has(id))
-    .slice(0, MAX_ID_LOOKUPS);
+  const missing = distinctMissing(base, ids).slice(0, MAX_ID_LOOKUPS);
   for (let i = 0; i < missing.length; i += LOOKUP_CONCURRENCY) {
     const chunk = missing.slice(i, i + LOOKUP_CONCURRENCY);
     const labels = await Promise.all(chunk.map((id) => lookup(id).catch(() => null)));
@@ -141,23 +148,39 @@ async function fillMissing(
  *
  * PRC-L231: with `ids`, only the first directory page is read and the rest of the
  * shown ids are looked up one by one (at most 200), so labelling one page of rows no
- * longer walks the whole tenant directory (up to 50 pages of 100). Without `ids` the
- * full map is built as before.
+ * longer walks the whole tenant directory (up to 50 pages of 100). When more ids are
+ * missing from the first page than the lookup cap (unpaged lists such as the PHI
+ * access log), the full directory is walked as before so no row loses its label.
+ * Without `ids` the full map is built as before.
  */
 export async function loadStudentLabelMap(
   ids?: Iterable<string | null | undefined>,
 ): Promise<Map<string, string>> {
-  const options =
-    ids === undefined ? await loadStudentOptions() : (await loadStudentDirectory()).options;
-  return withStudentLabels(new Map(options.map((option) => [option.id, option.label])), ids);
+  return loadScopedLabelMap(ids, loadStudentDirectory, loadStudentOptions, withStudentLabels);
 }
 
 export async function loadStaffLabelMap(
   ids?: Iterable<string | null | undefined>,
 ): Promise<Map<string, string>> {
-  const options =
-    ids === undefined ? await loadStaffOptions() : (await loadStaffDirectory()).options;
-  return withStaffLabels(new Map(options.map((option) => [option.id, option.label])), ids);
+  return loadScopedLabelMap(ids, loadStaffDirectory, loadStaffOptions, withStaffLabels);
+}
+
+async function loadScopedLabelMap(
+  ids: Iterable<string | null | undefined> | undefined,
+  firstPage: () => Promise<DirectoryPage>,
+  allOptions: () => Promise<EntityLabelOption[]>,
+  fill: (
+    base: Map<string, string>,
+    ids: Iterable<string | null | undefined> | undefined,
+  ) => Promise<Map<string, string>>,
+): Promise<Map<string, string>> {
+  const toMap = (options: EntityLabelOption[]) =>
+    new Map(options.map((option) => [option.id, option.label]));
+  if (ids === undefined) return toMap(await allOptions());
+  const wanted = [...ids];
+  let base = toMap((await firstPage()).options);
+  if (distinctMissing(base, wanted).length > MAX_ID_LOOKUPS) base = toMap(await allOptions());
+  return fill(base, wanted);
 }
 
 /** Add labels for any `ids` missing from `base` via per-id student lookups. */
