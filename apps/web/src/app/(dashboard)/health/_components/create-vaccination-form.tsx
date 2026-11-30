@@ -27,6 +27,9 @@ export function CreateVaccinationForm({
   const studentOptions: EntityLabelOption[] = JSON.parse(studentOptionsJson) as EntityLabelOption[];
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'studentId' | 'vaccineName' | 'dateAdministered', string>>
+  >({});
   const [pending, startTransition] = useTransition();
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -41,16 +44,19 @@ export function CreateVaccinationForm({
     const nextDueDate = String(fd.get('nextDueDate') ?? '').trim();
     const notes = String(fd.get('notes') ?? '').trim();
 
+    // PRC-L240: each validation failure is reported on its own field.
+    const nextErrors: typeof fieldErrors = {};
     if (!UUID_RE.test(studentId)) {
-      setError(
+      nextErrors.studentId =
         studentOptions.length === 0
           ? 'Student directory is empty — add students before recording a vaccination.'
-          : 'Select a student.',
-      );
-      return;
+          : 'Select a student.';
     }
-    if (!vaccineName || !dateAdministered) {
-      setError('Vaccine name and date are required.');
+    if (!vaccineName) nextErrors.vaccineName = 'Vaccine name is required.';
+    if (!dateAdministered) nextErrors.dateAdministered = 'Date administered is required.';
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError(null);
       return;
     }
 
@@ -82,8 +88,8 @@ export function CreateVaccinationForm({
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={onSubmit} data-testid="create-vaccination-form">
-          <HealthStudentSelect options={studentOptions} />
-          <FormField label="Vaccine name" htmlFor="vaccineName">
+          <HealthStudentSelect options={studentOptions} error={fieldErrors.studentId} />
+          <FormField label="Vaccine name" htmlFor="vaccineName" error={fieldErrors.vaccineName}>
             <Input id="vaccineName" name="vaccineName" required className="min-h-11" />
           </FormField>
           <FormField label="Dose number" htmlFor="doseNumber">
@@ -96,7 +102,11 @@ export function CreateVaccinationForm({
               className="min-h-11"
             />
           </FormField>
-          <FormField label="Date administered" htmlFor="dateAdministered">
+          <FormField
+            label="Date administered"
+            htmlFor="dateAdministered"
+            error={fieldErrors.dateAdministered}
+          >
             <Input
               id="dateAdministered"
               name="dateAdministered"

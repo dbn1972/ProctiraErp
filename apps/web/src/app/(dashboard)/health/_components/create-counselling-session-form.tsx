@@ -31,6 +31,20 @@ const SESSION_STATUSES = ['scheduled', 'completed', 'cancelled', 'no-show'] as c
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+type CounsellingFieldErrors = Partial<
+  Record<
+    | 'studentId'
+    | 'counsellorId'
+    | 'sessionDate'
+    | 'sessionType'
+    | 'status'
+    | 'reason'
+    | 'caseNotes'
+    | 'followUpDate',
+    string
+  >
+>;
+
 export function CreateCounsellingSessionForm({
   studentOptionsJson = '[]',
   staffOptionsJson = '[]',
@@ -42,6 +56,7 @@ export function CreateCounsellingSessionForm({
   const staffOptions: EntityLabelOption[] = JSON.parse(staffOptionsJson) as EntityLabelOption[];
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CounsellingFieldErrors>({});
   const [pending, startTransition] = useTransition();
   const [hydrated, setHydrated] = useState(false);
 
@@ -64,44 +79,37 @@ export function CreateCounsellingSessionForm({
     const followUpRequired = fd.get('followUpRequired') === 'on';
     const followUpDate = String(fd.get('followUpDate') ?? '').trim();
 
+    // PRC-L240: each validation failure is reported on its own field.
+    const nextErrors: CounsellingFieldErrors = {};
     if (!UUID_RE.test(studentId)) {
-      setError(
+      nextErrors.studentId =
         studentOptions.length === 0
           ? 'Student directory is empty — add students before scheduling a session.'
-          : 'Select a student.',
-      );
-      return;
+          : 'Select a student.';
     }
     if (!UUID_RE.test(counsellorId)) {
-      setError(
+      nextErrors.counsellorId =
         staffOptions.length === 0
           ? 'Staff directory is empty — add a counsellor before scheduling a session.'
-          : 'Select a counsellor.',
-      );
-      return;
+          : 'Select a counsellor.';
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
-      setError('Session date is required (YYYY-MM-DD).');
-      return;
-    }
-    if (!reason) {
-      setError('Reason is required.');
-      return;
-    }
-    if (!caseNotes) {
-      setError('Case notes are required.');
-      return;
-    }
-    if (followUpRequired && !followUpDate) {
-      setError('Follow-up date is required when follow-up is marked.');
-      return;
+      nextErrors.sessionDate = 'Session date is required (YYYY-MM-DD).';
     }
     if (!SESSION_TYPES.includes(sessionType as (typeof SESSION_TYPES)[number])) {
-      setError('Invalid session type.');
-      return;
+      nextErrors.sessionType = 'Invalid session type.';
     }
     if (!SESSION_STATUSES.includes(status as (typeof SESSION_STATUSES)[number])) {
-      setError('Invalid status.');
+      nextErrors.status = 'Invalid status.';
+    }
+    if (!reason) nextErrors.reason = 'Reason is required.';
+    if (!caseNotes) nextErrors.caseNotes = 'Case notes are required.';
+    if (followUpRequired && !followUpDate) {
+      nextErrors.followUpDate = 'Follow-up date is required when follow-up is marked.';
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError(null);
       return;
     }
 
@@ -150,16 +158,23 @@ export function CreateCounsellingSessionForm({
               id="counselling-student-id"
               name="studentId"
               options={studentOptions}
+              error={fieldErrors.studentId}
             />
             <HealthStaffSelect
               id="counselling-counsellor-id"
               name="counsellorId"
               options={staffOptions}
+              error={fieldErrors.counsellorId}
             />
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <FormField id="counselling-session-date" label="Session date" required>
+            <FormField
+              id="counselling-session-date"
+              label="Session date"
+              required
+              error={fieldErrors.sessionDate}
+            >
               <Input
                 id="counselling-session-date"
                 name="sessionDate"
@@ -168,7 +183,12 @@ export function CreateCounsellingSessionForm({
                 className="h-11 min-h-11"
               />
             </FormField>
-            <FormField id="counselling-session-type" label="Session type" required>
+            <FormField
+              id="counselling-session-type"
+              label="Session type"
+              required
+              error={fieldErrors.sessionType}
+            >
               <select
                 id="counselling-session-type"
                 name="sessionType"
@@ -183,7 +203,7 @@ export function CreateCounsellingSessionForm({
                 ))}
               </select>
             </FormField>
-            <FormField id="counselling-status" label="Status" required>
+            <FormField id="counselling-status" label="Status" required error={fieldErrors.status}>
               <select
                 id="counselling-status"
                 name="status"
@@ -200,7 +220,7 @@ export function CreateCounsellingSessionForm({
             </FormField>
           </div>
 
-          <FormField id="counselling-reason" label="Reason" required>
+          <FormField id="counselling-reason" label="Reason" required error={fieldErrors.reason}>
             <Input
               id="counselling-reason"
               name="reason"
@@ -210,7 +230,12 @@ export function CreateCounsellingSessionForm({
             />
           </FormField>
 
-          <FormField id="counselling-case-notes" label="Case notes" required>
+          <FormField
+            id="counselling-case-notes"
+            label="Case notes"
+            required
+            error={fieldErrors.caseNotes}
+          >
             <Textarea
               id="counselling-case-notes"
               name="caseNotes"
@@ -243,7 +268,11 @@ export function CreateCounsellingSessionForm({
               />
               Follow-up required
             </label>
-            <FormField id="counselling-follow-up-date" label="Follow-up date">
+            <FormField
+              id="counselling-follow-up-date"
+              label="Follow-up date"
+              error={fieldErrors.followUpDate}
+            >
               <Input
                 id="counselling-follow-up-date"
                 name="followUpDate"
