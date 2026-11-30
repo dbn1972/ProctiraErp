@@ -1,14 +1,20 @@
 /** Domain error for timetable clashes (teacher / section / room / substitute). */
 
+import { AppError } from '@proctira/common';
+
 import type { ClashConflict } from './clash-helper.js';
 
-export class TimetableClashError extends Error {
-  readonly code = 'TIMETABLE_CLASH' as const;
-  readonly statusCode = 409;
+/**
+ * AIT-T06-009: an AppError (409), so callers outside the timetable routes (the
+ * year-rollover route's sendError) answer 409 with the conflicts, not a 500.
+ */
+export class TimetableClashError extends AppError {
+  declare readonly code: 'TIMETABLE_CLASH';
+  declare readonly statusCode: 409;
   readonly conflicts: ClashConflict[];
 
   constructor(message: string, conflicts: ClashConflict[]) {
-    super(`TIMETABLE_CLASH: ${message}`);
+    super(`TIMETABLE_CLASH: ${message}`, 'TIMETABLE_CLASH', 409);
     this.name = 'TimetableClashError';
     this.conflicts = conflicts;
     Object.setPrototypeOf(this, new.target.prototype);
