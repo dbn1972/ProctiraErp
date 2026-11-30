@@ -7,6 +7,7 @@ import {
 import { sanitizeReturnTo } from '@/lib/auth/return-to';
 import { AUTH_COOKIES } from '@/lib/auth/session';
 import { resolveTenantForRequest } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * GET /api/auth/oauth/callback?code=...&state=...&provider=...
@@ -55,6 +56,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       },
       body: JSON.stringify({ code, state, provider }),
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return redirectToLogin(request, {
