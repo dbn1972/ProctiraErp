@@ -1075,6 +1075,9 @@ jobs:
         env:
           DATABASE_URL: postgresql://proctira_app:proctira_app_test@localhost:5432/proctira_test
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+          # AIT-T08-006: pg-restore-migrator.live.test.ts backs up as the
+          # service superuser and builds a throwaway "fresh cluster" database.
+          BOOTSTRAP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
           # PRC-M360/M361/M364: queue-abstraction broker live suites.
           RABBITMQ_LIVE_URL: amqp://guest:guest@localhost:5672
           # The reconnect chaos test restarts the broker service container;
