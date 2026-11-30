@@ -1,4 +1,29 @@
 {
   "$comment": "Manual errata for the t01 manual comparison (manual-errata.ts). The user manual is not edited by fix PRs; each entry records the corrected expectation for a finding whose correct source is the code, names the finding ids and the source it follows. The drift itself is listed in the fix task's manual-drift.md. Remove an entry when the manual is corrected and re-extracted (manual-errata.test.ts fails on a stale cell entry).",
-  "entries": []
+  "entries": [
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-008"],
+      "role": "examinations_officer",
+      "module": "Reports catalogue",
+      "value": "R",
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES examinations_officer report:read; packages/backend/report/src/report-access.ts EXAM_STAFF_ROLES; apps/web/src/lib/auth/domain-route-guards.ts DOMAIN_ROUTE_ROLE_IDS.reports"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-008"],
+      "role": "staff",
+      "module": "Reports catalogue",
+      "path": "/api/v1/reports/catalogue",
+      "source": "packages/backend/report/src/catalogue-routes.ts GET /reports/catalogue serves static catalogue metadata to every gateway report:read holder; the report data routes need requireReportStaff, so the catalogue screens stay closed to staff"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-009"],
+      "role": "examinations_officer",
+      "module": "Role dashboards",
+      "value": "R",
+      "source": "apps/web/src/lib/auth/domain-route-guards.ts REPORT_ROLE_DASHBOARD_ROLE_IDS (gateway report:read holders minus portal roles and platform_admin); packages/backend/report/src/catalogue-routes.ts GET /reports/dashboard"
+    }
+  ]
 }
