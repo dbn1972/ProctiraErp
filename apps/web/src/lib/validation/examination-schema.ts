@@ -6,11 +6,9 @@
  * exam start date at least 7 days in the future.
  */
 import { z } from 'zod';
+import { UUID_RE as UUID_V4 } from '@/lib/validation/uuid';
 
-/** UUID v4 pattern matching backend Typebox UUID_PATTERN. */
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-const uuid = z.string().min(1, 'UUID is required').regex(UUID_V4, 'Must be a valid UUID v4');
+const uuid = z.string().min(1, 'UUID is required').regex(UUID_V4, 'Must be a valid UUID');
 
 const isoDate = z
   .string()
