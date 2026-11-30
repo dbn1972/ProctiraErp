@@ -56,7 +56,9 @@ export const RolloverRequestSchema = Type.Object({
    * W2-SIS-05: student IDs to retain / repeat the same grade in the target
    * period instead of promoting. Ignored unless promoteEnrollments is true.
    */
-  retainStudentIds: Type.Optional(Type.Array(Type.String({ pattern: UUID_PATTERN }), { maxItems: 5000 })),
+  retainStudentIds: Type.Optional(
+    Type.Array(Type.String({ pattern: UUID_PATTERN }), { maxItems: 5000 }),
+  ),
   /** Compute the plan without writing anything (default true). */
   dryRun: Type.Optional(Type.Boolean()),
   /** Clone fee structures into the target period (G-5). */
@@ -86,6 +88,19 @@ export interface RolloverSummary {
     graduating: number;
     /** Students who already hold an enrollment in the target period. */
     alreadyInTarget: number;
+    /**
+     * AIT-T03-004: students whose section position does not exist in the target grade,
+     * placed in its least-filled section. `toClassId` is null on a dry run for a section
+     * the run would create.
+     */
+    reassigned?: Array<{
+      studentId: string;
+      fromClassId: string | null;
+      toClassId: string | null;
+      toClassName: string;
+    }>;
+    /** AIT-T03-004: students whose target grade has no section (a real run is refused). */
+    unplaced?: Array<{ studentId: string; gradeId: string }>;
   };
   feeStructures?: { cloned: number; source: number };
   timetable?: { sectionsCloned: number; meetingsCloned: number };

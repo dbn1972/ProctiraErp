@@ -463,64 +463,18 @@ export class AcademicCalendarService {
       },
     };
 
-    // PRC-M525: new target-period classes are created in their own
-    // serializable transaction before the enrollment plan is built, so
-    // `targetByKey` (used below to match a promoted student into the
-    // correct section) reflects classes created by *this* run before the
-    // section-matching logic reads it, matching the original single-run
-    // ordering (class-create happened before enrollment planning).
-    //
-    // Postgres's SERIALIZABLE detection (SSI) only catches a conflict when
-    // the *read* that justifies a write and the write itself are in the same
-    // transaction — a read taken before the transaction starts (as
-    // `classesToCreate`, computed above, was) creates no predicate lock, so
-    // two concurrent transactions can both decide independently "this class
-    // doesn't exist yet" and both insert it with no conflict detected. Each
-    // create below re-checks for a matching row *inside* this transaction
-    // immediately before inserting, so the existence read and the write
-    // share one transaction and SSI can abort the loser for retry.
-    if (!dryRun) {
-      await this.runInTransaction(async (tx) => {
-        for (const c of classesToCreate) {
-          const alreadyCreated = (await tx.class.findFirst({
-            where: {
-              tenantId,
-              institutionId: c.institutionId,
-              gradeId: c.gradeId,
-              academicPeriodId: target.id,
-              name: c.name,
-              deletedAt: null,
-            },
-          })) as ClassRow | null;
-          if (alreadyCreated) {
-            targetByKey.set(classKey(alreadyCreated), alreadyCreated);
-            continue;
-          }
-          const created = (await tx.class.create({
-            data: {
-              tenantId,
-              institutionId: c.institutionId,
-              gradeId: c.gradeId,
-              academicPeriodId: target.id,
-              name: c.name,
-              capacity: c.capacity,
-            },
-          })) as ClassRow;
-          targetByKey.set(classKey(created), created);
-          summary.classes.created += 1;
-        }
-      });
-    }
-
     // PRC-M525: the plan computed below for enrollments is write material
     // consumed by the second transaction further down — populated here
     // (reads only), executed there (one atomic write).
     let enrollmentPlan: Array<{
       e: EnrollmentRow;
       nextGradeId: string;
-      nextClassId: string | null;
+      /** classKey of the target section; resolved to an id after the class writes. */
+      nextClassKey: string;
       retain: boolean;
     }> = [];
+    const reassignedKeys: Array<{ studentId: string; fromClassId: string | null; key: string }> =
+      [];
     let graduatingEnrollments: EnrollmentRow[] = [];
 
     // ── Enrollments (optional) ──
@@ -591,16 +545,55 @@ export class AcademicCalendarService {
         return groups;
       };
       const sourceSections = byInstitutionGrade(sourceClasses);
-      const targetSections = byInstitutionGrade(Array.from(targetByKey.values()));
+      // AIT-T03-004: plan against the target sections as they will be after this run's
+      // class writes (existing ones plus the clones still to create), so a dry run and a
+      // real run place students the same way and the real run can refuse before writing.
+      const targetSections = byInstitutionGrade([
+        ...Array.from(targetByKey.values()),
+        ...classesToCreate.map((c) => ({ ...c, id: '' })),
+      ]);
+      const targetKeyById = new Map(
+        Array.from(targetByKey.values()).map((c) => [c.id, classKey(c)]),
+      );
+      const sectionLoad = new Map<string, number>();
+      for (const t of targetEnrollments) {
+        const key = t.classId ? targetKeyById.get(t.classId) : undefined;
+        if (key) sectionLoad.set(key, (sectionLoad.get(key) ?? 0) + 1);
+      }
+      /**
+       * AIT-T03-004: keep the section position where the target grade has it; otherwise
+       * place the student in the target grade's section with the fewest planned
+       * enrolments (ties to the lowest position). Null when the grade has no section.
+       */
+      const placeStudent = (e: EnrollmentRow, targetGradeId: string) => {
+        const candidates = targetSections.get(`${e.institutionId}|${targetGradeId}`) ?? [];
+        if (candidates.length === 0) return null;
+        const sourceClass = e.classId ? sourceClassById.get(e.classId) : undefined;
+        let row: ClassRow | undefined;
+        if (sourceClass) {
+          const siblings = sourceSections.get(`${e.institutionId}|${e.gradeId}`) ?? [];
+          const position = siblings.findIndex((c) => c.id === sourceClass.id);
+          row = position >= 0 ? candidates[position] : undefined;
+        }
+        const moved = !row;
+        if (!row) {
+          row = candidates[0]!;
+          for (const c of candidates) {
+            if ((sectionLoad.get(classKey(c)) ?? 0) < (sectionLoad.get(classKey(row)) ?? 0)) {
+              row = c;
+            }
+          }
+        }
+        const key = classKey(row);
+        sectionLoad.set(key, (sectionLoad.get(key) ?? 0) + 1);
+        if (moved) reassignedKeys.push({ studentId: e.studentId, fromClassId: e.classId, key });
+        return key;
+      };
+      const unplaced: Array<{ studentId: string; gradeId: string }> = [];
 
       summary.enrollments.considered = sourceEnrollments.length;
       const retainIds = new Set(dto.retainStudentIds ?? []);
-      const plan: Array<{
-        e: EnrollmentRow;
-        nextGradeId: string;
-        nextClassId: string | null;
-        retain: boolean;
-      }> = [];
+      const plan: typeof enrollmentPlan = [];
       const graduating: EnrollmentRow[] = [];
       for (const e of sourceEnrollments) {
         if (inTarget.has(e.studentId)) {
@@ -610,15 +603,12 @@ export class AcademicCalendarService {
         const retain = retainIds.has(e.studentId);
         if (retain) {
           // W2-SIS-05: repeat the same grade/section band in the target year.
-          let nextClassId: string | null = null;
-          const sourceClass = e.classId ? sourceClassById.get(e.classId) : undefined;
-          if (sourceClass) {
-            const siblings = sourceSections.get(`${e.institutionId}|${e.gradeId}`) ?? [];
-            const position = siblings.findIndex((c) => c.id === sourceClass.id);
-            const candidates = targetSections.get(`${e.institutionId}|${e.gradeId}`) ?? [];
-            nextClassId = candidates[position]?.id ?? null;
+          const nextClassKey = placeStudent(e, e.gradeId);
+          if (nextClassKey === null) {
+            unplaced.push({ studentId: e.studentId, gradeId: e.gradeId });
+            continue;
           }
-          plan.push({ e, nextGradeId: e.gradeId, nextClassId, retain: true });
+          plan.push({ e, nextGradeId: e.gradeId, nextClassKey, retain: true });
           continue;
         }
         const order = gradeOrder.get(e.gradeId);
@@ -640,23 +630,96 @@ export class AcademicCalendarService {
           graduating.push(e);
           continue;
         }
-        let nextClassId: string | null = null;
-        const sourceClass = e.classId ? sourceClassById.get(e.classId) : undefined;
-        if (sourceClass) {
-          const siblings = sourceSections.get(`${e.institutionId}|${e.gradeId}`) ?? [];
-          const position = siblings.findIndex((c) => c.id === sourceClass.id);
-          const candidates = targetSections.get(`${e.institutionId}|${nextGradeId}`) ?? [];
-          nextClassId = candidates[position]?.id ?? null;
+        const nextClassKey = placeStudent(e, nextGradeId);
+        if (nextClassKey === null) {
+          unplaced.push({ studentId: e.studentId, gradeId: nextGradeId });
+          continue;
         }
-        plan.push({ e, nextGradeId, nextClassId, retain: false });
+        plan.push({ e, nextGradeId, nextClassKey, retain: false });
       }
       summary.enrollments.toPromote = plan.filter((p) => !p.retain).length;
       summary.enrollments.toRetain = plan.filter((p) => p.retain).length;
+      if (unplaced.length > 0) {
+        summary.enrollments.unplaced = unplaced;
+        // AIT-T03-004: an ENROLLED row needs a class (db/sql/063); refuse before any
+        // write and name the students and grades that need a section.
+        if (!dryRun) {
+          const shown = unplaced
+            .slice(0, 20)
+            .map((u) => `${u.studentId} (grade ${u.gradeId})`)
+            .join(', ');
+          const more = unplaced.length > 20 ? ` and ${unplaced.length - 20} more` : '';
+          throw new BusinessRuleError(
+            `Cannot roll over: ${unplaced.length} student(s) have no section of their target grade ` +
+              `in the target period: ${shown}${more}. Create the sections before promoting students.`,
+          );
+        }
+      }
 
       // PRC-M525: capture the plan for the single transaction below — no
       // writes happen in this block.
       enrollmentPlan = plan;
       graduatingEnrollments = graduating;
+    }
+
+    // PRC-M525: new target-period classes are created in their own
+    // serializable transaction. AIT-T03-004: this now runs after the
+    // enrollment plan, which places students by section key against the
+    // existing plus to-be-created sections, so a refused plan writes nothing;
+    // `targetByKey` then resolves each planned key to the created class id.
+    //
+    // Postgres's SERIALIZABLE detection (SSI) only catches a conflict when
+    // the *read* that justifies a write and the write itself are in the same
+    // transaction — a read taken before the transaction starts (as
+    // `classesToCreate`, computed above, was) creates no predicate lock, so
+    // two concurrent transactions can both decide independently "this class
+    // doesn't exist yet" and both insert it with no conflict detected. Each
+    // create below re-checks for a matching row *inside* this transaction
+    // immediately before inserting, so the existence read and the write
+    // share one transaction and SSI can abort the loser for retry.
+    if (!dryRun) {
+      await this.runInTransaction(async (tx) => {
+        for (const c of classesToCreate) {
+          const alreadyCreated = (await tx.class.findFirst({
+            where: {
+              tenantId,
+              institutionId: c.institutionId,
+              gradeId: c.gradeId,
+              academicPeriodId: target.id,
+              name: c.name,
+              deletedAt: null,
+            },
+          })) as ClassRow | null;
+          if (alreadyCreated) {
+            targetByKey.set(classKey(alreadyCreated), alreadyCreated);
+            continue;
+          }
+          const created = (await tx.class.create({
+            data: {
+              tenantId,
+              institutionId: c.institutionId,
+              gradeId: c.gradeId,
+              academicPeriodId: target.id,
+              name: c.name,
+              capacity: c.capacity,
+            },
+          })) as ClassRow;
+          targetByKey.set(classKey(created), created);
+          summary.classes.created += 1;
+        }
+      });
+    }
+
+    if (reassignedKeys.length > 0) {
+      summary.enrollments.reassigned = reassignedKeys.map((r) => {
+        const row = targetByKey.get(r.key);
+        return {
+          studentId: r.studentId,
+          fromClassId: r.fromClassId,
+          toClassId: row?.id ?? null,
+          toClassName: row?.name ?? classesToCreate.find((c) => classKey(c) === r.key)?.name ?? '',
+        };
+      });
     }
 
     // PRC-M525: the enrollment-create loop and the graduating updateMany run
@@ -673,7 +736,13 @@ export class AcademicCalendarService {
     // existence read and the write share one transaction.
     if (!dryRun) {
       await this.runInTransaction(async (tx) => {
-        for (const { e, nextGradeId, nextClassId, retain } of enrollmentPlan) {
+        for (const { e, nextGradeId, nextClassKey, retain } of enrollmentPlan) {
+          const nextClassId = targetByKey.get(nextClassKey)?.id;
+          if (!nextClassId) {
+            throw new BusinessRuleError(
+              `Cannot roll over: target section for student ${e.studentId} was not created`,
+            );
+          }
           const alreadyEnrolled = await tx.enrollment.findFirst({
             where: { tenantId, studentId: e.studentId, academicPeriodId: target.id },
           });
