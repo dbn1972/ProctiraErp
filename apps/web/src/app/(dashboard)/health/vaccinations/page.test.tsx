@@ -75,7 +75,7 @@ beforeEach(() => {
 describe('/health/vaccinations failed reads (HL-O1)', () => {
   it('a 403 shows the access panel, not the empty state, and no create button', async () => {
     gatewayFetch.mockResolvedValue(failed(403));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(screen.getByTestId('list-load-failure')).toHaveAttribute('data-failure-kind', 'denied');
     expect(screen.getByText('You do not have access to this list')).toBeInTheDocument();
     expect(screen.queryByText(/No vaccinations recorded yet/)).toBeNull();
@@ -85,7 +85,7 @@ describe('/health/vaccinations failed reads (HL-O1)', () => {
 
   it('a 500 shows the unavailable panel with the status reference', async () => {
     gatewayFetch.mockResolvedValue(failed(500));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(screen.getByTestId('list-load-failure')).toHaveAttribute(
       'data-failure-kind',
       'unavailable',
@@ -97,7 +97,7 @@ describe('/health/vaccinations failed reads (HL-O1)', () => {
 
   it('an empty 200 keeps the empty state and the create button', async () => {
     gatewayFetch.mockResolvedValue(okRows([]));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(screen.getByText(/No vaccinations recorded yet/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /New vaccination/ })).toBeInTheDocument();
   });
@@ -125,7 +125,7 @@ describe('/health/vaccinations paging (HL-O5, PRC-L408)', () => {
 
   it('defaults to the first page', async () => {
     gatewayFetch.mockResolvedValue(okRows([dose(OWN, 1)]));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(gatewayFetch.mock.calls[0]![0]).toBe('/health/vaccinations?page=1&pageSize=50');
   });
 });
@@ -133,7 +133,7 @@ describe('/health/vaccinations paging (HL-O5, PRC-L408)', () => {
 describe('/health/vaccinations student labels (HN-F1, HN-R5, HN-R6)', () => {
   it('names resolved students and never shows an id fragment for the rest', async () => {
     gatewayFetch.mockResolvedValue(okRows([dose(OWN, 1), dose(FOREIGN_1, 2)]));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(screen.getByRole('link', { name: 'Asha Rao' })).toHaveAttribute(
       'href',
       `/health/${OWN}`,
@@ -146,7 +146,7 @@ describe('/health/vaccinations student labels (HN-F1, HN-R5, HN-R6)', () => {
 
   it('unresolved rows get distinct accessible link names', async () => {
     gatewayFetch.mockResolvedValue(okRows([dose(FOREIGN_1, 1), dose(FOREIGN_2, 1)]));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     // Same vaccine, same date: only a row qualifier can tell the two links apart.
     const accessible = [FOREIGN_1, FOREIGN_2].map((id) =>
       document.querySelector(`a[href="/health/${id}"]`)?.getAttribute('aria-label'),
@@ -161,7 +161,7 @@ describe('/health/vaccinations student labels (HN-F1, HN-R5, HN-R6)', () => {
   it('the unknown label comes from the health messages', async () => {
     intl.locale = 'hi';
     gatewayFetch.mockResolvedValue(okRows([dose(FOREIGN_1, 1)]));
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(document.querySelector(`a[href="/health/${FOREIGN_1}"]`)?.textContent).toBe(
       'अज्ञात छात्र',
     );
@@ -175,7 +175,7 @@ describe('/health/vaccinations is tenant-wide (UATENV-D26)', () => {
       vi.mocked(requireSession).mockResolvedValueOnce({
         user: { sub: 'n-1', roles: [{ roleId: roleName, roleName }] },
       } as never);
-      render(await HealthVaccinationsPage());
+      render(await HealthVaccinationsPage({}));
       expect(screen.getByText('Access denied')).toBeInTheDocument();
       expect(screen.queryByTestId('list-load-failure')).toBeNull();
       expect(gatewayFetch).not.toHaveBeenCalled();
@@ -187,7 +187,7 @@ describe('/health/vaccinations is tenant-wide (UATENV-D26)', () => {
       user: { sub: 'sa-1', roles: [{ roleId: 'system_admin', roleName: 'SYSTEM_ADMIN' }] },
     } as never);
     gatewayFetch.mockResolvedValue({ ok: true, status: 200, data: { data: [] } });
-    render(await HealthVaccinationsPage());
+    render(await HealthVaccinationsPage({}));
     expect(screen.queryByText('Access denied')).toBeNull();
     expect(gatewayFetch).toHaveBeenCalled();
   });

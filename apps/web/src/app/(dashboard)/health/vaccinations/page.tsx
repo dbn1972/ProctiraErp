@@ -31,7 +31,7 @@ export default async function HealthVaccinationsPage({
   searchParams,
 }: {
   searchParams?: Promise<SearchParams>;
-} = {}) {
+}) {
   const session = await requireSession('/health/vaccinations');
   if (!canAccessHealthRecords(session.user.roles ?? [])) {
     return (

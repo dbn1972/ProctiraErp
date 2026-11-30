@@ -96,7 +96,7 @@ export default async function HealthRecordsPage({
   searchParams,
 }: {
   searchParams?: Promise<SearchParams>;
-} = {}) {
+}) {
   const session = await requireSession('/health');
   const t = await getTranslations('health');
 

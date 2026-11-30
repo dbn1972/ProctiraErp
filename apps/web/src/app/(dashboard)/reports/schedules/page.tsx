@@ -44,7 +44,7 @@ export default async function ReportSchedulesPage({
   searchParams,
 }: {
   searchParams?: Promise<SearchParams>;
-} = {}) {
+}) {
   // A-batch: check before any report read.
   if (!(await hasDashboardDomainRouteAccess('reports', '/reports'))) {
     return <RouteAccessDenied />;
