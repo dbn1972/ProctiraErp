@@ -10,8 +10,9 @@
 #   data      datastores up; roles (bootstrap-db-roles.sh); production migrations
 #             (run-target-database-migrations.sh + runtime gates); seeds; bucket
 #   keycloak  Keycloak up; realm deltas; UAT role users; direct-grant check
-#   apps      gateway, workers, web, portals and proxy up; portal users linked
-#             to Sunrise records (uatenv-link-portal-users.sh); health; state file
+#   apps      gateway, workers, web, portals and proxy up; portal users and
+#             uat-teacher linked to Sunrise records (uatenv-link-portal-users.sh);
+#             health; state file
 #   ops       backup gpg key + nightly systemd user timer
 # Later deploys of a new commit use uatenv-redeploy.sh.
 set -euo pipefail

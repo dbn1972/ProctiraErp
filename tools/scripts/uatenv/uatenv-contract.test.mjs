@@ -333,18 +333,21 @@ test('UAT detail records (UATENV-D17) are guarded and never a production seed', 
     src('uatenv-seed.sh'),
     /bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/uatenv-seed-detail-records\.sh"/,
   );
-  // Every fixed id carries the D17 marker and writes only the Sunrise tenant.
+  // Every fixed id carries the D17 (or D39) marker and writes only the Sunrise tenant.
   const ids = [...sql.matchAll(/'(00000000-0000-4000-8000-[0-9a-f]{12})'/g)].map((m) => m[1]);
+  const isOwn = (id) => id.includes('-00000d17') || id.includes('-00000d39');
   const own = ids.filter((id) => id.includes('-00000d17'));
   assert.ok(own.length >= 9, 'expected the D17 record ids');
   assert.deepEqual(
-    [...new Set(ids.filter((id) => !id.includes('-00000d17')))].sort(),
+    [...new Set(ids.filter((id) => !isOwn(id)))].sort(),
     [
       '00000000-0000-4000-8000-00000000a501',
       '00000000-0000-4000-8000-00000000a531',
       '00000000-0000-4000-8000-00000000a541',
       '00000000-0000-4000-8000-00000000a551',
+      '00000000-0000-4000-8000-00000000a562',
       '00000000-0000-4000-8000-00000000a572',
+      '00000000-0000-4000-8000-00000000a581',
       '00000000-0000-4000-8000-00000000a591',
       '00000000-0000-4000-8000-00000000a5b1',
     ],
@@ -366,10 +369,51 @@ test('UAT detail records (UATENV-D17) are guarded and never a production seed', 
     const text = readFileSync(join(ROOT, rel), 'utf8');
     assert.doesNotMatch(
       text,
-      /uatenv-detail-records|allow_uat_seed|-00000d17/,
+      /uatenv-detail-records|allow_uat_seed|-00000d17|-00000d39|uat-teacher@/,
       `${rel} references UAT data`,
     );
   }
+});
+test('uat-teacher is linked to a UAT staff row with ACTIVE class assignments (UATENV-D39)', () => {
+  const STAFF = '00000000-0000-4000-8000-00000d390001';
+  // 1. UAT-only seed (guarded file above): the staff row and its ACTIVE class assignments.
+  const sql = src('uatenv-detail-records.sql');
+  const at = sql.indexOf('\n-- UATENV-D39');
+  assert.ok(at > 0, 'uatenv-detail-records.sql has a UATENV-D39 section');
+  assert.ok(at < sql.lastIndexOf('\nCOMMIT;'), 'inside the guarded transaction');
+  const d39 = sql.slice(at, sql.lastIndexOf('\nCOMMIT;'));
+  assert.match(d39, new RegExp(`INSERT INTO staff \\([^)]*\\)\\nVALUES \\(\\n {2}'${STAFF}',`));
+  const rows = [
+    ...d39.matchAll(/^ {4}\('(00000000-0000-4000-8000-00000d3900\d\d)', ([^\n]+)\),?$/gm),
+  ];
+  assert.equal(rows.length, 2, 'two class assignments');
+  for (const [, , rest] of rows) assert.match(rest, /, '(class_teacher|teacher)'$/);
+  assert.match(d39, /uuid_generate_v5\([^)]*'sunrise-class-mv-7-A'\)/, 'class 7-A (Mayur Vihar)');
+  assert.match(d39, /'00000000-0000-4000-8000-00000000a562'::uuid/, 'class 9-B (portal student)');
+  assert.match(
+    d39,
+    new RegExp(
+      `SELECT a\\.id::uuid, '00000000-0000-4000-8000-00000000a501', '${STAFF}',\\s+'00000000-0000-4000-8000-00000000a551'[^;]*'ACTIVE'`,
+    ),
+  );
+  // A re-seed restores the assignments the PRC-M172 lookup needs.
+  assert.match(d39, /ON CONFLICT \(id\) DO UPDATE\s+SET status = 'ACTIVE', end_date = NULL/);
+  assert.match(d39, /RAISE EXCEPTION 'UAT teacher staff row/);
+  // 2. Provisioning: uat-teacher signs in once, then its local id is set on that row only.
+  const link = src('uatenv-link-portal-users.sh');
+  assert.match(link, /for prefix in \([^)]*"uat-teacher@"/);
+  assert.match(link, /'uat-teacher@proctira-uat\.test'/);
+  const staffUpdates = [...link.matchAll(/UPDATE staff\b[\s\S]*?;/g)].map((m) => m[0]);
+  assert.equal(staffUpdates.length, 1, 'one staff update');
+  assert.match(staffUpdates[0], /SET user_id = /);
+  assert.match(staffUpdates[0], new RegExp(`s\\.id = '${STAFF}'`));
+  assert.match(staffUpdates[0], /s\.tenant_id = :'tenant_id'::uuid/);
+  // The script proves the PRC-M172 predicate (staff.user_id + ACTIVE, current class assignment).
+  assert.match(link, /RAISE EXCEPTION 'uat-teacher has no ACTIVE class assignment/);
+  assert.match(link, /a\.status = 'ACTIVE'[\s\S]*a\.class_id IS NOT NULL/);
+  // 3. Every path that (re)creates the data runs the link step after the apps are healthy.
+  assert.match(src('uatenv-deploy.sh'), /bash "\$TOOLS\/uatenv-link-portal-users\.sh"/);
+  assert.match(src('uatenv-reset-data.sh'), /uatenv-link-portal-users\.sh/);
 });
 test('ops scripts never enable xtrace', () => {
   for (const f of scripts) assert.doesNotMatch(src(f), /^\s*set -[a-z]*x/m, `${f} uses set -x`);

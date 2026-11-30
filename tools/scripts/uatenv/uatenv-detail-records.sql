@@ -22,13 +22,17 @@
 -- board_export_jobs (job_type REPORT_CARD, Sunrise seed), and /reports/[id]
 -- opens a built-in catalogue template (packages/backend/report/src/catalogue.ts).
 --
+-- UATENV-D39 (last section): the staff row and ACTIVE class assignments that
+-- uatenv-link-portal-users.sh links to the uat-teacher user (PRC-M172).
+--
 -- Never a production seed. This file is not under db/ and is applied only by
 -- tools/scripts/uatenv/uatenv-seed-detail-records.sh, which sets the
 -- transaction-local guard proctira.allow_uat_seed=on for one psql call. Without
 -- that guard the first statement raises and nothing is written
 -- (uatenv-contract.test.mjs pins both).
 --
--- Fixed ids 00000000-0000-4000-8000-00000d17NNNN mark every row as UAT D17 data.
+-- Fixed ids 00000000-0000-4000-8000-00000d17NNNN mark every row as UAT D17 data
+-- (00000d39NNNN for the D39 section).
 -- Idempotent: every insert is ON CONFLICT DO NOTHING (a tester-created row with
 -- the same name, code, ISBN or tracking number wins and this row is skipped).
 -- Applied as the migrator (proctira, NOSUPERUSER NOBYPASSRLS) with app.tenant_id
@@ -289,5 +293,58 @@ BEGIN
     + (SELECT count(*) FROM parent_message_threads WHERE id = '00000000-0000-4000-8000-00000d170007')
     + (SELECT count(*) FROM transport_routes WHERE id = '00000000-0000-4000-8000-00000d170008')
     + (SELECT count(*) FROM workflow_ui_definitions WHERE id = '00000000-0000-4000-8000-00000d170009');
+END $$;
+-- UATENV-D39: a staff row for the uat-teacher Keycloak user, with ACTIVE class assignments.
+-- PRC-M172 lets a teacher-only role write attendance only for a class it is assigned to: the
+-- caller's local user id must be on staff.user_id of a staff row that holds an ACTIVE, current
+-- staff_assignments row for the class. No seeded staff row has a user_id, so uat-teacher was
+-- refused for every class. The local user id exists only after the first login, so
+-- uatenv-link-portal-users.sh sets staff.user_id on this row after the apps are up.
+-- Classes: 7-A at Mayur Vihar (AY 2026-27, the class the attendance smoke and the manual use)
+-- as class teacher, and 9-B (the portal student's class) for Mathematics.
+-- Fixed ids 00000000-0000-4000-8000-00000d39NNNN mark every row as UAT D39 data.
+INSERT INTO staff (id, tenant_id, first_name, last_name, date_of_birth, identity_number, custom_data)
+VALUES (
+  '00000000-0000-4000-8000-00000d390001',
+  '00000000-0000-4000-8000-00000000a501',
+  'UAT',
+  'Teacher',
+  DATE '1989-06-15',
+  'UAT-D39-TEACHER',
+  '{"__profile":{"position":"Class teacher","status":"ACTIVE"}}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+  SET deleted_at = NULL, updated_at = now();
+-- A re-seed restores the staff row (not deleted) and the assignments (status ACTIVE, no end
+-- date) so the PRC-M172 lookup keeps matching after a tester ends one; the rest is kept.
+INSERT INTO staff_assignments (
+  id, tenant_id, staff_id, institution_id, subject_id, class_id, role,
+  allocation_percentage, start_date, status
+)
+SELECT a.id::uuid, '00000000-0000-4000-8000-00000000a501', '00000000-0000-4000-8000-00000d390001',
+       '00000000-0000-4000-8000-00000000a551', a.subject_id::uuid, a.class_id, a.role,
+       50, DATE '2026-04-01', 'ACTIVE'
+  FROM (VALUES
+    ('00000000-0000-4000-8000-00000d390011', NULL, uuid_generate_v5('6ba7b810-9dad-11d1-80b4-00c04fd430c8'::uuid, 'sunrise-class-mv-7-A'), 'class_teacher'),
+    ('00000000-0000-4000-8000-00000d390012', '00000000-0000-4000-8000-00000000a581', '00000000-0000-4000-8000-00000000a562'::uuid, 'teacher')
+  ) AS a(id, subject_id, class_id, role)
+ON CONFLICT (id) DO UPDATE
+  SET status = 'ACTIVE', end_date = NULL, updated_at = now();
+DO $$
+DECLARE
+  tid CONSTANT uuid := '00000000-0000-4000-8000-00000000a501';
+  sid CONSTANT uuid := '00000000-0000-4000-8000-00000d390001';
+  classes int;
+BEGIN
+  SELECT count(DISTINCT a.class_id) INTO classes
+    FROM staff s
+    JOIN staff_assignments a ON a.staff_id = s.id AND a.tenant_id = s.tenant_id
+    JOIN classes c ON c.id = a.class_id AND c.tenant_id = a.tenant_id AND c.deleted_at IS NULL
+   WHERE s.tenant_id = tid AND s.id = sid AND s.deleted_at IS NULL
+     AND a.status = 'ACTIVE' AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE);
+  IF classes <> 2 THEN
+    RAISE EXCEPTION 'UAT teacher staff row % has % ACTIVE class assignment(s), expected 2 (7-A, 9-B)', sid, classes;
+  END IF;
+  RAISE NOTICE 'uat teacher staff row: ACTIVE class assignments=%', classes;
 END $$;
 COMMIT;
