@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { DocumentTitle } from '@/components/DocumentTitle';
 import { signOut } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { useBrand } from '@/providers/BrandConfigProvider';
@@ -101,9 +102,14 @@ export interface StudentPortalShellProps {
 export function StudentPortalShell({ children }: StudentPortalShellProps) {
   const pathname = usePathname();
   const { name: brandName } = useBrand();
+  // UATENV-D32: the portal layouts render no page-level <DocumentTitle>, so the
+  // root layout's static 'ProctiraERP' title showed. The active tab names the
+  // page; the school name comes from useBrand() (the #803 branding route).
+  const activeItem = STUDENT_NAV.find((item) => item.match(pathname));
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground" data-shell="student">
+      <DocumentTitle pageTitle={activeItem?.label ?? 'Student portal'} />
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex h-14 min-h-14 max-w-5xl items-center justify-between gap-4 px-4 md:px-6">
           <Link

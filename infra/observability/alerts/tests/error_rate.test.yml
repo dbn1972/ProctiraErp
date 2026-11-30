@@ -1,0 +1,78 @@
+# promtool unit tests for alerts/error_rate.yml (prod-readiness Track 3).
+# Run: promtool test rules infra/observability/alerts/tests/*.yml
+# Budget: 99.9% availability (0.1%). Fast = 14.4x (1.44%), slow = 6x (0.6%).
+rule_files:
+  - ../error_rate.yml
+evaluation_interval: 1m
+tests:
+  # 0.1% 5xx (exactly on budget): neither burn alert fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+999x60'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="500"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts: []
+  # 1% 5xx: slow burn only.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+99x60'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="500"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: engineering
+              slo: availability
+              burn_rate: '6x'
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway burning error budget at 6x'
+              description: |
+                Service api-gateway is consuming error budget at 6x for the
+                last 6 hours. At this rate budget is exhausted in ~5 days.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ErrorBudgetBurnSlow.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
+  # 2% 5xx: fast burn pages.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+98x60'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="500"}'
+        values: '0+2x60'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: engineering
+              slo: availability
+              burn_rate: '14.4x'
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway burning error budget at 14.4x'
+              description: |
+                Service api-gateway is consuming the 30-day availability error
+                budget at 14.4x. At this rate the budget is exhausted in ~2 days.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ErrorBudgetBurnFast.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
