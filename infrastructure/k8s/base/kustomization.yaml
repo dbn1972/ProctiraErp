@@ -34,6 +34,7 @@ resources:
   - etl-worker/deployment.yaml
   - etl-worker/service.yaml
   - etl-worker/hpa.yaml
+  - etl-worker/pdb.yaml
   # Exam Document Worker (durable queue consumer — PRC-H051)
   - exam-document-worker/deployment.yaml
   - exam-document-worker/pdb.yaml

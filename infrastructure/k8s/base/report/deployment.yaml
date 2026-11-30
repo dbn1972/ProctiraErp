@@ -68,6 +68,12 @@ spec:
                 name: proctira-config
             - secretRef:
                 name: proctira-secrets
+          # Graceful drain: keep serving while endpoints drop the pod, then
+          # SIGTERM (terminationGracePeriodSeconds >= sleep + 20).
+          lifecycle:
+            preStop:
+              exec:
+                command: ['sh', '-c', 'sleep 10']
           resources:
             requests:
               cpu: 250m

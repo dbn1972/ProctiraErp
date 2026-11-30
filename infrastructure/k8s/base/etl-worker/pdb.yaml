@@ -1,0 +1,18 @@
+# PRC-L567: base-level PDB so staging, development and lab-split cover the
+# ETL consumer too (it was production-only as overlays/production/etl-worker-pdb.yaml).
+# Production raises nothing here; its floor is minAvailable 1 as well
+# (overlays/production/pod-disruption-budget.yaml).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: etl-worker
+  namespace: proctira
+  labels:
+    app.kubernetes.io/name: etl-worker
+    app.kubernetes.io/part-of: proctira-platform
+    app.kubernetes.io/component: worker
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: etl-worker

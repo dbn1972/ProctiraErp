@@ -4,7 +4,7 @@
 # PRC-L567: strategic-merge PATCHES (kustomization.yaml `patches: - path:`) over
 # the base PDBs of the same name, not extra resources. Two PDBs selecting the
 # same pods make the eviction API refuse every eviction, so node drains broke.
-# etl-worker has no base PDB and stays a resource (etl-worker-pdb.yaml).
+# etl-worker now has a base PDB too (base/etl-worker/pdb.yaml).
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -88,3 +88,17 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: developer-portal
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: etl-worker
+  namespace: proctira
+  labels:
+    app.kubernetes.io/name: etl-worker
+    app.kubernetes.io/part-of: proctira-platform
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: etl-worker

@@ -1,0 +1,10 @@
+# W1-OPS-16 lab-only split-domain service. Not listed in base/kustomization.yaml;
+# components/split-domain-services references this directory. PRC-L567: a
+# component may only load files at or below its own root, but it may load
+# another kustomization directory, so `lab-split` builds.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml

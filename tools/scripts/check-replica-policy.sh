@@ -162,12 +162,20 @@ kust_text = (root / "infrastructure/k8s/overlays/production/kustomization.yaml")
 # same metadata.name instead of adding a second PDB over the same pods.
 K8S = root / "infrastructure/k8s"
 
+_yaml_cache: dict = {}
+
 def load_docs(path: Path) -> list:
-    return [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+    key = ("docs", str(path))
+    if key not in _yaml_cache:
+        _yaml_cache[key] = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+    return _yaml_cache[key]
 
 def kustomization(kdir: Path) -> dict:
     kfile = kdir / "kustomization.yaml"
-    return yaml.safe_load(kfile.read_text(encoding="utf-8")) if kfile.exists() else {}
+    key = ("kust", str(kfile))
+    if key not in _yaml_cache:
+        _yaml_cache[key] = yaml.safe_load(kfile.read_text(encoding="utf-8")) if kfile.exists() else {}
+    return _yaml_cache[key]
 
 def resource_pdbs(kdir: Path) -> list:
     k = kustomization(kdir)
@@ -252,6 +260,87 @@ if dev_dir.is_dir():
                 errors.append(
                     f"kustomize development PDB {(doc.get('metadata') or {}).get('name')} "
                     f"minAvailable={min_av} with replicas=1 blocks every eviction (PRC-L567)"
+                )
+
+# PRC-L567 (prod-readiness): PDB vs replica coherence in EVERY overlay, and a
+# PDB for every Deployment in staging and production. The replica floor is the
+# HPA minReplicas when an HPA targets the Deployment, else spec.replicas, after
+# the overlay's JSON6902 patches.
+def resource_docs(kdir: Path, kind: str) -> list:
+    k = kustomization(kdir)
+    out: list = []
+    for rel in (k.get("resources") or []):
+        p = (kdir / rel).resolve()
+        if p.is_dir():
+            out += resource_docs(p, kind)
+        elif p.suffix in (".yaml", ".yml") and p.exists():
+            out += [d for d in load_docs(p) if d.get("kind") == kind]
+    for rel in (k.get("components") or []):
+        out += resource_docs((kdir / rel).resolve(), kind)
+    return out
+
+def json_ops(kdir: Path, kind: str, name: str | None) -> list:
+    ops: list = []
+    for patch in (kustomization(kdir).get("patches") or []):
+        target = patch.get("target") if isinstance(patch, dict) else None
+        if not target or target.get("kind") != kind:
+            continue
+        if target.get("name") and target.get("name") != name:
+            continue
+        ops += yaml.safe_load(patch.get("patch") or "[]") or []
+    return ops
+
+def patched(value, ops: list, path: str):
+    for op in ops:
+        if op.get("path") != path:
+            continue
+        if op.get("op") in ("replace", "add"):
+            value = op.get("value")
+        elif op.get("op") == "remove":
+            value = None
+    return value
+
+def replica_floor(kdir: Path, deployment: dict) -> int:
+    name = (deployment.get("metadata") or {}).get("name")
+    reps = patched((deployment.get("spec") or {}).get("replicas", 1),
+                   json_ops(kdir, "Deployment", name), "/spec/replicas")
+    for hpa in resource_docs(kdir, "HorizontalPodAutoscaler"):
+        if ((hpa.get("spec") or {}).get("scaleTargetRef") or {}).get("name") == name:
+            hname = (hpa.get("metadata") or {}).get("name")
+            return int(patched(hpa["spec"].get("minReplicas", 1),
+                               json_ops(kdir, "HorizontalPodAutoscaler", hname), "/spec/minReplicas"))
+    return int(reps if reps is not None else 1)
+
+for overlay in overlays:
+    odir = K8S / "overlays" / overlay
+    floors = {selector_app(d): (replica_floor(odir, d), (d.get("metadata") or {}).get("name"))
+              for d in resource_docs(odir, "Deployment") if selector_app(d)}
+    covered: set = set()
+    for doc in effective_pdbs(odir, overlay):
+        app = selector_app(doc)
+        name = (doc.get("metadata") or {}).get("name")
+        ops = json_ops(odir, "PodDisruptionBudget", name)
+        spec = doc.get("spec") or {}
+        min_av = patched(spec.get("minAvailable"), ops, "/spec/minAvailable")
+        max_un = patched(spec.get("maxUnavailable"), ops, "/spec/maxUnavailable")
+        covered.add(app)
+        if app not in floors:
+            continue
+        floor_n = floors[app][0]
+        if min_av is not None and int(min_av) >= floor_n:
+            errors.append(
+                f"kustomize {overlay}: PDB {name} minAvailable={min_av} >= replica floor "
+                f"{floor_n} for {app} blocks every eviction (PRC-L567)"
+            )
+        if min_av is None and (max_un is None or int(max_un) < 1):
+            errors.append(
+                f"kustomize {overlay}: PDB {name} must allow at least one disruption (PRC-L567)"
+            )
+    if overlay in ("staging", "production"):
+        for app, (_, dname) in sorted(floors.items()):
+            if app not in covered:
+                errors.append(
+                    f"kustomize {overlay}: Deployment {dname} has no PodDisruptionBudget (PRC-L567)"
                 )
 
 pdb_by_app: dict[str, int] = {}

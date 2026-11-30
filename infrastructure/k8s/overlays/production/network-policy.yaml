@@ -81,3 +81,32 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    # PRC-M522 — private managed datastores (RDS, ElastiCache, Amazon MQ, MSK)
+    # sit inside the RFC 1918 ranges excluded above, so each needs its own
+    # rule. Owner input: the VPC subnet CIDRs. Uncomment and set per cluster
+    # (same entries as proctira-service values-production.yaml
+    # networkPolicy.datastoreEgress):
+    # - to:
+    #     - ipBlock:
+    #         cidr: <RDS_SUBNET_CIDR>
+    #   ports:
+    #     - protocol: TCP
+    #       port: 5432
+    # - to:
+    #     - ipBlock:
+    #         cidr: <ELASTICACHE_SUBNET_CIDR>
+    #   ports:
+    #     - protocol: TCP
+    #       port: 6379
+    # - to:
+    #     - ipBlock:
+    #         cidr: <MQ_SUBNET_CIDR>
+    #   ports:
+    #     - protocol: TCP
+    #       port: 5671
+    # - to:
+    #     - ipBlock:
+    #         cidr: <MSK_SUBNET_CIDR>
+    #   ports:
+    #     - protocol: TCP
+    #       port: 9094

@@ -7,9 +7,8 @@ resources:
   - ../../base
   - external-secret.yaml
   - network-policy.yaml
-  # PRC-L567: etl-worker has no base PDB; the other services' production PDBs
-  # are patches over the base PDBs (pod-disruption-budget.yaml under patches).
-  - etl-worker-pdb.yaml
+# PRC-L567: every production PDB is a patch over the base PDB of the same name
+# (pod-disruption-budget.yaml under patches), including etl-worker.
 
 # W1-OPS-08 — pin all service images via shared image-tag component
 # W1-OPS-16 — do NOT include components/split-domain-services (canonical in-process)
