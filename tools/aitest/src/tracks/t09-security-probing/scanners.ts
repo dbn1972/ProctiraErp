@@ -76,9 +76,7 @@ interface AuditRecord {
   title?: string;
 }
 
-async function runAudit(
-  repoRoot: string,
-): Promise<{
+async function runAudit(repoRoot: string): Promise<{
   blocking: AuditRecord[];
   waived: AuditRecord[];
   belowThreshold: AuditRecord[];
