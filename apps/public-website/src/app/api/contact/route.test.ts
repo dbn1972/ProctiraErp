@@ -178,6 +178,29 @@ describe('POST /api/contact', () => {
     expect(((await throttled.json()) as { error: string }).error).toMatch(/too many/i);
   });
 
+  // PRC-L216: a request with no client address used to share one 'unknown'
+  // bucket, so one anonymous caller could throttle every other one.
+  function postWithoutClientAddress(): Request {
+    const req = post(valid);
+    req.headers.delete('x-forwarded-for');
+    return req;
+  }
+  it('refuses a production request without a client address with 400 (PRC-L216)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const res = await POST(postWithoutClientAddress());
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'client address unavailable' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it('does not put address-less requests in one shared bucket outside production (PRC-L216)', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      const res = await POST(postWithoutClientAddress());
+      expect(res.status).toBe(503);
+    }
+  });
   it('rejects a syntactically invalid JSON body with 400 (PRC-L403)', async () => {
     const res = await POST(post('{ not json', { 'x-forwarded-for': '203.0.113.201' }));
     expect(res.status).toBe(400);

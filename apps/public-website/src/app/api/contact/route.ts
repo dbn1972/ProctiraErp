@@ -113,7 +113,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: verdict.error }, { status: verdict.status });
     }
   }
-  if (!allowContactRequest(resolveClientKey(request.headers))) {
+  // PRC-L216: behind ingress-nginx the proxy always sets X-Forwarded-For /
+  // X-Real-IP, so a production request without them bypassed the edge and is
+  // refused. Outside production each such request gets its own bucket instead
+  // of one shared 'unknown' bucket.
+  const clientKey = resolveClientKey(request.headers);
+  if (clientKey === null && process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ error: 'client address unavailable' }, { status: 400 });
+  }
+  if (!allowContactRequest(clientKey ?? `anonymous:${randomUUID()}`)) {
     return NextResponse.json(
       { error: 'Too many requests. Please try again shortly.' },
       { status: 429 },
