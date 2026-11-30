@@ -48,18 +48,18 @@ changes.
 
 ## 4. Scaling triggers
 
-| Signal (alert in `infra/observability/alerts/`, runbooks in `docs/runbooks/alerts/README.md`) | Action                                                                                                                      |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ProcessCPUHigh` sustained while HPA is at `maxReplicas`                                      | raise `maxReplicas` (check the connection budget first) or the CPU limit                                                    |
-| `ProcessMemoryHigh` / OOMKilled restarts                                                      | raise the memory request and limit together; look for a leak first (heap snapshot)                                          |
-| `EventLoopLagHigh` with low CPU                                                               | a blocking call in the request path; profile before scaling                                                                 |
-| `ServiceP95LatencyHigh` with DB CPU high                                                      | database is the bottleneck: slow-query log, indexes, read replica (`POSTGRES_READ_REPLICA_URL`), larger instance            |
-| `ServiceP95LatencyHigh` with pool timeouts                                                    | connection budget / pooler ([connection pooling §4](./connection-pooling.md#4-when-to-add-rds-proxy-or-pgbouncer))          |
-| `RabbitMQQueueDepthHigh` / `RabbitMQDeadLetterGrowing`                                        | scale the consuming worker (platform chart `etlWorker` / `examDocumentWorker` replicas); fix poison messages before scaling |
-| `ErrorBudgetBurnFast`                                                                         | incident first ([incident response](../runbooks/incident-response.md)); scaling is a mitigation, not the fix                |
+| Signal (alert in `infra/observability/alerts/`, runbooks in `docs/runbooks/alerts/README.md`)                                                                 | Action                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ProcessCPUHigh` sustained while HPA is at `maxReplicas`                                                                                                      | raise `maxReplicas` (check the connection budget first) or the CPU limit                                                    |
+| `ProcessMemoryHigh` / OOMKilled restarts                                                                                                                      | raise the memory request and limit together; look for a leak first (heap snapshot)                                          |
+| `EventLoopLagHigh` with low CPU                                                                                                                               | a blocking call in the request path; profile before scaling                                                                 |
+| `ServiceP95LatencyHigh` with DB CPU high                                                                                                                      | database is the bottleneck: slow-query log, indexes, read replica (`POSTGRES_READ_REPLICA_URL`), larger instance            |
+| `ServiceP95LatencyHigh` with pool timeouts                                                                                                                    | connection budget / pooler ([connection pooling §4](./connection-pooling.md#4-when-to-add-rds-proxy-or-pgbouncer))          |
+| Queue depth / lag or dead-letter alerts (`RabbitMQQueueDepth*` / `RabbitMQDeadLetterGrowing` on main; `QueueLag*` / `QueueDeadLetterDeliveries` after PR (b)) | scale the consuming worker (platform chart `etlWorker` / `examDocumentWorker` replicas); fix poison messages before scaling |
+| `ErrorBudgetBurnFast`                                                                                                                                         | incident first ([incident response](../runbooks/incident-response.md)); scaling is a mitigation, not the fix                |
 
-PR (b) adds the saturation and journey SLO alerts; the names above are the ones on
-main at the time of writing.
+PR (b) adds the journey SLO alerts and replaces the broker-exporter queue alerts; the
+per-alert runbooks are in `docs/runbooks/alerts/`.
 
 ## 5. Planning figures
 

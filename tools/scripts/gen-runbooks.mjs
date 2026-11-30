@@ -174,7 +174,8 @@ their dashboards before declaring \`${slug}\` itself the root cause.
 - **Likely cause**: slow dependency (DB, queue), saturated event loop,
   or noisy neighbour tenant.
 - **Remediation**:
-  1. Use the *Tenant Overview* dashboard to identify a hot tenant.
+  1. Find the hot route on the *Service Overview* dashboard (HTTP metrics carry
+     no tenant label, W1-SEC-07); find the tenant in the gateway logs for that route.
   2. Check the *Dependencies* dashboard for DB / queue latency.
   3. Consider scaling out additional replicas while you investigate.
 
@@ -207,16 +208,15 @@ their dashboards before declaring \`${slug}\` itself the root cause.
   3. Scale horizontally while diagnosing.
 
 ## Rollback Procedure
-
-1. Identify the last known good image tag from the deployment history
-   (Argo CD / \`kubectl rollout history deployment/${slug}\`).
-2. \`kubectl rollout undo deployment/${slug}\` (or pin the image tag in the
-   compose file and \`docker compose up -d ${slug}\`).
-3. Confirm \`up{service="${slug}"} == 1\` and that error rate has dropped
+1. Follow the [release runbook](./release.md#4-rollback): Actions → Rollback
+   (\`.github/workflows/rollback.yml\`), \`revision=0\`, \`dry_run=true\` first. Backend
+   domains run inside the \`api-gateway\` release (in-process gateway), so roll back
+   \`api-gateway\`; edge apps roll back their own \`proctira-<app>\` release.
+2. Do not use \`kubectl rollout undo\`: it bypasses Helm (the next deploy reverts it)
+   and a hand-written \`helm upgrade\` drops the ExternalSecret.
+3. Confirm \`up{service="${slug}"} == 1\` and that the error rate has dropped
    in Grafana.
-4. Open a post-incident ticket in the \`${slug}\` repo with the offending
-   commit range.
-
+4. Open a post-incident ticket with the offending commit range.
 ## Escalation
 
 | Step | Action                                                   | Time-to-page |
@@ -235,9 +235,10 @@ in Slack to spin up a dedicated incident channel for P1/P2 events.
 - Dashboards
   - [Service Overview](https://grafana.proctira.org/d/proctira-service-overview)
   - [SLO Tracking](https://grafana.proctira.org/d/proctira-slo-tracking)
-  - [Tenant Overview](https://grafana.proctira.org/d/proctira-tenant-overview)
   - [Dependencies](https://grafana.proctira.org/d/proctira-dependencies)
-- Alert definitions: \`infra/observability/alerts/\`
+- Alert definitions: \`infra/observability/alerts/\`; per-alert runbooks:
+  [alerts/README.md](./alerts/README.md)
+- Release and rollback: [release](./release.md); incidents: [incident-response](./incident-response.md)
 - Source: \`packages/backend/${src}/\`
 - Charter: Section 38 (SLO, SLI, Service Operations)
 `;
