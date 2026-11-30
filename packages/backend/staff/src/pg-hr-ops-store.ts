@@ -107,9 +107,9 @@ function mapPayrollExport(row: Record<string, unknown>, month: string): StaffPay
   };
 }
 
-/** db/sql/332 (replaces 246's index): one original posted run per tenant and month. */
+/** db/sql/334 (replaces 246's index): one original posted run per tenant and month. */
 const PAYROLL_POSTED_ONCE_INDEX = 'staff_payroll_runs_original_posted_once_uidx';
-/** AIT-T03-002: each run is reversed (083) and replaced (332) at most once. */
+/** AIT-T03-002: each run is reversed (083) and replaced (334) at most once. */
 const PAYROLL_REPLACE_CHAIN_INDEXES = new Set([
   'staff_payroll_runs_reverses_once_uidx',
   'staff_payroll_runs_replaces_once_uidx',
@@ -117,7 +117,7 @@ const PAYROLL_REPLACE_CHAIN_INDEXES = new Set([
 
 /**
  * PRC-M368: the pre-check in savePayrollExport is a read; two concurrent posts can
- * both pass it. The 332 partial unique index rejects the loser with 23505, which
+ * both pass it. The 334 partial unique index rejects the loser with 23505, which
  * becomes the same typed conflict the pre-check raises (HTTP 409).
  */
 async function insertPostedRunOnce<T>(month: string, insert: Promise<T>): Promise<T> {

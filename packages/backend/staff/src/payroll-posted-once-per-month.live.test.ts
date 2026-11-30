@@ -13,7 +13,7 @@
  *
  * Requires DATABASE_URL as proctira_app against a DB migrated through 083.
  * Optional MIGRATOR_DATABASE_URL (table-owning role) is used to drop/restore
- * 332's index for the red phase; when unset, the red phase is skipped.
+ * 334's index for the red phase; when unset, the red phase is skipped.
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -30,19 +30,19 @@ const DATABASE_URL = requireLiveDatabaseUrl({
 });
 const MIGRATOR_DATABASE_URL = process.env['MIGRATOR_DATABASE_URL'];
 
-// AIT-T03-002: db/sql/332 replaced 246's index (which also blocked every
+// AIT-T03-002: db/sql/334 replaced 246's index (which also blocked every
 // reverse-and-replace) with an index over original posted runs only
 // (replaces_run_id IS NULL). The double-post guard is now that index, and the
-// red/green phases drop and re-apply 332 instead of 246.
-const MIGRATION_332 = '332_payroll_posted_current_chain.sql';
+// red/green phases drop and re-apply 334 instead of 246.
+const MIGRATION_334 = '334_payroll_posted_current_chain.sql';
 const INDEX_NAME = 'staff_payroll_runs_original_posted_once_uidx';
 
-// 332 contains CREATE INDEX CONCURRENTLY, which cannot run inside a
+// 334 contains CREATE INDEX CONCURRENTLY, which cannot run inside a
 // transaction block. node-postgres's simple query protocol implicitly wraps
 // a multi-statement query string in one transaction, so the file must be
 // applied via a separate psql process (mirroring apply-sql.sh's own
 // non-txn/CONCURRENTLY file handling) rather than pool.query().
-function apply332(): void {
+function apply334(): void {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
   execFileSync(
     'psql',
@@ -52,7 +52,7 @@ function apply332(): void {
       'ON_ERROR_STOP=1',
       '-q',
       '-f',
-      path.join(root, 'db/sql', MIGRATION_332),
+      path.join(root, 'db/sql', MIGRATION_334),
     ],
     {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -115,13 +115,13 @@ describe.skipIf(!DATABASE_URL)('PRC-M207 payroll posted-once-per-month (live)', 
           client.release();
         }
       } finally {
-        apply332();
+        apply334();
       }
     },
   );
 
   it('GREEN: a second posted run for the same tenant+month fails with 23505', async () => {
-    if (migrator) apply332();
+    if (migrator) apply334();
 
     const client = await pool.connect();
     try {
@@ -145,7 +145,7 @@ describe.skipIf(!DATABASE_URL)('PRC-M207 payroll posted-once-per-month (live)', 
   });
 
   it('GREEN: a reversal row for the same month is not blocked by the partial index', async () => {
-    if (migrator) apply332();
+    if (migrator) apply334();
 
     const client = await pool.connect();
     try {

@@ -1,11 +1,11 @@
 /**
  * AIT-T03-002 live proof: payroll reverse-and-replace on Postgres.
  *
- * Before db/sql/332 every replace of a posted month raised 23505
+ * Before db/sql/334 every replace of a posted month raised 23505
  * staff_payroll_runs_posted_once_uidx (246 made every status='posted' row
  * unique per month, while 083 keeps the original posted and inserts the
  * replacement as posted), so a posted payroll could never be corrected.
- * After 332: post, replace, replace again leaves exactly one current posted
+ * After 334: post, replace, replace again leaves exactly one current posted
  * run per month, and concurrent replaces of the same run serialise: one wins,
  * the losers get the typed 409.
  * Skipped without DATABASE_URL.

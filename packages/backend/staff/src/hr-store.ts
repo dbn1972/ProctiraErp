@@ -19,7 +19,7 @@ export class PayrollRunAlreadyPostedError extends ConflictError {
 }
 /**
  * AIT-T03-002: a concurrent reverse-and-replace already reversed or replaced the
- * month's current run (db/sql/083 reverses_once / db/sql/332 replaces_once unique
+ * month's current run (db/sql/083 reverses_once / db/sql/334 replaces_once unique
  * indexes). HTTP 409; retry against the new current run.
  */
 export class PayrollReplaceConflictError extends ConflictError {
