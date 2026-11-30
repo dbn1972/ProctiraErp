@@ -43,6 +43,8 @@ need infrastructure/k8s/base/kustomization.yaml
 command -v python3 >/dev/null 2>&1 || die "python3 required"
 
 python3 - "$ROOT" <<'PY'
+# `str | None` annotations need Python 3.10 unless evaluation is postponed.
+from __future__ import annotations
 import re
 import sys
 from pathlib import Path

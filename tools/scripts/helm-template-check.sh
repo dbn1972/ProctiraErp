@@ -430,7 +430,7 @@ expect_render_fail "chart-managed Secret with a non-default retention key" \
 phi_secret_out="$(mktemp)"
 helm template proctira "${PLATFORM_CHART}" --namespace proctira-staging \
   -f "${PLATFORM_CHART}/values-staging.yaml" "${PHI_URL_SET[@]}" >"$phi_secret_out"
-awk '/^kind: Secret$/ { s=1 } /^---/ { s=0 } s && /^  PHI_RETENTION_DATABASE_URL: /' "$phi_secret_out" | grep -q . \
+awk '/^kind: Secret$/ { s=1 } /^---/ { s=0 } s && /^  PHI_RETENTION_DATABASE_URL: / { found=1 } END { exit !found }' "$phi_secret_out" \
   || die "PRC-M623: chart-managed Secret must carry PHI_RETENTION_DATABASE_URL when the value is set"
 # Retention disabled: no CronJob, so no value is required.
 helm template proctira "${PLATFORM_CHART}" --namespace proctira-staging \
@@ -581,9 +581,9 @@ echo "OK PRC-M599 immutable image tags (prod/staging refuse latest/appVersion/em
 # W1-OPS-02 (B4) — etl-worker Helm probes must match Fastify handlers (/health/live, /health/ready).
 etl_deploy="$(awk '/Source: proctira-platform\/templates\/etl-worker\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$etl_deploy" ]] || die "missing etl-worker Deployment in platform render"
-echo "$etl_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$etl_deploy" \
   || die "etl-worker liveness probe must be /health/live (W1-OPS-02 B4)"
-echo "$etl_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$etl_deploy" \
   || die "etl-worker readiness probe must be /health/ready (W1-OPS-02 B4)"
 echo "OK etl-worker probe paths (W1-OPS-02 B4)"
 
@@ -592,15 +592,16 @@ echo "OK etl-worker probe paths (W1-OPS-02 B4)"
 # health probes the worker exposes.
 exam_deploy="$(awk '/Source: proctira-platform\/templates\/exam-document-worker\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$exam_deploy" ]] || die "missing exam-document-worker Deployment in platform render"
-echo "$exam_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$exam_deploy" \
   || die "exam-document-worker liveness probe must be /health/live (PRC-H051)"
-echo "$exam_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$exam_deploy" \
   || die "exam-document-worker readiness probe must be /health/ready (PRC-H051)"
-echo "$exam_deploy" | grep -q 'key: DATABASE_URL' \
+grep -q 'key: DATABASE_URL' <<<"$exam_deploy" \
   || die "exam-document-worker must mount DATABASE_URL via secretKeyRef"
-echo "$exam_deploy" | grep -q 'key: RABBITMQ_URL' \
+grep -q 'key: RABBITMQ_URL' <<<"$exam_deploy" \
   || die "exam-document-worker must mount RABBITMQ_URL via secretKeyRef"
-if echo "$exam_deploy" | grep -A2 'secretRef:' | grep -q 'name: .*-secrets'; then
+exam_secret_refs="$(grep -A2 'secretRef:' <<<"$exam_deploy" || true)"
+if grep -q 'name: .*-secrets' <<<"$exam_secret_refs"; then
   die "NEW-g3_infra_tools-001: exam-document-worker must not envFrom the full secret bundle"
 fi
 echo "OK exam-document-worker least-privilege secrets + probes (NEW-g3_infra_tools-001)"
@@ -608,9 +609,9 @@ echo "OK exam-document-worker least-privilege secrets + probes (NEW-g3_infra_too
 # W1-OPS-21 — platform api-gateway probes match gateway Fastify handlers.
 gw_deploy="$(awk '/Source: proctira-platform\/templates\/api-gateway\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$gw_deploy" ]] || die "missing api-gateway Deployment in platform render"
-echo "$gw_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$gw_deploy" \
   || die "api-gateway liveness probe must be /health/live (W1-OPS-21)"
-echo "$gw_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$gw_deploy" \
   || die "api-gateway readiness probe must be /health/ready (W1-OPS-21)"
 echo "OK api-gateway platform probe paths (W1-OPS-21)"
 
