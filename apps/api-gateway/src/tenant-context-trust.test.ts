@@ -222,9 +222,8 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
 
   it('a narrower platform role reaches its console area and is refused outside it', async () => {
     const opsSupport = platformToken('ops_support');
-    const health = await call('GET', '/api/v1/platform/health', opsSupport);
-    expect(health.statusCode).not.toBe(401);
-    expect(health.statusCode).toBeLessThan(500);
+    const health = await call('GET', '/api/v1/health/system', opsSupport);
+    expect(health.statusCode).toBe(200);
     const tenants = await call('GET', '/api/v1/tenants', opsSupport);
     expect(tenants.statusCode).toBe(403);
   });

@@ -20,6 +20,13 @@
  * write would trip the production audit gate for every tenant and lose its own
  * audit row. Until a reserved platform audit tenant exists (owner decision),
  * platform-operator writes stay refused at tenant resolution, as before D38.
+ *
+ * UATENV-D38 review G2: only the admin console's five read families skip
+ * tenant resolution: /tenants, /plugins, /break-glass, /health/system and
+ * /audit. Every other `platform`-resource family (billing, tenant-lifecycle,
+ * privacy, providers, admin, plans, themes, platform, developer) keeps
+ * refusing a tenantless platform token; admitting one needs owner approval
+ * and its own tests.
  */
 import { hasPlatformAdminRole } from '@proctira/common';
 import type { FastifyRequest } from 'fastify';
@@ -36,6 +43,22 @@ const PLATFORM_OPERATOR_READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEA
 /** First `/api/v1` segment of the tenant-scoped audit-log API (`@proctira/backend-audit`). */
 const TENANT_AUDIT_LOG_SEGMENT = 'audit-logs';
 
+/** First `/api/v1` segments of the console read families admitted whole (review G2). */
+const PLATFORM_CONSOLE_FAMILIES: ReadonlySet<string> = new Set([
+  'tenants',
+  'plugins',
+  'break-glass',
+  'audit',
+]);
+
+/** `/api/v1/health/system` only: the rest of `/health` is tenant health data. */
+function isPlatformConsoleFamily(segments: readonly string[]): boolean {
+  const [head, ...rest] = segments;
+  if (head === undefined) return false;
+  if (PLATFORM_CONSOLE_FAMILIES.has(head)) return true;
+  return head === 'health' && rest.length === 1 && rest[0] === 'system';
+}
+
 export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): boolean {
   const user = request.user as { tenantId?: unknown; roles?: unknown } | null | undefined;
   if (!user || user.tenantId !== PLATFORM_TENANT_ID) return false;
@@ -49,8 +72,9 @@ export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): 
   // gives `audit-logs` the `platform` resource. A platform-tenant token has no
   // tenant there: keep it on tenant resolution (401) for reads and writes.
   // The segment is read as resourceForApiPath reads it (empty segments dropped).
-  const [segment] = url.slice('/api/v1/'.length).split('/').filter(Boolean);
-  if (segment === TENANT_AUDIT_LOG_SEGMENT) return false;
+  const segments = url.slice('/api/v1/'.length).split('/').filter(Boolean);
+  if (segments[0] === TENANT_AUDIT_LOG_SEGMENT) return false;
+  if (!isPlatformConsoleFamily(segments)) return false;
   // Reads use the coarse segment map, as in the app.ts RBAC hook.
   return resourceForApiPath(url) === 'platform';
 }
