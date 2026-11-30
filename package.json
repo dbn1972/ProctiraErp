@@ -115,6 +115,9 @@
       "@fastify/jwt": "^9.0.0",
       "source-map-js": ">=1.2.2",
       "sharp": ">=0.35.5 <0.36"
+    },
+    "patchedDependencies": {
+      "next@15.5.29": "tools/patches/next@15.5.29.patch"
     }
   },
   "packageManager": "pnpm@10.33.2",

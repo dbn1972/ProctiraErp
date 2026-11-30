@@ -145,6 +145,12 @@ export const SUBPATH_RESOURCE_MAP: Readonly<Record<string, Readonly<Record<strin
   // may read it (resource is in SELF_SERVICE_READ_RESOURCES). Everything else
   // under /billing stays the platform-admin `platform` resource.
   billing: { me: 'billing-self' },
+  // AIT-T01-014: GET /health/system is the platform console's system-health
+  // probe (platform-admin-ui plugin, `health` console area), not the PHI
+  // `health` domain. Tenant health roles are refused here instead of passing
+  // the hook and being refused by the plugin; the console's narrower platform
+  // roles reach the plugin's area check (PRC-H001).
+  health: { system: 'platform' },
 };
 
 /**
