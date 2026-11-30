@@ -117,7 +117,8 @@ describe('G-1 scholarship netting', () => {
     expect(reversed.concession?.status).toBe('rejected');
     const invoice = await service.getInvoice(tenantId, invoiceId);
     expect(invoice.status).toBe('void');
-    expect(invoice.amountCents).toBe(7500);
+    // The netting no longer applies, so the face is the issued amount again.
+    expect(invoice.amountCents).toBe(10_000);
     const ledger = await service.getInvoiceLedger(tenantId, invoiceId);
     expect(ledger.filter((e) => e.memo === 'scholarship netting reversed')).toHaveLength(0);
     const net = (account: string) =>

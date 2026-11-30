@@ -2774,11 +2774,16 @@ export class FeesService {
             tenantId,
             row.invoiceId,
             async (lockedTx, locked) => {
+              const nextAmount = locked.invoice.amountCents + amount;
               if (locked.invoice.status === 'void') {
                 // AIT-T03-001: a void invoice owes nothing (G-718, PRC-H059). Its void
-                // journal already reversed the netted face, so restoring the face or
-                // posting DR AR / CR fee_revenue would re-create a receivable on a
-                // cancelled invoice. Only the concession is rejected.
+                // journal already reversed the netted face, so a DR AR / CR fee_revenue
+                // leg would re-create a receivable on a cancelled invoice. The face is
+                // restored (the netting no longer applies) but no journal is posted and
+                // the invoice stays void; the audit records no money moved.
+                const restored = await lockedTx.updateInvoice(locked.invoice.id, tenantId, {
+                  amountCents: nextAmount,
+                });
                 const rejected = await lockedTx.updateConcession(row.id, tenantId, {
                   status: 'rejected',
                 });
@@ -2790,9 +2795,8 @@ export class FeesService {
                   beforeStatus: row.status,
                   afterStatus: 'rejected',
                 });
-                return { restored: locked.invoice, rejected, restoredCents: 0 };
+                return { restored, rejected };
               }
-              const nextAmount = locked.invoice.amountCents + amount;
               const reopen =
                 locked.invoice.status === 'written_off' ||
                 (locked.invoice.status === 'paid' && nextAmount > locked.paidCents);
@@ -2823,12 +2827,12 @@ export class FeesService {
                 beforeStatus: row.status,
                 afterStatus: 'rejected',
               });
-              return { restored, rejected, restoredCents: amount };
+              return { restored, rejected };
             },
           );
           concession = reversed.rejected ?? concession;
           invoice = reversed.restored ?? invoice;
-          discountCents += reversed.restoredCents;
+          discountCents += amount;
         }
         return {
           reversed: true as const,
