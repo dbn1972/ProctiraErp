@@ -8,6 +8,7 @@
  * elsewhere does not mark every pod unready at once.
  */
 import { NextResponse } from 'next/server';
+
 import { resolveInstallLockPath } from '@/lib/install-lock-store';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
