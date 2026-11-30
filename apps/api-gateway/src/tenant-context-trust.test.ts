@@ -251,3 +251,42 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
     expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
   });
 });
+
+describe('AIT-T01-001: the platform tenant claim is refused on the tenant audit-log API', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    app = await buildApp({ config: createTestConfig() });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  // PRC-L280: /api/v1/audit-logs rows are bound to the caller's tenant, so a
+  // platform-tenant token (no tenant) keeps tenant resolution there (401),
+  // although the coarse segment map gives `audit-logs` the platform resource.
+  for (const [method, url] of [
+    ['GET', '/api/v1/audit-logs'],
+    ['GET', '/api/v1/audit-logs/chain/verify'],
+    ['POST', '/api/v1/audit-logs'],
+    ['PUT', '/api/v1/audit-logs/retention'],
+  ] as const) {
+    it(`${method} ${url} → 401 TENANT_RESOLUTION_FAILED for a platform_admin platform token`, async () => {
+      const token = app.jwt.sign(
+        createTestJwtPayload({
+          sub: 'operator-audit',
+          tenantId: 'platform',
+          roles: [{ roleId: 'platform_admin', roleName: 'platform_admin', areaId: null }],
+        }),
+      );
+      const response = await app.inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        ...(method === 'GET' ? {} : { payload: {} }),
+      });
+      expect(response.statusCode).toBe(401);
+      expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
+    });
+  }
+});
