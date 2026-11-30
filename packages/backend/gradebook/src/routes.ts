@@ -667,8 +667,19 @@ export async function registerGradebookRoutes(
     const tenantId = tenantIdOf(request, reply);
     if (!tenantId) return;
     if (!requireStaffRead(request, reply)) return; // PRC-C006: report-card jobs are staff-only
+    // PRC-M129: opt-in paging (topic 11); unpaged keeps the frozen { data } shape.
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid') {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid pagination parameters',
+        statusCode: 400,
+        errors: paging.errors,
+      });
+    }
     try {
       const rows = await service.listReportCardJobs(tenantId);
+      if (paging.paged) return reply.send(sliceToPage(rows, paging.page, paging.pageSize));
       return reply.send({ data: rows });
     } catch (error) {
       return sendDomainError(reply, error);
@@ -720,6 +731,16 @@ export async function registerGradebookRoutes(
     // PRC-C006: portal readers scoped to linked students; staff read all.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
     if (scope.kind === 'denied') return;
+    // PRC-M129: opt-in paging (topic 11); unpaged keeps the frozen { data } shape.
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid') {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid pagination parameters',
+        statusCode: 400,
+        errors: paging.errors,
+      });
+    }
     try {
       const query = request.query as { studentId?: string };
       if (scope.kind === 'self') {
@@ -730,6 +751,7 @@ export async function registerGradebookRoutes(
       const rows = await service.listTranscripts(tenantId, {
         studentId: query.studentId,
       });
+      if (paging.paged) return reply.send(sliceToPage(rows, paging.page, paging.pageSize));
       return reply.send({ data: rows });
     } catch (error) {
       return sendDomainError(reply, error);

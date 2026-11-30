@@ -276,6 +276,76 @@ export async function listReportCardJobs(): Promise<GradebookLoadResult<ReportCa
   }
 }
 
+/** PRC-M129: page envelope for the paged records lists. */
+export interface GradebookPageMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+function gradebookPageQs(page: number, pageSize: number): string {
+  return `page=${Math.max(1, Math.floor(page) || 1)}&pageSize=${Math.min(100, Math.max(1, pageSize))}`;
+}
+
+/** PRC-M129: one server-side page of issued transcripts. */
+export async function listTranscriptsPage(query: {
+  studentId?: string;
+  page: number;
+  pageSize: number;
+}): Promise<GradebookLoadResult<{ rows: TranscriptIssuance[]; meta: GradebookPageMeta }>> {
+  try {
+    const student = query.studentId ? `studentId=${encodeURIComponent(query.studentId)}&` : '';
+    const result = await gatewayFetch<{ data: TranscriptIssuance[]; meta?: GradebookPageMeta }>(
+      `/gradebook/transcripts?${student}${gradebookPageQs(query.page, query.pageSize)}`,
+      { next: { revalidate: 0 } },
+    );
+    const rows = Array.isArray(result.data?.data) ? result.data.data : [];
+    return {
+      ok: true,
+      data: {
+        rows,
+        meta: result.data?.meta ?? {
+          page: query.page,
+          pageSize: query.pageSize,
+          totalItems: rows.length,
+          totalPages: 1,
+        },
+      },
+    };
+  } catch (error) {
+    return { ok: false, ...mapError(error) };
+  }
+}
+
+/** PRC-M129: one server-side page of report-card jobs. */
+export async function listReportCardJobsPage(query: {
+  page: number;
+  pageSize: number;
+}): Promise<GradebookLoadResult<{ rows: ReportCardJob[]; meta: GradebookPageMeta }>> {
+  try {
+    const result = await gatewayFetch<{ data: ReportCardJob[]; meta?: GradebookPageMeta }>(
+      `/gradebook/report-cards?${gradebookPageQs(query.page, query.pageSize)}`,
+      { next: { revalidate: 0 } },
+    );
+    const rows = Array.isArray(result.data?.data) ? result.data.data : [];
+    return {
+      ok: true,
+      data: {
+        rows,
+        meta: result.data?.meta ?? {
+          page: query.page,
+          pageSize: query.pageSize,
+          totalItems: rows.length,
+          totalPages: 1,
+        },
+      },
+    };
+  } catch (error) {
+    return { ok: false, ...mapError(error) };
+  }
+}
+
 export async function listCreditRules(
   boardId?: string,
 ): Promise<GradebookLoadResult<CreditRule[]>> {
