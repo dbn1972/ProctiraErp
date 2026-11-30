@@ -28,10 +28,12 @@ const yamlFiles = [
   'infra/observability/docker-compose.observability.yml',
 ];
 
+// tenant-overview.json was removed: it queried tenant_id, which the HTTP
+// metrics never carry by design (W1-SEC-07), so it could never show data.
 const jsonFiles = [
   'infra/observability/grafana/dashboards/service-overview.json',
   'infra/observability/grafana/dashboards/slo-tracking.json',
-  'infra/observability/grafana/dashboards/tenant-overview.json',
+  'infra/observability/grafana/dashboards/journeys.json',
   'infra/observability/grafana/dashboards/dependencies.json',
 ];
 
