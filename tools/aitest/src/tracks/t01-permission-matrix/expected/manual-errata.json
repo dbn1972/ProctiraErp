@@ -62,6 +62,22 @@
       "findings": ["AIT-T01-015"],
       "role": "health_officer",
       "source": "docs/audits/remediation/decisions/D2-role-catalogue.md (no health_officer in DEFAULT_ROLES or the realm; canonicalRoleId never invents a role); PRC-M015"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-019"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only); PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "teacher",
+      "module": "Data warehouse",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-019"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only); PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "staff",
+      "module": "Data warehouse",
+      "value": "R"
     }
   ]
 }
