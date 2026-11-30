@@ -415,12 +415,24 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
   // finance or delete grant is added.
   applyAdmissionsDomainRoleGrants(roles);
   applyAdmissionsLookupReadGrants(roles);
-  // PRC-H111: case workers — case access only; scope is enforced in CaseService.
+  // PRC-H111: case workers — case access; scope is enforced in CaseService.
+  // AIT-T01-013/018: the counsellor also reads health records (web
+  // HEALTH_RECORD_ROLES, health UI HEALTH_UI_ROLE_IDS, health package
+  // HEALTH_AUTHORIZED_ROLES, PRC-H006/M273). Read/list only, no health write;
+  // the package keeps the school-bound scope (hasHealthAccess).
   for (const roleId of CASE_WORKER_ROLE_IDS) {
     roles.push({
       roleId,
       roleName: roleId === 'counsellor' ? 'Counsellor' : 'Discipline Officer',
-      permissions: [{ resource: CASE_RESOURCE, action: 'manage' }],
+      permissions: [
+        { resource: CASE_RESOURCE, action: 'manage' },
+        ...(roleId === 'counsellor'
+          ? [
+              { resource: 'health', action: 'read' as const },
+              { resource: 'health', action: 'list' as const },
+            ]
+          : []),
+      ],
     });
   }
 
