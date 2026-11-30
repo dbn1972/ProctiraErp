@@ -16,7 +16,9 @@ import { getWebRbacRegistry } from './web-rbac-registry';
 export const DASHBOARD_DOMAIN_RESOURCES = {
   attendance: 'attendance',
   communication: 'communication',
-  'audit-logs': 'platform',
+  // AIT-T01-004 / PRC-L280: the gateway serves audit-log reads to the tenant
+  // admin through `audit-read`; audit writes stay `platform` (page and actions).
+  'audit-logs': 'audit-read',
   billing: 'platform',
   'data-warehouse': 'report',
   transport: 'transport',

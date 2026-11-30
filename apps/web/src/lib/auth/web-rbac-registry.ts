@@ -41,6 +41,9 @@ const DOMAIN_GRANTS: Record<string, Permission[]> = {
     // F-D3: gateway CAMPUS_MANAGE. The gateway's teacher/staff/portal
     // fees.read is not mirrored: the fees package denies them staff reads.
     { resource: 'fees', action: 'manage' },
+    // AIT-T01-004 / PRC-L280: gateway AUDIT_READ_RESOURCE (own tenant's audit log).
+    { resource: 'audit-read', action: 'read' },
+    { resource: 'audit-read', action: 'list' },
   ],
   principal: [
     { resource: 'communication', action: 'manage' },

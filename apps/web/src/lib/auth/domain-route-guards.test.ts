@@ -325,9 +325,21 @@ describe('dashboard domain route guards (PRC-L034)', () => {
 
   it('restricts platform surfaces to platform administrators', () => {
     expect(canAccessDashboardDomain(session(['admin']), 'billing')).toBe(false);
-    expect(canAccessDashboardDomain(session(['admin']), 'audit-logs')).toBe(false);
+    expect(canAccessDashboardDomain(session(['admin']), 'tenant-lifecycle')).toBe(false);
     expect(canAccessDashboardDomain(session(['platform_admin']), 'billing')).toBe(true);
+    expect(canAccessDashboardDomain(session(['platform_admin']), 'tenant-lifecycle')).toBe(true);
     expect(canAccessDashboardDomain(session(['super-admin']), 'audit-logs')).toBe(true);
+  });
+
+  it('AIT-T01-004 / PRC-L280: the tenant admin opens its own audit log (gateway audit-read)', () => {
+    // The gateway serves GET /audit-logs to the tenant admin (rbac-registry.ts
+    // AUDIT_READ_RESOURCE); audit writes stay platform-only.
+    expect(DASHBOARD_DOMAIN_RESOURCES['audit-logs']).toBe('audit-read');
+    expect(canAccessDashboardDomain(session(['admin']), 'audit-logs')).toBe(true);
+    expect(canAccessDashboardDomain(session(['platform_admin']), 'audit-logs')).toBe(true);
+    for (const roleId of ['principal', 'teacher', 'staff', 'registrar', 'nurse', 'student']) {
+      expect(canAccessDashboardDomain(session([roleId]), 'audit-logs'), roleId).toBe(false);
+    }
   });
 
   it('T-D1: grants transport only where the gateway and the transport package both allow it', () => {

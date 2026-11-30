@@ -7,9 +7,9 @@
  *
  * Gated (E2E_BACKEND_READY): a platform administrator sees live data on all
  * three surfaces (no scaffold banner, no forbidden notice) and an audit entry
- * written through the gateway is filterable on /audit-logs; a tenant admin is
- * shown the explicit "platform administrator required" notice instead of an
- * empty table.
+ * written through the gateway is filterable on /audit-logs; a tenant admin
+ * reads its own audit log without the platform controls (AIT-T01-004 /
+ * PRC-L280) and is refused /billing with the access-denied notice.
  */
 import { expect, test } from '@playwright/test';
 
@@ -194,15 +194,26 @@ test.describe('Platform surfaces — live gateway (E2E_BACKEND_READY)', () => {
     await expect(page.getByTestId('tenant-row')).toHaveCount(0);
   });
 
-  test('tenant admin is told platform access is required instead of an empty table', async ({
+  test('tenant admin reads its own audit log without platform controls and is refused billing', async ({
     page,
   }) => {
     await signedSession(page, TENANT_ADMIN_ROLES, `tenant-admin-e2e-${Date.now()}`);
     await page.goto('/audit-logs', { waitUntil: 'domcontentloaded' });
-    // PRC-L034: the /audit-logs layout stops tenant admins (no platform read)
-    // with an explicit access-denied notice before any empty table renders.
-    await expect(page.getByTestId('route-access-denied')).toBeVisible();
-    await expect(page.getByTestId('audit-logs-page')).toHaveCount(0);
+    // AIT-T01-004 / PRC-L280: the gateway serves the tenant admin its own
+    // tenant's audit log (audit-read); retention, archival, chain verification
+    // and the DSAR export stay platform-only and are not offered.
+    const surfaceEl = page.getByTestId('audit-logs-page');
+    await expect(async () => {
+      await expect(surfaceEl).toHaveCount(1, { timeout: 2_000 });
+      await expect(surfaceEl).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(page.getByTestId('route-access-denied')).toHaveCount(0);
+    await expect(page.getByTestId('platform-forbidden-notice')).toHaveCount(0);
+    await expect(page.getByTestId('dsar-link')).toHaveCount(0);
     await expect(page.getByTestId('scaffold-mode-banner')).toHaveCount(0);
+    // PRC-L034: /billing still needs platform read.
+    await page.goto('/billing', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('route-access-denied')).toBeVisible();
+    await expect(page.getByTestId('billing-page')).toHaveCount(0);
   });
 });

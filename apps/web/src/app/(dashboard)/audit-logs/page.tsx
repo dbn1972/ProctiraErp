@@ -1,9 +1,12 @@
 /**
  * Audit logs — tenant audit trail viewer (Server Component, G-727).
  *
- * Reads `GET /api/v1/audit-logs` (platform scope) with entity/user/operation
- * and date filters carried in the URL so views are shareable and the page is
- * fully server-rendered (no client fetch, works without JS).
+ * Reads `GET /api/v1/audit-logs` with entity/user/operation and date filters
+ * carried in the URL so views are shareable and the page is fully
+ * server-rendered (no client fetch, works without JS). AIT-T01-004 / PRC-L280:
+ * the tenant admin reads its own tenant's trail (gateway `audit-read`); the
+ * retention, archival, chain-verification and DSAR controls are platform
+ * control-plane actions and render only for a platform session.
  */
 import Link from 'next/link';
 import { FileSearch } from 'lucide-react';
@@ -36,6 +39,8 @@ import { getAuditRetention, listAuditLogs, type AuditLogEntry } from '@/lib/api/
 import { RetentionPolicyForm } from '@/components/audit/audit-integrity-panel';
 import { ChainIntegrityCard } from '@/components/audit/chain-integrity-card';
 import { EmptyState } from '@/components/page';
+import { canAccessDashboardDomain } from '@/lib/auth/domain-route-guards';
+import { requireSession } from '@/lib/auth/server';
 import { resolveEntityLabel } from '@/lib/entity-label';
 
 export const dynamic = 'force-dynamic';
@@ -74,6 +79,8 @@ export default async function AuditLogsPage(props: { searchParams?: Promise<Sear
   const from = readParam(searchParams, 'from');
   const to = readParam(searchParams, 'to');
   const page = readPage(searchParams);
+  const session = await requireSession('/audit-logs');
+  const platformSession = canAccessDashboardDomain(session, 'billing');
 
   // PRC-M085: the chain is verified on demand (ChainIntegrityCard button),
   // not on every page load.
@@ -88,7 +95,7 @@ export default async function AuditLogsPage(props: { searchParams?: Promise<Sear
       page,
       pageSize: 25,
     }),
-    getAuditRetention(),
+    platformSession ? getAuditRetention() : Promise.resolve(null),
   ]);
   const entries = result.data;
   const filters = { entityType, entityId, userId, operation, from, to };
@@ -114,12 +121,14 @@ export default async function AuditLogsPage(props: { searchParams?: Promise<Sear
           </p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/audit-logs/dsar" data-testid="dsar-link">
-              <FileSearch className="me-1.5 h-4 w-4" aria-hidden="true" />
-              DSAR export
-            </Link>
-          </Button>
+          {platformSession ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/audit-logs/dsar" data-testid="dsar-link">
+                <FileSearch className="me-1.5 h-4 w-4" aria-hidden="true" />
+                DSAR export
+              </Link>
+            </Button>
+          ) : null}
           {result.meta.totalItems > 0 ? (
             <p className="text-sm text-muted-foreground">
               {result.meta.totalItems.toLocaleString()} matching entr
@@ -131,7 +140,7 @@ export default async function AuditLogsPage(props: { searchParams?: Promise<Sear
 
       <PlatformSurfaceState surface="Audit logs" result={result} />
 
-      {result.access === 'ok' && result.source === 'gateway' ? (
+      {platformSession && retention && result.access === 'ok' && result.source === 'gateway' ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChainIntegrityCard />
           <Card>
