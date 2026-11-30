@@ -318,6 +318,30 @@
       "role": "staff",
       "module": "Role dashboards",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "teacher",
+      "module": "Students",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "staff",
+      "module": "Students",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "nurse",
+      "module": "Students",
+      "value": "R"
     }
   ]
 }
