@@ -341,18 +341,157 @@ export function parseReconciliationCsv(csv: string): ReconciliationCsvRow[] {
   return rows;
 }
 
+/**
+ * Platform default zone when no tenant resolver is wired (same value as
+ * @proctira/tenant DEFAULT_TENANT_TIMEZONE); the gateway injects the tenant resolver.
+ */
+const DEFAULT_FEES_TIME_ZONE = 'UTC';
+
+/** Calendar date (YYYY-MM-DD) of `instant` in an IANA zone (attendance-service pattern). */
+function calendarDateInZone(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/** Offset (ms) of an IANA zone from UTC at `instant`. */
+function zoneOffsetMs(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  );
+  return wall - (instant.getTime() - instant.getUTCMilliseconds());
+}
+
+/** First instant of a calendar date in an IANA zone (DST-safe second pass). */
+function startOfDayInZone(date: string, timeZone: string): Date {
+  const midnightUtc = Date.parse(`${date}T00:00:00.000Z`);
+  let instant = midnightUtc - zoneOffsetMs(new Date(midnightUtc), timeZone);
+  instant = midnightUtc - zoneOffsetMs(new Date(instant), timeZone);
+  return new Date(instant);
+}
+
+/** Whole days from calendar date `from` to `to` (YYYY-MM-DD). */
+function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000,
+  );
+}
+
 export class FeesService {
   private readonly paymentAdapter: PaymentAdapter;
   private readonly reminderDelivery: ReminderDeliveryPort | null;
+  private readonly timeZone: (tenantId: string) => Promise<string>;
 
   constructor(
     private readonly repository: FeesRepository,
     paymentAdapter?: PaymentAdapter,
-    options: { reminderDelivery?: ReminderDeliveryPort } = {},
+    options: {
+      reminderDelivery?: ReminderDeliveryPort;
+      /** AIT-T06-004/005: the tenant's IANA zone for due-date ("school day") rules. */
+      timeZone?: (tenantId: string) => Promise<string>;
+    } = {},
   ) {
     this.paymentAdapter = paymentAdapter ?? createPaymentAdapterFromEnv();
     // PRC-L291: no delivery port -> reminders stay sandbox (no provider is wired yet).
     this.reminderDelivery = options.reminderDelivery ?? null;
+    this.timeZone = options.timeZone ?? (async () => DEFAULT_FEES_TIME_ZONE);
+  }
+
+  /** AIT-T06-005: calendar date of `instant` in the tenant's zone. */
+  private async tenantLocalDate(tenantId: string, instant: Date): Promise<string> {
+    return calendarDateInZone(instant, await this.timeZone(tenantId));
+  }
+
+  /**
+   * AIT-T06-005: an `asOf` query value as an instant. A bare date (YYYY-MM-DD) means the
+   * start of that day in the tenant's zone; a date-time is taken as given.
+   */
+  async resolveAsOf(tenantId: string, raw: string): Promise<Date> {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      return startOfDayInZone(raw, await this.timeZone(tenantId));
+    }
+    return new Date(raw);
+  }
+
+  /**
+   * AIT-T06-004/005: overdue part of an invoice's outstanding balance on `today` (the
+   * tenant-local date). With a structure instalment schedule, the instalments due before
+   * `today` (scaled to the invoice face, so a concession lowers every part alike) minus
+   * what is paid; otherwise the whole balance once the due date is before `today`. A
+   * due date is payable all that local day. `sinceDate` is the due date of the oldest
+   * unpaid past-due part (for overdueDays).
+   */
+  private overdueOn(
+    invoice: FeeInvoiceEntity,
+    outstanding: number,
+    schedule: Array<{ dueDate: string; amountCents: number }> | undefined,
+    today: string,
+  ): { overdueCents: number; sinceDate: string | null } {
+    if (outstanding <= 0) return { overdueCents: 0, sinceDate: null };
+    const total = schedule?.reduce((sum, row) => sum + row.amountCents, 0) ?? 0;
+    if (!schedule || schedule.length === 0 || total <= 0) {
+      // The service writes due dates as `${date}T00:00:00.000Z`: the UTC date is the due date.
+      const dueDate = invoice.dueAt ? invoice.dueAt.toISOString().slice(0, 10) : null;
+      return dueDate && dueDate < today
+        ? { overdueCents: outstanding, sinceDate: dueDate }
+        : { overdueCents: 0, sinceDate: null };
+    }
+    const paid = Math.max(0, invoice.amountCents - outstanding);
+    let dueRaw = 0;
+    let sinceDate: string | null = null;
+    for (const row of schedule) {
+      if (row.dueDate >= today) break;
+      dueRaw += row.amountCents;
+      if (sinceDate === null && Math.round((dueRaw * invoice.amountCents) / total) > paid) {
+        sinceDate = row.dueDate;
+      }
+    }
+    const dueToDate = Math.round((dueRaw * invoice.amountCents) / total);
+    const overdueCents = Math.max(0, Math.min(outstanding, dueToDate - paid));
+    return { overdueCents, sinceDate: overdueCents > 0 ? sinceDate : null };
+  }
+
+  /** AIT-T06-004: instalment due dates per structure of the given invoices, oldest first. */
+  private async instalmentSchedules(tenantId: string, invoices: FeeInvoiceEntity[]) {
+    const ids = [...new Set(invoices.map((i) => i.structureId).filter((id): id is string => !!id))];
+    const schedules = new Map<string, Array<{ dueDate: string; amountCents: number }>>();
+    for (const structureId of ids) {
+      const structure = await this.repository.findFeeStructureById(structureId, tenantId);
+      if (!structure) continue;
+      const rows = await this.repository.listStructureInstalments(tenantId, structureId);
+      if (rows.length === 0) continue;
+      schedules.set(
+        structureId,
+        rows
+          .map((row) => ({
+            dueDate: this.instalmentDueDate(structure, row.dueOffsetDays),
+            amountCents: row.amountCents,
+          }))
+          .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
+      );
+    }
+    return schedules;
   }
 
   async createFeePlan(tenantId: string, actorId: string, input: CreateFeePlanInput) {
@@ -1781,37 +1920,42 @@ export class FeesService {
   }
 
   async listOverdueForReminder(tenantId: string, asOf: Date) {
-    const [invoices, suppressions] = await Promise.all([
+    const [invoices, suppressions, today] = await Promise.all([
       this.repository.listInvoicesForTenant(tenantId),
       this.repository.listReminderSuppressions(tenantId),
+      this.tenantLocalDate(tenantId, asOf),
     ]);
     const candidates = invoices.filter(
-      (invoice) => isCollectible(invoice.status) && invoice.dueAt != null && invoice.dueAt < asOf,
+      (invoice) => isCollectible(invoice.status) && invoice.dueAt != null,
     );
     // PRC-M249: remind for the outstanding balance (face − succeeded payments, SQL SUM).
-    const paid = await this.repository.sumSucceededPaymentsByInvoice(
-      tenantId,
-      candidates.map((i) => i.id),
-    );
+    const [paid, schedules] = await Promise.all([
+      this.repository.sumSucceededPaymentsByInvoice(
+        tenantId,
+        candidates.map((i) => i.id),
+      ),
+      this.instalmentSchedules(tenantId, candidates),
+    ]);
+    // AIT-T06-004/005: remindable only while some instalment is past its tenant-local
+    // due date and unpaid.
     const openOverdue = candidates
-      .map((invoice) => ({
-        invoice,
-        outstanding: Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0)),
-      }))
-      .filter((row) => row.outstanding > 0);
-    return openOverdue.map(({ invoice, outstanding }) => ({
+      .map((invoice) => {
+        const outstanding = Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0));
+        const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
+        return { invoice, outstanding, ...this.overdueOn(invoice, outstanding, schedule, today) };
+      })
+      .filter((row) => row.overdueCents > 0);
+    return openOverdue.map(({ invoice, outstanding, overdueCents, sinceDate }) => ({
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
       studentId: invoice.studentId,
       classId: invoice.classId,
       amountCents: outstanding,
+      overdueCents,
       invoiceAmountCents: invoice.amountCents,
       currency: invoice.currency,
       dueAt: invoice.dueAt!.toISOString(),
-      overdueDays: Math.max(
-        1,
-        Math.floor((asOf.getTime() - invoice.dueAt!.getTime()) / 86_400_000),
-      ),
+      overdueDays: Math.max(1, daysBetween(sinceDate!, today)),
       suppressed: this.isReminderSuppressedInRows(suppressions, invoice.studentId, invoice.id),
     }));
   }
@@ -2035,14 +2179,20 @@ export class FeesService {
       studentId: string;
       classId: string | null;
       amountCents: number;
+      overdueCents: number;
       overdueDays: number;
     }> = [];
 
     // PRC-M249: outstanding = face − succeeded payments (SQL aggregate), open + overdue alike.
-    const paid = await this.repository.sumSucceededPaymentsByInvoice(
-      tenantId,
-      invoices.filter((i) => isCollectible(i.status)).map((i) => i.id),
-    );
+    const collectible = invoices.filter((i) => isCollectible(i.status));
+    const [paid, schedules, today] = await Promise.all([
+      this.repository.sumSucceededPaymentsByInvoice(
+        tenantId,
+        collectible.map((i) => i.id),
+      ),
+      this.instalmentSchedules(tenantId, collectible),
+      this.tenantLocalDate(tenantId, asOf),
+    ]);
     for (const invoice of invoices) {
       const statusRow = byStatus.get(invoice.status) ?? {
         status: invoice.status,
@@ -2066,20 +2216,20 @@ export class FeesService {
       };
       classRow.openCount += 1;
       classRow.openCents += outstanding;
-      if (invoice.dueAt && invoice.dueAt < asOf) {
-        const overdueDays = Math.max(
-          1,
-          Math.floor((asOf.getTime() - invoice.dueAt.getTime()) / 86_400_000),
-        );
+      // AIT-T06-004/005: overdue = instalments past their tenant-local due date − payments.
+      const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
+      const { overdueCents, sinceDate } = this.overdueOn(invoice, outstanding, schedule, today);
+      if (overdueCents > 0) {
         classRow.overdueCount += 1;
-        classRow.overdueCents += outstanding;
+        classRow.overdueCents += overdueCents;
         overdue.push({
           invoiceId: invoice.id,
           invoiceNumber: invoice.invoiceNumber,
           studentId: invoice.studentId,
           classId: invoice.classId,
           amountCents: outstanding,
-          overdueDays,
+          overdueCents,
+          overdueDays: Math.max(1, daysBetween(sinceDate!, today)),
         });
       }
       byClass.set(classKey, classRow);

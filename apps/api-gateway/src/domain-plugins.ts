@@ -1940,6 +1940,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       await scope.register(feesPlugin, {
         repository,
         prefix: '/fees',
+        // AIT-T06-004/005: dues and overdue follow the school's (tenant) calendar day.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         scholarshipDisbursements: createScholarshipDisbursementLookup(scholarshipRepositoryForFees),
         parentBinding: {
           listLinkedStudentIds: async (tenantId, parentUserId) => {
