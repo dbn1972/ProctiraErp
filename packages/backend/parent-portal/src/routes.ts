@@ -18,6 +18,7 @@ import type {
 } from './parent-portal-service.js';
 import {
   AddMessageSchema,
+  ChildListQuerySchema,
   ConsentParamsSchema,
   CreateConsentSchema,
   CreateFeePlanSchema,
@@ -117,6 +118,26 @@ function requireFeesStaff(request: FastifyRequest, reply: FastifyReply): boolean
     statusCode: 403,
   });
   return false;
+}
+
+/**
+ * PRC-L211: parse the optional `?studentId=` filter. Returns `undefined` when
+ * absent, the id when valid, or `null` after sending a 400 for a malformed id.
+ */
+function childFilter(request: FastifyRequest, reply: FastifyReply): string | undefined | null {
+  const result = validate(ChildListQuerySchema, {
+    studentId: (request.query as { studentId?: unknown } | undefined)?.studentId,
+  });
+  if (!result.success) {
+    void reply.status(400).send({
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid studentId filter',
+      statusCode: 400,
+      errors: result.errors,
+    });
+    return null;
+  }
+  return result.data.studentId;
 }
 
 function formatLink(entity: {
@@ -446,8 +467,14 @@ export async function registerParentPortalRoutes(
       }
 
       try {
+        const studentId = childFilter(request, reply);
+        if (studentId === null) return reply;
         const parentUserId = requireActorId(request);
-        const threads = await parentPortalService.listThreadsForParent(tenantId, parentUserId);
+        const threads = await parentPortalService.listThreadsForParent(
+          tenantId,
+          parentUserId,
+          studentId,
+        );
         return reply.status(200).send({ data: threads.map(formatThread) });
       } catch (error: unknown) {
         if (error instanceof AppError) {
@@ -613,8 +640,14 @@ export async function registerParentPortalRoutes(
       }
 
       try {
+        const studentId = childFilter(request, reply);
+        if (studentId === null) return reply;
         const parentUserId = requireActorId(request);
-        const consents = await parentPortalService.listConsentsForParent(tenantId, parentUserId);
+        const consents = await parentPortalService.listConsentsForParent(
+          tenantId,
+          parentUserId,
+          studentId,
+        );
         return reply.status(200).send({ data: consents.map(formatConsent) });
       } catch (error: unknown) {
         if (error instanceof AppError) {
@@ -958,8 +991,14 @@ export async function registerParentPortalRoutes(
           return reply.status(200).send({ data: invoices.map(formatInvoice) });
         }
 
+        const studentId = childFilter(request, reply);
+        if (studentId === null) return reply;
         const parentUserId = requireActorId(request);
-        const invoices = await parentPortalService.listInvoicesForParent(tenantId, parentUserId);
+        const invoices = await parentPortalService.listInvoicesForParent(
+          tenantId,
+          parentUserId,
+          studentId,
+        );
         return reply.status(200).send({ data: invoices.map(formatInvoice) });
       } catch (error: unknown) {
         if (error instanceof AppError) {
