@@ -380,7 +380,13 @@ export function FormBuilder({
         );
         break;
 
-      default:
+      case 'text':
+      case 'email':
+      case 'password':
+      case 'number':
+      case 'tel':
+      case 'url':
+      case 'date':
         input = (
           <input
             type={field.type}
@@ -390,6 +396,17 @@ export function FormBuilder({
           />
         );
         break;
+
+      default: {
+        // PRC-M637: every FieldType has a renderer (compile-time check). A
+        // schema from untyped JSON with any other type renders nothing rather
+        // than a misleading plain <input>.
+        const unsupported: never = field.type;
+        if (typeof console !== 'undefined') {
+          console.error(`FormBuilder: unsupported field type "${String(unsupported)}"`);
+        }
+        return null;
+      }
     }
 
     return (

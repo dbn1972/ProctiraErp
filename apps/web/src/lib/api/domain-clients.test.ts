@@ -132,7 +132,9 @@ describe('scholarships client', () => {
     expect(init.method).toBe('POST');
     expect(init.json).toEqual({
       name: 'Need Based',
-      description: 'Code: NEED',
+      // PRC-M482: the code is its own field; the description no longer carries it.
+      code: 'NEED',
+      description: undefined,
       applicationStartDate: '2025-01-01',
       applicationEndDate: '2025-03-01',
       totalSlots: 3,

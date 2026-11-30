@@ -8,7 +8,7 @@ import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { ExamOpsPanel } from '@/components/examinations/exam-ops-panel';
 import {
   getExamination,
-  listExamInvigilators,
+  listExamInvigilatorsBySession,
   listExamMarksPairs,
   listExamReevaluations,
   listExamSeating,
@@ -55,14 +55,10 @@ export default async function ExaminationOpsPage(props: PageProps) {
     ]);
   const staffOptions = staffDirectory.options;
 
-  const invigilatorsBySession: Record<
-    string,
-    Awaited<ReturnType<typeof listExamInvigilators>>
-  > = {};
-  await Promise.all(
-    sessions.map(async (session) => {
-      invigilatorsBySession[session.id] = await listExamInvigilators(examination.id, session.id);
-    }),
+  // PRC-L236: one exam-wide read instead of one invigilator request per session.
+  const invigilatorsBySession = await listExamInvigilatorsBySession(
+    examination.id,
+    sessions.map((session) => session.id),
   );
 
   // PRC-M083: resolve candidates / staff beyond the first directory page by id.

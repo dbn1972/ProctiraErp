@@ -12,7 +12,8 @@
 /// ```
 ///
 /// Mapping:
-/// - `ATTENDANCE_THRESHOLD` → `/attendance/reports`
+/// - `ATTENDANCE_THRESHOLD` → `/attendance/reports?studentId=:entityId`
+///   (`/attendance/reports` when the payload names no student)
 /// - `WORKFLOW_APPROVAL`    → `/notifications`
 /// - `REPORT_READY`         → `/reports/:entityId`
 /// - `STUDENT_TRANSFER`     → `/students/:entityId`
@@ -42,6 +43,13 @@ class NotificationRouter {
     return Uri.encodeComponent(trimmed);
   }
 
+  /// The raw (decoded) student id for a `?studentId=` query value, or `null`
+  /// when it is missing or fails the [safeEntityId] rule (PRC-L006).
+  static String? safeStudentId(String? raw) {
+    final String? encoded = safeEntityId(raw);
+    return encoded == null ? null : Uri.decodeComponent(encoded);
+  }
+
   /// Pure function that maps the notification [payload] to a GoRouter path.
   String routeFor(Map<String, dynamic>? payload) => routeForPayload(payload);
 
@@ -59,7 +67,10 @@ class NotificationRouter {
 
     switch (rawType) {
       case 'ATTENDANCE_THRESHOLD':
-        return '/attendance/reports';
+        // PRC-L006: entityId is the student whose absences crossed the threshold.
+        return entityId != null
+            ? '/attendance/reports?studentId=$entityId'
+            : '/attendance/reports';
       case 'WORKFLOW_APPROVAL':
         return '/notifications';
       case 'REPORT_READY':

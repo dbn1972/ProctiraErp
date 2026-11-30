@@ -64,4 +64,44 @@ describe('Staff leave routes JWT actor', () => {
     expect(decided.json().decidedBy).toBe('jwt-actor-sub');
     expect(decided.json().decidedBy).not.toBe('forged-header-actor');
   });
+
+  it('PRC-L056: stores and returns the decision reason; rejects a blank one', async () => {
+    const create = async (day: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/staff/leaves',
+        payload: { staffId: STAFF_ID, leaveType: 'annual', startDate: day, endDate: day },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json().id as string;
+    };
+    const rejectedId = await create('2026-09-14');
+    const blank = await app.inject({
+      method: 'POST',
+      url: `/staff/leaves/${rejectedId}/decide`,
+      payload: { status: 'rejected', decisionReason: '   ' },
+    });
+    expect(blank.statusCode).toBe(400);
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/staff/leaves/${rejectedId}/decide`,
+      payload: { status: 'rejected', decisionReason: '  Exam week: no cover available  ' },
+    });
+    expect(rejected.statusCode).toBe(200);
+    expect(rejected.json().status).toBe('rejected');
+    expect(rejected.json().decisionReason).toBe('Exam week: no cover available');
+    expect((await repo.findLeaveById(rejectedId, TENANT_ID))?.decisionReason).toBe(
+      'Exam week: no cover available',
+    );
+
+    const approvedId = await create('2026-09-15');
+    const approved = await app.inject({
+      method: 'POST',
+      url: `/staff/leaves/${approvedId}/decide`,
+      payload: { status: 'approved' },
+    });
+    expect(approved.statusCode).toBe(200);
+    expect(approved.json().decisionReason).toBeNull();
+  });
 });

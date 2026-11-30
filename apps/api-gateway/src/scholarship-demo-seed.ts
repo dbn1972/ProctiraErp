@@ -26,7 +26,9 @@ export async function seedScholarshipDemoData(repository: ScholarshipRepository)
     id: programId,
     tenantId: TENANT_ID,
     name: 'National Merit Scholarship 2026',
-    description: 'Code: NMS-2026\nMerit-based award for Class X–XII students.',
+    // PRC-M482: the code is a column now, not a "Code:" line in the description.
+    code: 'NMS-2026',
+    description: 'Merit-based award for Class X–XII students.',
     applicationStartDate: '2026-01-01',
     applicationEndDate: '2026-12-31',
     totalSlots: 100,

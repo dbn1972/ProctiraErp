@@ -103,6 +103,68 @@ describe('Scholarship Routes', () => {
       const body = JSON.parse(response.payload);
       expect(body.code).toBe('VALIDATION_ERROR');
     });
+
+    it('PRC-M482: stores a real programme code, unique per tenant, and updates it', async () => {
+      const payload = (name: string, code?: string) => ({
+        name,
+        ...(code !== undefined ? { code } : {}),
+        applicationStartDate: '2024-01-01',
+        applicationEndDate: '2024-06-30',
+        totalSlots: 5,
+        amountPerRecipient: 1000,
+        eligibility: {},
+      });
+      const created = await app.inject({
+        method: 'POST',
+        url: '/scholarships/programs',
+        payload: payload('Merit', 'mer-2024'),
+      });
+      expect(created.statusCode).toBe(201);
+      expect(created.json().code).toBe('MER-2024');
+      expect(created.json().description).toBeNull();
+
+      const read = await app.inject({
+        method: 'GET',
+        url: `/scholarships/programs/${created.json().id}`,
+      });
+      expect(read.json().code).toBe('MER-2024');
+
+      const duplicate = await app.inject({
+        method: 'POST',
+        url: '/scholarships/programs',
+        payload: payload('Merit copy', 'MER-2024'),
+      });
+      expect(duplicate.statusCode).toBe(409);
+
+      const invalid = await app.inject({
+        method: 'POST',
+        url: '/scholarships/programs',
+        payload: payload('Bad', 'has space'),
+      });
+      expect(invalid.statusCode).toBe(400);
+
+      const uncoded = await app.inject({
+        method: 'POST',
+        url: '/scholarships/programs',
+        payload: payload('Need'),
+      });
+      expect(uncoded.json().code).toBeNull();
+      const updated = await app.inject({
+        method: 'PUT',
+        url: `/scholarships/programs/${uncoded.json().id}`,
+        payload: { code: 'need-1', description: 'Need-based award' },
+      });
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json().code).toBe('NEED-1');
+      expect(updated.json().description).toBe('Need-based award');
+
+      const clash = await app.inject({
+        method: 'PUT',
+        url: `/scholarships/programs/${uncoded.json().id}`,
+        payload: { code: 'MER-2024' },
+      });
+      expect(clash.statusCode).toBe(409);
+    });
   });
 
   describe('GET /scholarships/programs', () => {

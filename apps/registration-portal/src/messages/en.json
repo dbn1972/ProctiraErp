@@ -94,6 +94,8 @@
     "trackingMissingTitle": "This browser does not have your tracking number",
     "trackingMissingBody": "If you saved the number, open Track and enter it with the student's date of birth. If you did not save it, contact the school's admissions office. This page cannot recover the number.",
     "schoolNameUnavailable": "School name could not be loaded",
+    "alreadySubmitted": "We already received an application from this form with the details you entered earlier (tracking number {trackingNumber}). Your latest changes were not sent. To change the application, contact the school.",
+    "viewEarlierApplication": "View the earlier application",
     "invalidNumber": "Enter a valid number.",
     "outOfRange": "Value is outside the allowed range.",
     "tooShort": "Value is too short.",
