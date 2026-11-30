@@ -1,0 +1,432 @@
+{
+  "persona": "warden",
+  "user": "uat-warden",
+  "role": "warden",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "set-up-hostel",
+      "manualRef": "15. Hostel § Set up a hostel with blocks, rooms and beds",
+      "goal": "Create a hostel with one block, room and bed",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Hostel.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Hostel",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In Add hostel, enter the Name and Code, and optionally the Address and Capacity. Select Create hostel.",
+          "action": "fill",
+          "target": {
+            "label": "Name",
+            "exact": true
+          },
+          "value": "Persona Hostel {{run}}"
+        },
+        {
+          "n": 3,
+          "manualText": "In Add hostel, enter the Name and Code, and optionally the Address and Capacity. Select Create hostel.",
+          "action": "fill",
+          "target": {
+            "label": "Code",
+            "exact": true
+          },
+          "value": "PH{{run}}"
+        },
+        {
+          "n": 4,
+          "manualText": "In Add hostel, enter the Name and Code, and optionally the Address and Capacity. Select Create hostel.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create hostel"
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "On the Structure card, select Manage structure.",
+          "action": "click",
+          "target": {
+            "text": "Manage structure",
+            "exact": true
+          }
+        },
+        {
+          "n": 6,
+          "manualText": "In Add block, choose the Hostel, enter the Block name and optionally the Floor. Select Create block.",
+          "action": "select",
+          "target": {
+            "label": "Hostel",
+            "exact": true
+          },
+          "value": "Persona Hostel {{run}}"
+        },
+        {
+          "n": 7,
+          "manualText": "In Add block, choose the Hostel, enter the Block name and optionally the Floor. Select Create block.",
+          "action": "fill",
+          "target": {
+            "label": "Block name"
+          },
+          "value": "Block {{run}}"
+        },
+        {
+          "n": 8,
+          "manualText": "In Add block, choose the Hostel, enter the Block name and optionally the Floor. Select Create block.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create block"
+          }
+        },
+        {
+          "n": 9,
+          "manualText": "In Add room, choose the Block, enter the Room number and optionally the Capacity. Select Create room.",
+          "action": "select",
+          "target": {
+            "label": "Block",
+            "exact": true
+          },
+          "value": "Block {{run}}"
+        },
+        {
+          "n": 10,
+          "manualText": "In Add room, choose the Block, enter the Room number and optionally the Capacity. Select Create room.",
+          "action": "fill",
+          "target": {
+            "label": "Room number"
+          },
+          "value": "R{{run}}"
+        },
+        {
+          "n": 11,
+          "manualText": "In Add room, choose the Block, enter the Room number and optionally the Capacity. Select Create room.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create room"
+          }
+        },
+        {
+          "n": 12,
+          "manualText": "In Add bed, choose the Room and enter the Bed label. Leave Available for assignment ticked. Select Create bed.",
+          "action": "select",
+          "target": {
+            "label": "Room",
+            "exact": true
+          },
+          "value": "R{{run}}"
+        },
+        {
+          "n": 13,
+          "manualText": "In Add bed, choose the Room and enter the Bed label. Leave Available for assignment ticked. Select Create bed.",
+          "action": "fill",
+          "target": {
+            "label": "Bed label"
+          },
+          "value": "Bed {{run}}"
+        },
+        {
+          "n": 14,
+          "manualText": "In Add bed, choose the Room and enter the Bed label. Leave Available for assignment ticked. Select Create bed.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create bed"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Bed {{run}}",
+        "manualResult": "The new block, room and bed appear in the Blocks, Rooms and Beds lists (from the application code)."
+      }
+    },
+    {
+      "id": "assign-bed",
+      "manualRef": "15. Hostel § Assign a student to a bed",
+      "goal": "Assign Aarav Mehta to the new bed",
+      "requires": ["warden:set-up-hostel"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Hostel, then on the Assignments card select Open assignments.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Hostel",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Hostel, then on the Assignments card select Open assignments.",
+          "action": "click",
+          "target": {
+            "text": "Open assignments",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "In Assign bed, choose the Student and the Bed.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta",
+          "limitation": {
+            "manualRef": "15. Hostel § Assignments",
+            "manualText": "For hostel wardens, Student can show Unavailable",
+            "signal": {
+              "text": "No directory entries loaded"
+            }
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "In Assign bed, choose the Student and the Bed.",
+          "action": "select",
+          "target": {
+            "label": "Bed",
+            "exact": true
+          },
+          "value": "Bed {{run}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Choose the Start date, and optionally an End date.",
+          "action": "fill",
+          "target": {
+            "label": "Start date"
+          },
+          "value": "{{today}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Select Assign bed.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Assign bed"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Assignment created.",
+        "manualResult": "The assignment appears in Active assignments (from the application code)."
+      }
+    },
+    {
+      "id": "request-gate-pass",
+      "manualRef": "15. Hostel § Gate passes",
+      "goal": "Request a gate pass for a resident",
+      "requires": ["warden:set-up-hostel"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Hostel > Open gate passes",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Hostel",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Hostel > Open gate passes",
+          "action": "click",
+          "target": {
+            "text": "Open gate passes",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "The student's hostel",
+          "action": "select",
+          "target": {
+            "label": "Hostel",
+            "exact": true
+          },
+          "value": "Persona Hostel {{run}}"
+        },
+        {
+          "n": 4,
+          "manualText": "The resident",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta",
+          "limitation": {
+            "manualRef": "15. Hostel § Gate passes",
+            "manualText": "For hostel wardens, Student can show Unavailable, so a pass cannot be requested.",
+            "signal": {
+              "text": "No directory entries loaded"
+            }
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "When the student will leave",
+          "action": "fill",
+          "target": {
+            "label": "Expected out"
+          },
+          "value": "{{nowPlusHours:2}}"
+        },
+        {
+          "n": 6,
+          "manualText": "When the student will return",
+          "action": "fill",
+          "target": {
+            "label": "Expected in"
+          },
+          "value": "{{nowPlusHours:6}}"
+        },
+        {
+          "n": 7,
+          "manualText": "Why the student is going out",
+          "action": "fill",
+          "target": {
+            "label": "Reason",
+            "exact": true
+          },
+          "value": "Dentist appointment (persona UAT)"
+        },
+        {
+          "n": 8,
+          "manualText": "Saves the request",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Request pass"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Gate pass requested.",
+        "manualResult": "Proctira shows \"Gate pass requested.\" and then the new status after each step."
+      }
+    },
+    {
+      "id": "approve-gate-pass",
+      "manualRef": "15. Hostel § Approve a gate pass and record the student going out and coming back",
+      "goal": "Approve the pass, mark the student out and back in",
+      "requires": ["warden:request-gate-pass"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Find the pass in Passes.",
+          "action": "expect",
+          "target": {
+            "text": "Aarav Mehta"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Select Approve and confirm with Approve pass, or select Reject and confirm with Reject pass.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Select Approve and confirm with Approve pass, or select Reject and confirm with Reject pass.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve pass"
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "When the student leaves, select Mark out.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Mark out"
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "When the student returns, select Mark in.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Mark in"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "returned",
+        "manualResult": "The pass status changes at each step. A pass not back by its expected time shows \"overdue return\" (from the application code)."
+      }
+    }
+  ]
+}

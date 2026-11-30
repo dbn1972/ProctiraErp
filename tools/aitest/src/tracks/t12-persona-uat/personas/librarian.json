@@ -1,0 +1,241 @@
+{
+  "persona": "librarian",
+  "user": "uat-librarian",
+  "role": "librarian",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "add-book",
+      "manualRef": "14. Library § Add a book to the catalogue",
+      "goal": "Add a book with two copies to the catalogue",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Library.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Library",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In Add catalog item, enter the ISBN and select Look up ISBN to fill in the title and author. You can also type them yourself.",
+          "action": "fill",
+          "target": {
+            "label": "ISBN",
+            "exact": true
+          },
+          "value": "97893{{run}}0"
+        },
+        {
+          "n": 3,
+          "manualText": "Check the Title and Author, and enter the number of Copies.",
+          "action": "fill",
+          "target": {
+            "label": "Title",
+            "exact": true
+          },
+          "value": "Persona UAT Book {{run}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Check the Title and Author, and enter the number of Copies.",
+          "action": "fill",
+          "target": {
+            "label": "Author",
+            "exact": true
+          },
+          "value": "A. Writer"
+        },
+        {
+          "n": 5,
+          "manualText": "Check the Title and Author, and enter the number of Copies.",
+          "action": "fill",
+          "target": {
+            "label": "Copies",
+            "exact": true
+          },
+          "value": "2"
+        },
+        {
+          "n": 6,
+          "manualText": "Select Add item.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Add item"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Added",
+        "manualResult": "Proctira shows \"Added “<title>” to the catalog.\" and the item appears in the Catalog list (from the application code)."
+      }
+    },
+    {
+      "id": "checkout",
+      "manualRef": "14. Library § Lend an item to a student",
+      "goal": "Lend the new book to Aarav Mehta",
+      "requires": ["librarian:add-book"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Library, then select Circulation.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Library",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Library, then select Circulation.",
+          "action": "click",
+          "target": {
+            "text": "Circulation",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Scan the item's barcode into Scan barcode, or choose the title in Catalog item.",
+          "action": "select",
+          "target": {
+            "label": "Catalog item"
+          },
+          "value": "Persona UAT Book {{run}}"
+        },
+        {
+          "n": 4,
+          "manualText": "In Borrower (student), search for and choose the student.",
+          "action": "select",
+          "target": {
+            "label": "Borrower (student)"
+          },
+          "value": "Aarav Mehta",
+          "limitation": {
+            "manualRef": "14. Library § Circulation",
+            "manualText": "For librarians, Borrower (student) can show Unavailable",
+            "signal": {
+              "text": "No directory entries loaded"
+            }
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Optionally choose a Due date.",
+          "action": "fill",
+          "target": {
+            "label": "Due date"
+          },
+          "value": "{{todayPlus:14}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Select Checkout.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Checkout",
+            "exact": true
+          },
+          "capture": {
+            "name": "loanId",
+            "regex": "Loan id: ([0-9a-fA-F-]+)"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Checked out",
+        "manualResult": "Proctira shows \"Checked out. Loan id: <number>\". The loan id is copied into the return and renew forms (from the application code)."
+      }
+    },
+    {
+      "id": "return",
+      "manualRef": "14. Library § Record a return or renew a loan",
+      "goal": "Record the return of the loan",
+      "requires": ["librarian:checkout"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "To return: scan the barcode into Scan barcode under Return / renew, or enter the Loan id, then select Return loan.",
+          "action": "fill",
+          "target": {
+            "label": "Loan id",
+            "exact": true
+          },
+          "value": "{{var:loanId}}"
+        },
+        {
+          "n": 2,
+          "manualText": "To return: scan the barcode into Scan barcode under Return / renew, or enter the Loan id, then select Return loan.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Return loan"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Loan returned.",
+        "manualResult": "Proctira shows \"Loan returned.\" or the new due date (from the application code)."
+      }
+    }
+  ]
+}
