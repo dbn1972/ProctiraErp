@@ -55,6 +55,36 @@ function asDate(value: Date | string): Date {
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Column default of `tenants.timezone` (db/sql/065). */
+const COLUMN_DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * AIT-T06-001: the IANA zone a new `tenants` row stores — the configured
+ * `locale.timezone` (or a flat `timezone`) when the runtime accepts it, otherwise
+ * the column default. Without this the row took DEFAULT 'UTC' while the config
+ * named the school's zone. Same candidate rule as `@proctira/tenant`
+ * `resolveTenantTimezoneDetailed`, which this package does not depend on.
+ */
+function configuredTimezone(config: unknown): string {
+  const record =
+    config && typeof config === 'object' ? (config as Record<string, unknown>) : undefined;
+  const locale = record?.['locale'];
+  const candidates = [
+    record?.['timezone'],
+    locale && typeof locale === 'object' ? (locale as Record<string, unknown>)['timezone'] : null,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: raw.trim() });
+      return raw.trim();
+    } catch {
+      // not an IANA zone; try the next candidate
+    }
+  }
+  return COLUMN_DEFAULT_TIMEZONE;
+}
+
 /**
  * The lifecycle states a `tenants.status` value is allowed to be.
  *
@@ -127,8 +157,8 @@ export class PgTenantRepository implements TenantRepository {
     if (UUID_RE.test(entity.id)) {
       const res = await withPgTenant(this.assertPool(), entity.id, (client) =>
         client.query(
-          `INSERT INTO tenants (id, name, slug, config, status, created_at, updated_at)
-           VALUES ($1::uuid, $2, $3, $4::jsonb, $5, $6, $6)
+          `INSERT INTO tenants (id, name, slug, config, status, timezone, created_at, updated_at)
+           VALUES ($1::uuid, $2, $3, $4::jsonb, $5, $7, $6, $6)
            ON CONFLICT (id) DO NOTHING
            RETURNING id`,
           [
@@ -138,6 +168,7 @@ export class PgTenantRepository implements TenantRepository {
             JSON.stringify(entity.config ?? {}),
             entity.status,
             now,
+            configuredTimezone(entity.config),
           ],
         ),
       );

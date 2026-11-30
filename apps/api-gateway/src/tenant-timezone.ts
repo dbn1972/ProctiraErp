@@ -43,7 +43,14 @@ export function createTenantTimeZoneResolver(options: {
         row?.config && typeof row.config === 'object' && !Array.isArray(row.config)
           ? (row.config as Record<string, unknown>)
           : null;
-      zone = resolveTenantTimezoneDetailed({ timezone: row?.timezone, config }).timezone;
+      // AIT-T06-001: the configured zone wins over the column. db/sql/065 backfilled
+      // the column from config once and then set DEFAULT 'UTC', so rows inserted
+      // later without the column (seed 006, older createTenant) say 'UTC' while
+      // config names the school's zone.
+      const fromConfig = resolveTenantTimezoneDetailed({ config });
+      zone = fromConfig.fellBack
+        ? resolveTenantTimezoneDetailed({ timezone: row?.timezone }).timezone
+        : fromConfig.timezone;
     }
     cache.set(tenantId, { zone, expiresAt: now() + ttlMs });
     return zone;
