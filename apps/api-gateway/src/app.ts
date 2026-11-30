@@ -154,6 +154,7 @@ import {
   AUDIT_READ_RESOURCE,
   isAuditLogsReadPath,
   SELF_SERVICE_READ_RESOURCES,
+  SELF_SERVICE_WRITE_RESOURCES,
   UNMAPPED_API_RESOURCE,
 } from './rbac-registry.js';
 import {
@@ -1535,6 +1536,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     // Self-service resources every authenticated principal may read (own scope
     // is enforced inside the domain plugin).
     if (action === 'read' && SELF_SERVICE_READ_RESOURCES.has(resource)) return;
+    // AIT-T01-010: self-service writes (own notification preferences, devices,
+    // read marks); the package binds each write to the JWT subject.
+    if (SELF_SERVICE_WRITE_RESOURCES.has(resource)) return;
     const authUser = {
       userId: user.sub,
       tenantId: user.tenantId,

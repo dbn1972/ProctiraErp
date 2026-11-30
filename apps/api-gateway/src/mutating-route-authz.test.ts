@@ -15,6 +15,7 @@ import {
   resolveExactMutatingAuthz,
   evaluateExactMutatingAuthzGate,
 } from './mutating-route-authz.js';
+import { NOTIFICATION_SELF_RESOURCE, SELF_SERVICE_WRITE_RESOURCES } from './rbac-registry.js';
 
 delete process.env['DATABASE_URL'];
 
@@ -301,5 +302,84 @@ describe('W1-SEC-02 inventory-backed insufficient-permission denial', () => {
       resource: 'attendance',
       action: 'create',
     });
+  });
+});
+
+describe('AIT-T01-010 notification self-service writes', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    app = await buildApp({ config: createTestConfig() });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const SELF_WRITES = [
+    { method: 'PATCH', url: '/api/v1/notifications/preferences' },
+    { method: 'POST', url: '/api/v1/notifications/devices' },
+    { method: 'DELETE', url: '/api/v1/notifications/devices/device-1' },
+    { method: 'POST', url: '/api/v1/notifications/0b7c3a4e-6a4f-4d21-9a43-2f1d5b6c7e80/read' },
+  ] as const;
+  const STAFF_WRITES = [
+    { method: 'POST', url: '/api/v1/notifications/send' },
+    { method: 'POST', url: '/api/v1/notifications/rules' },
+    { method: 'PUT', url: '/api/v1/notifications/rules/rule-1' },
+    { method: 'DELETE', url: '/api/v1/notifications/rules/rule-1' },
+    { method: 'POST', url: '/api/v1/notifications/templates' },
+    // Staff paths keep the staff guard even when they end like a self route.
+    { method: 'POST', url: '/api/v1/notifications/templates/read' },
+    { method: 'POST', url: '/api/v1/notifications/rules/read' },
+  ] as const;
+
+  for (const w of SELF_WRITES) {
+    it(`${w.method} ${w.url} resolves to the notification-self resource`, () => {
+      expect(resolveExactMutatingAuthz(w.method, w.url)?.resource).toBe(NOTIFICATION_SELF_RESOURCE);
+      expect(SELF_SERVICE_WRITE_RESOURCES.has(NOTIFICATION_SELF_RESOURCE)).toBe(true);
+    });
+  }
+  for (const w of STAFF_WRITES) {
+    it(`${w.method} ${w.url} keeps the notification (staff) resource`, () => {
+      expect(resolveExactMutatingAuthz(w.method, w.url)?.resource).toBe('notification');
+    });
+  }
+
+  const teacher = () =>
+    app.jwt.sign(
+      createTestJwtPayload({ roles: [{ roleId: 'teacher', roleName: 'teacher', areaId: 'root' }] }),
+    );
+  const send = (method: string, url: string, payload: unknown) =>
+    app.inject({
+      method: method as 'POST',
+      url,
+      headers: {
+        authorization: `Bearer ${teacher()}`,
+        'content-type': 'application/json',
+        'x-tenant-id': '550e8400-e29b-41d4-a716-446655440000',
+      },
+      payload: payload as Record<string, unknown>,
+    });
+
+  it('a teacher updates its own notification preferences', async () => {
+    const response = await send('PATCH', '/api/v1/notifications/preferences', {
+      digestFrequency: 'daily',
+    });
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('a teacher marks a notification read (not refused by the gateway)', async () => {
+    const response = await send(
+      'POST',
+      '/api/v1/notifications/0b7c3a4e-6a4f-4d21-9a43-2f1d5b6c7e80/read',
+      {},
+    );
+    expect(response.statusCode).not.toBe(403);
+    expect(response.statusCode).toBeLessThan(500);
+  });
+
+  it('a teacher may not broadcast (POST /notifications/send → 403)', async () => {
+    const response = await send('POST', '/api/v1/notifications/send', {});
+    expect(response.statusCode).toBe(403);
+    expect(response.json().code).toBe('FORBIDDEN');
   });
 });

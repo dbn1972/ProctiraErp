@@ -176,6 +176,20 @@ export const GATEWAY_UTILITY_SEGMENTS = new Set(['services', 'storage', 'meta'])
 export const SELF_SERVICE_READ_RESOURCES = new Set(['notification', 'parent', 'billing-self']);
 
 /**
+ * AIT-T01-010: the notification package's `notification.self` writes (own
+ * preferences, own devices, mark own notification read). The package binds
+ * each write to the JWT `sub`, so every authenticated principal may make them;
+ * broadcast send, rules and templates stay on the staff `notification`
+ * resource (`isNotificationStaffPath`, mutating-route-authz.ts).
+ */
+export const NOTIFICATION_SELF_RESOURCE = 'notification-self';
+
+/** Resources any authenticated principal may WRITE (own scope enforced by the package). */
+export const SELF_SERVICE_WRITE_RESOURCES: ReadonlySet<string> = new Set([
+  NOTIFICATION_SELF_RESOURCE,
+]);
+
+/**
  * PRC-L280: dedicated RBAC resource for READING the tenant's own audit log via
  * `GET /api/v1/audit-logs*`. On base those reads resolved to the platform-admin
  * `platform` resource, so a tenant administrator was 403'd on its own audit

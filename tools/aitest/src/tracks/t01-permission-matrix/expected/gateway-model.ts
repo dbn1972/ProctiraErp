@@ -28,6 +28,8 @@ interface RbacRegistryModule {
   isAuditLogsReadPath(method: string, path: string): boolean;
   AUDIT_READ_RESOURCE: string;
   SELF_SERVICE_READ_RESOURCES: ReadonlySet<string>;
+  /** AIT-T01-010: notification self-service writes (app.ts RBAC hook). */
+  SELF_SERVICE_WRITE_RESOURCES: ReadonlySet<string>;
   UNMAPPED_API_RESOURCE: string;
   PLATFORM_ADMIN_ROLE_IDS: ReadonlySet<string>;
 }
@@ -143,6 +145,9 @@ export async function loadGatewayModel(repoRoot: string): Promise<GatewayModel> 
     }
     if (action === 'read' && rbac.SELF_SERVICE_READ_RESOURCES.has(resource)) {
       return { verdict: 'allow', resource, action, rule: 'self-service-read' };
+    }
+    if (rbac.SELF_SERVICE_WRITE_RESOURCES.has(resource)) {
+      return { verdict: 'allow', resource, action, rule: 'self-service-write' };
     }
     const granted = roleIds.some((r) => registry.roleHasPermission(r, resource, action));
     return granted
