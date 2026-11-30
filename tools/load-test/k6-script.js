@@ -21,7 +21,8 @@
  *                        5, for K6_DURATION, default 60s; the release rehearsal R6)
  *
  * Fixtures for a seeded database (tools/scripts/seed-prodlike-volume.sh) come from
- *   node tools/load-test/make-fixtures.mjs --tokens tokens.json --out fixtures.json
+ *   node tools/load-test/make-fixtures.mjs --ids prodlike-ids.json \
+ *     --tokens tokens.json --out fixtures.json
  * which reads real ids for every seeded tenant (spreads load over all of them).
  *
  * PRC-L176: reads must return 200 (404 on a seeded id is a failure), bulk

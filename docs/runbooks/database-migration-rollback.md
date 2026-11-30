@@ -168,6 +168,8 @@ switches the app — the original stays untouched for forensics.
 BOOTSTRAP_DATABASE_URL="$SUPERUSER_URL" BOOTSTRAP_DB_NAME=proctira_rollback BOOTSTRAP_EXTENSIONS=1 \
   bash tools/scripts/bootstrap-db-roles.sh
 ROLLBACK_URL="${MIGRATOR_DATABASE_URL%/*}/proctira_rollback"
+# The age identity (private key) for BACKUP_AGE_RECIPIENT, held off-cluster
+export BACKUP_AGE_IDENTITY_FILE=/secure/age.key
 DATABASE_URL="$ROLLBACK_URL" RESTORE_AS_ROLE=proctira RESTORE_CONFIRM_DB=proctira_rollback \
   bash tools/scripts/pg-restore.sh /backups/pre-migrate/<dump>.dump.age
 

@@ -23,6 +23,21 @@ release ticket with the run URL.
 
   CLI: `gh workflow run deploy.yml --repo dbn1972/ProctiraErp --ref main -f environment=staging`.
 
+- The staging-first check (§1 item 3) applies to manual production dispatches only. The
+  automatic `workflow_run` deploy from `main` goes straight to production; staging sees the
+  change only from `develop` or a manual staging dispatch.
+
+### When the Supply Chain gate fails on a cancelled run
+
+`supply-chain.yml` cancels an in-progress run when a newer push lands on the same ref
+(`cancel-in-progress: true`). After back-to-back merges to `main`, the earlier SHA's Supply
+Chain run ends `cancelled`, so that SHA's automatic Deploy fails red in `ci-gate` (item 2
+below). The newest SHA still deploys normally, so nothing unverified ships; the red run is
+noise. To deploy the earlier SHA itself, **re-run** the cancelled Supply Chain run (Actions →
+the run → Re-run all jobs, or `gh run rerun <run-id> --repo dbn1972/ProctiraErp`). A re-run
+keeps the `push` event; a fresh `workflow_dispatch` Supply Chain run does not satisfy
+`--event push`. Then re-run the failed Deploy run.
+
 ## 1. Pre-deploy checklist
 
 | #   | Check                                                                                                                                | Job / evidence                                                                                                                                                                         |
@@ -95,4 +110,4 @@ Measured on 2026-11-30 (kind, N-1 `5e6d9713c9b5` → N `17217194dd96`, migration
 load, 2 gateway and 2 web pods): upgrade downtime 251 ms (2 of 1,671 probe requests failed,
 never two probe ticks in a row; no failed write), rollback downtime 253 ms (`helm rollback`
 38.5 s for both releases, image-tag rollback 19.0 s; the ExternalSecret and its Secret stayed).
-Evidence: `.agents/tasks/ProctiraErp-prod-readiness-2026-11-29/rehearsal/evidence.md`.
+Evidence: [`docs/operations/release-rehearsal.md`](../operations/release-rehearsal.md).
