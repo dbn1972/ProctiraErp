@@ -234,6 +234,39 @@ test.describe('Fees screens — read path (E2E_BACKEND_READY)', () => {
     await expect(exception.getByTestId('recon-resolve-form')).toHaveCount(1);
   });
 
+  test('/fees/reconciliation refuses an unpaid invoice-face line on screen (PRC-M251)', async ({
+    page,
+    request,
+  }) => {
+    // CIFIX-SR-4: the structure invoice's face (₹999.99) has no recorded payment of that
+    // amount (only the ₹0.99 UPI payment), so the bank line must stay an open exception
+    // with the refusal reason, as in reconciliation-matching.live.test.ts.
+    const filename = `fe-read-face-${tag}.csv`;
+    const imported = await send<{ batch: { id: string } }>(
+      request,
+      admin,
+      'POST',
+      '/fees/reconciliation/import',
+      { csv: `invoiceNumber,amountCents\n${d.structureInvoice.invoiceNumber},99999`, filename },
+    );
+    await page.goto(`/fees/reconciliation?batch=${imported.batch.id}`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Reconciliation' })).toBeVisible();
+    const batch = page.locator(
+      `[data-testid="recon-batch-row"][data-batch-id="${imported.batch.id}"]`,
+    );
+    await expect(batch).toContainText(`${filename} · matched 0 · exceptions 1`);
+    await expect(page.getByTestId('recon-match-row')).toHaveCount(0);
+    const unpaid = page.getByTestId('recon-exception-row');
+    await expect(unpaid).toHaveCount(1);
+    await expect(unpaid).toContainText(d.structureInvoice.invoiceNumber);
+    await expect(unpaid).toContainText(
+      '₹999.99 · no recorded payment of this amount on the invoice · open',
+    );
+    await expect(unpaid).toHaveAttribute('data-exception-status', 'open');
+  });
+
   test('/fees/scholarship-netting offers the paid disbursement and the student invoice', async ({
     page,
   }) => {
