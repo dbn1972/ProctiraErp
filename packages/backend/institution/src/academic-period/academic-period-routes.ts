@@ -9,7 +9,7 @@
  * POST   /academic-periods/:id/validate-active - Validate period is active
  * POST   /academic-periods/:id/supersede - Append a corrected-window successor version
  */
-import { validate } from '@proctira/validation';
+import { Type, UuidSchema, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import {
@@ -20,6 +20,25 @@ import {
 import type { AcademicPeriodService } from './academic-period-service.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * AIT-T02-001/004 (PRC-M283 follow-up): `:id` must be a UUID before it reaches
+ * Prisma, which otherwise raises "Error creating UUID" and the client gets 500.
+ */
+const IdParamsSchema = Type.Object({ id: UuidSchema });
+
+/** Sends 400 VALIDATION_ERROR and returns false when `params.id` is not a UUID. */
+function validIdParam(params: unknown, reply: FastifyReply): boolean {
+  const result = validate(IdParamsSchema, params);
+  if (result.success) return true;
+  void reply.status(400).send({
+    code: 'VALIDATION_ERROR',
+    message: 'Invalid academic period ID',
+    statusCode: 400,
+    errors: result.errors,
+  });
+  return false;
+}
 
 export interface AcademicPeriodRoutesOptions {
   service: AcademicPeriodService;
@@ -131,6 +150,8 @@ export async function registerAcademicPeriodRoutes(
         });
       }
 
+      if (!validIdParam(request.params, reply)) return reply;
+
       const period = await service.getById(tenantId, request.params.id);
       return reply.status(200).send(formatPeriodResponse(period));
     },
@@ -154,6 +175,8 @@ export async function registerAcademicPeriodRoutes(
         });
       }
 
+      if (!validIdParam(request.params, reply)) return reply;
+
       const period = await service.update(tenantId, request.params.id, request.body);
       return reply.status(200).send(formatPeriodResponse(period));
     },
@@ -176,6 +199,8 @@ export async function registerAcademicPeriodRoutes(
           statusCode: 400,
         });
       }
+
+      if (!validIdParam(request.params, reply)) return reply;
 
       await service.delete(tenantId, request.params.id);
       return reply.status(204).send();
@@ -204,6 +229,8 @@ export async function registerAcademicPeriodRoutes(
           statusCode: 400,
         });
       }
+
+      if (!validIdParam(request.params, reply)) return reply;
 
       const asOf =
         request.query?.asOf ??
