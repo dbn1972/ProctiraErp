@@ -102,6 +102,198 @@
       "role": "school_nurse",
       "module": "Health records",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "accountant",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "admissions_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "bursar",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "communications_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "counsellor",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "examinations_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "finance_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "fleet_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "health_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_clerk",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hr_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "librarian",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "nurse",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "registrar",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "school_nurse",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "staff",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "staff_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "teacher",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "warden",
+      "module": "Parent portal",
+      "value": "R"
     }
   ]
 }
