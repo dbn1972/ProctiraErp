@@ -12,11 +12,11 @@
 
 **Measured:**
 
-| Drill                                        | Data                                   | RTO                            | RPO        | Notes                                                      |
-| -------------------------------------------- | -------------------------------------- | ------------------------------ | ---------- | ---------------------------------------------------------- |
-| t08 resilience (AI test program, 2026-11-29) | ~5 MB synthetic dump                   | 23.0 s                         | 24.1 s     | superuser restore workaround (before AIT-T08-006 fix)      |
-| Release rehearsal R5 (this release)          | production-like, {{R5_DUMP_SIZE}} dump | {{R5_RTO}}                     | {{R5_RPO}} | restore as the migrator, both gateways serving and writing |
-| `restore-drill.yml` `restore-drill-volume`   | SCALE=1 (≈1.8 M attendance rows)       | restore {{VOLUME_RESTORE_S}} s | —          | run {{VOLUME_RUN_ID}}                                      |
+| Drill                                                                      | Data                                                                         | RTO                                         | RPO        | Notes                                                                                               |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| t08 resilience (AI test program, 2026-11-29)                               | ~5 MB synthetic dump                                                         | 23.0 s                                      | 24.1 s     | superuser restore workaround (before AIT-T08-006 fix)                                               |
+| Release rehearsal R5 (this release)                                        | production-like, {{R5_DUMP_SIZE}} dump                                       | {{R5_RTO}}                                  | {{R5_RPO}} | restore as the migrator, both gateways serving and writing                                          |
+| `restore-drill.yml` `restore-drill-volume` steps, run locally (2026-11-30) | SCALE=1: 5 tenants, 10,000 students, 1.8 M attendance rows, 75.8 MB age dump | restore as migrator 48 s (+ re-migrate 9 s) | —          | backup 19 s; row and security parity OK; first GitHub run pending (dispatch needs `actions: write`) |
 
 RPO in production is the time since the last successful dump (or the pre-deploy dump),
 not the drill figure.
