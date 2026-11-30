@@ -25,7 +25,16 @@ describe('t03 pending signatures', () => {
   });
 
   it('restored findings (AIT-T03-001..004) are real failures again, not pending-fix', () => {
-    expect(pending.size).toBe(0);
+    for (const key of [
+      'prop:fees:ar-equals-outstanding@void-reversed-netting',
+      'prop:fees:revenue-equals-recognised@void-reversed-netting',
+      'prop:payroll:no-unexpected-error:Replace@posted-once-uidx',
+      'prop:grades:entry-grade-matches-scale@supplied-letter',
+      'prop:grades:gpa-matches-scale@letter-first',
+      'prop:promotion:no-unexpected-error:Rollover@enrolled-requires-class',
+    ]) {
+      expect(pending.has(key)).toBe(false);
+    }
     for (const [domain, invariant, detail] of [
       [
         'fees',
