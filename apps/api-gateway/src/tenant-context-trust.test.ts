@@ -179,3 +179,75 @@ describe('W1-SEC-01 (COMPLETE) tenant context trust', () => {
     await local.close();
   });
 });
+
+describe('AIT-T01-001 platform-tenant operator on the platform control plane', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    app = await buildApp({ config: createTestConfig() });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const platformToken = (roleId: string) =>
+    app.jwt.sign(
+      createTestJwtPayload({
+        sub: `operator-${roleId}`,
+        tenantId: 'platform',
+        roles: [{ roleId, roleName: roleId, areaId: null }],
+      }),
+    );
+  const call = (method: 'GET' | 'POST', url: string, token: string) =>
+    app.inject({
+      method,
+      url,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(method === 'POST' ? { payload: {} } : {}),
+    });
+
+  it('platform_admin with the platform tenant claim lists tenants', async () => {
+    const response = await call('GET', '/api/v1/tenants', platformToken('platform_admin'));
+    expect(response.statusCode).not.toBe(401);
+    expect(response.statusCode).toBeLessThan(500);
+  });
+
+  it('platform_admin with the platform tenant claim reaches POST /api/v1/break-glass', async () => {
+    const response = await call('POST', '/api/v1/break-glass', platformToken('platform_admin'));
+    expect(response.statusCode).not.toBe(401);
+    expect(response.statusCode).toBeLessThan(500);
+  });
+
+  it('a narrower platform role reaches its console area and is refused outside it', async () => {
+    const opsSupport = platformToken('ops_support');
+    const health = await call('GET', '/api/v1/platform/health', opsSupport);
+    expect(health.statusCode).not.toBe(401);
+    expect(health.statusCode).toBeLessThan(500);
+    const tenants = await call('GET', '/api/v1/tenants', opsSupport);
+    expect(tenants.statusCode).toBe(403);
+  });
+
+  it('the platform tenant claim is still refused on tenant routes', async () => {
+    const response = await call('GET', '/api/v1/students', platformToken('platform_admin'));
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
+  });
+
+  it('a platform-tenant token without a platform role is refused on platform routes', async () => {
+    const response = await call('GET', '/api/v1/tenants', platformToken('admin'));
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
+  });
+
+  it('a non-UUID tenant claim other than platform is still refused on platform routes', async () => {
+    const token = app.jwt.sign(
+      createTestJwtPayload({
+        tenantId: 'not-a-uuid',
+        roles: [{ roleId: 'platform_admin', roleName: 'platform_admin', areaId: null }],
+      }),
+    );
+    const response = await call('GET', '/api/v1/tenants', token);
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
+  });
+});

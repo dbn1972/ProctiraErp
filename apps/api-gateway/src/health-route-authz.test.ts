@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
 import { buildApp } from './app.js';
+import { resourceForApiPath } from './rbac-registry.js';
 import type { GatewayConfig } from './config.js';
 
 delete process.env['DATABASE_URL'];
@@ -104,6 +105,41 @@ describe('W1-SEC-02 (D2) health route authz', () => {
     expect(response.statusCode).toBe(403);
   });
 
+  // AIT-T01-014: /health/system is a platform-console route (platform-admin-ui
+  // plugin), so the RBAC hook maps it to `platform`, not to the PHI `health`
+  // resource. Tenant health roles are refused by the hook and the console's
+  // narrower platform roles reach the plugin's area check.
+  it('maps /api/v1/health/system to the platform resource (AIT-T01-014)', () => {
+    expect(resourceForApiPath('/api/v1/health/system')).toBe('platform');
+    expect(resourceForApiPath('/api/v1/health/records')).toBe('health');
+  });
+  for (const roleId of ['admin', 'nurse', 'health_admin'] as const) {
+    it(`${roleId} → 403 platform role required on GET /api/v1/health/system (AIT-T01-014)`, async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/health/system',
+        headers: {
+          authorization: `Bearer ${bearer(app, roleId)}`,
+          'x-tenant-id': TENANT_ID,
+        },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json().message).toBe('Platform administrator role required');
+    });
+  }
+  for (const roleId of ['platform_admin', 'ops_support'] as const) {
+    it(`${roleId} reads GET /api/v1/health/system (AIT-T01-014)`, async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/health/system',
+        headers: {
+          authorization: `Bearer ${bearer(app, roleId)}`,
+          'x-tenant-id': TENANT_ID,
+        },
+      });
+      expect(response.statusCode).toBe(200);
+    });
+  }
   it('nurse passes RBAC gate on GET /api/v1/health/records', async () => {
     const response = await app.inject({
       method: 'GET',
