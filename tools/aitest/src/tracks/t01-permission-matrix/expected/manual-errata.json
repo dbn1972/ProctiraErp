@@ -294,6 +294,14 @@
       "role": "warden",
       "module": "Parent portal",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-023"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "teacher",
+      "module": "Reports catalogue",
+      "value": "R"
     }
   ]
 }
