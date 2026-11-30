@@ -24,6 +24,22 @@
       "role": "examinations_officer",
       "module": "Data warehouse",
       "value": "R"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-006"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_LOOKUP_GRANTS (gateway-only school-structure lookup for the admissions screens)",
+      "role": "registrar",
+      "module": "Institutions, classes, curriculum and timetable",
+      "path": "/api/v1/institutions"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-006"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_LOOKUP_GRANTS (gateway-only school-structure lookup for the admissions screens)",
+      "role": "registrar",
+      "module": "Institutions, classes, curriculum and timetable",
+      "path": "/api/v1/classes"
     }
   ]
 }
