@@ -342,6 +342,14 @@
       "role": "nurse",
       "module": "Students",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-028"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES examinations_officer examination:manage; packages/backend/examination/src/examination-access.ts EXAM_OFFICER_ROLES (exam.create)",
+      "role": "examinations_officer",
+      "module": "Schedule examination",
+      "value": "Y"
     }
   ]
 }
