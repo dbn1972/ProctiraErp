@@ -1138,7 +1138,12 @@ export class TimetableService {
       );
     }
     if (meeting.status !== 'active') {
-      throw new ValidationError('Cannot substitute an inactive or cancelled meeting');
+      // #805 M5: a distinct code so clients do not match on the message text.
+      throw new AppError(
+        'Cannot substitute an inactive or cancelled meeting',
+        'MEETING_NOT_ACTIVE',
+        400,
+      );
     }
     const substituteAbsences = await this.ops.listAbsences(tenantId, {
       institutionId,
