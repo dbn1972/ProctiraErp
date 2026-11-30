@@ -9,7 +9,8 @@ import { ArrowLeft, Users } from 'lucide-react';
 import { Button, Card, CardContent } from '@proctira/ui/components';
 import { SubstitutionCreateForm } from '@/components/timetable/substitution-create-form';
 import { listMeetings, listSubstitutions } from '@/lib/api/timetable';
-import { resolveEntityLabel } from '@/lib/entity-label';
+import { formatPersonLabel, resolveEntityLabel } from '@/lib/entity-label';
+import { listAllStaffResult } from '@/lib/api/staff';
 import { loadStaffOptions } from '@/lib/load-entity-labels';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
@@ -42,12 +43,35 @@ export default async function StaffSubstitutionsPage() {
   const meetings = meetingsResult.ok ? meetingsResult.data : [];
 
   // UATENV-D37: the gateway refuses substitutions on inactive or cancelled meetings.
-  const meetingOptions = meetings
-    .filter((m) => m.status === 'active')
-    .map((m) => ({
-      id: m.id,
-      label: `${DAY_LABELS[m.dayOfWeek] ?? m.dayOfWeek} · ${resolveEntityLabel(m.sectionId, {}, 'Section')} · ${resolveEntityLabel(m.staffId, staffLabels, 'Staff')}`,
-    }));
+  const activeMeetings = meetings.filter((m) => m.status === 'active');
+  const meetingOptions = activeMeetings.map((m) => ({
+    id: m.id,
+    label: `${DAY_LABELS[m.dayOfWeek] ?? m.dayOfWeek} · ${resolveEntityLabel(m.sectionId, {}, 'Section')} · ${resolveEntityLabel(m.staffId, staffLabels, 'Staff')}`,
+    institutionId: m.institutionId,
+  }));
+  // UATENV-D41 (PRC-M101): the gateway accepts only a substitute with an active assignment at
+  // the meeting's institution, so offer each meeting only that institution's staff. A failed
+  // read is kept as null so the form shows an error instead of an empty list.
+  const institutionIds = [
+    ...new Set(activeMeetings.map((m) => m.institutionId).filter((id): id is string => !!id)),
+  ];
+  const institutionStaff = await Promise.all(
+    institutionIds.map((institutionId) => listAllStaffResult({ institutionId })),
+  );
+  const staffOptionsByInstitution = Object.fromEntries(
+    institutionIds.map((institutionId, i) => {
+      const result = institutionStaff[i];
+      return [
+        institutionId,
+        result?.ok
+          ? result.items.map((s) => ({
+              id: s.id,
+              label: staffLabels.get(s.id) ?? formatPersonLabel(s.firstName, s.lastName),
+            }))
+          : null,
+      ];
+    }),
+  );
 
   return (
     <section aria-labelledby="substitutions-heading" className="space-y-6">
@@ -95,7 +119,11 @@ export default async function StaffSubstitutionsPage() {
           <Card>
             <CardContent className="space-y-4 p-6">
               <h2 className="text-lg font-bold tracking-tight">Assign substitute</h2>
-              <SubstitutionCreateForm meetingOptions={meetingOptions} staffOptions={staffOptions} />
+              <SubstitutionCreateForm
+                meetingOptions={meetingOptions}
+                staffOptions={staffOptions}
+                staffOptionsByInstitution={staffOptionsByInstitution}
+              />
             </CardContent>
           </Card>
 

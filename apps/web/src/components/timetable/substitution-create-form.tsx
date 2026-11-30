@@ -15,8 +15,14 @@ export function SubstitutionCreateForm(props: {
     dayOfWeek?: number;
     periodId?: string;
     sectionId?: string;
+    institutionId?: string;
   }[];
   staffOptions?: { id: string; label: string }[];
+  /**
+   * UATENV-D41: substitutes per institution (active assignment there, PRC-M101); null when
+   * that read failed. When given, a meeting with an institutionId offers only its list.
+   */
+  staffOptionsByInstitution?: Record<string, { id: string; label: string }[] | null>;
   sectionLabels?: Record<string, string>;
   periodLabels?: Record<string, string>;
 }) {
@@ -24,8 +30,17 @@ export function SubstitutionCreateForm(props: {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [sectionMeetingId, setSectionMeetingId] = useState(props.meetingOptions[0]?.id ?? '');
-  const staffOptions = props.staffOptions ?? [];
-  const [substituteStaffId, setSubstituteStaffId] = useState(staffOptions[0]?.id ?? '');
+  const institutionId = props.meetingOptions.find((m) => m.id === sectionMeetingId)?.institutionId;
+  const scoped = Boolean(props.staffOptionsByInstitution && institutionId);
+  const scopedStaff =
+    scoped && institutionId ? props.staffOptionsByInstitution?.[institutionId] : undefined;
+  const scopeFailed = scoped && !scopedStaff;
+  const staffOptions = scoped ? (scopedStaff ?? []) : (props.staffOptions ?? []);
+  const [pickedStaffId, setSubstituteStaffId] = useState(staffOptions[0]?.id ?? '');
+  // A meeting at another institution changes the list: fall back to its first entry.
+  const substituteStaffId = staffOptions.some((s) => s.id === pickedStaffId)
+    ? pickedStaffId
+    : (staffOptions[0]?.id ?? '');
   const [substitutionDate, setSubstitutionDate] = useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
 
@@ -93,20 +108,37 @@ export function SubstitutionCreateForm(props: {
         <span className="font-medium">
           Substitute staff<span className="text-destructive"> *</span>
         </span>
-        {staffOptions.length > 0 ? (
-          <select
-            className="h-11 min-h-11 rounded-md border border-border bg-background px-3 py-2"
-            value={substituteStaffId}
-            onChange={(e) => setSubstituteStaffId(e.target.value)}
-            required
-            data-testid="substitute-staff"
-          >
-            {staffOptions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+        {scopeFailed ? (
+          <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+            The staff list for this meeting&apos;s institution could not be loaded. Reload the page
+            to try again.
+          </p>
+        ) : staffOptions.length > 0 ? (
+          <>
+            <select
+              className="h-11 min-h-11 rounded-md border border-border bg-background px-3 py-2"
+              value={substituteStaffId}
+              onChange={(e) => setSubstituteStaffId(e.target.value)}
+              required
+              data-testid="substitute-staff"
+            >
+              {staffOptions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            {scoped ? (
+              <span className="text-xs text-muted-foreground">
+                Only staff with an active assignment at this meeting&apos;s institution are listed.
+              </span>
+            ) : null}
+          </>
+        ) : scoped ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            No staff have an active assignment at this meeting&apos;s institution, so no substitute
+            can be offered. Add an assignment on a staff profile first.
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground" role="status">
             Staff directory is unavailable. Try again when the directory loads.
