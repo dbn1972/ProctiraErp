@@ -1,9 +1,11 @@
 /**
- * Access-log redaction for capability tokens carried in query strings (PRC-L344),
- * and the gateway's Fastify logger options (prod-readiness Track 3: no PII in logs).
+ * Access-log redaction for capability tokens, search terms and personal data
+ * carried in query strings (PRC-L344, review B-2), and the gateway's Fastify
+ * logger options (prod-readiness Track 3: no PII in logs).
  */
-import { DEFAULT_REDACT_PATHS } from '@proctira/logging';
+import { DEFAULT_REDACT_PATHS, PII_FIELD_NAMES } from '@proctira/logging';
 
+/** Query keys whose values are censored in the access log (compared lower-case). */
 const SENSITIVE_QUERY_KEYS = new Set([
   'token',
   'access_token',
@@ -13,6 +15,15 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'dob',
   'dateofbirth',
   'date_of_birth',
+  // Review B-2: free-text search terms match student/staff names and, for
+  // registrar/admin roles, national ids (/api/v1/students/search?q=).
+  'search',
+  'q',
+  'query',
+  // Personal-data field names, the same list the pino redact paths use.
+  'name',
+  'fullname',
+  ...PII_FIELD_NAMES.map((field) => field.toLowerCase()),
 ]);
 
 export function redactUrlQuerySecrets(url: string | undefined): string | undefined {

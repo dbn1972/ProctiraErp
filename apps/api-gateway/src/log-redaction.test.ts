@@ -82,4 +82,29 @@ describe('gateway logger redacts personal data (prod-readiness Track 3)', () => 
     expect(text).toContain('/api/v1/parents/lookup');
     expect(text).not.toContain('cap-token-1');
   });
+  it('review B-2: search terms and personal-data query values never reach the access log', async () => {
+    const options = gatewayLoggerOptions('production', 'info');
+    const s = sink();
+    const app = Fastify({ logger: { ...(options as object), stream: s.stream } });
+    app.get('/api/v1/students', async () => ({ ok: true }));
+    app.get('/api/v1/students/search', async () => ({ ok: true }));
+    app.get('/api/v1/staff', async () => ({ ok: true }));
+    const urls = [
+      '/api/v1/students?search=Asha%20Rao&page=2',
+      '/api/v1/students/search?q=123412341234',
+      '/api/v1/staff?email=teacher.two%40example.org&phone=9822233344&name=Ravi',
+    ];
+    for (const url of urls) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+    }
+    await app.close();
+    const text = s.text();
+    expect(text).toContain('/api/v1/students/search');
+    // Non-personal keys keep their values for operations.
+    expect(text).toContain('page=2');
+    for (const value of ['Asha', '123412341234', 'teacher.two', '9822233344', 'Ravi']) {
+      expect(text).not.toContain(value);
+    }
+  });
 });
