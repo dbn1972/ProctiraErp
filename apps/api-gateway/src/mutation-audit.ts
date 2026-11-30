@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 
 import type { AuditOperation } from '@proctira/backend-audit';
+import { AppError } from '@proctira/common';
 import { isProductionNodeEnv } from '@proctira/common/node-env';
 import type { FastifyRequest } from 'fastify';
 
@@ -116,10 +117,20 @@ export function changedFieldNames(body: unknown): string[] {
 }
 
 /**
+ * UATENV-D40: AuditService requires a non-null `beforeValues` on UPDATE rows.
+ * The post-hoc audit cannot read domain before-state, so an UPDATE row carries
+ * this explicit marker that says so (plus the path), never fabricated values.
+ */
+export const POST_HOC_BEFORE_STATE = {
+  capture: 'not-captured',
+  source: 'gateway-post-hoc',
+} as const;
+/**
  * PRC-M013: the post-hoc audit cannot see domain before-state, so it records
  * no fabricated placeholder (`bodyHash: 'pre-mutation'` was removed) — only the
  * changed field names and a body hash. Real before/after values come from the
  * same-transaction domain audit on {@link ATOMIC_MUTATION_AUDIT_PATH_PREFIXES}.
+ * UPDATE rows carry {@link POST_HOC_BEFORE_STATE} so they pass validation.
  */
 export function buildAuditValues(
   operation: AuditOperation,
@@ -134,6 +145,12 @@ export function buildAuditValues(
 
   if (operation === 'DELETE') {
     return { beforeValues: { path }, afterValues: null };
+  }
+  if (operation === 'UPDATE') {
+    return {
+      beforeValues: { ...POST_HOC_BEFORE_STATE, path },
+      afterValues: { bodyHash, path, changedFields },
+    };
   }
   return { beforeValues: null, afterValues: { bodyHash, path, changedFields } };
 }
@@ -337,7 +354,16 @@ export type MutationAuditRecorder = {
 };
 
 export type MutationAuditOutcome =
-  { ok: true } | { ok: false; failClosed: boolean; error: unknown };
+  { ok: true } | { ok: false; failClosed: boolean; retryable: boolean; error: unknown };
+/**
+ * UATENV-D40: the audit store refused the row itself (a 4xx AppError such as
+ * `ValidationError('Invalid audit input')`). Retrying the same row cannot
+ * succeed, and the store is not down, so this must not trip the availability
+ * gate. Any other error (connection, timeout, missing service) is an outage.
+ */
+export function isAuditRowRejection(error: unknown): boolean {
+  return error instanceof AppError && error.statusCode >= 400 && error.statusCode < 500;
+}
 
 /**
  * Attempt to persist a mutation audit record. Never swallows: callers must
@@ -361,6 +387,7 @@ export async function persistMutationAudit(options: {
     return {
       ok: false,
       failClosed: shouldFailClosedOnMutationAuditFailure({ path: options.path, env }),
+      retryable: !isAuditRowRejection(error),
       error,
     };
   }

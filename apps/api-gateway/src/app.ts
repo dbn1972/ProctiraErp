@@ -1409,6 +1409,19 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
     if (!outcome.failClosed) return payload;
 
+    if (!outcome.retryable) {
+      // UATENV-D40: the store refused this row as invalid; it is not down.
+      // Retrying cannot succeed and tripping the gate would refuse unrelated
+      // writes, so record the loss for reconciliation and keep the gate open.
+      request.log.error(
+        { err: outcome.error, path, method: request.method, requestId: request.id },
+        'mutation audit row rejected (UATENV-D40) — not retried, manual reconciliation required',
+      );
+      reply.header('x-audit-status', 'rejected');
+      reply.header('x-audit-request-id', request.id);
+      return payload;
+    }
+
     // PRC-M014: the mutation already committed. Rewriting to 503 would make a
     // client retry and duplicate it, so keep the true status, flag the audit as
     // deferred, retry the row, and trip the gate so the next sensitive write is
