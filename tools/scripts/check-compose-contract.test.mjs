@@ -7,8 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { parse } from 'yaml';
 import {
   checkBuiltServiceHealthchecks,
+  checkProductionOverlay,
+  parseProductionOverlay,
+  PRODUCTION_OVERLAY_REL,
   checkDockerInitPasswords,
   checkMinioImagePin,
   checkPostgresBootstrap,
@@ -200,4 +206,90 @@ test('UAT-ENV-008: the digest-pinned alpine/minio image passes; other images are
 test('repository docker-compose.yml passes the contract', () => {
   const r = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
+});
+
+// PRC-M311 / PRC-M530: single-node production overlay.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const baseCompose = parse(readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8'));
+const overlayText = readFileSync(join(ROOT, PRODUCTION_OVERLAY_REL), 'utf8');
+const overlayFresh = () => parseProductionOverlay(overlayText);
+const overlayErrors = (mutate = () => {}) => {
+  const { compose: overlay, portTags } = overlayFresh();
+  mutate(overlay, portTags);
+  return checkProductionOverlay({ base: baseCompose, overlay, portTags }).join('\n');
+};
+
+test('PRC-M311/M530: the on-disk production overlay passes', () => {
+  assert.equal(overlayErrors(), '');
+});
+
+test('PRC-M311/M530: each production rule fails when its setting is removed', () => {
+  const cases = [
+    [
+      (o) => (o.services['api-gateway'].environment.ALLOW_SANDBOX_PROVIDERS = '1'),
+      /ALLOW_SANDBOX_PROVIDERS must be '0'/,
+    ],
+    [
+      (o) => delete o.services['api-gateway'].environment.ALLOW_SANDBOX_PROVIDERS,
+      /ALLOW_SANDBOX_PROVIDERS/,
+    ],
+    [(o) => (o.services.keycloak.command = ['start-dev', '--import-realm']), /must run 'start'/],
+    [
+      (o) => (o.services.keycloak.environment.KEYCLOAK_ADMIN = '${KEYCLOAK_ADMIN:-admin}'),
+      /KEYCLOAK_ADMIN must be required/,
+    ],
+    [
+      (o) => delete o.services.keycloak.environment.KEYCLOAK_ADMIN_PASSWORD,
+      /KEYCLOAK_ADMIN_PASSWORD must be required/,
+    ],
+    [
+      (o) => (o.services.kafka.environment.KAFKA_AUTO_CREATE_TOPICS_ENABLE = 'true'),
+      /AUTO_CREATE_TOPICS_ENABLE must be 'false'/,
+    ],
+    [(o) => delete o.services['kafka-topics-init'], /kafka-topics-init/],
+    [(o, tags) => (tags.postgres = undefined), /service postgres must re-declare ports/],
+    [(o, tags) => delete tags['api-gateway'], /service api-gateway must re-declare ports/],
+    [
+      (o) => (o.services.web.ports = ['${APP_BIND_ADDRESS:-127.0.0.1}:3001:3001']),
+      /web port .* literal 127\.0\.0\.1/,
+    ],
+    [(o) => (o.services.web.ports = ['3001:3001']), /literal 127\.0\.0\.1/],
+    [
+      (o) => (o.services['api-gateway'].environment.JWT_SECRET = '${JWT_SECRET}'),
+      /JWT_SECRET must be required/,
+    ],
+    [
+      (o) =>
+        (o.services['api-gateway'].environment.KEYCLOAK_CLIENT_SECRET =
+          '${KEYCLOAK_CLIENT_SECRET:-proctira-gateway-dev-secret}'),
+      /KEYCLOAK_CLIENT_SECRET must be required/,
+    ],
+    [
+      (o) => (o.services['kafka-topics-init'].image = 'confluentinc/cp-kafka:latest'),
+      /must be pinned/,
+    ],
+    [(o) => (o.services['keycloak-db-init'].image = 'postgres'), /must be pinned/],
+  ];
+  for (const [mutate, re] of cases) {
+    assert.match(overlayErrors(mutate), re, String(mutate));
+  }
+});
+
+test('PRC-M311/M530: the merge tags are read from the YAML, not inferred', () => {
+  const { portTags } = overlayFresh();
+  assert.equal(portTags.postgres, '!reset');
+  assert.equal(portTags['api-gateway'], '!override');
+});
+
+test('PRC-M311/M530: the CLI fails when the overlay is missing (base tree before the overlay)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'compose-contract-'));
+  try {
+    copyFileSync(join(ROOT, 'docker-compose.yml'), join(root, 'docker-compose.yml'));
+    cpSync(join(ROOT, 'db/docker-init'), join(root, 'db/docker-init'), { recursive: true });
+    const r = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /docker-compose\.production\.yml: missing/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
