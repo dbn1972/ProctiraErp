@@ -166,8 +166,15 @@ Class R5. Owner inputs; the code reads them only when the feature is on.
 - FCM (`FCM_PRIVATE_KEY`, `FCM_CLIENT_EMAIL`): create a new key for the same
   Google service account (several keys can be active), update SM shared,
   restart the gateway, then delete the old key in Google Cloud IAM.
-- SES: production uses the pod IAM role (IRSA), so there is no SES key to
-  rotate; rotate the role's trust or policy in IAM if needed.
+- SES (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional
+  `AWS_SESSION_TOKEN`): the SES sender signs with static keys only (no IRSA
+  path). Create a second access key for the same IAM user (IAM allows two),
+  update SM shared, force-sync, restart the gateway, send a test email, then
+  deactivate the old key and delete it after a day without errors. These keys
+  also replace the pod IAM role for the gateway's other AWS SDK clients (PHI
+  KMS, S3 without S3 keys), so keep the new key's IAM user on the same policy.
+  Email sent during the restart window may fail; check the notification
+  delivery log afterwards.
 - Public website contact sink (`CONTACT_WEBHOOK_URL`): issue a new URL or token
   in the CRM, update the secret, restart public-website; `/api/ready` stays 503
   until the value is a valid https URL.

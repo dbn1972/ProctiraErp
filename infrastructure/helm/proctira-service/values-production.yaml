@@ -19,6 +19,28 @@ env:
   # in the secret bundle as OTEL_EXPORTER_OTLP_HEADERS.
   TRACING_ENABLED: 'true'
   OTEL_EXPORTER_OTLP_ENDPOINT: ''
+  # SES live email (owner input). Non-secret settings; the static keys
+  # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY come from SM shared once moved
+  # from externalSecret.optionalServiceKeys to serviceKeys (values.yaml).
+  SES_REGION: ''
+  SES_FROM_ADDRESS: ''
+  # Object storage and artifact directories for the gateway (owner input).
+  # Deployed gateways answer 503 for LMS files, scholarship documents, board
+  # exports and transcripts until these are set. S3_BUCKET is the bucket name;
+  # the SIS_* directories must be on a writable persistent volume, because the
+  # root filesystem is read-only and /tmp is an emptyDir lost on restart. With
+  # more than one replica the volume must be ReadWriteMany (for example EFS):
+  #   extraVolumes:      [{ name: artifacts, persistentVolumeClaim: { claimName: <PVC> } }]
+  #   extraVolumeMounts: [{ name: artifacts, mountPath: /var/lib/proctira/artifacts }]
+  #   SIS_BOARD_EXPORT_DIR: /var/lib/proctira/artifacts/sis-board-exports
+  #   SIS_TRANSCRIPT_DIR: /var/lib/proctira/artifacts/sis-transcripts
+  # Env and volumes here apply to every release that uses this file; give the
+  # volume to the api-gateway release only (for example --set-json on its
+  # helm upgrade).
+  S3_BUCKET: ''
+  S3_REGION: ''
+  SIS_BOARD_EXPORT_DIR: ''
+  SIS_TRANSCRIPT_DIR: ''
 resources:
   requests:
     cpu: 200m
@@ -132,7 +154,7 @@ gatewayNetwork:
 # the hosts resolve and the ClusterIssuer exists, then set for example:
 #   enabled: true
 #   hosts: { api-gateway: api.<domain>, web: app.<domain>, public-website: www.<domain> }
-#   tls.secretName: proctira-production-tls
+#   tls.secretName: proctira-production-tls   # prefix; renders proctira-production-tls-<service>
 ingress:
   enabled: false
   clusterIssuer: letsencrypt-prod

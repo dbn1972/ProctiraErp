@@ -49,6 +49,7 @@ test('secret-name heuristic', () => {
     // prod-readiness Track 2: provider keys.
     'MSG91_AUTH_KEY',
     'SENDGRID_API_KEY',
+    'AWS_SESSION_TOKEN',
   ]) {
     assert.ok(SECRET_NAME.test(n), n);
   }
@@ -111,4 +112,32 @@ test('helper reads like trimmed(env, NAME) are scanned, so MSG91_AUTH_KEY must b
     (err) => err.status === 1 && /MSG91_AUTH_KEY/.test(String(err.stderr)),
   );
   execFileSync('node', [script, '--root', fixture(files, [], ['MSG91_AUTH_KEY'])]);
+});
+test('SES static AWS keys are not exempted: they must be deliverable through the allowlist', () => {
+  // loadSesConfigFromEnv needs static AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+  // (no IRSA path), so an exemption would hide a key ESO can never deliver.
+  for (const name of ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']) {
+    assert.ok(!(name in NOT_FROM_SHARED_BUNDLE), name);
+  }
+  const files = {
+    'packages/backend/notification/src/live.ts': [
+      "trimmed(env, 'AWS_ACCESS_KEY_ID');",
+      "trimmed(env, 'AWS_SECRET_ACCESS_KEY');",
+      "trimmed(env, 'AWS_SESSION_TOKEN');",
+    ].join('\n'),
+  };
+  assert.throws(
+    () =>
+      execFileSync('node', [script, '--root', fixture(files, ['JWT_SECRET'])], { stdio: 'pipe' }),
+    (err) =>
+      err.status === 1 &&
+      /AWS_ACCESS_KEY_ID/.test(String(err.stderr)) &&
+      /AWS_SECRET_ACCESS_KEY/.test(String(err.stderr)) &&
+      /AWS_SESSION_TOKEN/.test(String(err.stderr)),
+  );
+  execFileSync('node', [
+    script,
+    '--root',
+    fixture(files, [], ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']),
+  ]);
 });

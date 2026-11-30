@@ -310,6 +310,10 @@ externalSecret:
     web: []
     registration-portal: []
     admin-console: []
+    # PRC-L216 contact sink (may carry a token; owner input). /api/ready
+    # answers 503 in production without it, so a missing SM property should
+    # fail the deploy rather than the page.
+    public-website: [CONTACT_WEBHOOK_URL]
   # Mode-dependent secrets the gateway reads only when the matching feature is
   # configured. They are NOT rendered (a missing property would fail ESO sync
   # for every deployment). When a cluster enables the feature, copy the keys
@@ -335,6 +339,15 @@ externalSecret:
       - MSG91_AUTH_KEY
       - FCM_PRIVATE_KEY
       - FCM_CLIENT_EMAIL
+      # SES live email (owner input): loadSesConfigFromEnv signs with static
+      # keys only (no IRSA path), together with env SES_REGION and
+      # SES_FROM_ADDRESS. Once set, these AWS_* env credentials also take
+      # precedence over IRSA for every AWS SDK client in the pod that uses the
+      # default credential chain (S3 without S3_ACCESS_KEY/S3_SECRET_KEY, KMS
+      # clients), so that IAM principal then needs their permissions as well.
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_SESSION_TOKEN
     developer-portal: []
     install-wizard: []
     public-website: []
@@ -368,12 +381,14 @@ externalSecret:
 ingress:
   enabled: false
   className: nginx
-  # cert-manager ClusterIssuer that issues ingress.tls.secretName.
+  # cert-manager ClusterIssuer that issues each release's TLS Secret.
   clusterIssuer: letsencrypt-prod
   # Map of service.name -> public host, e.g. web: app.<domain>
   hosts: {}
   tls:
     enabled: true
+    # Prefix: each release renders <secretName>-<service.name> (one
+    # cert-manager Certificate per host; a shared Secret name breaks issuance).
     secretName: ''
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: '50m'

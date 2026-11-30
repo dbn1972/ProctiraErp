@@ -29,7 +29,10 @@ KUBECONFORM="${KUBECONFORM:-kubeconform}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.31.0}"
 SERVICE_CHART=./infrastructure/helm/proctira-service
 PLATFORM_CHART=./infrastructure/helm/proctira-platform
-CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+# Pinned catalog commit (main on 2026-11-30), so the gate cannot change result
+# without a repo change. Bump deliberately when a CRD version needs it.
+CRD_CATALOG_REF='b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa'
+CRD_SCHEMAS="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRD_CATALOG_REF}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
 die() {
   echo "kubeconform-check: $*" >&2
@@ -100,7 +103,7 @@ for service in api-gateway web registration-portal admin-console developer-porta
       thin "$service" --set environment="$env_name" -f "${SERVICE_CHART}/values-${env_name}.yaml"
   done
 done
-for service in api-gateway web registration-portal admin-console etl-worker; do
+for service in api-gateway web registration-portal admin-console public-website etl-worker; do
   validate "proctira-service production+ESO ${service}" \
     thin "$service" -f "${SERVICE_CHART}/values-production.yaml" "${ES_ON[@]}"
 done

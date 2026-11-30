@@ -29,9 +29,10 @@ test('collects chart, workflow, DR and alerting names', () => {
   });
   assert.deepEqual([...chart].sort(), ['JWT_SECRET', 'MSG91_AUTH_KEY']);
   const wf = workflowNames(
-    'a: ${{ secrets.KUBECONFIG }} ${{ vars.IMAGE_NAMESPACE }} ${{ secrets.GITHUB_TOKEN }}',
+    'a: ${{ secrets.KUBECONFIG }} ${{ vars.IMAGE_NAMESPACE }} ${{ secrets.GITHUB_TOKEN }} ${{ vars.EXTERNAL_SECRET_STORE }}',
   );
-  assert.deepEqual([...wf].sort(), ['IMAGE_NAMESPACE', 'KUBECONFIG']);
+  // Plain vars (IMAGE_NAMESPACE) are not required; secret-adjacent vars are.
+  assert.deepEqual([...wf].sort(), ['EXTERNAL_SECRET_STORE', 'KUBECONFIG']);
   assert.deepEqual(
     platformDrDefaults({
       dr: {

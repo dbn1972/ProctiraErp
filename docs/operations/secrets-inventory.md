@@ -5,8 +5,10 @@ deploy paths use: where each one comes from, whether it is required, how it
 rotates and which runbook section covers it. It contains **names only**. Never
 add a value, an example value or a fragment of one. `tools/scripts/check-secrets-inventory.mjs`
 (run by `tools/scripts/helm-template-check.sh` in CI) fails when a name the
-charts, the gateway allowlist or the deploy workflow use is missing here, or
-when this file contains anything value-shaped.
+charts or the gateway allowlist use, a `secrets.*` name of `deploy.yml` or
+`rollback.yml`, or a store-selecting variable (`WORKFLOW_VARS` in the checker)
+is missing here, or when this file contains anything value-shaped. Other
+workflow `vars.*` are plain settings and may be listed but are not required.
 
 ## Sources
 
@@ -73,7 +75,20 @@ Optional (`externalSecret.optionalServiceKeys.api-gateway`): not rendered. When 
 | `MSG91_AUTH_KEY`                 | live SMS, `PROVIDER_MODE=live` (owner input)              | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
 | `FCM_PRIVATE_KEY`                | live push, `PROVIDER_MODE=live` (owner input)             | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
 | `FCM_CLIENT_EMAIL`               | live push (service-account identity, paired with the key) | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
+| `AWS_ACCESS_KEY_ID`              | live SES email, `PROVIDER_MODE=live` (owner input)        | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
+| `AWS_SECRET_ACCESS_KEY`          | live SES email, paired with the key id (owner input)      | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
+| `AWS_SESSION_TOKEN`              | live SES email with temporary credentials (optional)      | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys)     |
 | `OTEL_EXPORTER_OTLP_HEADERS`     | OTLP collector needs auth headers (ops input)             | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)               |
+
+SES live email (`loadSesConfigFromEnv` in `packages/backend/notification/src/live-channel-senders.ts`)
+signs with static keys only; it has no IRSA path. It also needs the plain
+settings `SES_REGION` and `SES_FROM_ADDRESS` (`env.SES_REGION`, `env.SES_FROM_ADDRESS`
+in `infrastructure/helm/proctira-service/values-production.yaml`). Static
+`AWS_*` keys in the gateway env take precedence over the pod IAM role (IRSA)
+for every AWS SDK client that uses the default credential chain, for example
+the PHI KMS client (`packages/backend/health/src/aws-kms-phi-client.ts`) and
+the S3 adapter when no S3 keys are passed. The IAM principal behind the SES
+keys then needs those permissions too, or KMS/S3 calls fail after the switch.
 
 Names the gateway reads that deliberately do **not** come from SM shared
 (`NOT_FROM_SHARED_BUNDLE` in `tools/scripts/check-gateway-secret-allowlist.mjs`;
@@ -81,9 +96,8 @@ each has a recorded reason there):
 `SQS_ACCESS_KEY_ID`, `SQS_SECRET_ACCESS_KEY`, `INSTALL_TOKEN`, `TEST_DATABASE_URL`,
 `PHI_KMS_STUB_SECRET`, `WEBHOOK_SIGNING_KMS_STUB_SECRET`, `ALLOW_WEBHOOK_KMS_STUB`,
 `PHI_KMS_CLIENT`, `PHI_KMS_REGION`, `PHI_KMS_KEY_VERSION`, `WEBHOOK_SIGNING_KMS_CLIENT`,
-`WEBHOOK_SIGNING_KMS_REGION`, `S3_SSE_KMS_KEY_ID`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`. Production SES and S3 use the pod IAM role (IRSA),
-so the static AWS key names stay unset there.
+`WEBHOOK_SIGNING_KMS_REGION`, `S3_SSE_KMS_KEY_ID`. The static AWS keys for
+SES are optional allowlist keys (above), not exceptions.
 
 ## Workers and DR (platform chart `proctira-platform`, SM platform or hand-made Secret)
 
@@ -118,7 +132,7 @@ restore (or `BACKUP_AGE_IDENTITY_FILE`) and is never stored in the cluster.
 | Name                       | App                                  | Source                                                                                  | Required                                                     | Class | Runbook                                                                       |
 | -------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----- | ----------------------------------------------------------------------------- |
 | `METRICS_BEARER_TOKEN`     | api-gateway, etl-worker (`/metrics`) | k8s Secret `proctira-metrics`, key `token`, in the workload and `monitoring` namespaces | required in staging/production                               | R5    | [metrics-bearer-token](../runbooks/secret-rotation.md#metrics-bearer-token)   |
-| `CONTACT_WEBHOOK_URL`      | public-website                       | SM (treat as secret; may carry a token)                                                 | required in production (`/api/ready` answers 503 without it) | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys) |
+| `CONTACT_WEBHOOK_URL`      | public-website                       | SM shared, `externalSecret.serviceKeys.public-website` (may carry a token)              | required in production (`/api/ready` answers 503 without it) | R5    | [psp-and-provider-keys](../runbooks/secret-rotation.md#psp-and-provider-keys) |
 | `INSTALL_BOOTSTRAP_SECRET` | install-wizard                       | Operator, one-off install                                                               | required to start an install                                 | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)           |
 
 web, registration-portal and admin-console have an empty `serviceKeys` list:

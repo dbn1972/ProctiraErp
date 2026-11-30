@@ -7,8 +7,11 @@
  *   - externalSecret.serviceKeys / optionalServiceKeys of every service in
  *     infrastructure/helm/proctira-service/values.yaml;
  *   - NOT_FROM_SHARED_BUNDLE of tools/scripts/check-gateway-secret-allowlist.mjs;
- *   - `secrets.X` / `vars.X` used by .github/workflows/deploy.yml and rollback.yml
- *     (GITHUB_TOKEN excluded: GitHub issues it per run);
+ *   - `secrets.X` used by .github/workflows/deploy.yml and rollback.yml
+ *     (GITHUB_TOKEN excluded: GitHub issues it per run), plus the
+ *     secret-adjacent `vars.X` in WORKFLOW_VARS. Other `vars.X` are plain
+ *     settings and are not required here, so a workflow can add one without
+ *     editing this inventory;
  *   - Secret keys the proctira-platform templates read (literal `key: X` in a
  *     secretKeyRef, the chart-managed Secret's stringData and the DR key defaults);
  *   - Alertmanager receiver env read by infra/observability/render-alertmanager.sh;
@@ -36,6 +39,11 @@ export const EXTRA_NAMES = Object.freeze([
   'OTEL_EXPORTER_OTLP_HEADERS', // collector auth headers, when used
 ]);
 
+/** Non-secret workflow variables that select secret stores or Secrets. */
+export const WORKFLOW_VARS = Object.freeze([
+  'EXTERNAL_SECRET_STORE', // ClusterSecretStore name (deploy.yml fails closed when unset)
+  'PLATFORM_EXISTING_SECRET', // platform Secret name
+]);
 const VALUE_SHAPED = [
   { re: /=\s*[^\s=`|]{16,}/, why: '`=` followed by 16+ non-space characters' },
   { re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, why: 'PEM private key header' },
@@ -53,11 +61,14 @@ function* walk(dir) {
   }
 }
 
-/** Workflow secret/var names (deploy + rollback). */
+/** Workflow secret names, plus WORKFLOW_VARS when used (deploy + rollback). */
 export function workflowNames(text) {
   const names = new Set();
-  for (const m of String(text).matchAll(/\b(?:secrets|vars)\.([A-Z][A-Z0-9_]+)/g)) {
-    if (m[1] !== 'GITHUB_TOKEN') names.add(m[1]);
+  for (const m of String(text).matchAll(/\b(secrets|vars)\.([A-Z][A-Z0-9_]+)/g)) {
+    const [, kind, name] = m;
+    if (kind === 'secrets' ? name !== 'GITHUB_TOKEN' : WORKFLOW_VARS.includes(name)) {
+      names.add(name);
+    }
   }
   return names;
 }
