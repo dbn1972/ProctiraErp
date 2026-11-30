@@ -55,11 +55,11 @@ function runLockResolver(dir, env) {
   const log = join(dir, 'aws.log');
   const aws = join(dir, 'aws');
   // One line per aws call; get-object-retention echoes the mode the
-  // put-object-retention call set (backup-crypto.sh reads it back).
+  // put-object call set (backup-crypto.sh reads it back).
   writeFileSync(
     aws,
     `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n` +
-      `case "$*" in *get-object-retention*) sed -n 's/.*--retention Mode=\\([A-Z]*\\),.*/\\1/p' "${log}" | tail -n 1 ;; esac\n`,
+      `case "$*" in *get-object-retention*) sed -n 's/.*--object-lock-mode \\([A-Z]*\\) .*/\\1/p' "${log}" | tail -n 1 ;; esac\n`,
   );
   chmodSync(aws, 0o755);
   const file = join(dir, 'x.dump.age');
@@ -85,8 +85,8 @@ function runLockResolver(dir, env) {
   if (r.status === 0) {
     const put = readFileSync(log, 'utf8')
       .split('\n')
-      .find((l) => l.startsWith('s3api put-object-retention '));
-    mode = put?.match(/--retention Mode=([A-Z]+),/)?.[1] ?? null;
+      .find((l) => l.startsWith('s3api put-object '));
+    mode = put?.match(/--object-lock-mode ([A-Z]+) /)?.[1] ?? null;
   }
   return { status: r.status, stderr: r.stderr, mode };
 }

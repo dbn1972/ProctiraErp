@@ -306,10 +306,14 @@ dr:
 Place `BACKUP_AGE_RECIPIENT` (and S3 credentials) in
 `secrets.existingSecret` (`proctira-prod-secrets`). The CronJob sets
 `BACKUP_ENCRYPT=1`, `BACKUP_REQUIRE_OFFSITE=1`, Object Lock env vars, and
-pushes each encrypted artifact via `aws s3 cp --sse`, then sets and reads back the
-Object Lock retention with `aws s3api put-object-retention` / `get-object-retention`
-(the backup credential needs `s3:PutObject`, `s3:PutObjectRetention` and
-`s3:GetObjectRetention`).
+uploads each encrypted artifact with one `aws s3api put-object` call that carries
+SSE and the Object Lock mode and retain-until date, so the object is never stored
+unlocked, then reads the retention back with `aws s3api get-object-retention`.
+Artifacts above the 5 GiB single PutObject limit fall back to a multipart
+`aws s3 cp --sse` followed by `aws s3api put-object-retention`; configure a bucket
+default retention (`aws s3api put-object-lock-configuration`, mode GOVERNANCE,
+≥ 35 days) so that path has no unlocked window either. The backup credential needs
+`s3:PutObject`, `s3:PutObjectRetention` and `s3:GetObjectRetention`.
 
 **Restore from encrypted artifact:**
 

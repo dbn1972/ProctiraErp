@@ -82,8 +82,9 @@ test('offsite s3 upload passes no empty args when SSE/Object Lock are unset', ()
 /**
  * prod-readiness rehearsal R2: the real aws CLI rejected the old argv
  * (`aws s3 cp ... --server-side-encryption ... --object-lock-mode ...` →
- * "Unknown options"), so every production offsite upload failed. `s3 cp` takes
- * --sse; Object Lock is set with s3api put-object-retention and read back.
+ * "Unknown options"), so every production offsite upload failed. Review C5:
+ * a locked upload is one `s3api put-object` call carrying the lock, so the
+ * object is never stored unlocked; the retention is then read back.
  */
 function offsiteWithStub(dir, env, readBackMode) {
   const log = join(dir, 'aws.log');
@@ -104,34 +105,70 @@ function offsiteWithStub(dir, env, readBackMode) {
   const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
   return { r, calls, file };
 }
-test('offsite upload uses s3 cp --sse and s3api Object Lock retention, read back', () =>
+
+const LOCK_ENV = {
+  BACKUP_S3_SSE: 'aws:kms',
+  BACKUP_S3_SSE_KMS_KEY_ID: 'alias/backups',
+  BACKUP_S3_OBJECT_LOCK_MODE: 'GOVERNANCE',
+  BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS: '35',
+};
+const UNTIL = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`;
+
+test('locked offsite upload is one s3api put-object with lock + SSE, read back', () =>
+  withSandbox((dir) => {
+    const { r, calls, file } = offsiteWithStub(dir, LOCK_ENV, 'GOVERNANCE');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(calls.length, 2, calls.join('\n'));
+    assert.match(
+      calls[0],
+      new RegExp(
+        `^s3api put-object --bucket bucket --key prefix/x\\.dump\\.age --body ${file.replace(/[.]/g, '\\.')} ` +
+          `--checksum-algorithm SHA256 --object-lock-mode GOVERNANCE --object-lock-retain-until-date ${UNTIL} ` +
+          `--server-side-encryption aws:kms --ssekms-key-id alias/backups$`,
+      ),
+    );
+    assert.ok(!calls.some((c) => /put-object-retention|^s3 cp /.test(c)), 'no unlocked window');
+    assert.match(
+      calls[1],
+      /^s3api get-object-retention --bucket bucket --key prefix\/x\.dump\.age /,
+    );
+  }));
+
+test('locked upload above the PutObject limit falls back to s3 cp --sse + put-object-retention', () =>
   withSandbox((dir) => {
     const { r, calls, file } = offsiteWithStub(
       dir,
-      {
-        BACKUP_S3_SSE: 'aws:kms',
-        BACKUP_S3_SSE_KMS_KEY_ID: 'alias/backups',
-        BACKUP_S3_OBJECT_LOCK_MODE: 'GOVERNANCE',
-        BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS: '35',
-      },
+      { ...LOCK_ENV, BACKUP_S3_PUT_OBJECT_MAX_BYTES: '3' },
       'GOVERNANCE',
     );
     assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /multipart upload, then put-object-retention/);
     assert.equal(calls.length, 3, calls.join('\n'));
     assert.equal(
       calls[0],
       `s3 cp ${file} s3://bucket/prefix/x.dump.age --sse aws:kms --sse-kms-key-id alias/backups`,
     );
-    assert.doesNotMatch(calls[0], /--server-side-encryption|--object-lock/);
     assert.match(
       calls[1],
-      /^s3api put-object-retention --bucket bucket --key prefix\/x\.dump\.age --retention Mode=GOVERNANCE,RetainUntilDate=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/,
+      new RegExp(
+        `^s3api put-object-retention --bucket bucket --key prefix/x\\.dump\\.age --retention Mode=GOVERNANCE,RetainUntilDate=${UNTIL}$`,
+      ),
     );
-    assert.match(
-      calls[2],
-      /^s3api get-object-retention --bucket bucket --key prefix\/x\.dump\.age /,
-    );
+    assert.match(calls[2], /^s3api get-object-retention /);
   }));
+
+test('a non-numeric BACKUP_S3_PUT_OBJECT_MAX_BYTES fails closed before any upload', () =>
+  withSandbox((dir) => {
+    const { r, calls } = offsiteWithStub(
+      dir,
+      { ...LOCK_ENV, BACKUP_S3_PUT_OBJECT_MAX_BYTES: 'a[$(id)]' },
+      'GOVERNANCE',
+    );
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /must be a byte count/);
+    assert.deepEqual(calls, []);
+  }));
+
 test('offsite upload fails closed when the object does not carry the Object Lock mode', () =>
   withSandbox((dir) => {
     const { r } = offsiteWithStub(
