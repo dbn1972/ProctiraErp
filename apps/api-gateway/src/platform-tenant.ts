@@ -33,6 +33,9 @@ function rbacResourceFor(method: string, url: string): string | undefined {
   return resourceForApiPath(url);
 }
 
+/** First `/api/v1` segment of the tenant-scoped audit-log API (`@proctira/backend-audit`). */
+const TENANT_AUDIT_LOG_SEGMENT = 'audit-logs';
+
 export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): boolean {
   const user = request.user as { tenantId?: unknown; roles?: unknown } | null | undefined;
   if (!user || user.tenantId !== PLATFORM_TENANT_ID) return false;
@@ -40,5 +43,12 @@ export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): 
   if (!hasPlatformAdminRole(roles) && !isAnyPlatformRole(roles)) return false;
   const url = request.url.split('?')[0] ?? request.url;
   if (!url.startsWith('/api/v1/')) return false;
+  // UATENV-D38: the tenant audit-log API binds every row to the caller's tenant
+  // (PRC-L280), so it is tenant-scoped data even though the coarse segment map
+  // gives `audit-logs` the `platform` resource. A platform-tenant token has no
+  // tenant there: keep it on tenant resolution (401) for reads and writes.
+  // The segment is read as resourceForApiPath reads it (empty segments dropped).
+  const [segment] = url.slice('/api/v1/'.length).split('/').filter(Boolean);
+  if (segment === TENANT_AUDIT_LOG_SEGMENT) return false;
   return rbacResourceFor(request.method.toUpperCase(), url) === 'platform';
 }
