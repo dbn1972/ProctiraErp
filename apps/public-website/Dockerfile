@@ -1,6 +1,16 @@
 # syntax=docker/dockerfile:1.7
 # Dockerfile for the @proctira/public-website Next.js application.
 # Build context: monorepo root.
+#
+# Runtime configuration (PRC-L223), injected by the orchestrator; no values
+# are baked into the image:
+#   CONTACT_WEBHOOK_URL   https CRM/ticketing sink for /api/contact. Treat it as
+#                         a secret (it may carry a token). Without a valid value
+#                         in production /api/ready answers 503 (degraded).
+#   STATUS_PROBE_*        status page probe URLs (see src/lib/status-probes.ts)
+#   TRUSTED_PROXY_HOPS    proxies that append X-Forwarded-For (default 1)
+#   CONTACT_LOG_HASH_SALT optional salt for hashed contact log fields
+# Probes: liveness/startup GET /api/health, readiness GET /api/ready.
 ARG NODE_VERSION=20-alpine
 
 FROM node:${NODE_VERSION} AS base
