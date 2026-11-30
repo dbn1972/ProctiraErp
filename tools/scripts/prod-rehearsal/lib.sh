@@ -12,8 +12,11 @@
 # ~/bin/server-guard.sh </dev/null before heavy phases.
 #
 # Env:
-#   REHEARSAL_DIR   evidence + secrets directory (default: the task folder's
-#                   rehearsal/ next to this repo's .agents/tasks)
+#   REHEARSAL_DIR   evidence + secrets directory, kept outside any git tree
+#                   (default ${XDG_STATE_HOME:-~/.local/state}/proctira-prodrehearsal;
+#                   point it at a task folder to keep the evidence there)
+#   WT_ROOT         where images.sh adds the detached N-1 / N worktrees
+#                   (default ${REHEARSAL_DIR}/worktrees)
 #   REPO_ROOT       worktree to run from (default: this script's repo root)
 #   SERVER_GUARD    guard command (default ~/bin/server-guard.sh)
 #   MIN_FREE_GB     disk floor for heavy phases (default 25)
@@ -37,7 +40,8 @@ readonly PR_PROTECTED_RE='^(proctira-staging-.*|proctira-erp-.*-1|serviceformai-
 
 PR_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${REPO_ROOT:-$(cd "${PR_LIB_DIR}/../../.." && pwd)}"
-REHEARSAL_DIR="${REHEARSAL_DIR:-/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-prod-readiness-2026-11-29/rehearsal}"
+REHEARSAL_DIR="${REHEARSAL_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/proctira-prodrehearsal}"
+WT_ROOT="${WT_ROOT:-${REHEARSAL_DIR}/worktrees}"
 SECRETS_DIR="${REHEARSAL_DIR}/secrets"
 SERVER_GUARD="${SERVER_GUARD:-$HOME/bin/server-guard.sh}"
 MIN_FREE_GB="${MIN_FREE_GB:-25}"

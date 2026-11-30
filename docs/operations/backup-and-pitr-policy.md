@@ -30,7 +30,7 @@ encryption, the offsite URI, Object Lock, or the 35-day floor.
   dataset (5 tenants, about 1.8 M attendance rows):
   RTO **68.3 s**, RPO **79.3 s** (77.1 MB age dump, restore step 62.6 s including grants
   and the no-op migration check; the RPO is the 60 s of writes the drill made after the dump
-  plus the 19 s dump). See `.agents/tasks/ProctiraErp-prod-readiness-2026-11-29/rehearsal/evidence.md`.
+  plus the 19 s dump). See [release-rehearsal](./release-rehearsal.md).
 - **Keycloak (single-node posture):** its database shares the Postgres, so it needs its
   own `pg-backup.sh` artifact on the same schedule (`docs/runbooks/restore.md` §5b).
 - **With managed PITR:** RPO ≤ 5 min and RTO ≤ 15 min per `BACKUP_RESTORE.md` §2.3,

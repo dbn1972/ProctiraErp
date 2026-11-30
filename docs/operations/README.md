@@ -13,6 +13,7 @@ by `node tools/scripts/check-runbook-commands.mjs` (CI job `reusable-ci-assets`)
 | [capacity-and-scaling](./capacity-and-scaling.md)             | HPA ranges, measured rehearsal numbers, scaling triggers                                       |
 | [connection-pooling](./connection-pooling.md)                 | `PG_POOL_*` settings, connection budget, when to add RDS Proxy / PgBouncer                     |
 | [dpdp-breach-notification](./dpdp-breach-notification.md)     | DPDP Rule 7 and CERT-In timelines, evidence, templates (legal approval required)               |
+| [release-rehearsal](./release-rehearsal.md)                   | how to run the release rehearsal; measured downtime, RTO, RPO and load-smoke figures           |
 | [go-live-checklist](./go-live-checklist.md)                   | readiness, legacy data migration, cutover plan, rollback point, hypercare                      |
 
 Related: [`docs/BACKUP_RESTORE.md`](../BACKUP_RESTORE.md) (RPO/RTO targets),

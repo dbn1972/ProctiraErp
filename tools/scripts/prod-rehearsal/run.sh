@@ -25,7 +25,6 @@ set -euo pipefail
 # shellcheck source=tools/scripts/prod-rehearsal/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-WT_ROOT="${WT_ROOT:-/home/ec2-user/ProctiraErp/.agents/worktrees}"
 N1_SHA="${N1_SHA:-5e6d9713c9b5b5fbb65dfff859d5e4b3f6f0fea4}"
 # N is the main tip images.sh built (images.json), not whatever origin/main is
 # now: main can move during a rehearsal and the N tag must keep matching.

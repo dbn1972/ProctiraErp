@@ -109,9 +109,9 @@ single-node posture); t08 measured 23.0 s / 24.1 s on a ~5 MB dump.
 
 ## Exercises
 
-| Exercise                                                  | Frequency                             | Evidence                             |
-| --------------------------------------------------------- | ------------------------------------- | ------------------------------------ |
-| `restore-drill.yml` (demo data)                           | weekly                                | workflow artifact `restore-drill`    |
-| `restore-drill.yml` `restore-drill-volume`                | weekly                                | artifact with timings and row parity |
-| Release rehearsal (`tools/scripts/prod-rehearsal/run.sh`) | before go-live and each major upgrade | `rehearsal/evidence.md`              |
-| Tabletop for Scenario 4 + breach notice                   | twice a year                          | postmortem-style notes               |
+| Exercise                                                  | Frequency                             | Evidence                                    |
+| --------------------------------------------------------- | ------------------------------------- | ------------------------------------------- |
+| `restore-drill.yml` (demo data)                           | weekly                                | workflow artifact `restore-drill`           |
+| `restore-drill.yml` `restore-drill-volume`                | weekly                                | artifact with timings and row parity        |
+| Release rehearsal (`tools/scripts/prod-rehearsal/run.sh`) | before go-live and each major upgrade | [release-rehearsal](./release-rehearsal.md) |
+| Tabletop for Scenario 4 + breach notice                   | twice a year                          | postmortem-style notes                      |

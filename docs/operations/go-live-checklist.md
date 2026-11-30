@@ -14,7 +14,7 @@ in `infrastructure/helm/proctira-platform/values-production.yaml`).
 - [ ] First production install used `ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP=true` once; the
       variable is **deleted** afterwards and the next deploy shows a pre-deploy backup.
 - [ ] Release rehearsal passed on the go-live candidate (`bash tools/scripts/prod-rehearsal/run.sh`;
-      downtime, rollback and restore figures in `rehearsal/evidence.md`).
+      downtime, rollback and restore figures in [release-rehearsal](./release-rehearsal.md)).
 - [ ] `restore-drill.yml` green, including `restore-drill-volume`, within the last 7 days.
 - [ ] Alerts route to the on-call (test page sent and acknowledged); SLO dashboard live.
 - [ ] Incident roles and comms channels set ([incident response](../runbooks/incident-response.md)).

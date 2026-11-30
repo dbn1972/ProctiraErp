@@ -13,7 +13,6 @@
 set -euo pipefail
 # shellcheck source=tools/scripts/prod-rehearsal/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-WT_ROOT="${WT_ROOT:-/home/ec2-user/ProctiraErp/.agents/worktrees}"
 
 pr_assert_cluster "$PR_CLUSTER"
 if kind get clusters 2>/dev/null | grep -qx "$PR_CLUSTER"; then

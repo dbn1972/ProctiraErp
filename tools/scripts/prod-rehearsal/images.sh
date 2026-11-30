@@ -17,7 +17,6 @@ set -euo pipefail
 # shellcheck source=tools/scripts/prod-rehearsal/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-WT_ROOT="${WT_ROOT:-/home/ec2-user/ProctiraErp/.agents/worktrees}"
 N1_SHA="${N1_SHA:-5e6d9713c9b5b5fbb65dfff859d5e4b3f6f0fea4}"
 UATENV_BASE_SHA="${UATENV_BASE_SHA:-c8e2bb2709a3}"
 git -C "$REPO_ROOT" fetch -q origin main
