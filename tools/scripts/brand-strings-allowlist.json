@@ -77,7 +77,8 @@
       "tools/tenant-isolation-tests/**",
       "tools/dod-checks/**",
       "tools/scripts/__test_fixtures__/**",
-      "tools/scripts/__tests__/**"
+      "tools/scripts/__tests__/**",
+      "tools/aitest/src/tracks/t12-persona-uat/manual-index.json"
     ],
     "brand-scanner-self": ["tools/scripts/brand-strings-allowlist.json", "tools/scripts/README.md"]
   }
