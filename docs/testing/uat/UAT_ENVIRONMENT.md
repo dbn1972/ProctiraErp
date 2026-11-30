@@ -132,6 +132,10 @@ One Keycloak user per role the role catalogue and gateway support. Passwords are
 
 Each user carries the `tenant_id` and `tenant_slug` attributes that the realm's token mappers emit. The realm user profile is set to `unmanagedAttributePolicy: ADMIN_EDIT`, so the attributes reach the tokens but users cannot edit them. `uatenv-keycloak.sh --verify` takes a direct-grant token for every user and checks `iss`, `tenant_id`, `tenant_slug` and the role (claim names only, no values).
 
+Playwright nightly harness users (`E2E_HARNESS_USERS` in `uatenv-keycloak.sh`) are kept out of the table above: they exist only so the nightly specs sign in as their own tenant and role. They are `uat-b-*` in `e2e-tenant-a` (super-admin, principal, staff, nurse, health_admin, guardian, student) and `uat-aa-*` / `uat-bb-*` in the seeded CI fixture tenants `e2e-tenant-aa` and `e2e-tenant-bb`. They share the users file and the `--verify` check with the role users.
+
+Nightly against UAT (E3 item 9): `node tools/scripts/uatenv/uatenv-e2e-nightly.mjs` runs the CI `NIGHTLY_SPECS` list in Keycloak session mode with one worker. Tests that cannot run against a deployed stack are listed with a class reason in `tools/scripts/uatenv/uatenv-e2e-not-applicable.json` and excluded; `--dry-run` prints them. The CI skip lists and path filters are not affected.
+
 Keycloak admin console: `http://auth.proctira-uat.localhost:29080/admin/` with `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` from `secrets/uatenv.env`. It is served on the tunnel listener only; the public TLS listener refuses `/admin` and `/realms/master` with 403.
 
 ## Data
