@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ConflictError } from '@proctira/common';
+import { ConflictError, ValidationError } from '@proctira/common';
 
 import { AcademicPeriodService } from './academic-period-service.js';
 import { createInMemoryAcademicsPrisma } from '../education/in-memory-prisma-lite.js';
@@ -119,5 +119,82 @@ describe('PRC-L122 academic year overlap + archive cascade', () => {
 
     const stillArchivedTerm = await service.getById('t1', term.id);
     expect(stillArchivedTerm.status).toBe('archived');
+  });
+});
+
+// AIT-T06-002: `format: 'date'` is not enforced, and `new Date('2028-02-30')`
+// rolls over to 1 March. The service refuses dates that do not exist.
+describe('AIT-T06-002 impossible calendar dates', () => {
+  async function yearFixture() {
+    const prisma = createInMemoryAcademicsPrisma();
+    const service = new AcademicPeriodService({ prisma: prisma as never });
+    const year = await service.create('t1', {
+      name: 'AY 2027-28',
+      code: 'AY2728',
+      startDate: '2027-04-01',
+      endDate: '2028-03-31',
+    });
+    return { prisma, service, year };
+  }
+
+  it('refuses a quarter ending on 30 February with 400 and stores nothing', async () => {
+    const { prisma, service, year } = await yearFixture();
+    const refusal = await service
+      .create('t1', {
+        name: 'Q4',
+        code: 'Q4-2728',
+        kind: 'quarter',
+        parentId: year.id,
+        startDate: '2028-01-01',
+        endDate: '2028-02-30',
+      })
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ValidationError);
+    expect(refusal).toMatchObject({ statusCode: 400 });
+    expect((refusal as ValidationError).errors).toEqual([
+      expect.objectContaining({ field: 'endDate', rule: 'calendarDate' }),
+    ]);
+    const rows = await prisma.academicPeriod.findMany({ where: { tenantId: 't1' } });
+    expect(rows.map((r: { code: string }) => r.code)).toEqual(['AY2728']);
+  });
+
+  it('accepts the leap day 2028-02-29', async () => {
+    const { service, year } = await yearFixture();
+    const quarter = await service.create('t1', {
+      name: 'Q4',
+      code: 'Q4-2728',
+      kind: 'quarter',
+      parentId: year.id,
+      startDate: '2028-01-01',
+      endDate: '2028-02-29',
+    });
+    expect(quarter.endDate.toISOString().slice(0, 10)).toBe('2028-02-29');
+  });
+
+  it('refuses a malformed or impossible start date on create and supersede', async () => {
+    const { service, year } = await yearFixture();
+    await expect(
+      service.create('t1', {
+        name: 'AY 2029',
+        code: 'AY29',
+        startDate: '2029-13-01',
+        endDate: '2029-12-31',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      service.supersede('t1', year.id, {
+        name: 'AY 2028-29',
+        code: 'AY2728',
+        startDate: '2028-04-31',
+        endDate: '2029-03-31',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('refuses an impossible date on update before the immutability rule', async () => {
+    const { service, year } = await yearFixture();
+    await expect(service.update('t1', year.id, { endDate: '2028-02-30' })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
   });
 });
