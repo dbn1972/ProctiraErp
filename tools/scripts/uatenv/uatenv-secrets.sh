@@ -95,6 +95,10 @@ ensure "$U" S3_BUCKET proctira-uat
 ensure "$U" S3_FORCE_PATH_STYLE true
 ensure "$U" S3_ACCESS_KEY "$(get "$U" MINIO_ROOT_USER)"
 ensure "$U" S3_SECRET_KEY "$(get "$U" MINIO_ROOT_PASSWORD)"
+# ENV-MINIO-KMS: static MinIO KMS key (<name>:<base64 32 bytes>) so SSE-S3 writes (report
+# artifacts) succeed. UAT only. Generated once and never replaced: objects encrypted with it
+# are unreadable without it. uatenv-backup.sh keeps a gpg-encrypted copy.
+ensure "$U" MINIO_KMS_SECRET_KEY "uat-minio-sse:$(openssl rand -base64 32)"
 
 # --- Auth ------------------------------------------------------------------------
 ensure "$U" JWT_SECRET "$(hex 32)"

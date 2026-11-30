@@ -117,3 +117,29 @@ Fails the render when the service has no allowlist entry (fail closed).
 {{- if or .Values.externalSecret.dataFrom .Values.externalSecret.data $keys -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Container image: repository@digest when image.digest is set, else repository:tag. */}}
+{{- define "proctira-service.image" -}}
+{{- if .Values.image.digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest) -}}
+{{- fail (printf "image.digest must be sha256:<64 hex>, got %q" .Values.image.digest) -}}
+{{- end -}}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- else -}}
+{{- printf "%s:%s" .Values.image.repository .Values.image.tag -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Graceful drain: the preStop sleep must fit inside the termination grace period
+with at least 20s left for the app's own SIGTERM shutdown.
+*/}}
+{{- define "proctira-service.validateLifecycle" -}}
+{{- $sleep := int .Values.preStopSleepSeconds -}}
+{{- if lt $sleep 0 -}}
+{{- fail "preStopSleepSeconds must be >= 0" -}}
+{{- end -}}
+{{- if and (gt $sleep 0) (lt (int .Values.terminationGracePeriodSeconds) (add $sleep 20)) -}}
+{{- fail (printf "terminationGracePeriodSeconds (%d) must be >= preStopSleepSeconds + 20 (%d)" (int .Values.terminationGracePeriodSeconds) (add $sleep 20)) -}}
+{{- end -}}
+{{- end -}}
