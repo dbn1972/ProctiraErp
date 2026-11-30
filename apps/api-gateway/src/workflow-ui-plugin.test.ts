@@ -101,6 +101,60 @@ describe('workflowUiPlugin', () => {
     }
   });
 
+  it('E2E-N3: a denial is sent once, with an async onSend hook as in the gateway', async () => {
+    // The gateway registers async onSend hooks, so the first send is still in
+    // flight when the handler resolves. A handler that resolves `undefined` then
+    // makes Fastify send again: ERR_HTTP_HEADERS_SENT, logged and counted as 500.
+    const warnings: string[] = [];
+    const app = Fastify({
+      logger: {
+        level: 'warn',
+        stream: { write: (line: string) => warnings.push(line) },
+      },
+    });
+    let onSendCalls = 0;
+    apps.push(app);
+    app.addHook('onRequest', async (request) => {
+      setUser(
+        request,
+        {
+          sub: 'u1',
+          roles: [{ roleId: 'teacher', roleName: 'Teacher', areaId: 'area-1' }],
+        },
+        WORKFLOW_DEMO_TENANT_ID,
+      );
+    });
+    app.addHook('onSend', async (_request, _reply, payload) => {
+      onSendCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return payload;
+    });
+    await app.register(workflowUiPlugin, { forceMemory: true });
+    await app.ready();
+    for (const url of [
+      '/workflows/approvals/pending',
+      '/workflows/definitions',
+      '/workflows/definitions/x',
+      '/workflows/instances',
+    ]) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json(), url).toMatchObject({ code: 'WORKFLOW_ACCESS_DENIED' });
+    }
+    for (const url of [
+      '/workflows/definitions',
+      `/workflows/approvals/${PENDING_APPROVAL_ID}/approve`,
+      `/workflows/approvals/${PENDING_APPROVAL_ID}/reject`,
+    ]) {
+      const res = await app.inject({ method: 'POST', url, payload: {} });
+      expect(res.statusCode, url).toBe(403);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(warnings.join('\n')).not.toMatch(/ERR_HTTP_HEADERS_SENT|already sent/);
+    // One onSend pass per request (7 requests); a double send runs it twice.
+    expect(onSendCalls).toBe(7);
+  });
+
   it('returns 400 when workflow role is present but tenant is missing', async () => {
     const app = Fastify();
     apps.push(app);
