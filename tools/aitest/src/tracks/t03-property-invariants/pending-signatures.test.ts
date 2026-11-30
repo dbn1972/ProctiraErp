@@ -41,19 +41,4 @@ describe('t03 pending signatures', () => {
     ).toBe(inv);
     expect(keyOf('payroll', inv, 'Replace(month#5): TypeError: x is undefined')).toBe(inv);
   });
-
-  it('AIT-T03-004: Rollover hits enrollments_enrolled_requires_class', () => {
-    const inv = 'no-unexpected-error:Rollover';
-    expect(
-      keyOf(
-        'promotion',
-        inv,
-        'Rollover(real): [23514 enrollments_enrolled_requires_class] \nInvalid `tx.enrollment.create()` invocation',
-      ),
-    ).toBe(`${inv}@enrolled-requires-class`);
-    expect(keyOf('promotion', inv, 'Rollover(real): [23505 enrollments_unique] dup')).toBe(inv);
-    expect(
-      keyOf('promotion', inv, 'Rollover(dry run): [23514 enrollments_enrolled_requires_class] '),
-    ).toBe(inv);
-  });
 });

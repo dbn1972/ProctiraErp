@@ -4,10 +4,6 @@
     "prop:payroll:no-unexpected-error:Replace@posted-once-uidx": {
       "finding": "AIT-T03-002",
       "match": "^Replace\\(month#\\d+\\): \\[23505 staff_payroll_runs_posted_once_uidx\\] "
-    },
-    "prop:promotion:no-unexpected-error:Rollover@enrolled-requires-class": {
-      "finding": "AIT-T03-004",
-      "match": "^Rollover\\(real\\): \\[23514 enrollments_enrolled_requires_class\\] "
     }
   }
 }
