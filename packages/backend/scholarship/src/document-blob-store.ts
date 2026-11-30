@@ -2,12 +2,20 @@
  * Scholarship document bytes. Reuses `@proctira/storage` (S3 / MinIO) when
  * S3_BUCKET is set — the same env contract as student photos — and a local
  * disk driver otherwise. In-memory is for unit tests.
+ *
+ * PRC-M355: in a deployed environment (isDeployedEnvironment) documents never
+ * land on ephemeral disk. An S3/MinIO adapter that fails to initialise, or no
+ * bucket and no SCHOLARSHIP_DOCUMENT_DIR (a persistent volume), gives a store
+ * that refuses every call with 503 STORAGE_UNAVAILABLE. The gateway still
+ * boots; os.tmpdir() is a dev/test default only.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 
+import { AppError } from '@proctira/common';
+import { isDeployedEnvironment } from '@proctira/common/node-env';
 import {
   createStorageAdapter,
   type StorageAdapter,
@@ -164,14 +172,58 @@ function storageConfigFromEnv(): StorageAdapterConfig | null {
   };
 }
 
+export const SCHOLARSHIP_STORAGE_UNAVAILABLE_CODE = 'STORAGE_UNAVAILABLE';
+
+/**
+ * PRC-M355: the store used when a deployed environment has no usable durable
+ * storage. Every call is refused with 503; the reply body carries only the
+ * fixed message, and the configuration detail stays on the error for logs.
+ */
+export class UnavailableScholarshipDocumentBlobStore implements ScholarshipDocumentBlobStore {
+  constructor(
+    readonly detail: string,
+    readonly cause?: unknown,
+  ) {}
+
+  private unavailable(): AppError {
+    const error = new AppError(
+      'Document storage is unavailable',
+      SCHOLARSHIP_STORAGE_UNAVAILABLE_CODE,
+      503,
+    );
+    return Object.assign(error, { detail: this.detail, cause: this.cause });
+  }
+
+  put(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
+  get(): Promise<Buffer | null> {
+    return Promise.reject(this.unavailable());
+  }
+
+  delete(): Promise<void> {
+    return Promise.reject(this.unavailable());
+  }
+}
+
 export function createScholarshipDocumentBlobStore(): ScholarshipDocumentBlobStore {
+  const deployed = isDeployedEnvironment(process.env['NODE_ENV'], process.env);
   const config = storageConfigFromEnv();
   if (config) {
     try {
       return new StorageAdapterScholarshipDocumentBlobStore(createStorageAdapter(config));
-    } catch {
+    } catch (error) {
+      if (deployed) {
+        return new UnavailableScholarshipDocumentBlobStore('storage adapter init failed', error);
+      }
       return new LocalDiskScholarshipDocumentBlobStore();
     }
+  }
+  if (deployed && !process.env['SCHOLARSHIP_DOCUMENT_DIR']?.trim()) {
+    return new UnavailableScholarshipDocumentBlobStore(
+      'set S3_BUCKET (object storage) or SCHOLARSHIP_DOCUMENT_DIR (a persistent volume)',
+    );
   }
   return new LocalDiskScholarshipDocumentBlobStore();
 }
