@@ -327,6 +327,15 @@ export class ExamOpsService {
     return this.store.listInvigilators(tenantId, sessionId);
   }
 
+  /** PRC-L236: every invigilator allocation of an examination in one read (no per-session N+1). */
+  async listExaminationInvigilators(
+    tenantId: string,
+    examinationId: string,
+  ): Promise<ExamInvigilatorRecord[]> {
+    await this.requireExam(tenantId, examinationId);
+    return this.store.listInvigilatorsForExamination(tenantId, examinationId);
+  }
+
   async allocateInvigilator(
     tenantId: string,
     examinationId: string,
