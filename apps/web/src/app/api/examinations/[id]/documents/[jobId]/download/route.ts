@@ -10,8 +10,7 @@ import { NextResponse } from 'next/server';
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
 import { canAccessExaminationRoutes } from '@/lib/auth/examination-route-guards';
 import { getSession } from '@/lib/auth/server';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID_RE as UUID } from '@/lib/validation/uuid';
 
 export async function GET(
   _request: Request,

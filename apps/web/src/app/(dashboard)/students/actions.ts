@@ -62,6 +62,7 @@ import {
   studentPhotoUploadSchema,
   studentSiblingSchema,
 } from '@/lib/validation/student-360-schema';
+import { UUID_RE } from '@/lib/validation/uuid';
 
 export interface ActionState<T = unknown> {
   status: 'idle' | 'success' | 'partial' | 'error';
@@ -294,8 +295,6 @@ function toErrorState<T = unknown>(error: unknown, fallback: string): ActionStat
   // RAW-WEB: fixed copy plus a reference; gateway text is never shown.
   return { status: 'error', message: genericActionErrorMessage(error, fallback) };
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /* ----------------------------------------------------------------- Enroll */
 

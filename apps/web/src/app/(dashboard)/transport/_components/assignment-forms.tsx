@@ -20,8 +20,7 @@ import type { TransportRoute, TransportVehicle } from '@/lib/api/transport';
 import type { EntityLabelOption } from '@/lib/entity-label';
 import type { RouteStop } from '@/lib/transport/api';
 import { createDriverAssignmentAction, createStudentAssignmentAction } from '../actions';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '@/lib/validation/uuid';
 
 export function AssignmentForms({
   routes,

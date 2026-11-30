@@ -19,8 +19,7 @@ import { EntitySearchSelect } from '@/components/shared/entity-search-select';
 import type { Hostel } from '@/lib/api/hostel';
 import type { EntityLabelOption } from '@/lib/entity-label';
 import { createHostelVisitorAction } from '../../campus-actions';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '@/lib/validation/uuid';
 
 export function NewVisitorForm({
   hostels,

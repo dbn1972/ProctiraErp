@@ -1,4 +1,4 @@
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '@/lib/validation/uuid';
 
 /**
  * A nurse visit must name a school. An empty string is not a valid institution id.

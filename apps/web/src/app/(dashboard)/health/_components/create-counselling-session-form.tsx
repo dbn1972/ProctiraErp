@@ -25,11 +25,10 @@ import type { EntityLabelOption } from '@/lib/entity-label';
 import { HealthStaffSelect, HealthStudentSelect } from './health-directory-select';
 
 import { createCounsellingSessionAction } from '../actions';
+import { UUID_RE } from '@/lib/validation/uuid';
 
 const SESSION_TYPES = ['individual', 'group', 'family', 'crisis'] as const;
 const SESSION_STATUSES = ['scheduled', 'completed', 'cancelled', 'no-show'] as const;
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function CreateCounsellingSessionForm({
   studentOptionsJson = '[]',

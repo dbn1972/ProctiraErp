@@ -17,9 +17,9 @@ import type { EntityLabelOption } from '@/lib/entity-label';
 import { HealthSchoolSelect, HealthStudentSelect } from './health-directory-select';
 import { nurseIncidentInstitutionError } from './nurse-incident-institution';
 import { createNurseIncidentAction } from '../actions';
+import { UUID_RE } from '@/lib/validation/uuid';
 
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function CreateNurseIncidentForm({
   studentOptionsJson = '[]',
