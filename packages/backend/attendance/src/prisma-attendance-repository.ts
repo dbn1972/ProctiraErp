@@ -412,7 +412,12 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
     return withTenantTransaction(this.prisma, tenantId, async (tx) => {
       const where: Prisma.StudentAttendanceWhereInput = {
         tenantId,
-        date: { gte: toDateOnly(query.startDate), lte: toDateOnly(query.endDate) },
+        date: {
+          gte: toDateOnly(query.startDate),
+          lte: toDateOnly(query.endDate),
+          // AIT-T06-008: holiday/break days of the academic calendar do not count.
+          ...(query.excludeDates?.length ? { notIn: query.excludeDates.map(toDateOnly) } : {}),
+        },
       };
       if (query.scope === 'student') {
         where.studentId = query.studentId;
@@ -432,6 +437,16 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
         status: g.status as AttendanceStatus,
         count: g._count._all,
       }));
+    });
+  }
+
+  async findClassInstitutionId(tenantId: string, classId: string): Promise<string | null> {
+    return withTenantTransaction(this.prisma, tenantId, async (tx) => {
+      const row = await tx.class.findFirst({
+        where: { id: classId, tenantId },
+        select: { institutionId: true },
+      });
+      return row?.institutionId ?? null;
     });
   }
 
