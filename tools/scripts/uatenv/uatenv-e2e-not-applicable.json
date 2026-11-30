@@ -1,0 +1,223 @@
+{
+  "$comment": [
+    "Nightly tests that cannot run against a deployed UAT stack (UAT E3 item 9). Read by uatenv-e2e-nightly.mjs, checked by uatenv-e2e-nightly.test.mjs.",
+    "Only environment reasons belong here. A test that fails because of a product or UAT-environment defect stays in the run and is fixed.",
+    "Source: the c8e2bb27 nightly against UAT (2026-11-29) and its classification, ProctiraErp-uat-e3-close-2026-11-29/lanes/e2e.md. The CI skip lists and path filters are not affected."
+  ],
+  "classes": {
+    "NA_DIRECT_DB": {
+      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). A deployed UAT stack does not expose its database to the test runner, and the runner writes UAT data only through the product API. The CI nightly still runs this test against its own stack."
+    },
+    "NA_CI_SEED_ROWS": {
+      "reason": "The test addresses fixed-id rows (b1000000-... hostel and bed, d1000000-... library item and loan) from the demo seeds db/sql/008b_hostel_seed.sql and db/sql/009b_library_seed.sql. The UAT data set (Sunrise demo plus tools/e2e/seed-e2e-tenants.sql) does not contain them; they answered 404 on UAT."
+    },
+    "NA_SPEC_IDENTITY": {
+      "reason": "The test needs a session for an identity the spec creates or chooses: sub = a spec-created student or guardian, a custom role the spec creates, a second distinct user for a two-person or self-approval rule, or spec-chosen institutions. Keycloak session mode (UATENV-D28) signs in as one fixed realm account per tenant and role, so it cannot present that identity."
+    },
+    "NA_PLATFORM_IN_SCHOOL_TENANT": {
+      "reason": "The test signs in as platform_admin inside school tenant ...0001. The UAT realm gives platform_admin only to the platform operator, whose tenant is `platform` (UATENV-D23), and the harness does not substitute a different role. The platform console surfaces are checked on UAT by the admin-console pass (E3 item 4)."
+    }
+  },
+  "entries": [
+    {
+      "spec": "112-assessments-gradebook-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "S1 /assessments lists the seeded scheme with type, range and band count",
+        "S6 /assessments/schemes/[id]/edit prefills the seeded scheme exactly"
+      ]
+    },
+    {
+      "spec": "113-assessments-gradebook-screens-write.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["W1 S7 /assessments/schemes/new creates a scheme; overlapping bands are refused"]
+    },
+    {
+      "spec": "114-assessments-gradebook-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "N4 tenant B sees none of tenant A's rows on screen or through the API, and cannot change them",
+        "positive control: the administrator sees the seeded rows on S1, S8 and S9"
+      ]
+    },
+    {
+      "spec": "16d-institutions-reactivate-live.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "deactivates a throwaway school, reactivates it from the keyboard, then reactivates again from the detail header"
+      ]
+    },
+    {
+      "spec": "21c-campus-comms-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["dual-confirms then sandbox-dispatches via gateway API"]
+    },
+    {
+      "spec": "21d-campus-hostel-library-write-smoke.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["library: assess fine posts fees invoice"]
+    },
+    {
+      "spec": "21d-campus-hostel-library-write-smoke.spec.ts",
+      "class": "NA_CI_SEED_ROWS",
+      "tests": [
+        "cross-tenant deny: tenant B cannot decide tenant A leave",
+        "hostel: assign bed then 409 on double-book",
+        "hostel: create leave then approve",
+        "hostel: create visitor then check in",
+        "library: checkout then return available item",
+        "library: clearance flips clear after returning all loans",
+        "library: renew overdue loan + clearance report"
+      ]
+    },
+    {
+      "spec": "22-parent-portal-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "JWT actor ignores forgeable x-user-id header",
+        "link child, message, consent decide, sandbox fee pay"
+      ]
+    },
+    {
+      "spec": "25-platform-surfaces-smoke.spec.ts",
+      "class": "NA_PLATFORM_IN_SCHOOL_TENANT",
+      "tests": [
+        "platform admin sees live billing, audit and tenant data with no scaffold/forbidden state"
+      ]
+    },
+    {
+      "spec": "26-lms-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "Spiral PAL: skill create → practice attempt → plan renders in UI",
+        "cross-school teacher and cross-tenant admin are denied (IDOR)",
+        "learner cannot record attempts for another student",
+        "learner submits a quiz → auto-graded → teacher sees the score",
+        "learners never receive the answer key"
+      ]
+    },
+    {
+      "spec": "40-portals-academic-visibility-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "linked parent reads each academic view; unlinked child and tenant B are denied",
+        "student JWT self-binding on /student-portal/me"
+      ]
+    },
+    {
+      "spec": "45-exam-ops-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["allocate → clash rejected → double entry variance → resolve → re-eval complete"]
+    },
+    {
+      "spec": "51-attendance-ops-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["regularise approve, leave approve, ingest idempotent"]
+    },
+    {
+      "spec": "56-parent-scholarship-documents.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["uploads a document only for the linked child"]
+    },
+    {
+      "spec": "57-parent-portal-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "/parent lists both linked children by name",
+        "/parent/attendance shows each child’s own days and summary",
+        "/parent/calendar shows an event in the child’s enrolled year",
+        "/parent/grades shows a published grade",
+        "/parent/homework shows a published homework",
+        "/parent/library shows catalogue results and the child’s loan and hold",
+        "/parent/lms shows assignments with the child’s own submission and score",
+        "/parent/notices shows a sent school-wide campaign",
+        "/parent/pal shows the child’s practised skill",
+        "/parent/report-cards loads for linked children with no completed card",
+        "/parent/report-cards shows a completed report card with its subject line",
+        "/parent/timetable shows the child’s published class meeting"
+      ]
+    },
+    {
+      "spec": "58-parent-portal-screens-write.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "/parent/consents approves one request and denies another through the dialogs",
+        "/parent/fees pays an open invoice through the sandbox Pay form",
+        "/parent/messages lists a seeded thread and starts a new one through the form",
+        "/parent/messages/[threadId] shows the staff reply and sends a reply through the form",
+        "/parent/offers accepts a sent offer through the form once the fee is paid",
+        "/parent/scholarships starts, uploads a document for and submits an application"
+      ]
+    },
+    {
+      "spec": "59-parent-portal-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "another tenant’s child and data are hidden on screen and via API",
+        "unlinked child in the same tenant is hidden on screen and via API"
+      ]
+    },
+    {
+      "spec": "60-student-portal-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "/student/grades shows a published grade and a completed report card",
+        "/student/homework shows a published homework"
+      ]
+    },
+    {
+      "spec": "60-student-portal-screens-read.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "/student links every student screen, opens grades, and signs out",
+        "/student/attendance shows only the student’s own days and summary",
+        "/student/calendar shows an event in the student’s enrolled year",
+        "/student/library shows catalogue results and the student’s own loan and hold",
+        "/student/notices shows a sent school-wide campaign",
+        "/student/pal shows the student’s practised skill",
+        "/student/timetable shows the student’s published class meeting"
+      ]
+    },
+    {
+      "spec": "61-student-portal-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "another student’s records in the same tenant never appear on the student’s screens"
+      ]
+    },
+    {
+      "spec": "61-student-portal-privacy-tenancy.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "library loans and holds are pinned to the signed-in student",
+        "student-portal APIs bind to the signed-in student and ignore client-supplied ids"
+      ]
+    },
+    {
+      "spec": "72-campus-staff-roles.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["a transport officer saves a vehicle through the form, and is denied hostel"]
+    },
+    {
+      "spec": "73-safe-error-responses.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["P-O1 a parent applying for a non-enrolled child sees the enrolment message"]
+    },
+    {
+      "spec": "91-fees-screens-write.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "/fees/reconciliation: import a rupee CSV and resolve its exception through the forms"
+      ]
+    },
+    {
+      "spec": "a11y-axe.spec.ts",
+      "class": "NA_PLATFORM_IN_SCHOOL_TENANT",
+      "tests": [
+        "/audit-logs is WCAG 2.1 AA clean",
+        "/billing is WCAG 2.1 AA clean",
+        "/tenant-lifecycle is WCAG 2.1 AA clean"
+      ]
+    }
+  ]
+}
