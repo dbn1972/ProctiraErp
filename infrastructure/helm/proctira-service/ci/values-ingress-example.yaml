@@ -10,6 +10,7 @@ ingress:
     public-website: www.example.invalid
   tls:
     enabled: true
+    # Prefix: renders proctira-example-tls-<service.name> per release.
     secretName: proctira-example-tls
 # PRC-M522: example datastore egress (documentation CIDRs).
 networkPolicy:

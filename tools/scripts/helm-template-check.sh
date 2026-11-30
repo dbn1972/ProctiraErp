@@ -205,7 +205,7 @@ echo "OK production profile + W1-SEC-07 metrics contract"
 # services must get an ExternalSecret and an envFrom secretRef to its target;
 # services with an empty allowlist must get neither.
 echo "==> PRC-H062 deploy.yml secret wiring render"
-for SERVICE in api-gateway etl-worker web; do
+for SERVICE in api-gateway etl-worker web public-website; do
   wired_out="$(mktemp)"
   helm template "proctira-${SERVICE}" "${SERVICE_CHART}" \
     --namespace proctira-production \
@@ -227,6 +227,10 @@ for SERVICE in api-gateway etl-worker web; do
       || die "PRC-H062: ${SERVICE} deploy render does not reference its env Secret"
     grep -q "key: proctira/production/shared" "$wired_out" \
       || die "PRC-H062: ${SERVICE} ExternalSecret does not read the shared bundle"
+  fi
+  if [[ "$SERVICE" == "public-website" ]]; then
+    grep -q "secretKey: CONTACT_WEBHOOK_URL$" "$wired_out" \
+      || die "PRC-L216: public-website ExternalSecret must deliver CONTACT_WEBHOOK_URL"
   fi
   rm -f "$wired_out"
 done
@@ -340,14 +344,23 @@ thin_render public-website --values "${SERVICE_CHART}/values-production.yaml" --
 grep -q 'name: proctira-public-website-contact$' "$thin_out" || die "missing public-website /api/contact Ingress"
 [[ "$(grep -c 'nginx.ingress.kubernetes.io/limit-rpm: "30"' "$thin_out")" -eq 1 ]] \
   || die "PRC-L216: exactly the /api/contact Ingress must carry the edge rate limit"
-grep -q 'secretName: proctira-example-tls' "$thin_out" || die "Ingress TLS secret must render"
-grep -q 'cert-manager.io/cluster-issuer: "letsencrypt-prod"' "$thin_out" || die "Ingress must name the ClusterIssuer"
+[[ "$(grep -c 'secretName: proctira-example-tls-public-website$' "$thin_out")" -eq 2 ]] \
+  || die "both public-website Ingresses must use the per-release TLS Secret <prefix>-public-website"
+[[ "$(grep -c 'cert-manager.io/cluster-issuer: "letsencrypt-prod"' "$thin_out")" -eq 1 ]] \
+  || die "only the site Ingress may carry the cluster-issuer annotation (not /api/contact)"
 for cidr_port in '10.20.1.0/24:5432' '10.20.2.0/24:6379'; do
   grep -q "cidr: ${cidr_port%%:*}$" "$thin_out" || die "PRC-M522: datastore egress ${cidr_port%%:*} missing"
   grep -q "port: ${cidr_port##*:}$" "$thin_out" || die "PRC-M522: datastore egress port ${cidr_port##*:} missing"
 done
 thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
 [[ "$(grep -c '^kind: Ingress$' "$thin_out")" -eq 1 ]] || die "web must render one Ingress from the example"
+grep -q 'secretName: proctira-example-tls-web$' "$thin_out" || die "web Ingress must use the per-release TLS Secret"
+web_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+gw_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
+[[ -n "$gw_tls" && "$gw_tls" != "$web_tls" ]] \
+  || die "two services must render different TLS Secret names (cert-manager: one Certificate per Secret)"
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
 ! grep -q 'limit-rpm' "$thin_out" || die "PRC-L216: the edge rate limit is for public-website only"
 thin_render registration-portal --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
 ! grep -q '^kind: Ingress$' "$thin_out" || die "a service without ingress.hosts entry must not render an Ingress"
