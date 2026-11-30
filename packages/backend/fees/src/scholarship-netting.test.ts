@@ -82,6 +82,58 @@ describe('G-1 scholarship netting', () => {
     expect(legs.every((e) => e.amountCents === 1999)).toBe(true);
   });
 
+  it('AIT-T03-001: reversing a netting on a void invoice posts no receivable or revenue', async () => {
+    const repo = new InMemoryFeesRepository();
+    const service = new FeesService(repo);
+    const tenantId = '11111111-1111-4111-8111-111111111111';
+    const studentId = '22222222-2222-4222-8222-222222222222';
+    const structure = await service.createFeeStructure(tenantId, 'staff', {
+      name: 'Tuition',
+      category: 'tuition',
+      amountCents: 10_000,
+    });
+    const { created } = await service.bulkInvoiceClass(tenantId, 'staff', {
+      structureId: structure.id,
+      studentIds: [studentId],
+    });
+    const invoiceId = created[0]!.id;
+    await service.applyScholarshipNetting(tenantId, 'staff', {
+      studentId,
+      disbursementId: 'disb-void',
+      amountCents: 2500,
+      invoiceId,
+    });
+    await service.voidInvoice(tenantId, invoiceId, { actorId: 'bursar', reason: 'withdrawn' });
+    const audits: Array<{ kind: string; amountCents: number; afterStatus: string }> = [];
+    const reversed = await service.reverseScholarshipNetting(
+      tenantId,
+      'staff',
+      { disbursementId: 'disb-void' },
+      async (_tx, event) => {
+        audits.push(event);
+      },
+    );
+    expect(reversed.reversed).toBe(true);
+    expect(reversed.concession?.status).toBe('rejected');
+    const invoice = await service.getInvoice(tenantId, invoiceId);
+    expect(invoice.status).toBe('void');
+    expect(invoice.amountCents).toBe(7500);
+    const ledger = await service.getInvoiceLedger(tenantId, invoiceId);
+    expect(ledger.filter((e) => e.memo === 'scholarship netting reversed')).toHaveLength(0);
+    const net = (account: string) =>
+      ledger
+        .filter((e) => e.account === account)
+        .reduce((sum, e) => sum + (e.side === 'debit' ? e.amountCents : -e.amountCents), 0);
+    expect(net('accounts_receivable')).toBe(0);
+    expect(net('fee_revenue')).toBe(0);
+    expect(audits).toEqual([
+      expect.objectContaining({
+        kind: 'scholarship_netting_reversal',
+        amountCents: 0,
+        afterStatus: 'rejected',
+      }),
+    ]);
+  });
   it('W2-FIN-09: does not treat disbursement id prefix as idempotent match', async () => {
     const repo = new InMemoryFeesRepository();
     const service = new FeesService(repo);

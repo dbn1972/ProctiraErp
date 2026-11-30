@@ -2601,6 +2601,24 @@ export class FeesService {
             tenantId,
             row.invoiceId,
             async (lockedTx, locked) => {
+              if (locked.invoice.status === 'void') {
+                // AIT-T03-001: a void invoice owes nothing (G-718, PRC-H059). Its void
+                // journal already reversed the netted face, so restoring the face or
+                // posting DR AR / CR fee_revenue would re-create a receivable on a
+                // cancelled invoice. Only the concession is rejected.
+                const rejected = await lockedTx.updateConcession(row.id, tenantId, {
+                  status: 'rejected',
+                });
+                await audit?.(lockedTx, {
+                  kind: 'scholarship_netting_reversal',
+                  entityId: row.id,
+                  invoiceId: locked.invoice.id,
+                  amountCents: 0,
+                  beforeStatus: row.status,
+                  afterStatus: 'rejected',
+                });
+                return { restored: locked.invoice, rejected, restoredCents: 0 };
+              }
               const nextAmount = locked.invoice.amountCents + amount;
               const reopen =
                 locked.invoice.status === 'written_off' ||
@@ -2632,12 +2650,12 @@ export class FeesService {
                 beforeStatus: row.status,
                 afterStatus: 'rejected',
               });
-              return { restored, rejected };
+              return { restored, rejected, restoredCents: amount };
             },
           );
           concession = reversed.rejected ?? concession;
           invoice = reversed.restored ?? invoice;
-          discountCents += amount;
+          discountCents += reversed.restoredCents;
         }
         return {
           reversed: true as const,
