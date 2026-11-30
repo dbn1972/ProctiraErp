@@ -73,6 +73,17 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     {{- end }}
+    {{- range .Values.networkPolicy.datastoreEgress }}
+    # PRC-M522: private datastore {{ .name | default "endpoint" }}.
+    - to:
+        - ipBlock:
+            cidr: {{ required "networkPolicy.datastoreEgress[].cidr is required" .cidr }}
+      ports:
+        {{- range (required "networkPolicy.datastoreEgress[].ports is required" .ports) }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
     {{- with .Values.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

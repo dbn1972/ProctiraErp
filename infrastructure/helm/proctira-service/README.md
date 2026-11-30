@@ -114,3 +114,21 @@ contains secret values. Pre-existing application Secrets can be listed under
 `envFromSecrets`. The dedicated `proctira-metrics` Secret is referenced by key
 so its value is never rendered. `./tools/scripts/helm-template-check.sh` and
 `.github/workflows/helm-template.yml` assert these contracts without a cluster.
+
+## Production deployment contracts (prod-readiness 2026-11-29)
+
+| Concern | Values key | Default | Notes |
+| --- | --- | --- | --- |
+| Immutable image | `image.digest` | `''` | `sha256:<64 hex>` renders `repository@digest`; empty keeps `repository:tag`. |
+| Graceful drain | `preStopSleepSeconds` | `10` | preStop `sleep` so endpoints drop the pod before SIGTERM. `0` disables it. Render fails when `terminationGracePeriodSeconds < preStopSleepSeconds + 20`. |
+| Readiness | `serviceProfiles.<app>.readinessPath` | `/api/ready` for Next.js apps | Liveness/startup stay `/api/health`. `/api/ready` answers 503 with the missing setting names (PRC-L335). |
+| Per-app env defaults | `serviceProfiles.<app>.env` | `GATEWAY_URL=http://proctira-api-gateway` (web, registration-portal, admin-console; admin-console also `AUTH_SERVICE_URL`) | A key in `env` wins. |
+| Gateway CORS / proxy trust | `gatewayNetwork.corsOrigins`, `gatewayNetwork.trustedProxyCidrs` | `''` | Rendered for `api-gateway` only, when non-empty. The gateway refuses to boot in staging/production without them (PRC-M524, PRC-M012). Owner input. |
+| Ingress + TLS | `ingress.enabled`, `ingress.hosts.<service>`, `ingress.tls.secretName`, `ingress.clusterIssuer` | off | One Ingress per release with a host entry. `public-website` adds a `/api/contact` Ingress with `ingress.rateLimit.rpm` (PRC-L216). CI renders `ci/values-ingress-example.yaml`. Owner input: DNS and TLS. |
+| ESO API | `externalSecret.apiVersion` | `external-secrets.io/v1` | ESO >= 0.16. Set `external-secrets.io/v1beta1` only for an older operator. |
+| Datastore egress | `networkPolicy.datastoreEgress[]` (`name`, `cidr`, `ports`) | `[]` | Private RDS/ElastiCache/MQ/MSK subnets are excluded from the 443 rule (PRC-M522). Owner input. |
+| Pool / tracing env | `env.PG_POOL_*`, `env.PG_*_TIMEOUT_MS`, `env.TRACING_ENABLED`, `env.OTEL_EXPORTER_OTLP_ENDPOINT` | production values | Empty `env` values are not rendered. |
+
+The secrets each workload reads are listed, names only, in
+[`docs/operations/secrets-inventory.md`](../../../docs/operations/secrets-inventory.md);
+rotation steps are in [`docs/runbooks/secret-rotation.md`](../../../docs/runbooks/secret-rotation.md).

@@ -1,0 +1,54 @@
+{{- /*
+Ingress for one thin-chart release. Off by default; rendered only when
+ingress.enabled and ingress.hosts has an entry for service.name, so one values
+file can drive every service in the deploy loop. TLS uses a cert-manager
+ClusterIssuer (owner input: DNS, issuer, certificate Secret name).
+PRC-L216: public-website also gets a second Ingress for /api/contact only, with
+the ingress-nginx per-client-IP limit, so page and asset loads are not throttled.
+*/}}
+{{- $host := index (.Values.ingress.hosts | default dict) .Values.service.name }}
+{{- if and .Values.ingress.enabled $host }}
+{{- $routes := list (dict "suffix" "" "path" "/" "pathType" "Prefix" "limit" false) }}
+{{- if eq .Values.service.name "public-website" }}
+{{- $routes = append $routes (dict "suffix" "-contact" "path" "/api/contact" "pathType" "Exact" "limit" true) }}
+{{- end }}
+{{- range $routes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "proctira-service.fullname" $ }}{{ .suffix }}
+  labels:
+    {{- include "proctira-service.labels" $ | nindent 4 }}
+  annotations:
+    {{- with $.Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if and $.Values.ingress.tls.enabled $.Values.ingress.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ $.Values.ingress.clusterIssuer | quote }}
+    {{- end }}
+    {{- if .limit }}
+    nginx.ingress.kubernetes.io/limit-rpm: {{ $.Values.ingress.rateLimit.rpm | quote }}
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: {{ $.Values.ingress.rateLimit.burstMultiplier | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $.Values.ingress.className }}
+  {{- if $.Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ required "ingress.tls.secretName is required when ingress.tls.enabled" $.Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "proctira-service.fullname" $ }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}

@@ -1,0 +1,24 @@
+# CI-only example (tools/scripts/helm-template-check.sh): renders the thin-chart
+# Ingress with placeholder hosts. Real hosts, issuer and TLS Secret are owner
+# inputs in values-production.yaml (ingress.*). Not used by deploy.yml.
+ingress:
+  enabled: true
+  clusterIssuer: letsencrypt-prod
+  hosts:
+    api-gateway: api.example.invalid
+    web: app.example.invalid
+    public-website: www.example.invalid
+  tls:
+    enabled: true
+    secretName: proctira-example-tls
+# PRC-M522: example datastore egress (documentation CIDRs).
+networkPolicy:
+  enabled: true
+  ingressNamespaces: [ingress-nginx]
+  datastoreEgress:
+    - name: rds-postgres
+      cidr: 10.20.1.0/24
+      ports: [5432]
+    - name: elasticache-redis
+      cidr: 10.20.2.0/24
+      ports: [6379]

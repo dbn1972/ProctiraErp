@@ -260,6 +260,103 @@ for SERVICE in api-gateway web; do
 done
 echo "OK PRC-M011 gateway auth env"
 
+# prod-readiness (PR (a)) — thin chart production hardening contracts.
+echo "==> thin chart: digest, preStop drain, gateway network env, ingress, ESO v1, datastore egress"
+thin_render() {
+  local service="$1"
+  shift
+  helm template "proctira-${service}" "${SERVICE_CHART}" \
+    --namespace proctira-production \
+    --set service.name="${service}" \
+    --set image.tag=sha-ci \
+    "$@"
+}
+thin_out="$(mktemp)"
+ci_digest="sha256:$(printf '0123456789abcdef%.0s' 1 2 3 4)"
+thin_render api-gateway --set-string image.digest="${ci_digest}" \
+  --values "${SERVICE_CHART}/values-production.yaml" >"$thin_out"
+grep -qF "image: \"ghcr.io/owner/proctira/api-gateway@${ci_digest}\"" "$thin_out" \
+  || die "image.digest must render repository@digest"
+! grep -q 'api-gateway:sha-ci' "$thin_out" || die "image.digest must replace the tag"
+if thin_render api-gateway --set-string image.digest=sha256:short >/dev/null 2>&1; then
+  die "a malformed image.digest must fail rendering"
+fi
+for service in api-gateway web registration-portal public-website; do
+  for env_name in staging production; do
+    thin_render "$service" --values "${SERVICE_CHART}/values-${env_name}.yaml" >"$thin_out"
+    deployments="$(grep -c '^kind: Deployment$' "$thin_out" || true)"
+    prestops="$(grep -c 'command: \["sh", "-c", "sleep 10"\]' "$thin_out" || true)"
+    [[ "$prestops" -eq "$deployments" && "$deployments" -ge 1 ]] \
+      || die "${service}/${env_name}: preStop sleep on ${prestops}/${deployments} Deployments"
+    if grep -q '^kind: Ingress$' "$thin_out"; then
+      die "${service}/${env_name}: Ingress must stay off until owner DNS/TLS inputs exist"
+    fi
+    if [[ "$service" == "api-gateway" ]]; then
+      grep -q '^apiVersion: external-secrets.io/v1$' "$thin_out" \
+        && die "${service}/${env_name}: ExternalSecret must not render while externalSecret.enabled=false"
+    else
+      grep -q 'path: /api/ready' "$thin_out" || die "${service}/${env_name}: readiness must probe /api/ready (PRC-L335)"
+      grep -q 'path: /api/health' "$thin_out" || die "${service}/${env_name}: liveness must stay /api/health"
+    fi
+    for name in CORS_ORIGINS TRUSTED_PROXY_CIDRS; do
+      grep -q "name: ${name}$" "$thin_out" \
+        && die "${service}/${env_name}: empty gatewayNetwork must not render ${name}"
+    done
+  done
+done
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" >"$thin_out"
+grep -A1 'name: GATEWAY_URL$' "$thin_out" | grep -q 'value: "http://proctira-api-gateway"' \
+  || die "web must default GATEWAY_URL to the in-namespace gateway Service (PRC-L335)"
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" \
+  --set-string env.GATEWAY_URL=http://override >"$thin_out"
+[[ "$(grep -c 'name: GATEWAY_URL$' "$thin_out")" -eq 1 ]] || die "env.GATEWAY_URL must replace the profile default"
+thin_render api-gateway --set preStopSleepSeconds=0 >"$thin_out"
+! grep -q 'preStop:' "$thin_out" || die "preStopSleepSeconds=0 must disable the hook"
+if thin_render api-gateway --set preStopSleepSeconds=15 --set terminationGracePeriodSeconds=30 >/dev/null 2>&1; then
+  die "terminationGracePeriodSeconds < preStopSleepSeconds + 20 must fail rendering"
+fi
+for service in api-gateway web; do
+  thin_render "$service" --values "${SERVICE_CHART}/values-staging.yaml" \
+    --set-string gatewayNetwork.corsOrigins=https://app.ci.example \
+    --set-string gatewayNetwork.trustedProxyCidrs=10.244.0.0/16 >"$thin_out"
+  for name in CORS_ORIGINS TRUSTED_PROXY_CIDRS; do
+    if [[ "$service" == "api-gateway" ]]; then
+      grep -q "name: ${name}$" "$thin_out" || die "PRC-M524/M012: api-gateway render missing ${name}"
+    elif grep -q "name: ${name}$" "$thin_out"; then
+      die "PRC-M524/M012: ${name} must render only for api-gateway (got it on ${service})"
+    fi
+  done
+done
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" \
+  --set externalSecret.enabled=true --set-string externalSecret.secretStoreRef.name=ci-store >"$thin_out"
+grep -q '^apiVersion: external-secrets.io/v1$' "$thin_out" || die "ExternalSecret apiVersion must default to external-secrets.io/v1"
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" \
+  --set externalSecret.enabled=true --set-string externalSecret.secretStoreRef.name=ci-store \
+  --set-string externalSecret.apiVersion=external-secrets.io/v1beta1 >"$thin_out"
+grep -q '^apiVersion: external-secrets.io/v1beta1$' "$thin_out" || die "externalSecret.apiVersion override must render"
+example="${SERVICE_CHART}/ci/values-ingress-example.yaml"
+thin_render public-website --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+[[ "$(grep -c '^kind: Ingress$' "$thin_out")" -eq 2 ]] || die "public-website must render the site and /api/contact Ingresses"
+grep -q 'name: proctira-public-website-contact$' "$thin_out" || die "missing public-website /api/contact Ingress"
+[[ "$(grep -c 'nginx.ingress.kubernetes.io/limit-rpm: "30"' "$thin_out")" -eq 1 ]] \
+  || die "PRC-L216: exactly the /api/contact Ingress must carry the edge rate limit"
+grep -q 'secretName: proctira-example-tls' "$thin_out" || die "Ingress TLS secret must render"
+grep -q 'cert-manager.io/cluster-issuer: "letsencrypt-prod"' "$thin_out" || die "Ingress must name the ClusterIssuer"
+for cidr_port in '10.20.1.0/24:5432' '10.20.2.0/24:6379'; do
+  grep -q "cidr: ${cidr_port%%:*}$" "$thin_out" || die "PRC-M522: datastore egress ${cidr_port%%:*} missing"
+  grep -q "port: ${cidr_port##*:}$" "$thin_out" || die "PRC-M522: datastore egress port ${cidr_port##*:} missing"
+done
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+[[ "$(grep -c '^kind: Ingress$' "$thin_out")" -eq 1 ]] || die "web must render one Ingress from the example"
+! grep -q 'limit-rpm' "$thin_out" || die "PRC-L216: the edge rate limit is for public-website only"
+thin_render registration-portal --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+! grep -q '^kind: Ingress$' "$thin_out" || die "a service without ingress.hosts entry must not render an Ingress"
+if thin_render web --values "$example" --set-string ingress.tls.secretName= >/dev/null 2>&1; then
+  die "Ingress with TLS on and no secretName must fail rendering"
+fi
+rm -f "$thin_out"
+echo "OK thin chart production hardening (digest, preStop, gateway network, ingress, ESO v1, datastore egress)"
+
 echo "==> lint + template ${PLATFORM_CHART}"
 # PRC-L182: lint is blocking — helm lint exits non-zero only on errors
 # ([ERROR]); informational/warning findings (icon etc.) still pass.

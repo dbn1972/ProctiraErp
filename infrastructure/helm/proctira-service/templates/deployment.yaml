@@ -1,4 +1,5 @@
 {{- include "proctira-service.validateMetrics" . }}
+{{- include "proctira-service.validateLifecycle" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -60,7 +61,7 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Values.service.name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: {{ include "proctira-service.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
@@ -73,15 +74,34 @@ spec:
               value: {{ .Values.service.targetPort | quote }}
             - name: HOST
               value: "0.0.0.0"
+            {{- /* Empty values are owner/ops placeholders and are not rendered. */}}
             {{- range $key, $value := .Values.env }}
+            {{- if ne (toString $value) "" }}
             - name: {{ $key }}
               value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- /* PRC-L335: per-app non-secret defaults; .Values.env wins. */}}
+            {{- $profile := index .Values.serviceProfiles .Values.service.name | default dict }}
+            {{- range $key, $value := (get $profile "env" | default dict) }}
+            {{- if not (hasKey $.Values.env $key) }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
             {{- end }}
             {{- /* PRC-M011: gateway auth boot prerequisites (non-secret ids/URLs). */}}
             {{- if eq .Values.service.name "api-gateway" }}
             {{- $auth := .Values.gatewayAuth | default dict }}
             {{- range $name, $key := dict "KEYCLOAK_ISSUER" "keycloakIssuer" "KEYCLOAK_CLIENT_ID" "keycloakClientId" "KEYCLOAK_REALM" "keycloakRealm" "KEYCLOAK_AUDIENCE" "keycloakAudience" "KEYCLOAK_REDIRECT_URI" "keycloakRedirectUri" "NEXT_PUBLIC_WEB_URL" "webUrl" }}
             {{- with index $auth $key }}
+            - name: {{ $name }}
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- /* PRC-M524 / PRC-M012: gateway CORS + proxy trust boot prerequisites. */}}
+            {{- $net := .Values.gatewayNetwork | default dict }}
+            {{- range $name, $key := dict "CORS_ORIGINS" "corsOrigins" "TRUSTED_PROXY_CIDRS" "trustedProxyCidrs" }}
+            {{- with index $net $key }}
             - name: {{ $name }}
               value: {{ . | quote }}
             {{- end }}
@@ -108,6 +128,12 @@ spec:
             - secretRef:
                 name: {{ include "proctira-service.externalSecretTarget" . }}
             {{- end }}
+          {{- end }}
+          {{- if gt (int .Values.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ int .Values.preStopSleepSeconds }}"]
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

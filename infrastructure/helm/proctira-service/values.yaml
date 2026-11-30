@@ -7,6 +7,10 @@ image:
   # Default is non-runnable until that override and image.tag=sha-<gitsha> (or digest).
   repository: ghcr.io/owner/proctira/api-gateway
   tag: sha-pending
+  # Optional immutable digest (sha256:...). When set the container image is
+  # rendered as repository@digest and `tag` is ignored; deploy passes
+  # --set-string image.digest=<pushed digest>. Empty keeps repository:tag.
+  digest: ''
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -20,6 +24,12 @@ service:
 replicaCount: 1
 revisionHistoryLimit: 5
 terminationGracePeriodSeconds: 30
+# Graceful drain: a preStop `sleep` keeps the old pod serving while the
+# Service/ingress endpoints drop it, so a rolling update does not cut
+# in-flight requests. 0 disables the hook. Keep
+# terminationGracePeriodSeconds >= preStopSleepSeconds + 20 (the chart
+# refuses to render otherwise).
+preStopSleepSeconds: 10
 
 strategy:
   type: RollingUpdate
@@ -60,12 +70,35 @@ serviceProfiles:
     readinessPath: /health/ready
     startupPath: /health/live
     metrics: true
-  web: { healthPath: /api/health, metrics: false }
-  registration-portal: { healthPath: /api/health, metrics: false }
-  admin-console: { healthPath: /api/health, metrics: false }
-  developer-portal: { healthPath: /api/health, metrics: false }
-  install-wizard: { healthPath: /api/health, metrics: false }
-  public-website: { healthPath: /api/health, metrics: false }
+  # PRC-L335: Next.js apps keep /api/health for liveness/startup and use
+  # /api/ready (503 + missing setting names when required runtime config is
+  # absent) for readiness. `env` holds per-app non-secret defaults; a key set
+  # in .Values.env wins. The thin chart names the gateway Service
+  # proctira-api-gateway (port 80) in every namespace.
+  web:
+    healthPath: /api/health
+    readinessPath: /api/ready
+    metrics: false
+    env: { GATEWAY_URL: http://proctira-api-gateway }
+  registration-portal:
+    healthPath: /api/health
+    readinessPath: /api/ready
+    metrics: false
+    env: { GATEWAY_URL: http://proctira-api-gateway }
+  admin-console:
+    healthPath: /api/health
+    readinessPath: /api/ready
+    metrics: false
+    env:
+      GATEWAY_URL: http://proctira-api-gateway
+      AUTH_SERVICE_URL: http://proctira-api-gateway
+  developer-portal: { healthPath: /api/health, readinessPath: /api/ready, metrics: false }
+  # install-wizard is not ready in production until env.INSTALL_LOCK_FILE
+  # names a persistent path (owner/ops input).
+  install-wizard: { healthPath: /api/health, readinessPath: /api/ready, metrics: false }
+  # public-website is not ready in production until CONTACT_WEBHOOK_URL is a
+  # valid https URL (PRC-L223; owner input, treat it as a secret).
+  public-website: { healthPath: /api/health, readinessPath: /api/ready, metrics: false }
 
 livenessProbe:
   initialDelaySeconds: 15
@@ -84,7 +117,8 @@ startupProbe:
   periodSeconds: 5
   failureThreshold: 24
 
-# Plain (non-secret) env vars rendered inline.
+# Plain (non-secret) env vars rendered inline. Empty-string values are
+# placeholders and are not rendered.
 env: {}
 
 # Names of pre-existing Secrets to mount via envFrom (DATABASE_URL, JWT_SECRET...).
@@ -112,6 +146,20 @@ gatewayAuth:
   keycloakRedirectUri: ''
   # NEXT_PUBLIC_WEB_URL: web origin the gateway redirects to after sign-in
   webUrl: ''
+
+# ---------------------------------------------------------------------------
+# PRC-M524 / PRC-M012 — api-gateway network boot policy. In a deployed
+# environment the gateway refuses to boot when CORS_ORIGINS is empty or holds
+# `*`, or TRUSTED_PROXY_CIDRS is empty (apps/api-gateway/src/config.ts). Both
+# render only for service.name=api-gateway and only when non-empty.
+# ---------------------------------------------------------------------------
+gatewayNetwork:
+  # CORS_ORIGINS: comma-separated browser origins, no wildcard, e.g.
+  # https://app.<domain>,https://admin.<domain>
+  corsOrigins: ''
+  # TRUSTED_PROXY_CIDRS: comma-separated IP/CIDR list of the ingress
+  # controller pods/nodes that set X-Forwarded-For.
+  trustedProxyCidrs: ''
 
 # ---------------------------------------------------------------------------
 # Pod hardening (G-724). Images run as uid 1001 (nodejs/nextjs users) with a
@@ -185,6 +233,10 @@ networkPolicy:
   enabled: false
   ingressNamespaces: []
   egressCIDRs: []
+  # PRC-M522: private datastore egress (RDS 5432, ElastiCache 6379, Amazon MQ
+  # 5671, MSK 9094). Each entry: { name, cidr, ports: [<port>, ...] } (TCP).
+  # values-production.yaml lists the owner-input placeholders.
+  datastoreEgress: []
   extraIngress: []
   extraEgress: []
 
@@ -193,6 +245,9 @@ networkPolicy:
 # ---------------------------------------------------------------------------
 externalSecret:
   enabled: false
+  # external-secrets.io/v1 is served by ESO >= 0.16 (v1beta1 was removed in
+  # 0.17). Set external-secrets.io/v1beta1 only for an older operator.
+  apiVersion: external-secrets.io/v1
   refreshInterval: 1h
   secretStoreRef:
     name: ''
@@ -275,6 +330,11 @@ externalSecret:
       # adapter stays sandbox without the full credential set).
       - RAZORPAY_KEY_SECRET
       - RAZORPAY_WEBHOOK_SECRET
+      # MSG91 SMS and FCM push, only when the provider is configured (owner
+      # input; move them into serviceKeys for that environment).
+      - MSG91_AUTH_KEY
+      - FCM_PRIVATE_KEY
+      - FCM_CLIENT_EMAIL
     developer-portal: []
     install-wizard: []
     public-website: []
@@ -297,6 +357,36 @@ externalSecret:
     workflow: *labKeys
     notification: *labKeys
     report: *labKeys
+
+# ---------------------------------------------------------------------------
+# Ingress (off by default). The deploy path keeps it off until DNS and TLS
+# exist (owner input); ci/values-ingress-example.yaml renders it in CI. One
+# Ingress per release, host from ingress.hosts[service.name]; the release is
+# skipped when the map has no entry for the service. Annotations match the
+# platform chart (proctira-platform/values.yaml ingress.annotations).
+# ---------------------------------------------------------------------------
+ingress:
+  enabled: false
+  className: nginx
+  # cert-manager ClusterIssuer that issues ingress.tls.secretName.
+  clusterIssuer: letsencrypt-prod
+  # Map of service.name -> public host, e.g. web: app.<domain>
+  hosts: {}
+  tls:
+    enabled: true
+    secretName: ''
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: '50m'
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '60'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '60'
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+  # PRC-L216: edge throttle for the public website contact form. Rendered only
+  # for service.name=public-website, on a separate Ingress for /api/contact,
+  # as ingress-nginx per-client-IP limits. The client IP is only real when the
+  # controller sees it (externalTrafficPolicy: Local or PROXY protocol).
+  rateLimit:
+    rpm: 30
+    burstMultiplier: 5
 
 extraVolumes: []
 extraVolumeMounts: []
