@@ -90,6 +90,13 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "proctira.configmapName" . }}
+          {{- /* Graceful drain: let endpoints drop the pod before SIGTERM. */}}
+          {{- with .Values.etlWorker.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ int . }}"]
+          {{- end }}
           resources:
             {{- toYaml .Values.etlWorker.resources | nindent 12 }}
           {{- with .Values.etlWorker.livenessProbe }}

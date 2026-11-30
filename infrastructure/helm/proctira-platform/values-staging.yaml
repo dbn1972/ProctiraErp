@@ -162,3 +162,10 @@ dr:
     tag: sha-pending
   phiRetention:
     apply: false
+# Track 2 (owner input): ESO-backed secrets, same keys as production.
+secretStore:
+  enabled: false
+  provider: aws
+  aws:
+    region: ''
+    roleArn: ''

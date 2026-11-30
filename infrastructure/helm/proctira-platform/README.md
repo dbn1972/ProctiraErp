@@ -91,3 +91,24 @@ For production deployments, use one of:
 - [sealed-secrets](https://sealed-secrets.netlify.app/) — encrypted secrets in Git
 
 Set `secrets.existingSecret` to the name of your pre-created Secret resource.
+
+### External Secrets Operator switch (Track 2)
+
+Both switches are off by default, so default and `values-workers-only.yaml`
+renders do not change.
+
+| Values key | Purpose |
+| --- | --- |
+| `secretStore.enabled`, `secretStore.provider` (`aws` or `vault`) | Renders a `ClusterSecretStore` (`external-secrets.io/v1`, name `proctira-<environment>` unless `secretStore.name` is set) restricted to the release namespace, plus a token-less reader ServiceAccount `proctira-secrets-reader`. |
+| `secretStore.aws.region`, `secretStore.aws.roleArn` | AWS Secrets Manager through IRSA: the role ARN is the ServiceAccount's `eks.amazonaws.com/role-arn` annotation. No static AWS keys. |
+| `secretStore.vault.server`, `.path`, `.version`, `.auth.mountPath`, `.auth.role` | HashiCorp Vault KV (v2 by default) with Kubernetes auth bound to the reader ServiceAccount. |
+| `secrets.externalSecret.enabled`, `.remoteKey` | Renders an `ExternalSecret` that writes `secrets.existingSecret` (for example `proctira-prod-secrets`). It copies only the keys the enabled templates read (workers: `DATABASE_URL`, `RABBITMQ_URL`, `KAFKA_BROKERS`, `REDIS_URL`; DR: `BACKUP_DATABASE_URL`, `BACKUP_AGE_RECIPIENT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `PHI_RETENTION_DATABASE_URL`) plus `secrets.externalSecret.extraKeys`. |
+| `secrets.externalSecret.creationPolicy` | `Owner` (default) or `Merge` to adopt a Secret that already exists. |
+
+Every missing input (`roleArn`, `region`, `server`, `role`, `remoteKey`,
+`existingSecret`, a store) fails the render. The names and sources of every
+secret are in [`docs/operations/secrets-inventory.md`](../../../docs/operations/secrets-inventory.md);
+rotation is in [`docs/runbooks/secret-rotation.md`](../../../docs/runbooks/secret-rotation.md).
+ESO >= 0.16 is required for `external-secrets.io/v1`; set
+`secretStore.apiVersion` / `secrets.externalSecret.apiVersion` to
+`external-secrets.io/v1beta1` only for an older operator.

@@ -675,6 +675,113 @@ for env_name in production staging; do
 done
 echo "OK PRC-M599 immutable image tags (prod/staging refuse latest/appVersion/empty; sha + CI tags pass)"
 
+# prod-readiness (PR (a)) Track 2 — secrets-manager switch (off by default).
+echo "==> platform secrets manager switch (ClusterSecretStore aws|vault + ExternalSecret)"
+eso_out="$(mktemp)"
+for overlay in "" "-f ${PLATFORM_CHART}/values-workers-only.yaml"; do
+  # shellcheck disable=SC2086
+  helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+    -f "${PLATFORM_CHART}/values-production.yaml" $overlay >"$eso_out"
+  grep -Eq '^kind: (ClusterSecretStore|ExternalSecret)$' "$eso_out" \
+    && die "secretStore / secrets.externalSecret must render nothing by default"
+  [[ "$(grep -c 'command: \["sh", "-c", "sleep 10"\]' "$eso_out")" -eq 2 ]] \
+    || die "etl-worker and exam-document-worker must carry the preStop drain"
+done
+ESO_AWS=(--set secretStore.enabled=true --set-string secretStore.aws.region=ap-south-1
+  --set-string secretStore.aws.roleArn=arn:aws:iam::000000000000:role/ci-eso-reader)
+ESO_VAULT=(--set secretStore.enabled=true --set-string secretStore.provider=vault
+  --set-string secretStore.vault.server=https://vault.ci.example:8200
+  --set-string secretStore.vault.auth.role=proctira-ci)
+ESO_ES=(--set secrets.externalSecret.enabled=true
+  --set-string secrets.externalSecret.remoteKey=proctira/production/platform)
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" -f "${PLATFORM_CHART}/values-workers-only.yaml" \
+  "${ESO_AWS[@]}" "${ESO_ES[@]}" >"$eso_out"
+python3 - "$eso_out" <<'PY' || die "Track 2: aws ClusterSecretStore / ExternalSecret contract failed"
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if d]
+by_kind = {}
+for d in docs:
+    by_kind.setdefault(d["kind"], []).append(d)
+errs = []
+store = (by_kind.get("ClusterSecretStore") or [None])[0]
+es = (by_kind.get("ExternalSecret") or [None])[0]
+if not store or store["apiVersion"] != "external-secrets.io/v1":
+    errs.append("ClusterSecretStore external-secrets.io/v1 missing")
+else:
+    aws = store["spec"]["provider"].get("aws") or {}
+    if aws.get("service") != "SecretsManager" or aws.get("region") != "ap-south-1":
+        errs.append("aws provider must be SecretsManager in the configured region")
+    sa_ref = ((aws.get("auth") or {}).get("jwt") or {}).get("serviceAccountRef") or {}
+    if sa_ref != {"name": "proctira-secrets-reader", "namespace": "proctira-production"}:
+        errs.append(f"aws auth must use the reader ServiceAccount via IRSA, got {sa_ref}")
+    if store["spec"].get("conditions") != [{"namespaces": ["proctira-production"]}]:
+        errs.append("ClusterSecretStore must be restricted to the release namespace")
+sas = [d for d in by_kind.get("ServiceAccount", []) if d["metadata"]["name"] == "proctira-secrets-reader"]
+if len(sas) != 1 or sas[0]["metadata"].get("annotations", {}).get("eks.amazonaws.com/role-arn") != "arn:aws:iam::000000000000:role/ci-eso-reader":
+    errs.append("reader ServiceAccount must carry the IRSA role-arn annotation")
+elif sas[0].get("automountServiceAccountToken") is not False:
+    errs.append("reader ServiceAccount must not automount its token")
+if not es or es["apiVersion"] != "external-secrets.io/v1":
+    errs.append("ExternalSecret external-secrets.io/v1 missing")
+else:
+    spec = es["spec"]
+    if spec["target"] != {"name": "proctira-prod-secrets", "creationPolicy": "Owner"}:
+        errs.append(f"ExternalSecret must own secrets.existingSecret, got {spec['target']}")
+    if spec["secretStoreRef"] != {"name": "proctira-production", "kind": "ClusterSecretStore"}:
+        errs.append("ExternalSecret must read the rendered store")
+    keys = sorted(d["secretKey"] for d in spec["data"])
+    want = sorted(["BACKUP_AGE_RECIPIENT", "BACKUP_DATABASE_URL", "DATABASE_URL", "KAFKA_BROKERS",
+                   "PHI_RETENTION_DATABASE_URL", "RABBITMQ_URL", "REDIS_URL", "S3_ACCESS_KEY", "S3_SECRET_KEY"])
+    if keys != want:
+        errs.append(f"ExternalSecret keys must be the workers + DR allowlist {want}, got {keys}")
+    if any(d["remoteRef"] != {"key": "proctira/production/platform", "property": d["secretKey"]} for d in spec["data"]):
+        errs.append("each key must map to the same-named property of remoteKey")
+    if "dataFrom" in spec:
+        errs.append("ExternalSecret must not extract the whole provider object (dataFrom)")
+# Workloads must read the ESO target Secret.
+refs = {e["valueFrom"]["secretKeyRef"]["name"] for d in docs if d["kind"] in ("Deployment", "CronJob")
+        for c in (d["spec"].get("template") or d["spec"]["jobTemplate"]["spec"]["template"])["spec"]["containers"]
+        for e in c.get("env", []) if "secretKeyRef" in (e.get("valueFrom") or {})}
+if refs != {"proctira-prod-secrets"}:
+    errs.append(f"workloads must read proctira-prod-secrets, got {sorted(refs)}")
+for e in errs:
+    print(f"helm-template-check: {e}", file=sys.stderr)
+sys.exit(1 if errs else 0)
+PY
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" "${ESO_VAULT[@]}" "${ESO_ES[@]}" >"$eso_out"
+grep -q 'server: "https://vault.ci.example:8200"' "$eso_out" || die "vault ClusterSecretStore must render the server"
+grep -q 'role: "proctira-ci"' "$eso_out" || die "vault Kubernetes auth must render the role"
+grep -q 'version: "v2"' "$eso_out" || die "vault KV must default to v2"
+grep -q 'eks.amazonaws.com/role-arn' "$eso_out" && die "vault provider must not render an IRSA annotation"
+grep -q 'key: JWT_SECRET' "$eso_out" && die "full-platform ExternalSecret must not copy gateway keys unless listed in extraKeys"
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" "${ESO_VAULT[@]}" "${ESO_ES[@]}" \
+  --set 'secrets.externalSecret.extraKeys={JWT_SECRET}' >"$eso_out"
+grep -q 'secretKey: JWT_SECRET' "$eso_out" || die "secrets.externalSecret.extraKeys must be copied"
+expect_eso_fail() {
+  local label="$1" pattern="$2"
+  shift 2
+  if helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+    -f "${PLATFORM_CHART}/values-production.yaml" "$@" >/dev/null 2>"${eso_out}.err"; then
+    die "Track 2: ${label} must fail rendering"
+  fi
+  grep -q "$pattern" "${eso_out}.err" || die "Track 2: ${label} failed for the wrong reason: $(cat "${eso_out}.err")"
+}
+expect_eso_fail "aws store without roleArn" 'secretStore.aws.roleArn is required' \
+  --set secretStore.enabled=true --set-string secretStore.aws.region=ap-south-1
+expect_eso_fail "unknown provider" 'secretStore.provider must be aws or vault' \
+  --set secretStore.enabled=true --set-string secretStore.provider=gcp
+expect_eso_fail "ExternalSecret without a store" 'needs secretStore.enabled' "${ESO_ES[@]}"
+expect_eso_fail "ExternalSecret without remoteKey" 'remoteKey is required' \
+  "${ESO_AWS[@]}" --set secrets.externalSecret.enabled=true
+expect_eso_fail "ExternalSecret without existingSecret" 'secrets.existingSecret is required' \
+  "${ESO_AWS[@]}" "${ESO_ES[@]}" --set-string secrets.existingSecret= \
+  --set secrets.phiRetentionDatabaseUrl=postgresql://ci:ci@localhost:5432/ci
+rm -f "$eso_out" "${eso_out}.err"
+echo "OK platform secrets manager switch (aws IRSA + vault k8s auth, allowlisted keys, fail-closed inputs)"
+
 # W1-OPS-02 (B4) — etl-worker Helm probes must match Fastify handlers (/health/live, /health/ready).
 etl_deploy="$(awk '/Source: proctira-platform\/templates\/etl-worker\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$etl_deploy" ]] || die "missing etl-worker Deployment in platform render"

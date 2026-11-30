@@ -362,6 +362,24 @@ postgresql:
 # Deploy proves it via tools/scripts/assert-runtime-database-role.sh.
 secrets:
   existingSecret: proctira-prod-secrets
+  # Track 2 (owner input): set enabled + remoteKey to have ESO materialise
+  # proctira-prod-secrets from the secrets manager instead of a hand-made Secret.
+  externalSecret:
+    enabled: false
+    remoteKey: '' # e.g. proctira/production/platform
+# Track 2 (owner input): the ClusterSecretStore ESO reads. Fill in the provider
+# coordinates, then set enabled: true. Set the GitHub environment variable
+# EXTERNAL_SECRET_STORE to the rendered store name (proctira-production).
+secretStore:
+  enabled: false
+  provider: aws
+  aws:
+    region: '' # e.g. ap-south-1
+    roleArn: '' # arn:aws:iam::<ACCOUNT_ID>:role/<eso-reader-role>
+  vault:
+    server: ''
+    auth:
+      role: ''
 
 # W1-OPS-04 — production backups: encrypt at rest + documented offsite + WORM.
 # Operator must provision the S3 bucket with Object Lock enabled and place the
