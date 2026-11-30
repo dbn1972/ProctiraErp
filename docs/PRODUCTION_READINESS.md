@@ -22,7 +22,7 @@ the owner can supply (see the production-readiness report's Owner inputs checkli
 | 0.6  | Restore leaves the migrator owning the schema                                              | in repo                                                      | `pg-restore.sh` `RESTORE_AS_ROLE`, `pg-restore-migrator.live.test.ts` |
 | 0.7  | Restore drill at production-like volume                                                    | in repo; run evidence in the PR                              | `restore-drill.yml` restore-drill-volume                              |
 | 0.8  | Managed PITR (RDS/Aurora)                                                                  | owner input                                                  | `docs/operations/backup-and-pitr-policy.md`                           |
-| 0.9  | Release rehearsal (deploy, upgrade, rollback, restore) measured                            | tooling in repo; figures in `rehearsal/report.md`            | `tools/scripts/prod-rehearsal/`                                       |
+| 0.9  | Release rehearsal (deploy, upgrade, rollback, restore) measured                            | tooling in repo; figures in `rehearsal/evidence.md`            | `tools/scripts/prod-rehearsal/`                                       |
 | 0.10 | Runbooks: release, incident response, restore, DR, capacity, pooling, DPDP breach, go-live | in repo; legal approval of the DPDP procedure is owner input | `docs/runbooks/`, `docs/operations/`                                  |
 | 0.11 | Every documented command exists                                                            | in repo (CI)                                                 | `tools/scripts/check-runbook-commands.mjs`                            |
 

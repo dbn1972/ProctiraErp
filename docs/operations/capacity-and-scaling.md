@@ -1,7 +1,7 @@
 # Capacity and scaling notes
 
 **Owner:** platform / SRE. **Sources:** `infrastructure/helm/proctira-service/values-production.yaml`,
-[connection pooling](./connection-pooling.md), release rehearsal (`rehearsal/report.md`),
+[connection pooling](./connection-pooling.md), release rehearsal (`rehearsal/evidence.md`),
 load smoke (`c/load-smoke.md` in the release evidence).
 
 ## 1. What production scales today
@@ -23,15 +23,15 @@ The same values apply to every thin-chart service (api-gateway, web, registratio
 
 ## 2. Measured numbers (fill from the release rehearsal)
 
-| Measurement                                     | Value                                                    | Source                 |
-| ----------------------------------------------- | -------------------------------------------------------- | ---------------------- |
-| k6 smoke, 5 VUs × 60 s, p95 `http_req_duration` | {{K6_P95_MS}} ms                                         | R6 / `c/load-smoke.md` |
-| k6 smoke, failed checks                         | {{K6_FAILED_CHECKS}}                                     | R6                     |
-| Steady probe 10 min, error rate                 | {{R6_ERROR_RATE}}                                        | R6 probe               |
-| Upgrade N-1 → N downtime (longest failed run)   | {{R3_DOWNTIME_MS}} ms                                    | R3 probe               |
-| Rollback downtime                               | {{R4_DOWNTIME_MS}} ms                                    | R4 probe               |
-| N migrations while N-1 serves                   | {{R3_MIGRATE_MS}} ms, lock-timeout hits {{R3_LOCK_HITS}} | R3                     |
-| Restore of the production-like dump             | RTO {{R5_RTO}}, dump {{R5_DUMP_SIZE}}                    | R5                     |
+| Measurement                                     | Value                                                                  | Source                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------- | ---------------------- |
+| k6 smoke, 5 VUs × 60 s, p95 `http_req_duration` | 226.9 ms (run 1), 173.4 ms (run 2)                                     | R6 / `c/load-smoke.md` |
+| k6 smoke, failed checks                         | 0 of 312 (run 2); run 1 crossed `bulk_attendance_latency` p95 < 500 ms | R6                     |
+| Steady probe 10 min, error rate                 | 0 (8,031 requests over 11 min 9 s)                                     | R6 probe               |
+| Upgrade N-1 → N downtime (longest failed run)   | 251 ms (2 of 1,671 requests failed)                                    | R3 probe               |
+| Rollback downtime                               | 253 ms (7 of 1,470 requests failed)                                    | R4 probe               |
+| N migrations while N-1 serves                   | about 12,000 ms (320-331), lock-timeout hits 0                         | R3                     |
+| Restore of the production-like dump             | RTO 68.3 s, dump 77.1 MB                                               | R5                     |
 
 The rehearsal runs on one kind node with 2 gateway pods and small requests, so these
 numbers are a floor for correctness (no errors, no downtime), not a throughput

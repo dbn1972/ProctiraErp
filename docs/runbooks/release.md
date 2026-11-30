@@ -34,6 +34,7 @@ release ticket with the run URL.
 | 5   | Migrations in this release are expand-only or carry the contract-phase marker                                                        | PR review + `pnpm check:migration-timeouts`                                                                                                                                            |
 | 6   | Change window agreed; schools told about visible changes                                                                             | release ticket                                                                                                                                                                         |
 | 7   | On-call and the release owner are named; rollback target revision noted (`helm history proctira-api-gateway -n proctira-production`) | release ticket                                                                                                                                                                         |
+| 8   | First platform install only: the backup PVC exists before the release (`dr.backup.existingClaim`)                                    | `helm --wait` never sees a chart-created claim bind on a WaitForFirstConsumer StorageClass (EKS gp2/gp3); the rehearsal's first install timed out and `--atomic` removed it            |
 
 ## 2. Deploy (what the pipeline runs, in order)
 
@@ -90,5 +91,8 @@ keep the failed SHA out of `main` until fixed (revert PR).
 
 Before go-live and before any major upgrade, run the production rehearsal on a throwaway
 stack (`bash tools/scripts/prod-rehearsal/run.sh`, then `bash tools/scripts/prod-rehearsal/teardown.sh`).
-Measured on the go-live candidate: upgrade downtime {{R3_DOWNTIME_MS}} ms, rollback downtime
-{{R4_DOWNTIME_MS}} ms (`rehearsal/report.md`).
+Measured on 2026-11-30 (kind, N-1 `5e6d9713c9b5` → N `17217194dd96`, migrations 320-331 under
+load, 2 gateway and 2 web pods): upgrade downtime 251 ms (2 of 1,671 probe requests failed,
+never two probe ticks in a row; no failed write), rollback downtime 253 ms (`helm rollback`
+38.5 s for both releases, image-tag rollback 19.0 s; the ExternalSecret and its Secret stayed).
+Evidence: `.agents/tasks/ProctiraErp-prod-readiness-2026-11-29/rehearsal/evidence.md`.

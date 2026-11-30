@@ -461,7 +461,7 @@ for (const [p, j] of rows) {
   const probeTxt = probe ? ` downtimeMs=${probe.downtimeMs} failedTicks=${probe.failedTicks}/${probe.ticks}` : "";
   md += `| ${p} | ${j.at ?? ""} | ${fmt(rest)}${probeTxt} |\n`;
 }
-md += "\nNot covered: workers via the platform release (only the pg-backup CronJob), ingress-nginx, real ESO providers (fake store), managed PITR, offsite upload.\n";
+md += "\nNot covered: workers via the platform release (only the pg-backup CronJob), ingress-nginx, real ESO providers (fake store), managed PITR, AWS S3 offsite (MinIO with Object Lock stands in), object storage for the app (no TLS S3 endpoint).\n";
 writeFileSync(`${dir}/report.generated.md`, md);
 console.log(`${dir}/report.generated.md`);' "$REHEARSAL_DIR"
 }

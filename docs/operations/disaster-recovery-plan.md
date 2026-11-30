@@ -7,9 +7,9 @@ and are not redefined here. **Procedures:** [restore runbook](../runbooks/restor
 [backup and PITR policy](./backup-and-pitr-policy.md).
 
 Every scenario starts by opening an incident (SEV1 unless stated) and naming an incident
-commander. Measured restore figures from the release rehearsal: RTO {{R5_RTO}}, RPO
-{{R5_RPO}} on a production-like dump of {{R5_DUMP_SIZE}}; t08 measured 23.0 s / 24.1 s on a
-~5 MB dump.
+commander. Measured restore figures from the release rehearsal (2026-11-30): RTO 68.3 s, RPO
+79.3 s on a production-like dump of 77.1 MB (Keycloak sign-in back after 95.5 s in the
+single-node posture); t08 measured 23.0 s / 24.1 s on a ~5 MB dump.
 
 ## Scenario 1 — Database loss (primary destroyed or corrupted)
 
@@ -28,6 +28,8 @@ commander. Measured restore figures from the release rehearsal: RTO {{R5_RTO}}, 
    provision an empty Postgres with the bootstrap roles (`bash tools/scripts/bootstrap-db-roles.sh`).
 4. Restore as the migrator: `RESTORE_AS_ROLE=proctira RESTORE_CONFIRM_DB=proctira bash tools/scripts/pg-restore.sh <artifact>`,
    then `bash tools/scripts/run-target-database-migrations.sh` (must PASS as a no-op).
+   Single-node posture: also restore the `keycloak` database and recreate `proctira_backup`
+   (`docs/runbooks/restore.md` §5b).
 5. Point the runtime secret at the new database, scale back up, verify (§Verification).
 6. Announce the data-loss window (dump time → incident start); reconcile from
    `audit_log_entries` where possible.
@@ -111,5 +113,5 @@ commander. Measured restore figures from the release rehearsal: RTO {{R5_RTO}}, 
 | --------------------------------------------------------- | ------------------------------------- | ------------------------------------ |
 | `restore-drill.yml` (demo data)                           | weekly                                | workflow artifact `restore-drill`    |
 | `restore-drill.yml` `restore-drill-volume`                | weekly                                | artifact with timings and row parity |
-| Release rehearsal (`tools/scripts/prod-rehearsal/run.sh`) | before go-live and each major upgrade | `rehearsal/report.md`                |
+| Release rehearsal (`tools/scripts/prod-rehearsal/run.sh`) | before go-live and each major upgrade | `rehearsal/evidence.md`              |
 | Tabletop for Scenario 4 + breach notice                   | twice a year                          | postmortem-style notes               |

@@ -28,8 +28,11 @@ encryption, the offsite URI, Object Lock, or the 35-day floor.
   (≤ 24 h, or since the last deploy), RTO is the restore time of one dump at the
   production data size. The release rehearsal measures both on a production-like
   dataset (5 tenants, about 1.8 M attendance rows):
-  RTO **{{R5_RTO}}**, RPO **{{R5_RPO}}** (dump {{R5_DUMP_SIZE}}, restore step
-  {{R5_RESTORE_MS}}); see `rehearsal/report.md` in the release evidence.
+  RTO **68.3 s**, RPO **79.3 s** (77.1 MB age dump, restore step 62.6 s including grants
+  and the no-op migration check; the RPO is the 60 s of writes the drill made after the dump
+  plus the 19 s dump). See `.agents/tasks/ProctiraErp-prod-readiness-2026-11-29/rehearsal/evidence.md`.
+- **Keycloak (single-node posture):** its database shares the Postgres, so it needs its
+  own `pg-backup.sh` artifact on the same schedule (`docs/runbooks/restore.md` §5b).
 - **With managed PITR:** RPO ≤ 5 min and RTO ≤ 15 min per `BACKUP_RESTORE.md` §2.3,
   only once the owner enables RDS/Aurora PITR. Logical dumps stay on as the
   second, provider-independent copy.

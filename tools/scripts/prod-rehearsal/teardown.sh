@@ -39,7 +39,8 @@ done
 git -C "$REPO_ROOT" worktree prune
 
 docker images --format '{{.Repository}}:{{.Tag}}' \
-  | grep -E '(:prodrehearsal-[0-9a-f]{12}|^localhost/proctira-rehearsal/.*:sha-[0-9a-f]{40})$' | xargs -r docker rmi >/dev/null
+  | { grep -E '(:prodrehearsal-[0-9a-f]{12}|^localhost/proctira-rehearsal/.*:sha-[0-9a-f]{40})$' || true; } \
+  | xargs -r docker rmi >/dev/null
 rm -rf "${SECRETS_DIR}" "${REHEARSAL_DIR}/backups" "${REHEARSAL_DIR}/bin"
 
 left="$(docker ps -a --filter "name=${PR_PROJECT}" --format '{{.Names}}' | wc -l | tr -d ' ')"
@@ -50,8 +51,16 @@ for ((p = PR_PORT_MIN; p <= PR_PORT_MAX; p++)); do
 done
 protected_now="$(docker ps --format '{{.Names}}' | grep -cE "$PR_PROTECTED_RE" || true)"
 protected_r0="$(cat "${REHEARSAL_DIR}/protected-count-r0.txt" 2>/dev/null || echo unknown)"
-pr_record R8 "{\"at\":\"$(pr_utc)\",\"containersLeft\":${left},\"portsBusy\":\"${busy[*]:-}\",\"protectedR0\":\"${protected_r0}\",\"protectedNow\":${protected_now},\"secretsDeleted\":$([[ -d "$SECRETS_DIR" ]] && echo false || echo true)}"
+# Other workflows start and stop their own protected stacks (aitest-*, uatenv-*)
+# on this shared host, so a count change is reported by name, not fatal: the
+# rehearsal only ever addresses proctira-prodrehearsal-* (pr_compose -p,
+# pr_assert_target_container).
+docker ps --format '{{.Names}}' | grep -E "$PR_PROTECTED_RE" | sort >"${REHEARSAL_DIR}/protected-r8.txt" || true
+protected_gone="$(comm -23 "${REHEARSAL_DIR}/protected-r0.txt" "${REHEARSAL_DIR}/protected-r8.txt" 2>/dev/null | paste -sd, - || true)"
+protected_new="$(comm -13 "${REHEARSAL_DIR}/protected-r0.txt" "${REHEARSAL_DIR}/protected-r8.txt" 2>/dev/null | paste -sd, - || true)"
+pr_record R8 "{\"at\":\"$(pr_utc)\",\"containersLeft\":${left},\"portsBusy\":\"${busy[*]:-}\",\"protectedR0\":\"${protected_r0}\",\"protectedNow\":${protected_now},\"protectedGone\":\"${protected_gone}\",\"protectedNew\":\"${protected_new}\",\"secretsDeleted\":$([[ -d "$SECRETS_DIR" ]] && echo false || echo true)}"
 [[ "$left" == 0 && ${#busy[@]} -eq 0 ]] || pr_die "teardown incomplete: containers=${left} ports=${busy[*]:-}"
-[[ "$protected_r0" == unknown || "$protected_now" == "$protected_r0" ]] \
-  || pr_die "protected container count changed: R0=${protected_r0} now=${protected_now}"
+if [[ "$protected_r0" != unknown && "$protected_now" != "$protected_r0" ]]; then
+  pr_log "WARNING: protected containers changed since R0 (R0=${protected_r0} now=${protected_now}); gone: ${protected_gone:-none}; new: ${protected_new:-none}. Check their owners' workflows."
+fi
 pr_log "teardown complete"
