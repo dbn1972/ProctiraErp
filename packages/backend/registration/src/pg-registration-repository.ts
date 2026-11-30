@@ -303,7 +303,7 @@ export class PgRegistrationRepository implements RegistrationRepository {
         const registration = mapApplication(prior.rows[0] as Record<string, unknown>);
         return registration.submissionPayloadHash === entity.submissionPayloadHash
           ? { outcome: 'replayed', registration }
-          : { outcome: 'payload_conflict' };
+          : { outcome: 'payload_conflict', registration };
       }
 
       // PRC-M568: lock only the institution row. `admission_form_configurations` is
@@ -401,7 +401,7 @@ export class PgRegistrationRepository implements RegistrationRepository {
       const registration = mapApplication(raced.rows[0] as Record<string, unknown>);
       return registration.submissionPayloadHash === entity.submissionPayloadHash
         ? { outcome: 'replayed', registration }
-        : { outcome: 'payload_conflict' };
+        : { outcome: 'payload_conflict', registration };
     });
   }
 

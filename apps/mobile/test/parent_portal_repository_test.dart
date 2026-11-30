@@ -178,6 +178,16 @@ void main() {
       expect(call.queryParameters['scope'], isNot('staff'));
       expect(call.data, isNull);
     }
+    // PRC-L211: each list asks the server for the selected child only.
+    expect(adapter.calls, hasLength(3));
+    expect(adapter.calls.map((RequestOptions call) => call.path), <String>[
+      '/api/v1/parent-portal/messages/threads',
+      '/api/v1/parent-portal/consents',
+      '/api/v1/parent-portal/fees/invoices',
+    ]);
+    for (final RequestOptions call in adapter.calls) {
+      expect(call.queryParameters, <String, dynamic>{'studentId': 'stu-1'});
+    }
   });
 
   test('empty data is an empty child list', () async {

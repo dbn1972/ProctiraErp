@@ -3,6 +3,7 @@
  *
  * POST/GET    /examinations/:id/sessions
  * DELETE      /examinations/:id/sessions/:sessionId
+ * GET         /examinations/:id/invigilators  (all sessions, PRC-L236)
  * POST/GET    /examinations/:id/sessions/:sessionId/invigilators
  * DELETE      /examinations/:id/sessions/:sessionId/invigilators/:allocationId
  * GET/POST    /examinations/:id/seating  (POST generate)
@@ -200,6 +201,32 @@ export async function registerExamOpsRoutes(
       try {
         await examOpsService.deleteSession(tenantId, params.data.id, params.data.sessionId);
         return reply.status(204).send();
+      } catch (error) {
+        return sendError(reply, error);
+      }
+    },
+  );
+
+  // PRC-L236: all allocations for the examination, so the ops page needs one read, not one per session.
+  fastify.get(
+    `${prefix}/:id/invigilators`,
+    async (request: FastifyRequest<{ Params: ExaminationIdParams }>, reply: FastifyReply) => {
+      const params = validate(ExaminationIdParamsSchema, request.params);
+      if (!params.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid examination ID',
+          statusCode: 400,
+          errors: params.errors,
+        });
+      }
+      const tenantId = tenantOf(request);
+      if (!tenantId) return tenantRequired(reply);
+      try {
+        const rows = await examOpsService.listExaminationInvigilators(tenantId, params.data.id);
+        return reply.status(200).send({
+          data: rows.map((row) => ({ ...row, allocatedAt: iso(row.allocatedAt) })),
+        });
       } catch (error) {
         return sendError(reply, error);
       }

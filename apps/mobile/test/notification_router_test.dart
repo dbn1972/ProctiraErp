@@ -3,14 +3,35 @@ import 'package:proctira_mobile/core/notifications/notification_router.dart';
 
 void main() {
   group('NotificationRouter.routeForPayload', () {
-    test('ATTENDANCE_THRESHOLD maps to /attendance/reports', () {
-      expect(
-        routeForPayload(<String, dynamic>{
-          'type': 'ATTENDANCE_THRESHOLD',
-          'entityId': 'ent-1',
-        }),
-        '/attendance/reports',
-      );
+    test(
+      'ATTENDANCE_THRESHOLD maps to the student attendance summary (PRC-L006)',
+      () {
+        expect(
+          routeForPayload(<String, dynamic>{
+            'type': 'ATTENDANCE_THRESHOLD',
+            'entityId': 'ent-1',
+          }),
+          '/attendance/reports?studentId=ent-1',
+        );
+        expect(
+          routeForPayload(<String, dynamic>{'type': 'ATTENDANCE_THRESHOLD'}),
+          '/attendance/reports',
+        );
+        expect(
+          routeForPayload(<String, dynamic>{
+            'type': 'ATTENDANCE_THRESHOLD',
+            'entityId': '../admin?x=1',
+          }),
+          '/attendance/reports',
+        );
+      },
+    );
+
+    test('safeStudentId keeps valid ids and drops unsafe ones (PRC-L006)', () {
+      expect(NotificationRouter.safeStudentId('ent-1'), 'ent-1');
+      expect(NotificationRouter.safeStudentId(null), isNull);
+      expect(NotificationRouter.safeStudentId('a/b'), isNull);
+      expect(NotificationRouter.safeStudentId(''), isNull);
     });
 
     test('WORKFLOW_APPROVAL maps to /notifications', () {
@@ -35,9 +56,7 @@ void main() {
 
     test('REPORT_READY without entityId maps to /reports', () {
       expect(
-        routeForPayload(<String, dynamic>{
-          'type': 'REPORT_READY',
-        }),
+        routeForPayload(<String, dynamic>{'type': 'REPORT_READY'}),
         '/reports',
       );
     });
@@ -54,29 +73,27 @@ void main() {
 
     test('STUDENT_TRANSFER without entityId maps to /students', () {
       expect(
-        routeForPayload(<String, dynamic>{
-          'type': 'STUDENT_TRANSFER',
-        }),
+        routeForPayload(<String, dynamic>{'type': 'STUDENT_TRANSFER'}),
         '/students',
       );
     });
 
-    test('INSTITUTION_UPDATE with entityId maps to /institutions/:entityId',
-        () {
-      expect(
-        routeForPayload(<String, dynamic>{
-          'type': 'INSTITUTION_UPDATE',
-          'entityId': 'inst-1',
-        }),
-        '/institutions/inst-1',
-      );
-    });
+    test(
+      'INSTITUTION_UPDATE with entityId maps to /institutions/:entityId',
+      () {
+        expect(
+          routeForPayload(<String, dynamic>{
+            'type': 'INSTITUTION_UPDATE',
+            'entityId': 'inst-1',
+          }),
+          '/institutions/inst-1',
+        );
+      },
+    );
 
     test('INSTITUTION_UPDATE without entityId maps to /institutions', () {
       expect(
-        routeForPayload(<String, dynamic>{
-          'type': 'INSTITUTION_UPDATE',
-        }),
+        routeForPayload(<String, dynamic>{'type': 'INSTITUTION_UPDATE'}),
         '/institutions',
       );
     });
@@ -107,10 +124,7 @@ void main() {
     });
 
     test('non-string type falls back to /notifications', () {
-      expect(
-        routeForPayload(<String, dynamic>{'type': 42}),
-        '/notifications',
-      );
+      expect(routeForPayload(<String, dynamic>{'type': 42}), '/notifications');
     });
 
     test('NotificationRouter.routeFor is consistent with the helper', () {

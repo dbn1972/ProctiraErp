@@ -6,6 +6,7 @@ export type {
   FormSection,
   FormFieldSchema,
   FieldType,
+  InputFieldType,
   FieldOption,
   ValidationRule,
   CustomValidator,

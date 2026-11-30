@@ -7,5 +7,6 @@ export type {
   ImportColumnMapping,
   ImportStep,
   ImportResult,
+  ImportConfirmContext,
   BulkImportLabels,
 } from './types';
