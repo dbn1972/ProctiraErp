@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Link the UAT portal users to Sunrise records so the parent and student portals show data.
+# Link the UAT portal users and the UAT teacher to Sunrise records, so the parent and student
+# portals show data and uat-teacher can mark attendance for its classes.
 #   uatenv-link-portal-users.sh
 # The gateway creates a local user id for a Keycloak user on that user's first login, so this
-#   1. signs uat-parent and uat-student in once through the gateway password route
+#   1. signs uat-parent, uat-student and uat-teacher in once through the gateway password route
 #      (POST /api/v1/auth/password; credentials read in-process from uat-users.tsv, never on argv);
 #   2. reads their local user ids from control_plane_documents (auth.keycloak_users);
 #   3. as the migrator, with app.tenant_id bound to Sunrise, adds uat-parent to the student's
 #      custody household and an active parent_child_links row (uat-parent ->
 #      UATENV_PORTAL_STUDENT_ID), and sets that student's custom_data.user_id to the
-#      uat-student local id (the PRC-H075 self-binding the student portal reads).
-# Idempotent. Run after the apps are healthy (deploy apps stage, reset-data).
+#      uat-student local id (the PRC-H075 self-binding the student portal reads);
+#   4. UATENV-D39: sets staff.user_id of the UAT teacher staff row (UAT-only seed,
+#      uatenv-detail-records.sql) to the uat-teacher local id, then checks the PRC-M172
+#      predicate: that row holds an ACTIVE, current assignment for at least one class.
+# Idempotent. Run after the apps are healthy (deploy apps stage, reset-data) and after the
+# UAT seed (uatenv-seed.sh or uatenv-seed-detail-records.sh).
 set -euo pipefail
 # shellcheck source=uatenv-lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/uatenv-lib.sh"
@@ -20,11 +25,11 @@ GATEWAY="${UATENV_GATEWAY_DIRECT:-http://127.0.0.1:29030}"
 USERS_FILE="$UATENV_SEC/uat-users.tsv"
 [[ -r "$USERS_FILE" ]] || uatenv_die "missing $USERS_FILE (run the keycloak stage first)"
 
-uatenv_log "provisioning local identities for uat-parent and uat-student (gateway password login)"
+uatenv_log "provisioning local identities for uat-parent, uat-student and uat-teacher (gateway password login)"
 USERS_FILE="$USERS_FILE" GATEWAY="$GATEWAY" python3 - <<'PY'
 import csv, json, os, sys, urllib.request, urllib.error
 rows = list(csv.DictReader(open(os.environ["USERS_FILE"]), delimiter="\t"))
-for prefix in ("uat-parent@", "uat-student@"):
+for prefix in ("uat-parent@", "uat-student@", "uat-teacher@"):
     row = next((r for r in rows if r["username"].startswith(prefix)), None)
     if row is None:
         sys.exit(f"{prefix} user missing from uat-users.tsv")
@@ -51,11 +56,12 @@ SELECT split_part(id, ':', 2) AS email, data->>'id' AS user_id
   FROM control_plane_documents
  WHERE collection = 'auth.keycloak_users'
    AND tenant_id::text = :'tenant_id'
-   AND split_part(id, ':', 2) IN ('uat-parent@proctira-uat.test', 'uat-student@proctira-uat.test');
+   AND split_part(id, ':', 2) IN ('uat-parent@proctira-uat.test', 'uat-student@proctira-uat.test',
+                                  'uat-teacher@proctira-uat.test');
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM uatenv_portal_ids WHERE user_id IS NOT NULL) <> 2 THEN
-    RAISE EXCEPTION 'uat-parent / uat-student local identities not found';
+  IF (SELECT count(*) FROM uatenv_portal_ids WHERE user_id IS NOT NULL) <> 3 THEN
+    RAISE EXCEPTION 'uat-parent / uat-student / uat-teacher local identities not found';
   END IF;
 END $$;
 -- The parent portal serves a link only when the parent is an active member of a household
@@ -92,6 +98,45 @@ SELECT 'parent links: ' || count(*) FROM parent_child_links l JOIN uatenv_portal
     ON p.user_id = l.parent_user_id WHERE l.status = 'active';
 SELECT 'student self-binding rows: ' || count(*) FROM students s JOIN uatenv_portal_ids p
     ON s.custom_data->>'user_id' = p.user_id WHERE s.tenant_id = :'tenant_id'::uuid;
+-- UATENV-D39: PRC-M172 matches the caller's local user id against staff.user_id (one staff row
+-- per user per tenant, uq_staff_user_id_per_tenant). Link uat-teacher to the UAT teacher row
+-- only (fixed id 00000d390001 from uatenv-detail-records.sql); a different staff row already
+-- holding that id is reported, never repointed.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM staff WHERE id = '00000000-0000-4000-8000-00000d390001'
+                    AND deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'UAT teacher staff row missing: run uatenv-seed-detail-records.sh first';
+  END IF;
+END $$;
+UPDATE staff s
+   SET user_id = p.user_id::uuid, updated_at = now()
+  FROM uatenv_portal_ids p
+ WHERE p.email = 'uat-teacher@proctira-uat.test'
+   AND s.tenant_id = :'tenant_id'::uuid AND s.id = '00000000-0000-4000-8000-00000d390001'
+   AND s.user_id IS DISTINCT FROM p.user_id::uuid
+   AND NOT EXISTS (SELECT 1 FROM staff o WHERE o.tenant_id = s.tenant_id
+                      AND o.user_id = p.user_id::uuid AND o.id <> s.id);
+DO $$
+DECLARE
+  classes int;
+BEGIN
+  SELECT count(DISTINCT a.class_id) INTO classes
+    FROM uatenv_portal_ids p
+    JOIN staff s ON s.user_id = p.user_id::uuid AND s.deleted_at IS NULL
+    JOIN staff_assignments a ON a.staff_id = s.id AND a.tenant_id = s.tenant_id
+   WHERE p.email = 'uat-teacher@proctira-uat.test'
+     AND s.tenant_id = current_setting('app.tenant_id')::uuid
+     AND s.id = '00000000-0000-4000-8000-00000d390001'
+     AND a.status = 'ACTIVE' AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE)
+     AND a.class_id IS NOT NULL;
+  IF classes = 0 THEN
+    RAISE EXCEPTION 'uat-teacher has no ACTIVE class assignment through the UAT teacher staff row (another staff row may hold its user id)';
+  END IF;
+  RAISE NOTICE 'uat-teacher linked: ACTIVE class assignments=%', classes;
+END $$;
+SELECT 'teacher staff links: ' || count(*) FROM staff s JOIN uatenv_portal_ids p
+    ON s.user_id = p.user_id::uuid WHERE p.email = 'uat-teacher@proctira-uat.test';
 COMMIT;
 SQL
-uatenv_log "portal users linked to student $STUDENT_ID"
+uatenv_log "portal users linked to student $STUDENT_ID; uat-teacher linked to the UAT teacher staff row"
