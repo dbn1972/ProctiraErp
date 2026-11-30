@@ -5,14 +5,6 @@
       "finding": "AIT-T03-002",
       "match": "^Replace\\(month#\\d+\\): \\[23505 staff_payroll_runs_posted_once_uidx\\] "
     },
-    "prop:grades:entry-grade-matches-scale@supplied-letter": {
-      "finding": "AIT-T03-003",
-      "match": "^entry \\S+: letter '([^']*)' with score [^;]+; scale band [^;]+; scale labels [^;]+; supplied '\\1'$"
-    },
-    "prop:grades:gpa-matches-scale@letter-first": {
-      "finding": "AIT-T03-003",
-      "match": "^ComputeGpa\\(student#\\d+\\): GPA \\S+ over (\\d+) course\\(s\\) .*; expected \\S+ over \\1 approved on the scale .*; letter-first GPA \\S+ \\(service equals it\\)$"
-    },
     "prop:promotion:no-unexpected-error:Rollover@enrolled-requires-class": {
       "finding": "AIT-T03-004",
       "match": "^Rollover\\(real\\): \\[23514 enrollments_enrolled_requires_class\\] "

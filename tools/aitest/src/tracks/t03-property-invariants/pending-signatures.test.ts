@@ -42,30 +42,6 @@ describe('t03 pending signatures', () => {
     expect(keyOf('payroll', inv, 'Replace(month#5): TypeError: x is undefined')).toBe(inv);
   });
 
-  it('AIT-T03-003: a stored letter equal to the supplied one, and letter-first GPA', () => {
-    const entry = (letter: string, supplied: string) =>
-      `entry 2a97210c: letter '${letter}' with score 0; scale band G3; scale labels G3/G2/G1; supplied ${supplied}`;
-    expect(keyOf('grades', 'entry-grade-matches-scale', entry('G2', "'G2'"))).toBe(
-      'entry-grade-matches-scale@supplied-letter',
-    );
-    // A letter the service derived (none supplied) or changed is another defect.
-    expect(keyOf('grades', 'entry-grade-matches-scale', entry('G2', 'none'))).toBe(
-      'entry-grade-matches-scale',
-    );
-    expect(keyOf('grades', 'entry-grade-matches-scale', entry('G2', "'G1'"))).toBe(
-      'entry-grade-matches-scale',
-    );
-    const gpa = (courses: number, approved: number, same: string) =>
-      `ComputeGpa(student#10): GPA 2 over ${courses} course(s) [["SUBJ-0",0,"G2",2]]; expected 1 over ${approved} approved on the scale ${SCALE}; letter-first GPA 2 (service ${same} it)`;
-    expect(keyOf('grades', 'gpa-matches-scale', gpa(1, 1, 'equals'))).toBe(
-      'gpa-matches-scale@letter-first',
-    );
-    expect(keyOf('grades', 'gpa-matches-scale', gpa(1, 1, 'differs from'))).toBe(
-      'gpa-matches-scale',
-    );
-    expect(keyOf('grades', 'gpa-matches-scale', gpa(2, 1, 'equals'))).toBe('gpa-matches-scale');
-  });
-
   it('AIT-T03-004: Rollover hits enrollments_enrolled_requires_class', () => {
     const inv = 'no-unexpected-error:Rollover';
     expect(
