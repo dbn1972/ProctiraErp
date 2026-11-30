@@ -1,0 +1,8 @@
+[
+  { "name": "postgres", "listen": "0.0.0.0:15432", "upstream": "postgres:5432", "enabled": true },
+  { "name": "redis", "listen": "0.0.0.0:16379", "upstream": "redis:6379", "enabled": true },
+  { "name": "kafka", "listen": "0.0.0.0:19092", "upstream": "kafka:9092", "enabled": true },
+  { "name": "rabbitmq", "listen": "0.0.0.0:25672", "upstream": "rabbitmq:5672", "enabled": true },
+  { "name": "minio", "listen": "0.0.0.0:19000", "upstream": "minio:9000", "enabled": true },
+  { "name": "keycloak", "listen": "0.0.0.0:18080", "upstream": "keycloak:8080", "enabled": true }
+]
