@@ -1,9 +1,4 @@
 {
   "$comment": "Known defects found by t03 (program findings register P/t03-property-invariants/findings.csv). Each entry is a signature case prop:<domain>:<invariant>@<name> whose match regex is tested against the violation detail: only matching violations are reported pending-fix here, and any other violation of the same invariant is recorded under prop:<domain>:<invariant> and fails. Plain (whole-invariant) entries are rejected by signaturesFor in core.ts. Restore: apply P/t03-property-invariants/patches/<finding>.patch after the fix merges.",
-  "cases": {
-    "prop:payroll:no-unexpected-error:Replace@posted-once-uidx": {
-      "finding": "AIT-T03-002",
-      "match": "^Replace\\(month#\\d+\\): \\[23505 staff_payroll_runs_posted_once_uidx\\] "
-    }
-  }
+  "cases": {}
 }

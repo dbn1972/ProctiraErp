@@ -16,29 +16,39 @@ function keyOf(domain: Domain, invariant: string, detail: string): string {
   return new ViolationLog(new Set([invariant]), null, sigs).keyFor(invariant, detail);
 }
 
-const SCALE = '[["G3",0,0.99,1],["G2",1,1,2],["G1",1.01,100,3]]';
-
 describe('t03 pending signatures', () => {
   it('every pending entry is a signature case', () => {
-    expect(pending.size).toBeGreaterThan(0);
     for (const d of ['fees', 'payroll', 'grades', 'promotion'] as const) {
       expect(() => signaturesFor(d, pending, matchers)).not.toThrow();
     }
     expect([...pending.keys()].every((k) => matchers.has(k))).toBe(true);
   });
 
-  it('AIT-T03-002: payroll Replace hits staff_payroll_runs_posted_once_uidx', () => {
-    const inv = 'no-unexpected-error:Replace';
-    expect(
-      keyOf(
+  it('restored findings (AIT-T03-001..004) are real failures again, not pending-fix', () => {
+    expect(pending.size).toBe(0);
+    for (const [domain, invariant, detail] of [
+      [
+        'fees',
+        'ar-equals-outstanding',
+        'INV-1 (structure, status void, face 1, paid 0, refunded 0, reversed netting 1): AR 1, expected 0 (void invoice owes nothing)',
+      ],
+      [
         'payroll',
-        inv,
-        'Replace(month#5): [23505 staff_payroll_runs_posted_once_uidx] duplicate key value violates unique constraint "staff_payroll_runs_posted_once_uidx"',
-      ),
-    ).toBe(`${inv}@posted-once-uidx`);
-    expect(
-      keyOf('payroll', inv, 'Replace(month#5): [23505 staff_payroll_other_uidx] duplicate key'),
-    ).toBe(inv);
-    expect(keyOf('payroll', inv, 'Replace(month#5): TypeError: x is undefined')).toBe(inv);
+        'no-unexpected-error:Replace',
+        'Replace(month#5): [23505 staff_payroll_runs_posted_once_uidx] duplicate key',
+      ],
+      [
+        'grades',
+        'entry-grade-matches-scale',
+        "entry 2a97210c: letter 'G2' with score 0; scale band G3; scale labels G3/G2/G1; supplied 'G2'",
+      ],
+      [
+        'promotion',
+        'no-unexpected-error:Rollover',
+        'Rollover(real): [23514 enrollments_enrolled_requires_class] ',
+      ],
+    ] as const) {
+      expect(keyOf(domain, invariant, detail)).toBe(invariant);
+    }
   });
 });
