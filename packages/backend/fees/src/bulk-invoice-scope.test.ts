@@ -56,6 +56,31 @@ describe('bulk invoice scope (PRC-M086)', () => {
     expect(again).toMatchObject({ toCreateCount: 0, skippedCount: 2 });
   });
 
+  it('AIT-T06-003: the roster of a structure with an academic period is that period only', async () => {
+    const PERIOD = '00000000-0000-4000-8000-0000000000a2';
+    const GRADE = '00000000-0000-4000-8000-0000000000a6';
+    repository.seedClassRoster(TENANT, { gradeId: GRADE }, [S1, S2, S3]); // every year
+    repository.seedClassRoster(TENANT, { gradeId: GRADE, academicPeriodId: PERIOD }, [S3]);
+    const spy = vi.spyOn(repository, 'listStudentIdsForScope');
+    const structure = await service.createFeeStructure(TENANT, 'staff', {
+      name: 'Tuition 2027-28',
+      category: 'tuition',
+      amountCents: 2_500,
+      academicPeriodId: PERIOD,
+      gradeId: GRADE,
+    });
+    const preview = await service.previewBulkInvoice(TENANT, {
+      structureId: structure.id,
+      gradeId: GRADE,
+    });
+    expect(spy).toHaveBeenCalledWith(TENANT, expect.objectContaining({ academicPeriodId: PERIOD }));
+    expect(preview).toMatchObject({ studentCount: 1, toCreateCount: 1, totalAmountCents: 2_500 });
+    const res = await service.bulkInvoiceClass(TENANT, 'staff', {
+      structureId: structure.id,
+      gradeId: GRADE,
+    });
+    expect(res.created.map((i) => i.studentId)).toEqual([S3]);
+  });
   it('rolls back the whole batch when one invoice fails', async () => {
     const original = repository.createInvoice.bind(repository);
     let calls = 0;

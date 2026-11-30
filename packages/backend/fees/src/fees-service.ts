@@ -1108,7 +1108,12 @@ export class FeesService {
     const roster =
       fromInput.length > 0
         ? fromInput
-        : await repo.listStudentIdsForScope(tenantId, { classId, gradeId });
+        : await repo.listStudentIdsForScope(tenantId, {
+            classId,
+            gradeId,
+            // AIT-T06-003: bill only the structure's year when it names one.
+            academicPeriodId: structure.academicPeriodId ?? null,
+          });
     const unique = [...new Set(roster)];
     return { structure, classId, gradeId, studentIds: unique };
   }

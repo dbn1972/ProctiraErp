@@ -788,18 +788,20 @@ export class PgFeesRepository implements FeesRepository {
 
   async listStudentIdsForScope(
     tenantId: string,
-    scope: { classId?: string | null; gradeId?: string | null },
+    scope: { classId?: string | null; gradeId?: string | null; academicPeriodId?: string | null },
   ): Promise<string[]> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       // PRC-M250: a roster query error is a server error, never "no students".
+      // AIT-T06-003: scoped to the structure's academic period when it has one.
       const result = await client.query(
         `SELECT student_id FROM enrollments
          WHERE tenant_id = $1
            AND status::text IN ('ENROLLED', 'enrolled')
            AND ($2::uuid IS NULL OR class_id = $2)
-           AND ($3::uuid IS NULL OR grade_id = $3)`,
-        [tenantId, scope.classId ?? null, scope.gradeId ?? null],
+           AND ($3::uuid IS NULL OR grade_id = $3)
+           AND ($4::uuid IS NULL OR academic_period_id = $4)`,
+        [tenantId, scope.classId ?? null, scope.gradeId ?? null, scope.academicPeriodId ?? null],
       );
       return result.rows.map((row) => String((row as { student_id: string }).student_id));
     });
