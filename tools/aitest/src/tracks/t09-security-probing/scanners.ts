@@ -1,0 +1,202 @@
+/**
+ * t09 scanners (node suite, profile none): secret scanning (gitleaks) and the
+ * dependency CVE audit (pnpm audit, via the repo's audit-gate policy).
+ *
+ * Run by `aitest run t09-security-scanners`, which sets AITEST_OUT_DIR. No
+ * stack is needed. Secrets are reported by file and rule only — never the
+ * value (CONVENTIONS / plan §6).
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { FindingsWriter, repoRootFromHere, ResultsRecorder } from '../../foundation/index.js';
+
+const GITLEAKS_IMAGE = 'zricethezav/gitleaks:v8.21.2';
+
+interface GitleaksFinding {
+  RuleID?: string;
+  File?: string;
+  StartLine?: number;
+  Description?: string;
+}
+
+function runGitleaks(repoRoot: string): {
+  findings: GitleaksFinding[];
+  ran: boolean;
+  note: string;
+} {
+  const reportDir = mkdtempSync(join(tmpdir(), 'aitt09-gitleaks-'));
+  const report = join(reportDir, 'report.json');
+  const args = [
+    'run',
+    '--rm',
+    '-v',
+    `${repoRoot}:/repo:ro`,
+    '-v',
+    `${reportDir}:/out`,
+    GITLEAKS_IMAGE,
+    'detect',
+    '--no-git',
+    '--source',
+    '/repo',
+    '--report-format',
+    'json',
+    '--report-path',
+    '/out/report.json',
+    '--redact',
+  ];
+  if (existsSync(join(repoRoot, '.gitleaks.toml'))) {
+    args.push('--config', '/repo/.gitleaks.toml');
+  }
+  const res = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (res.error)
+    return { findings: [], ran: false, note: `docker unavailable: ${res.error.message}` };
+  if (!existsSync(report)) {
+    return { findings: [], ran: res.status === 0, note: `no report (exit ${String(res.status)})` };
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(report, 'utf8')) as GitleaksFinding[];
+    return {
+      findings: Array.isArray(parsed) ? parsed : [],
+      ran: true,
+      note: `exit ${String(res.status)}`,
+    };
+  } catch (e) {
+    return { findings: [], ran: true, note: `report parse error: ${(e as Error).message}` };
+  }
+}
+
+interface AuditRecord {
+  ghsa?: string;
+  module?: string;
+  severity?: string;
+  title?: string;
+}
+
+async function runAudit(
+  repoRoot: string,
+): Promise<{
+  blocking: AuditRecord[];
+  waived: AuditRecord[];
+  belowThreshold: AuditRecord[];
+  ran: boolean;
+  note: string;
+}> {
+  const res = spawnSync('pnpm', ['audit', '--prod', '--json'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const stdout = (res.stdout ?? '').trim();
+  if (!stdout) {
+    return {
+      blocking: [],
+      waived: [],
+      belowThreshold: [],
+      ran: false,
+      note: `no audit output (exit ${String(res.status)})`,
+    };
+  }
+  let auditJson: unknown;
+  try {
+    auditJson = JSON.parse(stdout);
+  } catch {
+    // pnpm may emit NDJSON; take the last JSON object line.
+    const lines = stdout.split('\n').filter(Boolean);
+    try {
+      auditJson = JSON.parse(lines[lines.length - 1] ?? '{}');
+    } catch (e) {
+      return {
+        blocking: [],
+        waived: [],
+        belowThreshold: [],
+        ran: false,
+        note: `audit parse error: ${(e as Error).message}`,
+      };
+    }
+  }
+  const gate = (await import(
+    pathToFileURL(join(repoRoot, 'tools/scripts/audit-gate.mjs')).href
+  )) as {
+    loadAllowlist: (p: string, now?: Date) => { active: Map<string, unknown>; expired: unknown[] };
+    evaluate: (
+      j: unknown,
+      allow: { active: Map<string, unknown> },
+      level: string,
+    ) => { blocking: AuditRecord[]; waived: AuditRecord[]; belowThreshold: AuditRecord[] };
+  };
+  const allowlistPath = join(repoRoot, 'tools/supply-chain/audit-allowlist.json');
+  const allowlist = existsSync(allowlistPath)
+    ? gate.loadAllowlist(allowlistPath)
+    : { active: new Map<string, unknown>(), expired: [] };
+  const result = gate.evaluate(auditJson, allowlist, 'high');
+  return { ...result, ran: true, note: `exit ${String(res.status)}` };
+}
+
+async function main(): Promise<void> {
+  const repoRoot = repoRootFromHere();
+  const outDir =
+    process.env['AITEST_OUT_DIR'] ?? join(repoRoot, 'tools/aitest/out/t09-security-scanners');
+  const recorder = new ResultsRecorder(outDir, 't09-security-probing', {
+    trackDir: join(repoRoot, 'tools/aitest/src/tracks/t09-security-probing'),
+  });
+  const findings = new FindingsWriter(outDir, '09');
+
+  // --- gitleaks ---
+  const gl = runGitleaks(repoRoot);
+  if (!gl.ran) {
+    recorder.record('sec:scan:gitleaks', 'skip', { reason: gl.note });
+  } else {
+    recorder.record('sec:scan:gitleaks', gl.findings.length === 0, {
+      detail: `${gl.findings.length} potential secret(s) (${gl.note})`,
+    });
+    for (const f of gl.findings) {
+      findings.add({
+        severity: 'high',
+        category: 'security',
+        module: 'repo',
+        title: `Potential committed secret (${f.RuleID ?? 'unknown rule'})`,
+        // File and rule only; the value is redacted and never recorded.
+        evidence: `${f.File ?? '?'}:${f.StartLine ?? '?'} rule=${f.RuleID ?? '?'}`,
+        expected: 'no secrets committed to the tree',
+        actual: `gitleaks matched rule ${f.RuleID ?? '?'}`,
+        patch: '',
+        prc_match: '',
+      });
+    }
+  }
+
+  // --- pnpm audit (CVE) ---
+  const audit = await runAudit(repoRoot);
+  if (!audit.ran) {
+    recorder.record('sec:scan:cve-audit', 'skip', { reason: audit.note });
+  } else {
+    recorder.record('sec:scan:cve-audit', audit.blocking.length === 0, {
+      detail: `${audit.blocking.length} blocking, ${audit.waived.length} waived, ${audit.belowThreshold.length} below threshold (${audit.note})`,
+    });
+    for (const a of audit.blocking) {
+      findings.add({
+        severity: a.severity === 'critical' ? 'critical' : 'high',
+        category: 'security',
+        module: a.module ?? 'deps',
+        title: `CVE in runtime dependency: ${a.module ?? '?'} (${a.ghsa ?? '?'})`,
+        evidence: `${a.ghsa ?? '?'} severity=${a.severity ?? '?'}: ${a.title ?? ''}`,
+        expected: 'no un-waived high/critical advisories in production dependencies',
+        actual: `${a.severity ?? '?'} advisory ${a.ghsa ?? '?'}`,
+        patch: '',
+        prc_match: '',
+      });
+    }
+  }
+
+  recorder.write();
+  findings.write();
+  process.stderr.write(
+    `[t09-scanners] gitleaks=${gl.findings.length} cve-blocking=${audit.blocking.length} out=${outDir}\n`,
+  );
+}
+
+await main();

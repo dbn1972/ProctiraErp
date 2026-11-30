@@ -1,0 +1,7 @@
+{
+  "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to their finding id (program plan D9). A pending case still runs and is reported pending-fix (not fail); P/t09-security-probing/patches/<finding id>.patch removes the entry so the restore step re-asserts it once the fix merges. Both entries are missing-security-header defects found by the 2026-11-30 live run; no cross-tenant, injection, upload, JWT or rate-limit defect was found.",
+  "cases": {
+    "sec:hdr:gateway:/api/v1/notifications/preferences": "AIT-T09-001",
+    "sec:hdr:web:/login": "AIT-T09-002"
+  }
+}
