@@ -392,6 +392,16 @@ function startOfDayInZone(date: string, timeZone: string): Date {
   return new Date(instant);
 }
 
+/**
+ * Calendar due date of an invoice `dueAt`. The service writes date-only due dates as
+ * `${date}T00:00:00.000Z`, so UTC midnight is that date; any other instant (a date-time
+ * with an offset) is read on the tenant's calendar.
+ */
+function invoiceDueDate(dueAt: Date, timeZone: string): string {
+  const iso = dueAt.toISOString();
+  return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : calendarDateInZone(dueAt, timeZone);
+}
+
 /** Whole days from calendar date `from` to `to` (YYYY-MM-DD). */
 function daysBetween(from: string, to: string): number {
   return Math.round(
@@ -437,26 +447,27 @@ export class FeesService {
 
   /**
    * AIT-T06-004/005: overdue part of an invoice's outstanding balance on `today` (the
-   * tenant-local date). With a structure instalment schedule, the instalments due before
-   * `today` (scaled to the invoice face, so a concession lowers every part alike) minus
-   * what is paid; otherwise the whole balance once the due date is before `today`. A
-   * due date is payable all that local day. `sinceDate` is the due date of the oldest
-   * unpaid past-due part (for overdueDays).
+   * tenant-local date). Nothing is overdue on or before the invoice's own due date
+   * (`dueAt`, tenant-local; an invoice with no due date is never overdue). After it,
+   * with a structure instalment schedule, the instalments due before `today` (scaled to
+   * the invoice face, so a concession lowers every part alike) minus what is paid;
+   * otherwise the whole balance. A due date is payable all that local day. `sinceDate`
+   * is the later of the invoice due date and the due date of the oldest unpaid past-due
+   * part (for overdueDays).
    */
   private overdueOn(
     invoice: FeeInvoiceEntity,
     outstanding: number,
     schedule: Array<{ dueDate: string; amountCents: number }> | undefined,
     today: string,
+    timeZone: string,
   ): { overdueCents: number; sinceDate: string | null } {
-    if (outstanding <= 0) return { overdueCents: 0, sinceDate: null };
+    if (outstanding <= 0 || !invoice.dueAt) return { overdueCents: 0, sinceDate: null };
+    const invoiceDue = invoiceDueDate(invoice.dueAt, timeZone);
+    if (invoiceDue >= today) return { overdueCents: 0, sinceDate: null };
     const total = schedule?.reduce((sum, row) => sum + row.amountCents, 0) ?? 0;
     if (!schedule || schedule.length === 0 || total <= 0) {
-      // The service writes due dates as `${date}T00:00:00.000Z`: the UTC date is the due date.
-      const dueDate = invoice.dueAt ? invoice.dueAt.toISOString().slice(0, 10) : null;
-      return dueDate && dueDate < today
-        ? { overdueCents: outstanding, sinceDate: dueDate }
-        : { overdueCents: 0, sinceDate: null };
+      return { overdueCents: outstanding, sinceDate: invoiceDue };
     }
     const paid = Math.max(0, invoice.amountCents - outstanding);
     let dueRaw = 0;
@@ -470,7 +481,8 @@ export class FeesService {
     }
     const dueToDate = Math.round((dueRaw * invoice.amountCents) / total);
     const overdueCents = Math.max(0, Math.min(outstanding, dueToDate - paid));
-    return { overdueCents, sinceDate: overdueCents > 0 ? sinceDate : null };
+    if (overdueCents === 0 || sinceDate === null) return { overdueCents: 0, sinceDate: null };
+    return { overdueCents, sinceDate: sinceDate < invoiceDue ? invoiceDue : sinceDate };
   }
 
   /** AIT-T06-004: instalment due dates per structure of the given invoices, oldest first. */
@@ -1921,11 +1933,12 @@ export class FeesService {
   }
 
   async listOverdueForReminder(tenantId: string, asOf: Date) {
-    const [invoices, suppressions, today] = await Promise.all([
+    const [invoices, suppressions, timeZone] = await Promise.all([
       this.repository.listInvoicesForTenant(tenantId),
       this.repository.listReminderSuppressions(tenantId),
-      this.tenantLocalDate(tenantId, asOf),
+      this.timeZone(tenantId),
     ]);
+    const today = calendarDateInZone(asOf, timeZone);
     const candidates = invoices.filter(
       (invoice) => isCollectible(invoice.status) && invoice.dueAt != null,
     );
@@ -1943,7 +1956,11 @@ export class FeesService {
       .map((invoice) => {
         const outstanding = Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0));
         const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
-        return { invoice, outstanding, ...this.overdueOn(invoice, outstanding, schedule, today) };
+        return {
+          invoice,
+          outstanding,
+          ...this.overdueOn(invoice, outstanding, schedule, today, timeZone),
+        };
       })
       .filter((row) => row.overdueCents > 0);
     return openOverdue.map(({ invoice, outstanding, overdueCents, sinceDate }) => ({
@@ -2200,14 +2217,15 @@ export class FeesService {
 
     // PRC-M249: outstanding = face − succeeded payments (SQL aggregate), open + overdue alike.
     const collectible = invoices.filter((i) => issuedBefore !== null || isCollectible(i.status));
-    const [paid, schedules, today] = await Promise.all([
+    const [paid, schedules, timeZone] = await Promise.all([
       this.repository.sumSucceededPaymentsByInvoice(
         tenantId,
         collectible.map((i) => i.id),
       ),
       this.instalmentSchedules(tenantId, collectible),
-      this.tenantLocalDate(tenantId, asOf),
+      this.timeZone(tenantId),
     ]);
+    const today = calendarDateInZone(asOf, timeZone);
     for (const invoice of invoices) {
       const statusRow = byStatus.get(invoice.status) ?? {
         status: invoice.status,
@@ -2236,7 +2254,13 @@ export class FeesService {
       classRow.openCents += outstanding;
       // AIT-T06-004/005: overdue = instalments past their tenant-local due date − payments.
       const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
-      const { overdueCents, sinceDate } = this.overdueOn(invoice, outstanding, schedule, today);
+      const { overdueCents, sinceDate } = this.overdueOn(
+        invoice,
+        outstanding,
+        schedule,
+        today,
+        timeZone,
+      );
       if (overdueCents > 0) {
         classRow.overdueCount += 1;
         classRow.overdueCents += overdueCents;

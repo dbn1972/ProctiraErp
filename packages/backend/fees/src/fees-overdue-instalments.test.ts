@@ -27,12 +27,14 @@ const ist = (date: string, hh: number, mm = 0) =>
 
 describe('AIT-T06-004/005/006 overdue follows the instalment schedule and the tenant day', () => {
   let service: FeesService;
+  let repository: InMemoryFeesRepository;
   const invoiceOf = new Map<string, string>();
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(ist('2027-04-02', 10));
-    service = new FeesService(new InMemoryFeesRepository(), undefined, {
+    repository = new InMemoryFeesRepository();
+    service = new FeesService(repository, undefined, {
       timeZone: async () => 'Asia/Kolkata',
     });
     // Rs 48,000 in four instalments due 2027-04-10, 07-10, 10-10 and 2028-02-29.
@@ -92,6 +94,63 @@ describe('AIT-T06-004/005/006 overdue follows the instalment schedule and the te
     expect((await service.resolveAsOf(TENANT, '2027-05-01T10:00:00.000Z')).toISOString()).toBe(
       '2027-05-01T10:00:00.000Z',
     );
+  });
+
+  it('T06-004: an explicit later dueAt holds every instalment until that day', async () => {
+    // A mid-year admission billed on 15 October, due 31 October: the April, July and
+    // October instalments of the structure are not overdue before the school's date.
+    vi.setSystemTime(ist('2027-10-15', 10));
+    const structureId = (await service.listFeeStructures(TENANT))[0]!.id;
+    const LATE_JOINER = '00000000-0000-4000-8000-0000000000a3';
+    const { created } = await service.bulkInvoiceClass(TENANT, 'bursar', {
+      structureId,
+      studentIds: [LATE_JOINER],
+      dueAt: '2027-10-31',
+    });
+    const late = created[0]!.id;
+    const has = (rows: Array<{ invoiceId: string }>) => rows.some((r) => r.invoiceId === late);
+    for (const at of [ist('2027-10-15', 10), ist('2027-10-31', 23, 59)]) {
+      expect(has(await service.listOverdueForReminder(TENANT, at))).toBe(false);
+      expect(has((await service.duesReport(TENANT, at)).overdue)).toBe(false);
+    }
+    const next = await service.listOverdueForReminder(TENANT, ist('2027-11-01', 9));
+    expect(next.find((r) => r.invoiceId === late)).toMatchObject({
+      overdueCents: 3 * PART,
+      overdueDays: 1,
+    });
+    const report = await service.duesReport(TENANT, ist('2027-11-01', 9));
+    expect(report.overdue.find((r) => r.invoiceId === late)).toMatchObject({
+      overdueCents: 3 * PART,
+      overdueDays: 1,
+    });
+  });
+
+  it('T06-005: a date-time dueAt is read on the tenant calendar', async () => {
+    vi.setSystemTime(ist('2027-06-20', 10));
+    const invoice = await service.createInvoice(TENANT, 'bursar', {
+      studentId: '00000000-0000-4000-8000-0000000000a4',
+      title: 'Bus fee',
+      amountCents: 500_000,
+      dueAt: '2027-07-01T00:00:00+05:30',
+    });
+    const has = (rows: Array<{ invoiceId: string }>) =>
+      rows.some((r) => r.invoiceId === invoice.id);
+    expect(has(await service.listOverdueForReminder(TENANT, ist('2027-07-01', 10)))).toBe(false);
+    expect(has((await service.duesReport(TENANT, ist('2027-07-01', 10))).overdue)).toBe(false);
+    expect(has(await service.listOverdueForReminder(TENANT, ist('2027-07-02', 10)))).toBe(true);
+  });
+
+  it('a structure invoice with no due date is overdue in neither the report nor the feed', async () => {
+    const id = invoiceOf.get(PAYS_NOTHING)!;
+    const stored = await repository.findInvoiceById(id, TENANT);
+    stored!.dueAt = null; // legacy row with no due date
+    const asOf = ist('2027-04-30', 18);
+    expect((await service.duesReport(TENANT, asOf)).overdue.map((r) => r.invoiceId)).not.toContain(
+      id,
+    );
+    expect(
+      (await service.listOverdueForReminder(TENANT, asOf)).map((r) => r.invoiceId),
+    ).not.toContain(id);
   });
 
   it('T06-006: a dues report as of a past date does not change after later payments', async () => {
