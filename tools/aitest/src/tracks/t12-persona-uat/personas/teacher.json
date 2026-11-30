@@ -1,0 +1,404 @@
+{
+  "persona": "teacher",
+  "user": "uat-teacher",
+  "role": "teacher",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the Dashboard",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "mark-attendance",
+      "manualRef": "7. Attendance § Mark today's attendance for a class",
+      "goal": "Mark today's attendance for one class roster",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Attendance.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Attendance",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Choose the Institution. The class and period lists then fill in.",
+          "action": "select",
+          "target": {
+            "label": "Institution"
+          },
+          "value": "Sunrise Public School – Mayur Vihar"
+        },
+        {
+          "n": 3,
+          "manualText": "Choose the Class and the Academic period.",
+          "action": "goto",
+          "target": {
+            "url": "/attendance?institutionId=00000000-0000-4000-8000-00000000a551&classId=00000000-0000-4000-8000-00000000a562&academicPeriodId=00000000-0000-4000-8000-00000000a531&date={{today}}"
+          },
+          "confusing": {
+            "observed": "The Class list of Mayur Vihar shows 13 classes all named \"B\" (and 11 named \"A\") with no grade, so a teacher cannot tell which one is theirs; only the assigned class accepts the submission, others end with \"You do not have permission to make this change.\" The runner opens the teacher's class by its address.",
+            "suggested": "Choose the Class. Teachers can submit attendance only for the classes they are assigned to; if several classes have the same name, ask your school administrator which one is yours."
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose the Class and the Academic period.",
+          "action": "select",
+          "target": {
+            "label": "Academic period"
+          },
+          "selectFirst": true,
+          "limitation": {
+            "manualRef": "7. Attendance § Mark attendance",
+            "manualText": "the Academic period list shows only \"No academic periods\"",
+            "signal": {
+              "text": "No academic periods"
+            }
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Select Load roster.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Load roster"
+          }
+        },
+        {
+          "n": 6,
+          "manualText": "Select Mark all present",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Mark all present"
+          }
+        },
+        {
+          "n": 7,
+          "manualText": "Select Submit attendance.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Submit attendance"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Recorded",
+        "manualResult": "A message such as \"Recorded 30 new and updated 0 existing records.\" appears (from the application code)."
+      }
+    },
+    {
+      "id": "enter-grade",
+      "manualRef": "3. Institutions, classes, curriculum and timetable § Enter a grade and move it to publication",
+      "goal": "Enter a gradebook grade for a student and submit it for approval",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Institutions",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Sunrise Public School – Mayur Vihar"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "text": "Gradebook",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose the section in Switch section.",
+          "action": "select",
+          "target": {
+            "label": "Switch section"
+          },
+          "value": "G9B-MATH"
+        },
+        {
+          "n": 5,
+          "manualText": "Find the student, enter the Assessment / course code and the Numeric score (0–100), and add a Remark if you want.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta"
+        },
+        {
+          "n": 6,
+          "manualText": "enter the Assessment / course code",
+          "action": "fill",
+          "target": {
+            "label": "Assessment / course code"
+          },
+          "value": "UT1-{{run}}"
+        },
+        {
+          "n": 7,
+          "manualText": "the Numeric score (0–100)",
+          "action": "fill",
+          "target": {
+            "label": "Numeric score (0–100)"
+          },
+          "value": "78"
+        },
+        {
+          "n": 8,
+          "manualText": "add a Remark if you want",
+          "action": "fill",
+          "target": {
+            "label": "Remark",
+            "exact": true
+          },
+          "value": "Persona UAT remark"
+        },
+        {
+          "n": 9,
+          "manualText": "Select Save grade.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Save grade"
+          }
+        },
+        {
+          "n": 10,
+          "manualText": "Under Entries, tick the entries and select Submit selected.",
+          "action": "check",
+          "target": {
+            "role": "checkbox",
+            "name": "Aarav Mehta",
+            "within": {
+              "role": "row",
+              "name": "UT1-{{run}}"
+            }
+          }
+        },
+        {
+          "n": 11,
+          "manualText": "Under Entries, tick the entries and select Submit selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Submit selected"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Submitted",
+        "manualResult": "Published grades become visible to parents and students."
+      }
+    },
+    {
+      "id": "view-timetable",
+      "manualRef": "3. Institutions, classes, curriculum and timetable § Timetable",
+      "goal": "Open the school's weekly timetable",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open a school, then the Timetable tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Institutions",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Open a school, then the Timetable tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Sunrise Public School – Mayur Vihar"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Open a school, then the Timetable tab.",
+          "action": "click",
+          "target": {
+            "text": "Timetable",
+            "exact": true
+          },
+          "limitation": {
+            "manualRef": "3. Institutions, classes, curriculum and timetable § Timetable",
+            "manualText": "Teachers and office staff who open this tab see \"Timetable data could not be loaded",
+            "signal": {
+              "text": "Timetable data could not be loaded"
+            }
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Week grid, List",
+          "action": "expect",
+          "target": {
+            "role": "button",
+            "name": "Week grid"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Week grid",
+        "manualResult": "See the school's weekly timetable and add or remove meetings (one weekly slot for a section)."
+      }
+    },
+    {
+      "id": "sign-out",
+      "manualRef": "1. Getting started § Sign out on a shared device",
+      "goal": "Sign out from the account menu",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Select your name at the top right of the screen.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "aitest Teacher"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Select Sign Out.",
+          "action": "click",
+          "target": {
+            "text": "Sign Out",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Welcome back",
+        "manualResult": "The sign-in screen opens. Anyone who opens Proctira next must sign in again."
+      }
+    },
+    {
+      "id": "sso-sign-in",
+      "manualRef": "1. Getting started § Sign in with single sign-on",
+      "goal": "Sign in through the organisation's single sign-on page",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open your school's Proctira address in your browser.",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, select Sign in with your organization.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign in with your organization"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "On the Sign in to your account page, enter your Username or email and Password.",
+          "action": "fill",
+          "target": {
+            "label": "Username or email"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 4,
+          "manualText": "On the Sign in to your account page, enter your Username or email and Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen. Staff see the Dashboard, parents see the parent portal and students see the student portal."
+      }
+    }
+  ]
+}

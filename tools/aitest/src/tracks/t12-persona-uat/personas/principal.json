@@ -1,0 +1,837 @@
+{
+  "persona": "principal",
+  "user": "uat-principal",
+  "role": "principal",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "dashboard",
+      "manualRef": "1. Getting started § Dashboard",
+      "goal": "Read the principal dashboard",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Dashboard, or select the Proctira logo.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Dashboard",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "INSTITUTIONS, STUDENTS, STAFF",
+          "action": "expect",
+          "target": {
+            "text": "INSTITUTIONS"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "ACADEMIC PERIOD",
+          "action": "expect",
+          "target": {
+            "text": "ACADEMIC PERIOD"
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Quick actions",
+          "action": "expect",
+          "target": {
+            "role": "heading",
+            "name": "Quick actions"
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Pending approvals",
+          "action": "expect",
+          "target": {
+            "text": "Pending approvals"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Principal snapshot",
+        "manualResult": "Your starting screen. It shows headline numbers for your organisation, a snapshot for your role, quick actions and approvals waiting for you."
+      }
+    },
+    {
+      "id": "issue-invoice",
+      "manualRef": "12. Fees § Issue an invoice to one student",
+      "goal": "Issue an ad-hoc invoice of INR 800 to Aarav Mehta",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Fees.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Invoices card, select Manage invoices.",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "In Issue invoice, type part of the student's name or code in the Student search box, then choose the student from the list.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta"
+        },
+        {
+          "n": 4,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "select",
+          "target": {
+            "label": "Fee plan (optional)"
+          },
+          "value": "Ad-hoc (no plan)"
+        },
+        {
+          "n": 5,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Title override (optional)"
+          },
+          "value": "Persona UAT term fee {{run}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Amount override INR (optional)"
+          },
+          "value": "800"
+        },
+        {
+          "n": 7,
+          "manualText": "Select Issue invoice.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Issue invoice"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Persona UAT term fee {{run}}",
+        "manualResult": "The invoice appears in the Invoices list with the status Open, and the parent can see it in the parent portal (from the application code)."
+      }
+    },
+    {
+      "id": "approve-leave",
+      "manualRef": "11. Staff, HR and payroll § Staff leave",
+      "goal": "Approve the staff leave request the registrar recorded",
+      "requires": ["registrar:record-leave"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Staff > Leave requests",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Staff",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Staff > Leave requests",
+          "action": "click",
+          "target": {
+            "text": "Leave requests",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Approves the request after you confirm with Approve leave",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve leave for Lab assistant · Persona Registrar{{runAlpha}}"
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Approves the request after you confirm with Approve leave",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve leave",
+            "exact": true,
+            "within": {
+              "role": "dialog"
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Leave approved.",
+        "manualResult": "A decision shows \"Leave approved.\" or \"Leave rejected.\" (from the application code).",
+        "alt": {
+          "expectText": "approved",
+          "observed": "No \"Leave approved.\" message appears: the dialog closes and the request shows the status badge approved.",
+          "suggested": "After you save: The request shows the status approved or rejected."
+        }
+      }
+    },
+    {
+      "id": "publish-grade",
+      "manualRef": "3. Institutions, classes, curriculum and timetable § Enter a grade and move it to publication",
+      "goal": "Approve, lock and publish the grade the teacher submitted",
+      "requires": ["teacher:enter-grade"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Institutions",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Sunrise Public School – Mayur Vihar"
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Open the school and select the Gradebook tab.",
+          "action": "click",
+          "target": {
+            "text": "Gradebook",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose the section in Switch section.",
+          "action": "select",
+          "target": {
+            "label": "Switch section"
+          },
+          "value": "G9B-MATH"
+        },
+        {
+          "n": 5,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "check",
+          "target": {
+            "role": "checkbox",
+            "name": "Aarav Mehta",
+            "within": {
+              "role": "row",
+              "name": "UT1-{{run}}"
+            }
+          }
+        },
+        {
+          "n": 6,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve selected"
+          }
+        },
+        {
+          "n": 7,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "check",
+          "target": {
+            "role": "checkbox",
+            "name": "Aarav Mehta",
+            "within": {
+              "role": "row",
+              "name": "UT1-{{run}}"
+            }
+          }
+        },
+        {
+          "n": 8,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Lock selected"
+          }
+        },
+        {
+          "n": 9,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "check",
+          "target": {
+            "role": "checkbox",
+            "name": "Aarav Mehta",
+            "within": {
+              "role": "row",
+              "name": "UT1-{{run}}"
+            }
+          }
+        },
+        {
+          "n": 10,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Publish selected"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Published",
+        "manualResult": "Published grades become visible to parents and students."
+      }
+    },
+    {
+      "id": "set-seats",
+      "manualRef": "6. Admissions § Seat matrix",
+      "goal": "Set the seats for a grade before making offers",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Admissions > Seat matrix",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Admissions",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Admissions > Seat matrix",
+          "action": "click",
+          "target": {
+            "text": "Seat matrix",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Shows the matrix of the chosen institution",
+          "action": "select",
+          "target": {
+            "label": "Institution",
+            "exact": true,
+            "nth": "first"
+          },
+          "value": "Sunrise Public School – Mayur Vihar"
+        },
+        {
+          "n": 4,
+          "manualText": "Shows the matrix of the chosen institution",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Show matrix"
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Which seats you are setting",
+          "action": "select",
+          "target": {
+            "label": "Institution",
+            "exact": true,
+            "nth": "last"
+          },
+          "value": "Sunrise Public School – Mayur Vihar"
+        },
+        {
+          "n": 6,
+          "manualText": "Which seats you are setting",
+          "action": "select",
+          "target": {
+            "label": "Period",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 7,
+          "manualText": "Which seats you are setting",
+          "action": "select",
+          "target": {
+            "label": "Grade",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 8,
+          "manualText": "The seat category",
+          "action": "select",
+          "target": {
+            "label": "Category / reservation"
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 9,
+          "manualText": "Number of seats in that category",
+          "action": "fill",
+          "target": {
+            "label": "Seats",
+            "exact": true
+          },
+          "value": "40"
+        },
+        {
+          "n": 10,
+          "manualText": "Saves the seat count. Saving the same institution, period, grade and category again replaces the earlier count",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Save category row"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Seat matrix saved.",
+        "manualResult": "\"Seat matrix saved.\" appears and Live availability updates (from the application code).",
+        "alt": {
+          "expectText": "Filled",
+          "observed": "No \"Seat matrix saved.\" message appears: the button returns from Saving… and the row appears under Live availability, but only for the institution chosen at the top of the screen with Show matrix (the top list starts on another school).",
+          "suggested": "After you save: the row appears under Live availability. Live availability shows the institution chosen at the top of the screen; choose it and select Show matrix to see the row."
+        }
+      }
+    },
+    {
+      "id": "enquiry-to-application",
+      "manualRef": "6. Admissions § Record an enquiry and turn it into an application",
+      "goal": "Record an admission enquiry and convert it to an application",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Admissions, then select Enquiries.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Admissions",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Admissions, then select Enquiries.",
+          "action": "click",
+          "target": {
+            "text": "Enquiries",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Under New enquiry, choose the Institution, Academic period and Grade.",
+          "action": "select",
+          "target": {
+            "label": "Institution"
+          },
+          "value": "Sunrise Public School – Mayur Vihar"
+        },
+        {
+          "n": 4,
+          "manualText": "Under New enquiry, choose the Institution, Academic period and Grade.",
+          "action": "select",
+          "target": {
+            "label": "Academic period"
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 5,
+          "manualText": "Under New enquiry, choose the Institution, Academic period and Grade.",
+          "action": "select",
+          "target": {
+            "label": "Grade",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 6,
+          "manualText": "Enter the child's First name, Last name and Date of birth, and the Guardian name and Guardian phone.",
+          "action": "fill",
+          "target": {
+            "label": "First name"
+          },
+          "value": "Ira"
+        },
+        {
+          "n": 7,
+          "manualText": "Enter the child's First name, Last name and Date of birth, and the Guardian name and Guardian phone.",
+          "action": "fill",
+          "target": {
+            "label": "Last name"
+          },
+          "value": "Persona{{runAlpha}}"
+        },
+        {
+          "n": 8,
+          "manualText": "Enter the child's First name, Last name and Date of birth, and the Guardian name and Guardian phone.",
+          "action": "fill",
+          "target": {
+            "label": "Date of birth"
+          },
+          "value": "2019-03-02"
+        },
+        {
+          "n": 9,
+          "manualText": "Enter the child's First name, Last name and Date of birth, and the Guardian name and Guardian phone.",
+          "action": "fill",
+          "target": {
+            "label": "Guardian",
+            "exact": true
+          },
+          "value": "Mira Persona"
+        },
+        {
+          "n": 10,
+          "manualText": "Enter the child's First name, Last name and Date of birth, and the Guardian name and Guardian phone.",
+          "action": "fill",
+          "target": {
+            "label": "Guardian phone"
+          },
+          "value": "9000000002"
+        },
+        {
+          "n": 11,
+          "manualText": "Select Create enquiry. The enquiry appears under Pipeline.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create enquiry"
+          }
+        },
+        {
+          "n": 12,
+          "manualText": "When the family is ready to apply, select Convert to application.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Convert to application"
+          }
+        }
+      ],
+      "outcome": {
+        "expectUrl": "/admissions/",
+        "manualResult": "The app creates an application and opens it (from the application code)."
+      }
+    },
+    {
+      "id": "offer-and-enrol",
+      "manualRef": "6. Admissions § Make an offer and enrol the student",
+      "goal": "Place the applicant, send an offer and accept it to enrol",
+      "requires": ["principal:enquiry-to-application", "principal:set-seats"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Under Placement & entrance scores, choose the Period, Grade and Category / reservation, enter the scores and select Save placement.",
+          "action": "select",
+          "target": {
+            "label": "Period",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 2,
+          "manualText": "Under Placement & entrance scores, choose the Period, Grade and Category / reservation, enter the scores and select Save placement.",
+          "action": "select",
+          "target": {
+            "label": "Grade",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 3,
+          "manualText": "Under Placement & entrance scores, choose the Period, Grade and Category / reservation, enter the scores and select Save placement.",
+          "action": "select",
+          "target": {
+            "label": "Category / reservation"
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 4,
+          "manualText": "Under Placement & entrance scores, choose the Period, Grade and Category / reservation, enter the scores and select Save placement.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Save placement"
+          },
+          "alt": {
+            "kind": "drift",
+            "target": {
+              "role": "button",
+              "name": "Update placement"
+            },
+            "observed": "An application converted from an enquiry already has a placement (\"Current: category General (general) · interview 0 · entrance 0\"), and the button reads Update placement, not Save placement.",
+            "suggested": "Under Placement & entrance scores, check the Period, Grade and Category / reservation, enter the scores and select Save placement (Update placement when the application already has a placement, for example after Convert to application)."
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Under Offers, choose the Class / section, check the Offer fee and select Draft offer.",
+          "action": "select",
+          "target": {
+            "label": "Class / section"
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 6,
+          "manualText": "Under Offers, choose the Class / section, check the Offer fee and select Draft offer.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Draft offer"
+          },
+          "confusing": {
+            "observed": "Draft offer needs a seat-matrix row for the placement's institution, period, grade and category. Without one the screen shows only \"Failed to create offer\" (the gateway answers 422 \"No seat matrix row configured for this class quota\"). The task worked after the seat matrix was set on Seat matrix.",
+            "suggested": "Before drafting offers, set the seats for the grade and category on Admissions > Seat matrix. Draft offer fails with \"Failed to create offer\" when no seat row exists."
+          }
+        },
+        {
+          "n": 7,
+          "manualText": "Select Send and confirm with Send offer.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Send",
+            "exact": true
+          }
+        },
+        {
+          "n": 8,
+          "manualText": "Select Send and confirm with Send offer.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Send offer"
+          }
+        },
+        {
+          "n": 9,
+          "manualText": "When the family accepts, optionally enter a Payment reference (optional), select Accept and confirm with Accept & enrol.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Accept",
+            "exact": true
+          }
+        },
+        {
+          "n": 10,
+          "manualText": "When the family accepts, optionally enter a Payment reference (optional), select Accept and confirm with Accept & enrol.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Accept & enrol"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Open student",
+        "manualResult": "The offer is accepted and the applicant is enrolled as a student. An Open student link appears (from the application code)."
+      }
+    },
+    {
+      "id": "publish-circular",
+      "manualRef": "18. Communication § Publish a circular that needs acknowledgement",
+      "goal": "Publish a circular to the whole school",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Communication.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Communication",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Circulars card, select Open circulars.",
+          "action": "click",
+          "target": {
+            "text": "Open circulars",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Select New circular.",
+          "action": "click",
+          "target": {
+            "text": "New circular",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Enter the Title and the Body.",
+          "action": "fill",
+          "target": {
+            "label": "Title",
+            "exact": true
+          },
+          "value": "Persona UAT circular {{run}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Enter the Title and the Body.",
+          "action": "fill",
+          "target": {
+            "label": "Body",
+            "exact": true
+          },
+          "value": "School closes early on Friday for the annual day rehearsal."
+        },
+        {
+          "n": 6,
+          "manualText": "In Audience, choose who the circular is for: Entire tenant, Roles, Classes or Institution.",
+          "action": "select",
+          "target": {
+            "label": "Audience",
+            "exact": true
+          },
+          "value": "Entire tenant"
+        },
+        {
+          "n": 7,
+          "manualText": "Under Recipients, search for a person by name, choose them, then select Add recipient. Repeat for each person who must acknowledge.",
+          "action": "select",
+          "target": {
+            "label": "Recipients",
+            "exact": true
+          },
+          "value": "Priya Sharma"
+        },
+        {
+          "n": 8,
+          "manualText": "Under Recipients, search for a person by name, choose them, then select Add recipient. Repeat for each person who must acknowledge.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Add recipient"
+          }
+        },
+        {
+          "n": 9,
+          "manualText": "Select Create circular.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create circular"
+          }
+        },
+        {
+          "n": 10,
+          "manualText": "On the circular's screen, select Sandbox send, then select Sandbox send again in the dialog.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sandbox send"
+          }
+        },
+        {
+          "n": 11,
+          "manualText": "On the circular's screen, select Sandbox send, then select Sandbox send again in the dialog.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sandbox send",
+            "within": {
+              "role": "dialog"
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "sent",
+        "manualResult": "The circular status changes to sent and acknowledgement tracking starts. Each recipient is listed with \"pending\" until they acknowledge."
+      }
+    }
+  ]
+}
