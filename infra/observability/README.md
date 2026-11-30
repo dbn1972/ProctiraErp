@@ -10,11 +10,14 @@ through `@proctira/observability` (`GET /metrics`).
 infra/observability/
 ├── prometheus.yml                    # Scrape config + rule_files + alerting
 ├── alerts/
-│   ├── availability.yml              # 5xx rate, ServiceDown
+│   ├── availability.yml              # 5xx rate, ServiceDown, DR CronJobs, ReadinessProbeFailing
 │   ├── latency.yml                   # P95 / P99 alerts
 │   ├── error_rate.yml                # Multi-window multi-burn-rate budget
-│   ├── queue_lag.yml                 # Async queue lag
-│   └── critical_journeys.yml         # Journey burn (auth / parent portal)
+│   ├── saturation.yml                # CPU, memory vs limit, event loop lag
+│   ├── queue_lag.yml                 # Gateway queue lag, dead letters, metrics-absent guard
+│   ├── critical_journeys.yml         # Route-scoped login / parent portal, auth audit failures
+│   ├── journeys.yml                  # Journey SLIs/SLOs + burn alerts (docs/observability/SLI_SLO_CATALOG.md)
+│   └── tests/                        # promtool unit tests, one per rule file
 ├── alertmanager.yml.tpl              # Routing tree template (PagerDuty / Slack / Email)
 ├── render-alertmanager.sh            # envsubst renderer → alertmanager.yml (git-ignored)
 ├── grafana/
@@ -24,7 +27,7 @@ infra/observability/
 │   └── dashboards/
 │       ├── service-overview.json
 │       ├── slo-tracking.json
-│       ├── tenant-overview.json
+│       ├── journeys.json             # Login, attendance, fees payment, report cards SLOs
 │       └── dependencies.json
 ├── docker-compose.observability.yml  # Brings the whole stack up
 └── README.md                         # This file
@@ -135,10 +138,12 @@ ALERT_EMAIL_TO=ops@example.org PAGERDUTY_INTEGRATION_KEY=... \
 ```bash
 promtool check config infra/observability/prometheus.yml
 promtool check rules infra/observability/alerts/*.yml
-promtool test rules infra/observability/alerts/tests/*.yml   # PRC-L134: ProcessMemoryHigh = RSS / pod memory limit (k8s only)
+promtool test rules infra/observability/alerts/tests/*.yml   # one test file per rule file
 ALERT_EMAIL_TO=ci@example.org sh infra/observability/render-alertmanager.sh \
   infra/observability/alertmanager.yml.tpl /tmp/alertmanager.yml
 amtool check-config /tmp/alertmanager.yml
+node --test tools/scripts/observability-alert-rules.test.mjs  # severity + runbook contract
+node tools/scripts/validate-observability.mjs
 ```
 
 ## Defining new SLIs
@@ -146,12 +151,22 @@ amtool check-config /tmp/alertmanager.yml
 1. Add a metric in `@proctira/observability` (Counter / Histogram / Gauge).
 2. Emit it from the relevant service.
 3. Add a scrape job in `prometheus.yml` if the service is new.
-4. Add an alert rule under `alerts/` and reference a runbook URL.
-5. Add a panel to the appropriate Grafana dashboard JSON.
+4. Add an alert rule under `alerts/` with `severity`, `summary`, `description` and
+   `runbook_url`, plus a promtool test in `alerts/tests/`.
+5. Write its runbook in `docs/runbooks/alerts/<AlertName>.md`.
+6. Add a panel to the appropriate Grafana dashboard JSON.
+
+Journey SLOs (login, attendance, fees payment, report cards):
+`docs/observability/SLI_SLO_CATALOG.md`.
 
 ## Runbooks
 
-Per-service runbooks live in `docs/runbooks/`. Each alert rule's
-`runbook_url` annotation points at one of these documents.
+Every alert's `runbook_url` annotation points at its own runbook in
+`docs/runbooks/alerts/` (index: `docs/runbooks/alerts/README.md`).
+Per-service runbooks live in `docs/runbooks/`.
 
 Critical journey SLO table: `docs/observability/SLO_CRITICAL_JOURNEYS.md` (G-502).
+
+There is no per-tenant dashboard: the HTTP metrics deliberately carry no
+`tenant_id` label (W1-SEC-07), so the old `tenant-overview.json` could never show
+data and was removed.
