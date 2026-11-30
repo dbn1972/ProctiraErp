@@ -133,14 +133,16 @@ backup_offsite_sync() {
         echo "ERROR: aws CLI is required for s3:// BACKUP_OFFSITE_URI" >&2
         exit 1
       }
+      # `aws s3 cp` spells SSE --sse / --sse-kms-key-id; the s3api spelling
+      # --server-side-encryption is rejected ("Unknown options"), which failed
+      # every production offsite upload (prod-readiness rehearsal R2).
       local -a sse_args=()
       if [[ -n "${BACKUP_S3_SSE:-}" ]]; then
-        sse_args=(--server-side-encryption "$BACKUP_S3_SSE")
+        sse_args=(--sse "$BACKUP_S3_SSE")
         if [[ "${BACKUP_S3_SSE}" == "aws:kms" && -n "${BACKUP_S3_SSE_KMS_KEY_ID:-}" ]]; then
           sse_args+=(--sse-kms-key-id "$BACKUP_S3_SSE_KMS_KEY_ID")
         fi
       fi
-      local -a lock_args=()
       local lock_mode="${BACKUP_S3_OBJECT_LOCK_MODE:-}"
       local lock_days="${BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS:-0}"
       if [[ -n "$lock_mode" ]]; then
@@ -159,14 +161,26 @@ backup_offsite_sync() {
         local until
         until="$(date -u -d "+${lock_days} days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
           || date -u -v+"${lock_days}"d +%Y-%m-%dT%H:%M:%SZ)"
-        lock_args=(
-          --object-lock-mode "$lock_mode"
-          --object-lock-retain-until-date "$until"
-        )
         echo "==> object-lock ${lock_mode} until ${until}" >&2
       fi
       # ${arr[@]+...} keeps empty arrays safe under `set -u` on bash < 4.4.
-      aws s3 cp "$file" "$dest" ${sse_args[@]+"${sse_args[@]}"} ${lock_args[@]+"${lock_args[@]}"}
+      aws s3 cp "$file" "$dest" ${sse_args[@]+"${sse_args[@]}"}
+      if [[ -n "$lock_mode" ]]; then
+        # `aws s3 cp` has no Object Lock options: set the retention on the
+        # uploaded object (needs s3:PutObjectRetention), then read it back and
+        # fail closed unless the object carries the requested mode.
+        local path="${dest#s3://}"
+        local bucket="${path%%/*}" key="${path#*/}" got
+        aws s3api put-object-retention --bucket "$bucket" --key "$key" \
+          --retention "Mode=${lock_mode},RetainUntilDate=${until}"
+        got="$(aws s3api get-object-retention --bucket "$bucket" --key "$key" \
+          --query Retention.Mode --output text)"
+        if [[ "$got" != "$lock_mode" ]]; then
+          echo "ERROR: offsite object ${dest} has Object Lock mode '${got}', expected ${lock_mode} (W1-OPS-04 fail-closed)" >&2
+          exit 1
+        fi
+        echo "==> object-lock verified: ${lock_mode} until ${until}" >&2
+      fi
       ;;
     *)
       echo "ERROR: unsupported BACKUP_OFFSITE_URI scheme (use s3://bucket/prefix/): ${uri}" >&2

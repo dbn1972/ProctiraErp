@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -53,7 +54,13 @@ function withSandbox(fn) {
 function runLockResolver(dir, env) {
   const log = join(dir, 'aws.log');
   const aws = join(dir, 'aws');
-  writeFileSync(aws, `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${log}"\n`);
+  // One line per aws call; get-object-retention echoes the mode the
+  // put-object-retention call set (backup-crypto.sh reads it back).
+  writeFileSync(
+    aws,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${log}"\n` +
+      `case "$*" in *get-object-retention*) sed -n 's/.*--retention Mode=\\([A-Z]*\\),.*/\\1/p' "${log}" | tail -n 1 ;; esac\n`,
+  );
   chmodSync(aws, 0o755);
   const file = join(dir, 'x.dump.age');
   writeFileSync(file, 'cipher');
@@ -76,9 +83,10 @@ function runLockResolver(dir, env) {
   });
   let mode = null;
   if (r.status === 0) {
-    const argv = readFileSync(log, 'utf8').trim().split('\n');
-    const idx = argv.indexOf('--object-lock-mode');
-    mode = idx >= 0 ? argv[idx + 1] : null;
+    const put = readFileSync(log, 'utf8')
+      .split('\n')
+      .find((l) => l.startsWith('s3api put-object-retention '));
+    mode = put?.match(/--retention Mode=([A-Z]+),/)?.[1] ?? null;
   }
   return { status: r.status, stderr: r.stderr, mode };
 }
@@ -123,49 +131,36 @@ function runProdGate({ retentionDays, retainDays }) {
   return withSandbox((dir) => {
     const relScripts = 'tools/scripts';
     const relHelm = 'infrastructure/helm/proctira-platform';
-    const relCron = `${relHelm}/templates/dr`;
-    for (const d of [relScripts, join(relScripts, '__tests__'), relCron, 'docs/audits', 'docs']) {
+    for (const d of [relScripts, 'docs/audits', 'docs']) {
       mkdirSync(join(dir, d), { recursive: true });
     }
-
-    copyFileSync(
-      join(scripts, 'check-backup-prod-gate.sh'),
-      join(dir, relScripts, 'check-backup-prod-gate.sh'),
-    );
-    chmodSync(join(dir, relScripts, 'check-backup-prod-gate.sh'), 0o755);
+    // The gate renders the real chart (helm template + deploy-platform-helm.sh
+    // template, PRC-L383), so copy the whole chart and patch only the two
+    // retention numbers under test in values-production.yaml.
+    cpSync(join(root, relHelm), join(dir, relHelm), { recursive: true });
+    for (const f of [
+      'check-backup-prod-gate.sh',
+      'deploy-platform-helm.sh',
+      'image-repository.sh',
+    ]) {
+      copyFileSync(join(scripts, f), join(dir, relScripts, f));
+      chmodSync(join(dir, relScripts, f), 0o755);
+    }
     copyFileSync(crypto, join(dir, relScripts, 'backup-crypto.sh'));
-    copyFileSync(
-      join(root, relCron, 'backup-cronjob.yaml'),
-      join(dir, relCron, 'backup-cronjob.yaml'),
-    );
     copyFileSync(join(root, 'docs/BACKUP_RESTORE.md'), join(dir, 'docs/BACKUP_RESTORE.md'));
     copyFileSync(
       join(root, 'docs/audits/OPS_W1_OPS_04_COMPLETE.md'),
       join(dir, 'docs/audits/OPS_W1_OPS_04_COMPLETE.md'),
     );
-
-    writeFileSync(join(dir, relHelm, 'values.yaml'), 'dr:\n  backup:\n    retentionDays: 35\n');
+    const prodPath = join(dir, relHelm, 'values-production.yaml');
+    const prod = readFileSync(prodPath, 'utf8');
+    const retentionRe = /^(\s{4}retentionDays:) 35$/m;
+    const retainRe = /^(\s{8}retainDays:) 35$/m;
+    assert.ok(retentionRe.test(prod) && retainRe.test(prod), 'retention lines not found');
     writeFileSync(
-      join(dir, relHelm, 'values-production.yaml'),
-      [
-        'global:',
-        '  environment: production',
-        'dr:',
-        '  backup:',
-        `    retentionDays: ${retentionDays}`,
-        '    encrypt:',
-        '      enabled: true',
-        '    offsite:',
-        '      enabled: true',
-        '      uri: s3://proctira-prod-pg-backups/logical/',
-        '      sse: AES256',
-        '      objectLock:',
-        '        mode: GOVERNANCE',
-        `        retainDays: ${retainDays}`,
-        '',
-      ].join('\n'),
+      prodPath,
+      prod.replace(retentionRe, `$1 ${retentionDays}`).replace(retainRe, `$1 ${retainDays}`),
     );
-
     const r = spawnSync('bash', [join(dir, relScripts, 'check-backup-prod-gate.sh')], {
       encoding: 'utf8',
       cwd: dir,
@@ -174,7 +169,6 @@ function runProdGate({ retentionDays, retainDays }) {
     return { status: r.status, stderr: r.stderr, stdout: r.stdout };
   });
 }
-
 test('prod gate rejects a retention floor below 35 days', () => {
   const r = runProdGate({ retentionDays: 30, retainDays: 30 });
   assert.notEqual(r.status, 0, r.stdout);

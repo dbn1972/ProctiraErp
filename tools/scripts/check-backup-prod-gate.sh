@@ -200,7 +200,7 @@ for path in rendered_paths:
 crypto = (root / "tools/scripts/backup-crypto.sh").read_text(encoding="utf-8")
 for needle in (
     "BACKUP_REQUIRE_OFFSITE",
-    "object-lock-mode",
+    "put-object-retention",
     "refusing offsite upload of unencrypted",
 ):
     if needle not in crypto:
