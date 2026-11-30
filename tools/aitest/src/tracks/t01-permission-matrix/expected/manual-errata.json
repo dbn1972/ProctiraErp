@@ -78,6 +78,14 @@
       "role": "staff",
       "module": "Data warehouse",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-020"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (examination read only); packages/backend/examination/src/examination-access.ts EXAM_OFFICER_ROLES",
+      "role": "teacher",
+      "module": "Examinations",
+      "value": "R"
     }
   ]
 }
