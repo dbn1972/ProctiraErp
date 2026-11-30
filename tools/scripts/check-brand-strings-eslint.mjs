@@ -40,14 +40,9 @@ const repoRoot = path.resolve(__dirname, '..', '..');
  */
 const KNOWN_VIOLATIONS = new Set([
   // apps/web (originally identified by task 57.3 description)
-  'apps/web/src/app/layout.tsx',
-  'apps/web/src/app/(auth)/login/page.tsx',
   'apps/web/src/app/App.test.tsx',
-  'apps/web/src/components/layout/sidebar.tsx',
   'apps/web/src/messages/ar.json',
   'apps/web/src/messages/en.json',
-  'apps/web/src/providers/BrandConfigProvider.tsx',
-  'apps/web/src/providers/LanguageProvider.tsx',
   // apps/admin-console
   'apps/admin-console/src/app/(auth)/login/page.tsx',
   'apps/admin-console/src/app/layout.tsx',
@@ -86,15 +81,7 @@ const KNOWN_VIOLATIONS = new Set([
   'apps/registration-portal/src/components/layout/header.tsx',
   'apps/registration-portal/src/components/layout/footer.tsx',
   // Additional baseline (pre-existing on this branch; tracked for tasks 57.5 / 58)
-  'apps/web/src/app/(auth)/_components/auth-shell.tsx',
   'apps/web/src/app/(auth)/login/login-branding.test.tsx',
-  'apps/web/src/app/(auth)/signup/signup-form.tsx',
-  // getBrand() fallback moved here from useDraftAutosave.ts (PR #547 review).
-  'apps/web/src/lib/draft/storage.ts',
-  'apps/web/src/lib/sync/syncQueue.ts',
-  'apps/web/src/lib/theme/boot-script.ts',
-  'apps/web/src/providers/ThemeProvider.tsx',
-  'apps/web/src/app/(dashboard)/students/import/page.tsx',
   'apps/web/src/app/(marketing)/installation/page.tsx',
   'apps/web/src/app/(marketing)/legal/cookies/page.tsx',
   'apps/web/src/app/(marketing)/legal/page.tsx',
@@ -107,18 +94,16 @@ const KNOWN_VIOLATIONS = new Set([
   'apps/web/src/components/layout/sidebar.keyboard.test.tsx',
   'apps/web/src/components/registration/portal-shell.tsx',
   'apps/web/src/features/auth/MFASetup.test.tsx',
-  'apps/web/src/features/auth/MFASetup.tsx',
   'apps/web/src/features/auth/MFAVerify.test.tsx',
   'apps/web/src/features/auth/SignIn.test.tsx',
   'apps/web/src/features/legal/PrivacyPolicy.tsx',
   'apps/web/src/features/legal/TermsOfService.tsx',
+  // PRC-L300: the one place the default brand is written (brand config, not UI copy).
+  'apps/web/src/lib/branding/default-brand.ts',
   'apps/web/src/features/marketing/__tests__/marketing-pages.test.tsx',
   'apps/web/src/features/settings/__tests__/SettingsBrandingPage.test.tsx',
   'apps/web/src/features/settings/__tests__/SettingsGeneralPage.test.tsx',
-  'apps/web/src/lib/api/auth.ts',
   'apps/web/src/lib/tenant-theme/server.test.ts',
-  'apps/web/src/lib/tenant-theme/server.ts',
-  'apps/web/src/middleware.ts',
   'apps/web/src/providers/BrandConfigProvider.test.tsx',
   'apps/web/src/providers/LanguageProvider.test.tsx',
   'apps/web/src/providers/ThemeProvider.test.tsx',

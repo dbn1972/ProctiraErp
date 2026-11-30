@@ -35,6 +35,7 @@ import React, {
 } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { useOptionalBrand } from './BrandConfigProvider';
+import { DEFAULT_BRAND_STORAGE_PREFIX } from '@/lib/branding/default-brand';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -161,7 +162,7 @@ const RTL_LOCALES: ReadonlySet<string> = new Set([
 export const LANGUAGE_STORAGE_KEY_SUFFIX = '-language';
 
 /** Used at boot before `useBrand()` is reachable (mirrors ThemeProvider). */
-export const FALLBACK_LANGUAGE_STORAGE_KEY = `proctira${LANGUAGE_STORAGE_KEY_SUFFIX}`;
+export const FALLBACK_LANGUAGE_STORAGE_KEY = `${DEFAULT_BRAND_STORAGE_PREFIX}${LANGUAGE_STORAGE_KEY_SUFFIX}`;
 
 /**
  * PRC-L273: cookie read by `i18n/request.ts` and the middleware, so the
