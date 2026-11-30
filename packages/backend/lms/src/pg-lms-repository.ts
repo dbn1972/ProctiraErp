@@ -1970,11 +1970,19 @@ export class PgLmsRepository implements LmsRepository {
     });
   }
   async listModuleItems(tenantId: string, moduleId: string) {
+    return this.listModuleItemsForModules(tenantId, [moduleId]);
+  }
+
+  /** PRC-L330: one tenant transaction and one query for every requested module. */
+  async listModuleItemsForModules(tenantId: string, moduleIds: string[]) {
+    if (moduleIds.length === 0) return [];
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       const res = await client.query(
-        `SELECT * FROM lms_module_items WHERE tenant_id=$1 AND module_id=$2 ORDER BY position ASC`,
-        [tenantId, moduleId],
+        `SELECT * FROM lms_module_items
+          WHERE tenant_id=$1 AND module_id = ANY($2::uuid[])
+          ORDER BY position ASC`,
+        [tenantId, moduleIds],
       );
       return (res.rows as Record<string, unknown>[]).map((row) => ({
         id: String(row.id),

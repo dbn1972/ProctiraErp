@@ -28,7 +28,7 @@
  *   POST   /lms/pal/students/:studentId/attempts    - Record a practice attempt
  */
 import { AppError } from '@proctira/common';
-import { validate, validateQuery } from '@proctira/validation';
+import { resolveOptInPagination, sliceToPage, validate, validateQuery } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { getLmsFile, LMS_UPLOAD_BODY_LIMIT_BYTES } from './lms-file-store.js';
@@ -1064,19 +1064,25 @@ export async function registerLmsRoutes(
   });
 
   fastify.get(`${prefix}/modules`, async (request, reply) => {
-    const query = validateQuery(ListModulesQuerySchema, plainQuery(request));
+    const { page, pageSize, ...filterQuery } = plainQuery(request);
+    const query = validateQuery(ListModulesQuerySchema, filterQuery);
     if (!query.success) return validationFailed(reply, query.errors, 'Invalid query');
+    // PRC-L330: opt-in offset paging (topic 11); unpaged keeps the frozen { data } shape.
+    const paging = resolveOptInPagination({ page, pageSize });
+    if (paging.paged === 'invalid') {
+      return validationFailed(reply, paging.errors, 'Invalid pagination parameters');
+    }
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
     try {
       const actor = getLmsActor(request);
       const modules = await lmsService.listModules(tenantId, query.data, actor);
-      const withItems = await Promise.all(
-        modules.map(async (mod) => ({
-          ...mod,
-          items: await lmsService.listModuleItems(tenantId, mod.id, actor),
-        })),
-      );
+      if (paging.paged) {
+        const pageOf = sliceToPage(modules, paging.page, paging.pageSize);
+        const withItems = await lmsService.attachModuleItems(tenantId, pageOf.data);
+        return reply.send({ data: withItems.map(serialise), meta: pageOf.meta });
+      }
+      const withItems = await lmsService.attachModuleItems(tenantId, modules);
       return reply.send({ data: withItems.map(serialise) });
     } catch (error) {
       return sendError(reply, error);
