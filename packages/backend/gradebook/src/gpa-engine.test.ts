@@ -31,8 +31,13 @@ describe('resolveBandFromPercent', () => {
 });
 
 describe('resolveGradePoints', () => {
-  it('prefers letter when provided', () => {
+  it('AIT-T03-003: the score band wins over a contradicting letter', () => {
     const r = resolveGradePoints({ numericScore: 95, letterGrade: 'B1' }, CBSE_BANDS);
+    expect(r.letterGrade).toBe('A1');
+    expect(r.gradePoints).toBe(10);
+  });
+  it('uses the letter when there is no score', () => {
+    const r = resolveGradePoints({ letterGrade: 'B1' }, CBSE_BANDS);
     expect(r.letterGrade).toBe('B1');
     expect(r.gradePoints).toBe(8);
   });

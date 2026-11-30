@@ -87,12 +87,13 @@ export function resolveGradePoints(
   policy: GpaPolicy = {},
 ): { letterGrade: string | null; gradePoints: number | null; band: GradeBand | null } {
   const maxGp = policy.maxGradePoints ?? 10;
+  // AIT-T03-003: the score decides the band; the letter is used only without a score.
   let band: GradeBand | null = null;
-  if (input.letterGrade) {
-    band = resolveBandFromLetter(input.letterGrade, bands);
-  }
-  if (!band && input.numericScore != null) {
+  if (input.numericScore != null) {
     band = resolveBandFromPercent(input.numericScore, bands);
+  }
+  if (!band && input.numericScore == null && input.letterGrade) {
+    band = resolveBandFromLetter(input.letterGrade, bands);
   }
   if (!band) {
     return { letterGrade: input.letterGrade ?? null, gradePoints: null, band: null };

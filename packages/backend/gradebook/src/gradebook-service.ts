@@ -27,6 +27,8 @@ import {
 import {
   computeClassRanks,
   computeGpaSnapshot,
+  resolveBandFromLetter,
+  resolveBandFromPercent,
   type CourseGradeInput,
   type GpaPolicy,
 } from './gpa-engine.js';
@@ -513,6 +515,47 @@ export class GradebookService {
     return this.repo.createCreditRule(row);
   }
 
+  /**
+   * AIT-T03-003 (PRC-M515 letter part): the stored letter follows the tenant's grading
+   * scale. With a score, the letter is the band that contains the score; a supplied
+   * letter is kept only when it is that band in one of the tenant's scales (multi-board
+   * tenants), otherwise it is replaced by the default scale's band. A letter-only entry
+   * must be a band label of a tenant scale (400 otherwise). A tenant with no scale bands
+   * keeps the supplied letter unchanged.
+   */
+  private async resolveEntryLetter(
+    tenantId: string,
+    numericScore: number | null,
+    letterGrade: string | null,
+  ): Promise<string | null> {
+    const scales = (await this.repo.listGradingScales(tenantId)).filter(
+      (scale) => scale.bands.length > 0,
+    );
+    if (scales.length === 0) return letterGrade;
+    if (numericScore != null) {
+      if (letterGrade) {
+        for (const scale of scales) {
+          const supplied = resolveBandFromLetter(letterGrade, scale.bands);
+          if (
+            supplied &&
+            resolveBandFromPercent(numericScore, scale.bands)?.label === supplied.label
+          ) {
+            return supplied.label;
+          }
+        }
+      }
+      const scale = scales.find((row) => row.isDefault) ?? scales[0]!;
+      return resolveBandFromPercent(numericScore, scale.bands)?.label ?? null;
+    }
+    for (const scale of scales) {
+      const band = resolveBandFromLetter(letterGrade ?? '', scale.bands);
+      if (band) return band.label;
+    }
+    throw new ValidationError(
+      `letterGrade '${letterGrade ?? ''}' is not a band of the configured grading scale`,
+    );
+  }
+
   async upsertGradeEntry(
     tenantId: string,
     input: UpsertGradeEntryInput,
@@ -536,6 +579,12 @@ export class GradebookService {
         throw new NotFoundError(`Section ${input.sectionId} not found`);
       }
     }
+
+    const letterGrade = await this.resolveEntryLetter(
+      tenantId,
+      input.numericScore ?? null,
+      input.letterGrade ?? null,
+    );
 
     const existing = await this.repo.findGradeEntry(tenantId, {
       studentId: input.studentId,
@@ -584,7 +633,7 @@ export class GradebookService {
         existing.id,
         {
           numericScore: input.numericScore ?? null,
-          letterGrade: input.letterGrade ?? null,
+          letterGrade,
           sectionId: input.sectionId ?? existing.sectionId,
           assessmentCode: input.assessmentCode ?? existing.assessmentCode,
           enteredBy: actorId(user),
@@ -629,7 +678,7 @@ export class GradebookService {
         studentId: input.studentId,
         assessmentCode: input.assessmentCode ?? null,
         numericScore: input.numericScore ?? null,
-        letterGrade: input.letterGrade ?? null,
+        letterGrade,
         enteredBy: actorId(user),
         enteredAt: now,
         lockedAt: null,
