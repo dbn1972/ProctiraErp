@@ -39,7 +39,7 @@ done
 git -C "$REPO_ROOT" worktree prune
 
 docker images --format '{{.Repository}}:{{.Tag}}' \
-  | grep -E ':prodrehearsal-[0-9a-f]{12}$' | xargs -r docker rmi >/dev/null
+  | grep -E '(:prodrehearsal-[0-9a-f]{12}|^localhost/proctira-rehearsal/.*:sha-[0-9a-f]{40})$' | xargs -r docker rmi >/dev/null
 rm -rf "${SECRETS_DIR}" "${REHEARSAL_DIR}/backups" "${REHEARSAL_DIR}/bin"
 
 left="$(docker ps -a --filter "name=${PR_PROJECT}" --format '{{.Names}}' | wc -l | tr -d ' ')"

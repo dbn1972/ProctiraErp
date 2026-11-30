@@ -27,6 +27,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 WT_ROOT="${WT_ROOT:-/home/ec2-user/ProctiraErp/.agents/worktrees}"
 N1_SHA="${N1_SHA:-5e6d9713c9b5b5fbb65dfff859d5e4b3f6f0fea4}"
+# N is the main tip images.sh built (images.json), not whatever origin/main is
+# now: main can move during a rehearsal and the N tag must keep matching.
+if [[ -z "${N_SHA:-}" && -f "${REHEARSAL_DIR}/images.json" ]]; then
+  N_SHA="$(node -pe 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).n.sha' "${REHEARSAL_DIR}/images.json")"
+fi
 N_SHA="${N_SHA:-$(git -C "$REPO_ROOT" rev-parse origin/main)}"
 N1_TAG="prodrehearsal-${N1_SHA:0:12}"
 N_TAG="prodrehearsal-${N_SHA:0:12}"
@@ -72,6 +77,9 @@ rollout() {
 }
 probe_start() {
   local name="$1"
+  # Probe credentials from keycloak-setup.sh (R1); values stay in the env only.
+  # shellcheck disable=SC1091
+  [[ -f "${SECRETS_DIR}/probe.env" ]] && set -a && source "${SECRETS_DIR}/probe.env" && set +a
   PROBE_BASE_URL="http://127.0.0.1:${PR_GATEWAY_PORT}" \
     PROBE_USERNAME="${PROBE_USERNAME:-}" PROBE_PASSWORD="${PROBE_PASSWORD:-}" \
     PROBE_TENANT_ID="${PROBE_TENANT_ID:-}" \
@@ -136,6 +144,8 @@ SQL
     FIXTURE_OUT="${REHEARSAL_DIR}/prodlike-ids.json" \
     bash "${REPO_ROOT}/tools/scripts/seed-prodlike-volume.sh" >"${LOGS}/r1-seed.log" 2>&1
   seed_ms="$(elapsed "$t")"
+  bash "${REPO_ROOT}/tools/scripts/prod-rehearsal/keycloak-setup.sh" "${REHEARSAL_DIR}/prodlike-ids.json" \
+    >"${LOGS}/r1-keycloak-setup.log" 2>&1
   bash "${REPO_ROOT}/tools/scripts/prod-rehearsal/kind-up.sh" \
     "proctira/api-gateway:${N1_TAG}" "proctira/web:${N1_TAG}" \
     "proctira/api-gateway:${N_TAG}" "proctira/web:${N_TAG}" >"${LOGS}/r1-kind-up.log" 2>&1
@@ -167,18 +177,48 @@ R2() {
   pr_guard
   local repo t0
   repo="$(bash "${REPO_ROOT}/tools/scripts/image-repository.sh" localhost proctira-rehearsal dr-tools)"
-  docker tag "proctira/dr-tools:${N_TAG}" "${repo}:${N_TAG}"
-  kind load docker-image --name "$PR_CLUSTER" "${repo}:${N_TAG}" >/dev/null
+  # PRC-M599: the platform chart accepts only immutable tag shapes (sha-<gitsha>),
+  # as deploy.yml pushes them. teardown.sh removes this localhost/proctira-rehearsal tag.
+  local dr_tag="sha-${N_SHA}"
+  docker tag "proctira/dr-tools:${N_TAG}" "${repo}:${dr_tag}"
+  kind load docker-image --name "$PR_CLUSTER" "${repo}:${dr_tag}" >/dev/null
+  # Offsite target: the rehearsal MinIO, bucket with Object Lock (idempotent).
+  # S3 credentials reach the aws CLI through an env file, never argv.
+  local s3env="${SECRETS_DIR}/s3.env"
+  printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\nAWS_DEFAULT_REGION=us-east-1\nAWS_ENDPOINT_URL=http://minio:9000\n' \
+    "$(pr_secret compose.env MINIO_ROOT_USER)" "$(pr_secret compose.env MINIO_ROOT_PASSWORD)" >"$s3env"
+  chmod 600 "$s3env"
+  docker run --rm --network "${PR_PROJECT}_proctira" --env-file "$s3env" --entrypoint sh "proctira/dr-tools:${N_TAG}" -c \
+    'aws s3api head-bucket --bucket proctira-rehearsal-backups 2>/dev/null || aws s3api create-bucket --bucket proctira-rehearsal-backups --object-lock-enabled-for-bucket' \
+    >"${LOGS}/r2-bucket.log" 2>&1
+  # Backup PVC outside the release (see values-platform-rehearsal.yaml existingClaim).
+  pr_kubectl -n "$PR_NAMESPACE" apply -f - >/dev/null <<'YAML'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: proctira-rehearsal-pg-backups }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: { requests: { storage: 5Gi } }
+YAML
   # Platform DR Secret (rehearsal: created directly; production: PLATFORM_EXISTING_SECRET).
   pr_kubectl -n "$PR_NAMESPACE" create secret generic proctira-rehearsal-platform \
     --from-literal=BACKUP_DATABASE_URL="postgresql://proctira_backup:${BACKUP_ROLE_PASSWORD}@postgres:5432/proctira" \
     --from-literal=BACKUP_AGE_RECIPIENT="$(cat "${SECRETS_DIR}/age.pub")" \
     --from-literal=PHI_RETENTION_DATABASE_URL="postgresql://proctira_phi_retention:unused@postgres:5432/proctira" \
+    --from-literal=S3_ACCESS_KEY="$(pr_secret compose.env MINIO_ROOT_USER)" \
+    --from-literal=S3_SECRET_KEY="$(pr_secret compose.env MINIO_ROOT_PASSWORD)" \
     --dry-run=client -o yaml | pr_kubectl apply -f - >/dev/null
-  HELM_KUBECONTEXT="kind-${PR_CLUSTER}" ENVIRONMENT=production IMAGE_TAG="$N_TAG" \
+  HELM_KUBECONTEXT="kind-${PR_CLUSTER}" ENVIRONMENT=production IMAGE_TAG="$dr_tag" \
     PLATFORM_EXISTING_SECRET=proctira-rehearsal-platform REGISTRY=localhost IMAGE_NAMESPACE=proctira-rehearsal \
     PLATFORM_EXTRA_VALUES_FILES="${REPO_ROOT}/tools/scripts/prod-rehearsal/values-platform-rehearsal.yaml" \
     bash "${REPO_ROOT}/tools/scripts/deploy-platform-helm.sh" upgrade >"${LOGS}/r2-platform.log" 2>&1
+  # Rehearsal only: the chart has no S3 endpoint value (production uses AWS S3),
+  # so point the rendered CronJob's aws CLI at the rehearsal MinIO.
+  local cj
+  cj="$(pr_kubectl -n "$PR_NAMESPACE" get cronjob -l app.kubernetes.io/part-of=proctira-platform -o name | grep pg-backup | head -n 1)"
+  [[ -n "$cj" ]] || pr_die "no pg-backup CronJob after the platform install"
+  pr_kubectl -n "$PR_NAMESPACE" set env "$cj" -c pg-backup AWS_ENDPOINT_URL=http://minio:9000 >>"${LOGS}/r2-platform.log" 2>&1
   t0="$(pr_now_ms)"
   KUBECTL="${BIN}/kubectl-rehearsal" ENVIRONMENT=production NAMESPACE="$PR_NAMESPACE" \
     HEAD_SHA="$N_SHA" RUN_ID="r2$(date +%s)" PREDEPLOY_BACKUP_TIMEOUT=1800 \
@@ -186,7 +226,14 @@ R2() {
   local artifact size
   artifact="$(sed -n 's/^artifact=//p' "${LOGS}/r2-predeploy-backup.log" | tail -n 1)"
   size="$(grep -oE '\(([0-9]+) bytes\)' "${LOGS}/r2-predeploy-backup.log" | tail -n 1 | tr -dc '0-9')"
-  pr_record R2 "{\"at\":\"$(pr_utc)\",\"jobDurationMs\":$(elapsed "$t0"),\"artifact\":\"${artifact}\",\"bytes\":${size:-0}}"
+  local job_ms lock
+  job_ms="$(elapsed "$t0")"
+  # The offsite copy exists and carries the Object Lock retention.
+  docker run --rm --network "${PR_PROJECT}_proctira" --env-file "$s3env" --entrypoint aws "proctira/dr-tools:${N_TAG}" \
+    s3api get-object-retention --bucket proctira-rehearsal-backups --key "pg-backups/$(basename "$artifact")" \
+    >"${LOGS}/r2-offsite-retention.json" 2>&1
+  lock="$(node -pe 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).Retention.Mode' "${LOGS}/r2-offsite-retention.json")"
+  pr_record R2 "{\"at\":\"$(pr_utc)\",\"jobDurationMs\":${job_ms},\"artifact\":\"${artifact}\",\"bytes\":${size:-0},\"offsiteObjectLock\":\"${lock}\"}"
 }
 
 R3() {

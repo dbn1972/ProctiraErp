@@ -36,22 +36,31 @@ gatewayAuth:
   keycloakIssuer: http://keycloak:8080/realms/proctira
   keycloakClientId: proctira-gateway
   keycloakRealm: proctira
-  keycloakRedirectUri: http://127.0.0.1:35600/api/v1/auth/callback
-  webUrl: http://127.0.0.1:35601
+  # PRC-M011: a deployed gateway refuses localhost / 127.0.0.1 redirect and web
+  # URLs. The password grant the probe uses never follows them, so rehearsal
+  # names that do not resolve are enough.
+  keycloakRedirectUri: http://api.prodrehearsal.test:35600/api/v1/auth/callback
+  webUrl: http://app.prodrehearsal.test:35601
 env:
   NODE_ENV: production
   LOG_LEVEL: info
   QUEUE_BACKEND: rabbitmq
+  RABBITMQ_EXCHANGE: proctira.events
+  REQUIRE_DATABASE: '1'
+  DOCS_PUBLIC: '0'
+  MFA_EXPOSE_OTP: 'false'
+  FEES_STAFF_SANDBOX_PAYMENTS: 'false'
   # Rehearsal has no provider keys (owner input); production keeps them off.
   ALLOW_SANDBOX_PROVIDERS: '1'
   PROVIDER_MODE: sandbox
-  CORS_ORIGINS: http://127.0.0.1:35601
+  CORS_ORIGINS: http://app.prodrehearsal.test:35601
   TRUSTED_PROXY_CIDRS: 10.244.0.0/16
   KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/proctira/protocol/openid-connect/certs
-  S3_ENDPOINT: http://minio:9000
+  # No S3_ENDPOINT: PRC-M542 refuses plaintext MinIO in production and the
+  # rehearsal has no TLS object store, so storage is not exercised (the
+  # adapter targets AWS S3 and is never called by the probe).
   S3_REGION: ap-south-1
   S3_BUCKET: proctira
-  S3_FORCE_PATH_STYLE: 'true'
   TENANT_BASE_DOMAIN: proctira.localhost
   TENANT_FALLBACK_SLUG: india
   GATEWAY_URL: http://proctira-api-gateway:80

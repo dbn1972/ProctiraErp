@@ -77,14 +77,16 @@ EOF
 # Gateway env the thin chart's serviceKeys do not carry (rehearsal-only stub
 # values for the local KMS/PHI stubs, as the UAT stack uses). Applied by run.sh
 # as an extra values file from this directory, never from the repo.
+# METRICS_BEARER_TOKEN is not here: the chart (W1-SEC-07) refuses it as a
+# plaintext value and reads it from the proctira-metrics Secret (kind-up.sh).
 cat >"${SECRETS_DIR}/values-gateway-extra.yaml" <<EOF
 env:
   AUDIT_CHAIN_HMAC_KEY: "$(rand 32)"
   AUDIT_CHAIN_HMAC_KEY_ID: rehearsal-primary
-  METRICS_BEARER_TOKEN: "$(rand 32)"
   SCIM_TOKEN_PEPPER: "$(rand 32)"
   MFA_PRE_TICKET_SECRET: "$(rand 32)"
   PHI_KMS_STUB_SECRET: "$(rand 32)"
+  WEBHOOK_SIGNING_KMS_STUB_SECRET: "$(rand 32)"
 EOF
 
 cat >"${SECRETS_DIR}/urls.env" <<EOF
@@ -144,6 +146,8 @@ process.stderr.write(`shared.json: ${keys.length} keys\n`);
 NODE
 
 if command -v age-keygen >/dev/null 2>&1; then
+  # age-keygen -o refuses an existing file (FORCE=1 regeneration).
+  rm -f "${SECRETS_DIR}/age.key" "${SECRETS_DIR}/age.pub"
   age-keygen -o "${SECRETS_DIR}/age.key" 2>/dev/null
   age-keygen -y "${SECRETS_DIR}/age.key" >"${SECRETS_DIR}/age.pub"
 else

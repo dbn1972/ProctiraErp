@@ -3,9 +3,12 @@
 # Applied by tools/scripts/deploy-platform-helm.sh through
 # PLATFORM_EXTRA_VALUES_FILES after values-production.yaml and
 # values-workers-only.yaml. Only the pg-backup CronJob is on: the workers and
-# the PHI retention CronJob are off, the backup writes to a local-path PVC and
-# is age-encrypted; offsite upload is off (no S3 in the rehearsal — the
-# production offsite bucket is an owner input, PRC-M624).
+# the PHI retention CronJob are off, the backup writes to a local-path PVC, is
+# age-encrypted, and is copied offsite with Object Lock, as production requires
+# (W1-OPS-04 fails the render otherwise). The offsite target is the rehearsal
+# MinIO (bucket created with Object Lock by run.sh R2); the production bucket
+# is an owner input (PRC-M624). The chart has no S3 endpoint value, so run.sh
+# adds AWS_ENDPOINT_URL to the rendered CronJob (rehearsal only).
 # =============================================================================
 etlWorker:
   enabled: false
@@ -17,13 +20,22 @@ dr:
     enabled: true
     schedule: '0 2 * * *'
     activeDeadlineSeconds: 1800
-    storage:
-      size: 5Gi
-      storageClassName: standard
+    retentionDays: 1
+    # The chart-created PVC never binds under `helm --wait` on a
+    # WaitForFirstConsumer StorageClass (kind `standard`, EKS gp2/gp3): no pod
+    # consumes it until the first Job, so the first install times out and
+    # --atomic uninstalls it. run.sh R2 pre-creates this claim instead, as
+    # docs/runbooks/release.md asks for a first production install.
+    existingClaim: proctira-rehearsal-pg-backups
     encrypt:
       enabled: true
     offsite:
-      enabled: false
-      uri: ''
+      enabled: true
+      uri: s3://proctira-rehearsal-backups/pg-backups/
+      # The rehearsal MinIO has no KMS, so no SSE header (production: AES256).
+      sse: ''
+      objectLock:
+        mode: GOVERNANCE
+        retainDays: 1
   phiRetention:
     enabled: false
