@@ -1,93 +1,85 @@
-# Queue lag alerts.
+# Queue alerts (PRC-M312).
 #
-# Definitions
-#  - SLI: consumer lag (messages behind) for Kafka consumer groups and RabbitMQ queues.
-#  - SLO: lag below service-specific thresholds (default 1000 messages).
-#  - Services with queue-based processing (notification, workflow, etl, examination)
-#    have tighter or looser thresholds defined in their SLO catalog entries.
+# Inputs are the series the api-gateway exports on its own /metrics
+# (apps/api-gateway/src/queue-observability.ts):
+#  - slo_queue_lag_messages{service,topic}: ready messages waiting on each
+#    queue this process consumes, sampled by the RabbitMQ adapter (checkQueue)
+#    or the durable in-memory adapter (PRC-L493).
+#  - queue_delivery_failures_total{disposition,type}: failed deliveries, with
+#    disposition "retry" or "dead-letter" (PRC-H086).
+#
+# The previous rules used kafka-exporter / RabbitMQ-plugin metrics that no
+# scrape job collects, so they could never fire. Broker scrape targets are not
+# added here: the Observability Config workflow allows only processes that
+# register @proctira/observability, and managed brokers (Amazon MQ, MSK) are
+# watched with the provider's own metrics. See the runbooks.
 groups:
   - name: queue_lag
     interval: 30s
     rules:
-      - alert: KafkaConsumerLagHigh
-        expr: |
-          kafka_consumergroup_lag > 1000
+      - alert: QueueLagHigh
+        expr: max by (service, topic) (slo_queue_lag_messages) > 1000
         for: 10m
         labels:
           severity: warning
           team: ops
           slo: queue_lag
         annotations:
-          summary: 'Kafka consumer group {{ $labels.consumergroup }} lag above 1000'
+          summary: '{{ $labels.service }} queue {{ $labels.topic }} has more than 1000 waiting messages'
           description: |
-            Consumer group {{ $labels.consumergroup }} on topic {{ $labels.topic }}
-            has a lag of {{ $value }} messages for more than 10 minutes.
-            This may indicate a slow consumer or processing backlog.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#queue-lag'
+            {{ $labels.service }} reports {{ $value }} ready messages on {{ $labels.topic }}
+            for more than 10 minutes. Consumers are slow, stuck or under-scaled.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueLagHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
-
-      - alert: KafkaConsumerLagCritical
-        expr: |
-          kafka_consumergroup_lag > 5000
-        for: 5m
-        labels:
-          severity: critical
-          team: ops
-          slo: queue_lag
-        annotations:
-          summary: 'Kafka consumer group {{ $labels.consumergroup }} lag above 5000'
-          description: |
-            Consumer group {{ $labels.consumergroup }} on topic {{ $labels.topic }}
-            has a critical lag of {{ $value }} messages. Processing is severely
-            behind. Page on-call.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#queue-lag-critical'
-          dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
-
-      - alert: RabbitMQQueueDepthHigh
-        expr: |
-          rabbitmq_queue_messages_ready > 5000
+      - alert: QueueLagCritical
+        expr: max by (service, topic) (slo_queue_lag_messages) > 5000
         for: 10m
         labels:
-          severity: warning
-          team: ops
-          slo: queue_lag
-        annotations:
-          summary: 'RabbitMQ queue {{ $labels.queue }} depth above 5000'
-          description: |
-            Queue {{ $labels.queue }} has {{ $value }} messages ready for
-            consumption. Consumers may be down or processing too slowly.
-          runbook_url: 'https://runbooks.proctira.org/services/notification.md#queue-depth'
-          dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
-
-      - alert: RabbitMQQueueDepthCritical
-        expr: |
-          rabbitmq_queue_messages_ready > 20000
-        for: 5m
-        labels:
           severity: critical
           team: ops
           slo: queue_lag
         annotations:
-          summary: 'RabbitMQ queue {{ $labels.queue }} depth above 20000'
+          summary: '{{ $labels.service }} queue {{ $labels.topic }} has more than 5000 waiting messages'
           description: |
-            Queue {{ $labels.queue }} has {{ $value }} messages. Risk of
-            memory exhaustion on the broker. Page on-call immediately.
-          runbook_url: 'https://runbooks.proctira.org/services/notification.md#queue-depth-critical'
+            {{ $labels.service }} reports {{ $value }} ready messages on {{ $labels.topic }}
+            for more than 10 minutes. Work such as report card generation or
+            notifications is badly delayed. Page on-call.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueLagCritical.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
-
-      - alert: RabbitMQDeadLetterGrowing
+      - alert: QueueDeadLetterDeliveries
         expr: |
-          increase(rabbitmq_queue_messages_ready{queue=~".*\\.dlx"}[30m]) > 100
-        for: 15m
+          sum by (service, type) (rate(queue_delivery_failures_total{disposition="dead-letter"}[15m])) > 0
+        for: 5m
         labels:
           severity: warning
           team: engineering
           slo: queue_lag
         annotations:
-          summary: 'Dead letter queue {{ $labels.queue }} growing'
+          summary: '{{ $labels.service }} is dead-lettering {{ $labels.type }} messages'
           description: |
-            Dead letter queue {{ $labels.queue }} has received {{ $value }}
-            messages in the last 30 minutes. Messages are failing processing
-            and being routed to DLX. Investigate consumer errors.
-          runbook_url: 'https://runbooks.proctira.org/services/notification.md#dead-letter-queue'
+            {{ $labels.service }} moved {{ $labels.type }} messages to the dead-letter
+            queue in the last 15 minutes. Those messages will not be processed until
+            someone inspects and replays them.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueDeadLetterDeliveries.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'
+      # Guard for PRC-M312: if the gateway is up but exports no queue-lag
+      # series, every alert above is blind. Gated on a healthy gateway scrape so
+      # it does not double-page with GatewayScrapeAbsent.
+      - alert: QueueMetricsAbsent
+        expr: |
+          absent(slo_queue_lag_messages{service="api-gateway"})
+          and on () (count(up{service="api-gateway"} == 1) > 0)
+        for: 30m
+        labels:
+          severity: warning
+          team: ops
+          slo: queue_lag
+        annotations:
+          summary: 'api-gateway exports no queue lag metrics'
+          description: |
+            api-gateway is being scraped but has exported no slo_queue_lag_messages
+            series for 30 minutes. Queue lag alerts cannot fire. Usually the queue
+            backend is not configured (QUEUE_BACKEND / RABBITMQ_URL) or no consumer
+            is registered.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/QueueMetricsAbsent.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-dependencies'

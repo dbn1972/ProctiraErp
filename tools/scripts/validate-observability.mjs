@@ -45,7 +45,14 @@ const expectedAlertGroups = {
   'infra/observability/alerts/latency.yml': ['ServiceP95LatencyHigh'],
   'infra/observability/alerts/error_rate.yml': ['ErrorBudgetBurnFast'],
   'infra/observability/alerts/saturation.yml': ['ProcessCPUHigh', 'ProcessMemoryHigh'],
-  'infra/observability/alerts/queue_lag.yml': ['KafkaConsumerLagHigh', 'KafkaConsumerLagCritical'],
+  // PRC-M312: queue alerts on the gateway's own queue metrics; QueueMetricsAbsent
+  // is the guard that the old exporter-based rules never had.
+  'infra/observability/alerts/queue_lag.yml': [
+    'QueueLagHigh',
+    'QueueLagCritical',
+    'QueueDeadLetterDeliveries',
+    'QueueMetricsAbsent',
+  ],
   'infra/observability/alerts/critical_journeys.yml': [
     'ParentPortalJourneyErrorBudgetBurn',
     'AuthLoginJourneyErrorBudgetBurn',
