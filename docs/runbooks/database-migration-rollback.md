@@ -4,7 +4,9 @@
 **Applies to:** every environment that runs `prisma migrate deploy` and
 `tools/scripts/apply-sql.sh` (staging, production, restore drills).
 **Related:** [BACKUP_RESTORE.md](../BACKUP_RESTORE.md),
-[SECRETS_ROTATION.md](../SECRETS_ROTATION.md), `restore-drill.yml`.
+[SECRETS_ROTATION.md](../SECRETS_ROTATION.md), `restore-drill.yml`,
+[migration deploy procedure](../operations/migration-deploy-procedure.md) (expand/contract,
+the contract-phase marker, the `predeploy-backup` job), [restore](./restore.md).
 
 ProctiraERP has **two schema tracks** that must move together:
 
@@ -23,8 +25,10 @@ reset` and never hand-editing `_prisma_migrations`.**
 
 ## 1. Pre-flight (every migration, every environment)
 
-1. **Fresh logical backup** with the BYPASSRLS role (FORCE RLS makes app-role
-   dumps empty; the script refuses with exit 2):
+1. **Fresh logical backup.** In the pipeline this is the `predeploy-backup` job of
+   `deploy.yml` (`bash tools/scripts/predeploy-backup.sh`); migrations do not start
+   without it. By hand, with the BYPASSRLS role (FORCE RLS makes app-role dumps empty;
+   the script refuses with exit 2):
 
    ```bash
    DATABASE_URL="$BACKUP_DATABASE_URL" BACKUP_DIR=/backups/pre-migrate \
@@ -40,7 +44,8 @@ reset` and never hand-editing `_prisma_migrations`.**
    ```
 
    `APPLY_SEEDS` must be unset (demo seeds never reach production);
-   `APPLY_STRICT_FKS=1` is expected in staging/production.
+   `APPLY_STRICT_FKS=1` is expected in staging/production (and is the default
+   unless `NODE_ENV` is `development` or `test`, PRC-L290).
 
 3. **Prisma diff** (read-only) against the target:
 
@@ -52,7 +57,7 @@ reset` and never hand-editing `_prisma_migrations`.**
    migrations (no "failed" entries) blocks the deploy.
 
 4. **Long-lock review (W1-DATA-17).** Any migration that `ALTER TABLE ... ADD
-   CONSTRAINT` without `NOT VALID`, adds an index without `CONCURRENTLY`, or
+CONSTRAINT` without `NOT VALID`, adds an index without `CONCURRENTLY`, or
    rewrites a table (type change, `SET NOT NULL` on a large table) needs a
    maintenance window. `021b_tenant_fk_constraints.sql` uses `NOT VALID` for
    this reason; validate later with `068_validate_tenant_fk_constraints.sql`
@@ -157,14 +162,17 @@ Only when data is lost. Restores into a **new** database, verifies, then
 switches the app — the original stays untouched for forensics.
 
 ```bash
-# 1) Create the target DB and restore the pre-migration dump into it
-#    (pg-restore.sh restores into whatever DATABASE_URL points at: --clean --if-exists --no-owner)
-psql "$BACKUP_DATABASE_URL" -c 'CREATE DATABASE proctira_rollback'
-ROLLBACK_URL="${BACKUP_DATABASE_URL%/*}/proctira_rollback"
-DATABASE_URL="$ROLLBACK_URL" bash tools/scripts/pg-restore.sh /backups/pre-migrate/<dump>.dump
+# 1) Create the target DB (owned by the migrator, extensions by the superuser) and
+#    restore the pre-migration dump into it AS THE MIGRATOR, so the next release can
+#    migrate it (AIT-T08-006; full procedure: restore.md)
+BOOTSTRAP_DATABASE_URL="$SUPERUSER_URL" BOOTSTRAP_DB_NAME=proctira_rollback BOOTSTRAP_EXTENSIONS=1 \
+  bash tools/scripts/bootstrap-db-roles.sh
+ROLLBACK_URL="${MIGRATOR_DATABASE_URL%/*}/proctira_rollback"
+DATABASE_URL="$ROLLBACK_URL" RESTORE_AS_ROLE=proctira RESTORE_CONFIRM_DB=proctira_rollback \
+  bash tools/scripts/pg-restore.sh /backups/pre-migrate/<dump>.dump.age
 
 # 2) Row parity vs. the source (same tables restore-drill.yml compares)
-for url in "$BACKUP_DATABASE_URL" "$ROLLBACK_URL"; do
+for url in "$BACKUP_DATABASE_URL" "${BACKUP_DATABASE_URL%/*}/proctira_rollback"; do
   psql "$url" -Atc "SELECT 'tenants', count(*) FROM tenants
     UNION ALL SELECT 'boards', count(*) FROM boards
     UNION ALL SELECT 'institutions', count(*) FROM institutions

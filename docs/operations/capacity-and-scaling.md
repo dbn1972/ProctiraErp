@@ -1,0 +1,72 @@
+# Capacity and scaling notes
+
+**Owner:** platform / SRE. **Sources:** `infrastructure/helm/proctira-service/values-production.yaml`,
+[connection pooling](./connection-pooling.md), release rehearsal (`rehearsal/report.md`),
+load smoke (`c/load-smoke.md` in the release evidence).
+
+## 1. What production scales today
+
+| Setting (thin chart, production)                | Value                               |
+| ----------------------------------------------- | ----------------------------------- |
+| `replicaCount`                                  | 3 (HPA takes over)                  |
+| `autoscaling.minReplicas` / `maxReplicas`       | 3 / 12                              |
+| `autoscaling.targetCPUUtilizationPercentage`    | 70                                  |
+| `autoscaling.targetMemoryUtilizationPercentage` | 80                                  |
+| `resources.requests`                            | cpu 200m, memory 512Mi              |
+| `resources.limits`                              | cpu 1, memory 1Gi                   |
+| `podDisruptionBudget.minAvailable`              | 2                                   |
+| Rollout                                         | RollingUpdate `maxUnavailable: 0`   |
+| `topologySpreadConstraints`                     | zone and hostname, `ScheduleAnyway` |
+
+The same values apply to every thin-chart service (api-gateway, web, registration-portal,
+…); per-service overrides go into `values-production.yaml` only when measured.
+
+## 2. Measured numbers (fill from the release rehearsal)
+
+| Measurement                                     | Value                                                    | Source                 |
+| ----------------------------------------------- | -------------------------------------------------------- | ---------------------- |
+| k6 smoke, 5 VUs × 60 s, p95 `http_req_duration` | {{K6_P95_MS}} ms                                         | R6 / `c/load-smoke.md` |
+| k6 smoke, failed checks                         | {{K6_FAILED_CHECKS}}                                     | R6                     |
+| Steady probe 10 min, error rate                 | {{R6_ERROR_RATE}}                                        | R6 probe               |
+| Upgrade N-1 → N downtime (longest failed run)   | {{R3_DOWNTIME_MS}} ms                                    | R3 probe               |
+| Rollback downtime                               | {{R4_DOWNTIME_MS}} ms                                    | R4 probe               |
+| N migrations while N-1 serves                   | {{R3_MIGRATE_MS}} ms, lock-timeout hits {{R3_LOCK_HITS}} | R3                     |
+| Restore of the production-like dump             | RTO {{R5_RTO}}, dump {{R5_DUMP_SIZE}}                    | R5                     |
+
+The rehearsal runs on one kind node with 2 gateway pods and small requests, so these
+numbers are a floor for correctness (no errors, no downtime), not a throughput
+benchmark. The full 1,000-VU profile (`K6_PROFILE=load`, the default in
+`tools/load-test/k6-script.js`) needs a staging stack sized like production.
+
+## 3. Database connections
+
+With defaults each gateway pod opens up to ~20 connections; at `maxReplicas: 12` the
+platform needs about 315 connections (table in [connection pooling](./connection-pooling.md#3-budget)).
+Raising `maxReplicas` or `PG_POOL_MAX` without raising `max_connections` (or adding a
+pooler) turns a traffic spike into connection errors. Re-run the budget whenever either
+changes.
+
+## 4. Scaling triggers
+
+| Signal (alert in `infra/observability/alerts/`, runbooks in `docs/runbooks/alerts/README.md`) | Action                                                                                                                      |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ProcessCPUHigh` sustained while HPA is at `maxReplicas`                                      | raise `maxReplicas` (check the connection budget first) or the CPU limit                                                    |
+| `ProcessMemoryHigh` / OOMKilled restarts                                                      | raise the memory request and limit together; look for a leak first (heap snapshot)                                          |
+| `EventLoopLagHigh` with low CPU                                                               | a blocking call in the request path; profile before scaling                                                                 |
+| `ServiceP95LatencyHigh` with DB CPU high                                                      | database is the bottleneck: slow-query log, indexes, read replica (`POSTGRES_READ_REPLICA_URL`), larger instance            |
+| `ServiceP95LatencyHigh` with pool timeouts                                                    | connection budget / pooler ([connection pooling §4](./connection-pooling.md#4-when-to-add-rds-proxy-or-pgbouncer))          |
+| `RabbitMQQueueDepthHigh` / `RabbitMQDeadLetterGrowing`                                        | scale the consuming worker (platform chart `etlWorker` / `examDocumentWorker` replicas); fix poison messages before scaling |
+| `ErrorBudgetBurnFast`                                                                         | incident first ([incident response](../runbooks/incident-response.md)); scaling is a mitigation, not the fix                |
+
+PR (b) adds the saturation and journey SLO alerts; the names above are the ones on
+main at the time of writing.
+
+## 5. Planning figures
+
+- Peak load in schools is predictable: attendance marking 08:00–10:00 local time,
+  results days, fee due dates. Pre-scale with `minReplicas` the day before a results
+  release instead of relying on HPA warm-up.
+- Attendance grows by students × school days: 2,000 students ≈ 360,000 rows a year.
+  The rehearsal dataset (10,000 students, ~1.8 M attendance rows) is the reference for
+  dump size and restore time; re-measure the restore when production passes ~5× that.
+- Keep PDB `minAvailable` below replicas so node drains can proceed (2 with 3+ replicas).

@@ -399,6 +399,13 @@ gpg --encrypt --recipient ops@example.com secrets-backup.yaml
 
 ## 6. Restore Procedures
 
+> **Operational procedure:** [`docs/runbooks/restore.md`](./runbooks/restore.md) (compose and
+> Kubernetes, restore **as the migrator** with `RESTORE_AS_ROLE=proctira` so the next release
+> can migrate — AIT-T08-006 — verification and switch-over). Policy:
+> [`docs/operations/backup-and-pitr-policy.md`](./operations/backup-and-pitr-policy.md). The raw
+> commands below are reference only; a restore that leaves objects owned by the superuser
+> blocks the next `prisma migrate deploy` / `apply-sql.sh`.
+
 ### 6.1 PostgreSQL Restore
 
 ```bash

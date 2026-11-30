@@ -1728,6 +1728,13 @@ jobs:
       - name: Unit-test tools fail-closed contracts
         run: node --test tools/load-test/lib.test.mjs tools/scripts/required-migrations-lib.test.mjs
 
+      # Prod-readiness c12: every script path, pnpm script and workflow named in
+      # docs/runbooks/ and docs/operations/ must exist.
+      - name: Runbook commands exist (docs/runbooks, docs/operations)
+        run: |
+          node --test tools/scripts/check-runbook-commands.test.mjs
+          node tools/scripts/check-runbook-commands.mjs
+
   # ---------------------------------------------------------------------------
   # Runtime table privilege catalog — data gate (W1-DATA-11 COMPLETE)
   # ---------------------------------------------------------------------------
