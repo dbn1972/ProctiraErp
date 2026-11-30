@@ -644,7 +644,8 @@ export async function registerStaffHrRoutes(
           statusCode: 403,
         });
       }
-      const result = validate(PayrollExportQuerySchema, request.query ?? {});
+      // AIT-T05-001: query strings arrive as text; coerce `replace=true` to the boolean.
+      const result = validateQuery(PayrollExportQuerySchema, request.query ?? {});
       if (!result.success) {
         return reply.status(400).send({
           code: 'VALIDATION_ERROR',
