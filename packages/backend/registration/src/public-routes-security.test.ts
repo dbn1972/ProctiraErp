@@ -175,6 +175,13 @@ describe('public registration tenant boundary and idempotency', () => {
     expect(changed.statusCode).toBe(409);
     expect(changed.json().code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(repository.getAll()).toHaveLength(1);
+    // PRC-L224: the conflict names the application stored under the key, and nothing else.
+    expect(changed.json().existingApplication).toEqual({
+      trackingNumber: first.json().trackingNumber,
+      submittedAt: first.json().submittedAt,
+    });
+    expect(JSON.stringify(changed.json())).not.toContain(submission().firstName);
+    expect(JSON.stringify(changed.json())).not.toContain('+1 555 9999');
   });
 
   it('requires an explicit client submission key', async () => {

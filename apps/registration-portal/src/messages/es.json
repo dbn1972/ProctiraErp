@@ -94,6 +94,8 @@
     "trackingMissingTitle": "Este navegador no tiene tu número de seguimiento",
     "trackingMissingBody": "Si lo guardaste, abre Seguimiento e introdúcelo con la fecha de nacimiento del estudiante. Si no lo guardaste, contacta la oficina de admisiones de la escuela. Esta página no puede recuperarlo.",
     "schoolNameUnavailable": "No se pudo cargar el nombre de la escuela",
+    "alreadySubmitted": "Ya recibimos una solicitud de este formulario con los datos que ingresaste antes (número de seguimiento {trackingNumber}). Tus últimos cambios no se enviaron. Para cambiar la solicitud, contacta con la escuela.",
+    "viewEarlierApplication": "Ver la solicitud anterior",
     "invalidNumber": "Introduce un número válido.",
     "outOfRange": "El valor está fuera del rango permitido.",
     "tooShort": "El valor es demasiado corto.",

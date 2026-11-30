@@ -81,7 +81,8 @@ export type NewRegistrationEntity = Omit<
 export type IdempotentRegistrationCreateResult =
   | { outcome: 'created'; registration: RegistrationEntity }
   | { outcome: 'replayed'; registration: RegistrationEntity }
-  | { outcome: 'payload_conflict' }
+  /** PRC-L224: the application already stored under this key, for reconciliation. */
+  | { outcome: 'payload_conflict'; registration: RegistrationEntity }
   | { outcome: 'context_unavailable' };
 
 export interface RegistrationInstitution extends InstitutionLocation {

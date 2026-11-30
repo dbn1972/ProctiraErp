@@ -48,12 +48,19 @@ export interface ApiError {
 }
 
 /** Typed backend failure so callers can distinguish absent data from outages. */
+/** PRC-L224: the application already stored under a reused submission key (409). */
+export interface ExistingApplication {
+  trackingNumber: string;
+  submittedAt: string;
+}
+
 export class RegistrationApiError extends Error {
   constructor(
     message: string,
     readonly statusCode: number,
     readonly code?: string,
     readonly fieldErrors: FieldError[] = [],
+    readonly existingApplication?: ExistingApplication,
   ) {
     super(message);
     this.name = 'RegistrationApiError';
@@ -62,12 +69,21 @@ export class RegistrationApiError extends Error {
 
 async function parseError(response: Response): Promise<RegistrationApiError> {
   try {
-    const body = (await response.json()) as Partial<ApiError>;
+    const body = (await response.json()) as Partial<ApiError> & {
+      existingApplication?: Partial<ExistingApplication>;
+    };
+    const existing = body.existingApplication;
     return new RegistrationApiError(
       body.message ?? 'Request failed',
       body.statusCode ?? response.status,
       body.code,
       body.errors ?? [],
+      typeof existing?.trackingNumber === 'string' && existing.trackingNumber.trim()
+        ? {
+            trackingNumber: existing.trackingNumber,
+            submittedAt: typeof existing.submittedAt === 'string' ? existing.submittedAt : '',
+          }
+        : undefined,
     );
   } catch {
     return new RegistrationApiError(

@@ -433,6 +433,35 @@ export function computeSubmissionPayloadHash(input: SubmitRegistrationInput): st
 /**
  * Registration service handling public registration portal operations.
  */
+/**
+ * PRC-L224: a submission key reused with an edited payload. The 409 body names
+ * the application already stored under that key (additive
+ * `existingApplication`), so the client can tell the applicant their edits were
+ * not sent and point them at the earlier application instead of silently
+ * failing or creating a duplicate. Only the key holder (the browser that made
+ * the first attempt) can trigger it; the tracking number alone reveals no PII
+ * (status lookups also need the date of birth), matching what a replay returns.
+ */
+export class SubmissionKeyReusedError extends AppError {
+  constructor(
+    readonly trackingNumber: string,
+    readonly submittedAt: string,
+  ) {
+    super(
+      'This submission key was already used for a different application payload.',
+      'IDEMPOTENCY_KEY_REUSED',
+      409,
+    );
+  }
+
+  override toJSON() {
+    return {
+      ...super.toJSON(),
+      existingApplication: { trackingNumber: this.trackingNumber, submittedAt: this.submittedAt },
+    };
+  }
+}
+
 export class RegistrationService {
   private readonly crm: AdmissionsCrmStore;
   private readonly documentStorage?: RegistrationDocumentStorage;
@@ -553,10 +582,9 @@ export class RegistrationService {
 
     const created = await this.repository.createIdempotent(entity);
     if (created.outcome === 'payload_conflict') {
-      throw new AppError(
-        'This submission key was already used for a different application payload.',
-        'IDEMPOTENCY_KEY_REUSED',
-        409,
+      throw new SubmissionKeyReusedError(
+        created.registration.trackingNumber,
+        created.registration.submittedAt.toISOString(),
       );
     }
     if (created.outcome === 'context_unavailable') {
