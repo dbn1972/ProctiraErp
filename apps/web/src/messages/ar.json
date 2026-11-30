@@ -17,7 +17,9 @@
     "next": "التالي",
     "previous": "السابق",
     "language": "اللغة",
-    "selectLanguage": "اختر اللغة"
+    "selectLanguage": "اختر اللغة",
+    "languageChanged": "تم تغيير اللغة إلى {language}",
+    "languageLoadFailed": "تعذّر تحميل {language}. لم تتغير اللغة."
   },
   "nav": {
     "dashboard": "لوحة التحكم",

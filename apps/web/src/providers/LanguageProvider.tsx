@@ -72,6 +72,12 @@ export interface LanguageContextValue {
   dir: Direction;
   /** The user-facing supported locale list (Indian_Language_Set). */
   supportedLocales: readonly Locale[];
+  /**
+   * PRC-L273: tell the provider who is signed in (or `null`). The provider
+   * then keeps a copy of the locale for that user on this device and
+   * restores it when the same user signs in again (shared devices).
+   */
+  bindUser: (userId: string | null) => void;
 }
 
 export interface LanguageProviderProps {
@@ -157,6 +163,25 @@ export const LANGUAGE_STORAGE_KEY_SUFFIX = '-language';
 /** Used at boot before `useBrand()` is reachable (mirrors ThemeProvider). */
 export const FALLBACK_LANGUAGE_STORAGE_KEY = `proctira${LANGUAGE_STORAGE_KEY_SUFFIX}`;
 
+/**
+ * PRC-L273: cookie read by `i18n/request.ts` and the middleware, so the
+ * server renders the locale the user picked. Must match `LOCALE_COOKIE` there.
+ */
+export const LOCALE_COOKIE_NAME = 'locale';
+
+/** Native names used in the locale-change announcement. */
+const LOCALE_ANNOUNCE_NAMES: Readonly<Record<string, string>> = {
+  en: 'English',
+  hi: 'हिन्दी',
+  ta: 'தமிழ்',
+  te: 'తెలుగు',
+  mr: 'मराठी',
+  bn: 'বাংলা',
+  gu: 'ગુજરાતી',
+  kn: 'ಕನ್ನಡ',
+  ar: 'العربية',
+};
+
 // ─── SSR-safe helpers ────────────────────────────────────────────────────────
 
 function isBrowser(): boolean {
@@ -196,6 +221,37 @@ function persistLocale(storageKey: string, locale: string): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.setItem(storageKey, locale);
+  } catch {
+    /* localStorage may be unavailable (private mode, quota, …) */
+  }
+  // PRC-L273: the server only sees the cookie, so write it too (1 year).
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  } catch {
+    /* cookies may be disabled */
+  }
+}
+
+/** PRC-L273: localStorage key holding one user's locale on this device. */
+export function userLocaleStorageKey(storageKey: string, userId: string): string {
+  return `${storageKey}:user:${userId}`;
+}
+
+function readStoredLocale(key: string): string | null {
+  if (!isBrowser()) return null;
+  try {
+    const stored = window.localStorage.getItem(key);
+    return isKnownLocale(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeUserLocale(key: string, locale: string): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(key, locale);
   } catch {
     /* localStorage may be unavailable (private mode, quota, …) */
   }
@@ -312,6 +368,18 @@ export function LanguageProvider({
   const cacheRef = useRef<Map<string, TranslationMap>>(new Map());
   const [cacheVersion, setCacheVersion] = useState(0);
 
+  // PRC-L273: the last locale whose catalog is known to be usable, so a
+  // failed catalog load can revert to it; and a counter so only the latest
+  // selection may commit or revert.
+  const committedLocaleRef = useRef<string>(locale);
+  const selectionRef = useRef(0);
+  const userIdRef = useRef<string | null>(null);
+  const [announcement, setAnnouncement] = useState<{
+    key: 'common.languageChanged' | 'common.languageLoadFailed';
+    language: string;
+    nonce: number;
+  } | null>(null);
+
   // Seed the cache with any caller-supplied catalogs. Done as an effect
   // so the initial render still has the data available via the ref.
   if (messagesByLocale) {
@@ -356,15 +424,66 @@ export function LanguageProvider({
     applyDocumentAttributes(locale, direction);
   }, [locale, direction]);
 
+  const persist = useCallback(
+    (loc: string) => {
+      persistLocale(resolvedStorageKey, loc);
+      if (userIdRef.current) {
+        writeUserLocale(userLocaleStorageKey(resolvedStorageKey, userIdRef.current), loc);
+      }
+    },
+    [resolvedStorageKey],
+  );
+
   const setLocale = useCallback(
     (next: string) => {
       if (!isKnownLocale(next)) return;
+      const selection = ++selectionRef.current;
+      const previous = committedLocaleRef.current;
+      const language = LOCALE_ANNOUNCE_NAMES[next] ?? next;
       setLocaleState(next);
-      persistLocale(resolvedStorageKey, next);
+      persist(next);
       applyDocumentAttributes(next, getDirection(next));
-      ensureCatalog(next);
+      if (cacheRef.current.has(next) || !isBrowser()) {
+        committedLocaleRef.current = next;
+        setAnnouncement({ key: 'common.languageChanged', language, nonce: selection });
+        return;
+      }
+      // PRC-L273: load the catalog; if it fails, go back to the previous
+      // locale instead of showing raw keys, and say so.
+      void loadMessagesFromDisk(next).then((map) => {
+        if (selection !== selectionRef.current) return;
+        if (map) {
+          if (!cacheRef.current.has(next)) {
+            cacheRef.current.set(next, map);
+            setCacheVersion((v) => v + 1);
+          }
+          committedLocaleRef.current = next;
+          setAnnouncement({ key: 'common.languageChanged', language, nonce: selection });
+          return;
+        }
+        setLocaleState(previous);
+        persist(previous);
+        applyDocumentAttributes(previous, getDirection(previous));
+        setAnnouncement({ key: 'common.languageLoadFailed', language, nonce: selection });
+      });
     },
-    [resolvedStorageKey, ensureCatalog],
+    [persist],
+  );
+
+  const bindUser = useCallback(
+    (userId: string | null) => {
+      if (userId === userIdRef.current) return;
+      userIdRef.current = userId;
+      if (!userId) return;
+      const key = userLocaleStorageKey(resolvedStorageKey, userId);
+      const saved = readStoredLocale(key);
+      if (saved && saved !== committedLocaleRef.current) {
+        setLocale(saved);
+      } else {
+        writeUserLocale(key, committedLocaleRef.current);
+      }
+    },
+    [resolvedStorageKey, setLocale],
   );
 
   const t = useCallback<LanguageContextValue['t']>(
@@ -416,8 +535,9 @@ export function LanguageProvider({
       direction,
       dir: direction,
       supportedLocales: SUPPORTED_LOCALES,
+      bindUser,
     }),
-    [locale, setLocale, t, direction],
+    [locale, setLocale, t, direction, bindUser],
   );
 
   return (
@@ -433,6 +553,10 @@ export function LanguageProvider({
       >
         {children}
       </NextIntlClientProvider>
+      {/* PRC-L273: announce locale changes and failed catalog loads. */}
+      <div role="status" aria-live="polite" className="sr-only" data-testid="language-announcer">
+        {announcement ? t(announcement.key, { language: announcement.language }) : ''}
+      </div>
     </LanguageContext.Provider>
   );
 }
