@@ -29,7 +29,8 @@ import {
   type WebObserved,
 } from './classify.js';
 import type { GatewayModel } from './expected/gateway-model.js';
-import { manualCellFor, type ManualCell, type ManualMatrix } from './expected/manual-matrix.js';
+import { indexManualErrata, type ManualErrata } from './expected/manual-errata.js';
+import { type ManualCell, type ManualMatrix } from './expected/manual-matrix.js';
 import type { WebExpect } from './expected/web-guard-model.js';
 import type { WebGuardMatrix } from './expected/web-guards.js';
 import type { MatrixPrincipal } from './principals.js';
@@ -118,6 +119,8 @@ export interface CompareInput {
   web: readonly WebObservation[];
   manual: ManualMatrix;
   moduleRoutes: ModuleRoutes;
+  /** Manual errata (expected/manual-errata.json) applied on top of `manual`. */
+  errata?: ManualErrata;
 }
 
 export interface CompareOutput {
@@ -287,6 +290,7 @@ export function compareAll(
   const { principals, model, webGuards, api, web, manual, moduleRoutes, catalogueRoleIds, routes } =
     input;
   const byKey = new Map(principals.map((p) => [p.key, p]));
+  const errata = indexManualErrata(input.errata);
   const rows: MismatchRow[] = [];
   const caseRows = new Map<string, MismatchRow[]>();
   const addRow = (r: MismatchRow) => {
@@ -305,7 +309,7 @@ export function compareAll(
   const manualFor = (roleId: string, route: string): string => {
     const m = routeModule.get(route);
     if (!m) return '';
-    return manualCellFor(manual, roleId, m.module, m.part)?.value ?? '';
+    return errata.cellFor(manual, roleId, m.module, m.part, route)?.value ?? '';
   };
   const blank = {
     manual: '',
@@ -473,6 +477,15 @@ export function compareAll(
     const p = byKey.get(roleId);
     const roleCase = `manual-role:${roleId}`;
     const inCatalogue = catalogueRoleIds.has(roleId);
+    const roleErratum = inCatalogue ? undefined : errata.roleErratum(roleId);
+    if (roleErratum) {
+      manualCases.push({
+        caseId: roleCase,
+        passed: true,
+        detail: `not in the catalogue; manual erratum ${roleErratum.findings.join(',')} (${roleErratum.source})`,
+      });
+      continue;
+    }
     if (!inCatalogue) {
       addRow({
         ...blank,
@@ -494,7 +507,7 @@ export function compareAll(
     if (inCatalogue && !p) continue; // filtered run (AITEST_T01_ROLES)
     for (const module of manual.modules) {
       const mr = moduleRoutes.modules[module];
-      const cellAny = manualCellFor(manual, roleId, module);
+      const cellAny = errata.cellFor(manual, roleId, module);
       if (!cellAny || !p) continue;
       // One case per check, so each failing assertion maps to exactly one finding.
       const ids = {
@@ -522,7 +535,7 @@ export function compareAll(
       let screens = 0;
       const webBefore = count(ids.web);
       for (const s of mr.screens) {
-        const cell = manualCellFor(manual, roleId, module, s.part);
+        const cell = errata.cellFor(manual, roleId, module, s.part, s.route);
         if (!cell) continue;
         const o = webByKey.get(`${p.key} ${s.route}`);
         if (!o || o.observed === 'unreachable') continue;
@@ -556,39 +569,51 @@ export function compareAll(
       // own children/records (t02 and t10 test that scope), so a staff-module "–" in
       // the manual says nothing about those reads.
       if ((cell === 'Y' || cell === 'R' || cell === '-') && !PORTAL_ROLES.has(roleId)) {
-        const known: Array<{ path: string; eff: EffectiveRead; o: ApiObservation }> = [];
+        const knownAll: Array<{ path: string; eff: EffectiveRead; o: ApiObservation }> = [];
         for (const path of mr.apiReads) {
           const o = apiIndex.get(`${p.key} GET ${path}`);
           if (!o) continue;
           const eff = effectiveRead(o.status, o);
-          if (eff !== 'unknown') known.push({ path, eff, o });
+          if (eff !== 'unknown') knownAll.push({ path, eff, o });
         }
-        if (known.length > 0) {
-          const apiBefore = count(ids.api);
-          const anyAllow = known.some((r) => r.eff === 'allow');
-          if (anyAllow !== (cell !== '-')) {
-            for (const r of anyAllow ? known.filter((x) => x.eff === 'allow') : known) {
-              addRow({
-                ...base,
-                caseId: ids.api,
-                kind: 'manual-vs-api-read',
-                direction: anyAllow ? 'api-serves-manual-denies' : 'api-refuses-manual-opens',
-                target: `GET ${r.path}`,
-                manual: cell,
-                registry: `${r.o.expected.verdict} (${r.o.expected.rule})`,
-                apiObserved: `${r.o.status} ${r.o.observed}`,
-                detail: r.o.message ?? '',
-              });
+        // Documented reads that are not module access (manual-errata.json api-read)
+        // do not count for the manual's module cell.
+        const known = knownAll.filter((r) => !errata.isDocumentedRead(roleId, module, r.path));
+        if (knownAll.length > 0) {
+          if (known.length > 0) {
+            const apiBefore = count(ids.api);
+            const anyAllow = known.some((r) => r.eff === 'allow');
+            if (anyAllow !== (cell !== '-')) {
+              for (const r of anyAllow ? known.filter((x) => x.eff === 'allow') : known) {
+                addRow({
+                  ...base,
+                  caseId: ids.api,
+                  kind: 'manual-vs-api-read',
+                  direction: anyAllow ? 'api-serves-manual-denies' : 'api-refuses-manual-opens',
+                  target: `GET ${r.path}`,
+                  manual: cell,
+                  registry: `${r.o.expected.verdict} (${r.o.expected.rule})`,
+                  apiObserved: `${r.o.status} ${r.o.observed}`,
+                  detail: r.o.message ?? '',
+                });
+              }
             }
+            check(ids.api, apiBefore);
+          } else {
+            manualCases.push({
+              caseId: ids.api,
+              passed: true,
+              detail: 'every module read is a documented non-module read (manual-errata.json)',
+            });
           }
-          check(ids.api, apiBefore);
           // 4c. Screens that open while every read behind them is refused.
+          const anyAllowAll = knownAll.some((r) => r.eff === 'allow');
           const opened = mr.screens.filter(
             (s) => webByKey.get(`${p.key} ${s.route}`)?.observed === 'open',
           );
           if (opened.length > 0) {
             const screenBefore = count(ids.screen);
-            if (!anyAllow) {
+            if (!anyAllowAll) {
               addRow({
                 ...base,
                 caseId: ids.screen,
@@ -596,7 +621,9 @@ export function compareAll(
                 direction: 'web-open-api-denied',
                 target: opened.map((s) => s.route).join(' '),
                 manual: cell,
-                apiObserved: known.map((r) => `${r.path} ${r.o.status} ${r.o.observed}`).join('; '),
+                apiObserved: knownAll
+                  .map((r) => `${r.path} ${r.o.status} ${r.o.observed}`)
+                  .join('; '),
                 webObserved: 'open',
               });
             }

@@ -64,13 +64,16 @@ DO $$ BEGIN
   PERFORM set_app_tenant_id('00000000-0000-4000-8000-00000000a501');
 END $$;
 
-INSERT INTO tenants (id, name, slug, config, status)
+-- AIT-T06-001: write the configured zone to tenants.timezone too; the column's
+-- DEFAULT 'UTC' (db/sql/065) would otherwise disagree with config.timezone.
+INSERT INTO tenants (id, name, slug, config, status, timezone)
 VALUES (
   '00000000-0000-4000-8000-00000000a501',
   'Sunrise Public School',
   'sunrise-public-school',
   '{"locale":"en-IN","timezone":"Asia/Kolkata","currency":"INR","demo":"sunrise-screen-review"}'::jsonb,
-  'active'
+  'active',
+  'Asia/Kolkata'
 )
 ON CONFLICT (id) DO NOTHING;
 

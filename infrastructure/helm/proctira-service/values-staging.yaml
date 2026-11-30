@@ -48,3 +48,10 @@ gatewayAuth:
   keycloakClientId: proctira-gateway
   keycloakRedirectUri: ''
   webUrl: ''
+# PRC-M524 / PRC-M012 — REQUIRED before the gateway can boot (it refuses an
+# empty or wildcard CORS_ORIGINS and an empty TRUSTED_PROXY_CIDRS in a deployed
+# environment). Owner inputs: the staging web origins and the ingress
+# controller pod/node CIDR. Empty values are not rendered.
+gatewayNetwork:
+  corsOrigins: ''
+  trustedProxyCidrs: ''

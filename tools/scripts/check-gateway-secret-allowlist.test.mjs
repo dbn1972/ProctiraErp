@@ -41,7 +41,16 @@ function fixture(files, serviceKeys, optional = []) {
 }
 
 test('secret-name heuristic', () => {
-  for (const n of ['JWT_SECRET', 'KAFKA_SASL_PASSWORD', 'PHI_KMS_KEY_ID', 'DATABASE_URL']) {
+  for (const n of [
+    'JWT_SECRET',
+    'KAFKA_SASL_PASSWORD',
+    'PHI_KMS_KEY_ID',
+    'DATABASE_URL',
+    // prod-readiness Track 2: provider keys.
+    'MSG91_AUTH_KEY',
+    'SENDGRID_API_KEY',
+    'AWS_SESSION_TOKEN',
+  ]) {
     assert.ok(SECRET_NAME.test(n), n);
   }
   for (const n of ['NODE_ENV', 'PORT', 'KEYCLOAK_ISSUER', 'NEXT_PUBLIC_WEB_URL']) {
@@ -92,4 +101,43 @@ test('CLI fails on an unlisted secret and passes once listed (serviceKeys or opt
 
 test('the repository allowlist covers every secret the gateway reads', () => {
   execFileSync('node', [script, '--root', repoRoot], { stdio: 'pipe' });
+});
+test('helper reads like trimmed(env, NAME) are scanned, so MSG91_AUTH_KEY must be allowlisted', () => {
+  const files = {
+    'packages/backend/notification/src/live.ts': "const k = trimmed(env, 'MSG91_AUTH_KEY');",
+  };
+  const bad = fixture(files, ['JWT_SECRET']);
+  assert.throws(
+    () => execFileSync('node', [script, '--root', bad], { stdio: 'pipe' }),
+    (err) => err.status === 1 && /MSG91_AUTH_KEY/.test(String(err.stderr)),
+  );
+  execFileSync('node', [script, '--root', fixture(files, [], ['MSG91_AUTH_KEY'])]);
+});
+test('SES static AWS keys are not exempted: they must be deliverable through the allowlist', () => {
+  // loadSesConfigFromEnv needs static AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+  // (no IRSA path), so an exemption would hide a key ESO can never deliver.
+  for (const name of ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']) {
+    assert.ok(!(name in NOT_FROM_SHARED_BUNDLE), name);
+  }
+  const files = {
+    'packages/backend/notification/src/live.ts': [
+      "trimmed(env, 'AWS_ACCESS_KEY_ID');",
+      "trimmed(env, 'AWS_SECRET_ACCESS_KEY');",
+      "trimmed(env, 'AWS_SESSION_TOKEN');",
+    ].join('\n'),
+  };
+  assert.throws(
+    () =>
+      execFileSync('node', [script, '--root', fixture(files, ['JWT_SECRET'])], { stdio: 'pipe' }),
+    (err) =>
+      err.status === 1 &&
+      /AWS_ACCESS_KEY_ID/.test(String(err.stderr)) &&
+      /AWS_SECRET_ACCESS_KEY/.test(String(err.stderr)) &&
+      /AWS_SESSION_TOKEN/.test(String(err.stderr)),
+  );
+  execFileSync('node', [
+    script,
+    '--root',
+    fixture(files, [], ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']),
+  ]);
 });

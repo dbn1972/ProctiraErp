@@ -644,7 +644,8 @@ export class TimetableService {
       case 'section_archived':
         throw new ValidationError('Cannot enroll into an archived section');
       case 'full':
-        throw new ValidationError(`Section ${result.code} is at capacity (${result.capacity})`);
+        // AIT-T05-003: a full section is a state conflict (409), retryable once a seat frees.
+        throw new ConflictError(`Section ${result.code} is at capacity (${result.capacity})`);
     }
   }
 
@@ -715,7 +716,9 @@ export class TimetableService {
             ? 'NOT_FOUND'
             : error instanceof ValidationError
               ? 'VALIDATION_ERROR'
-              : 'ENROLL_FAILED';
+              : error instanceof ConflictError
+                ? 'CONFLICT'
+                : 'ENROLL_FAILED';
         failed.push({ studentId, code, message });
       }
     }
