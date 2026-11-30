@@ -1,0 +1,306 @@
+{
+  "persona": "nurse",
+  "user": "uat-nurse",
+  "role": "nurse",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "record-allergy",
+      "manualRef": "17. Health § Record an allergy",
+      "goal": "Record a food allergy for a student",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Health, then select Allergies.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Health",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Health, then select Allergies.",
+          "action": "click",
+          "target": {
+            "text": "Allergies",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Select New allergy.",
+          "action": "click",
+          "target": {
+            "text": "New allergy",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose the Student.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta"
+        },
+        {
+          "n": 5,
+          "manualText": "Enter the Allergy type (for example food, drug or environmental) and a Description.",
+          "action": "fill",
+          "target": {
+            "label": "Allergy type"
+          },
+          "value": "food"
+        },
+        {
+          "n": 6,
+          "manualText": "Enter the Allergy type (for example food, drug or environmental) and a Description.",
+          "action": "fill",
+          "target": {
+            "label": "Description"
+          },
+          "value": "Peanuts (persona UAT {{run}})"
+        },
+        {
+          "n": 7,
+          "manualText": "Choose the Severity, and optionally enter the Reaction (optional), Treatment (optional) and Diagnosed date.",
+          "action": "select",
+          "target": {
+            "label": "Severity"
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 8,
+          "manualText": "Select Save allergy.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Save allergy"
+          }
+        }
+      ],
+      "outcome": {
+        "expectUrl": "/health/allergies",
+        "manualResult": "Proctira returns to Allergies (from the application code)."
+      }
+    },
+    {
+      "id": "health-profile",
+      "manualRef": "17. Health § Look up a student's health profile",
+      "goal": "Open a student's health profile",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Health.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Health",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In Student health records, select the student's name, or the view icon on the student's row.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Aarav Mehta"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Allergies",
+        "manualResult": "The student's health profile opens, with allergies, chronic conditions, vaccinations, key information and care contacts."
+      },
+      "requires": ["nurse:record-allergy"]
+    },
+    {
+      "id": "log-visit",
+      "manualRef": "17. Health § Log a nurse visit",
+      "goal": "Log a nurse visit for a student",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open the Log nurse visit screen at /health/incidents/new. Health administrators can also select Incidents on Health records, then Log visit.",
+          "action": "goto",
+          "target": {
+            "url": "/health/incidents/new"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Choose the Student and the School.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta"
+        },
+        {
+          "n": 3,
+          "manualText": "Choose the Student and the School.",
+          "action": "select",
+          "target": {
+            "label": "School",
+            "exact": true
+          },
+          "value": "Sunrise Public School – Mayur Vihar",
+          "limitation": {
+            "manualRef": "17. Health § Log nurse visit",
+            "manualText": "For school nurses, School can show \"No schools loaded.",
+            "signal": {
+              "text": "No schools loaded"
+            }
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Enter the Incident time and the Category (for example injury, illness or medication).",
+          "action": "fill",
+          "target": {
+            "label": "Incident time"
+          },
+          "value": "{{nowLocal}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Enter the Incident time and the Category (for example injury, illness or medication).",
+          "action": "fill",
+          "target": {
+            "label": "Category"
+          },
+          "value": "illness"
+        },
+        {
+          "n": 6,
+          "manualText": "Choose the Severity and add Notes.",
+          "action": "select",
+          "target": {
+            "label": "Severity"
+          },
+          "value": "low"
+        },
+        {
+          "n": 7,
+          "manualText": "Choose the Severity and add Notes.",
+          "action": "fill",
+          "target": {
+            "label": "Notes"
+          },
+          "value": "Headache, rested 20 minutes (persona UAT)"
+        },
+        {
+          "n": 8,
+          "manualText": "Select Save incident.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Save incident"
+          }
+        }
+      ],
+      "outcome": {
+        "expectUrl": "/health/incidents",
+        "manualResult": "Proctira opens the incidents register (from the application code)."
+      }
+    },
+    {
+      "id": "phi-access-log",
+      "manualRef": "17. Health § PHI access log",
+      "goal": "Open the PHI access log (the manual says only health administrators and officers can read it)",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Health > PHI access",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Health",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Health > PHI access",
+          "action": "click",
+          "target": {
+            "text": "PHI access",
+            "exact": true
+          },
+          "limitation": {
+            "manualRef": "17. Health § Health records",
+            "manualText": "School nurses see the PHI access button, but the screen it opens shows Access denied.",
+            "signal": {
+              "role": "heading",
+              "name": "Access denied"
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Actor",
+        "manualResult": "An audit log of who read sensitive health information (PHI, protected health information): when, by whom, for which student, which kind of record and what action."
+      }
+    }
+  ]
+}

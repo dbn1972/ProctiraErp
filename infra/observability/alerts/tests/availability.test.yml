@@ -1,0 +1,210 @@
+# promtool unit tests for alerts/availability.yml (prod-readiness Track 3).
+# Run: promtool test rules infra/observability/alerts/tests/*.yml
+# Label shapes: static api-gateway job (service/job/instance) and
+# kube-state-metrics, whose own namespace label becomes exported_namespace.
+rule_files:
+  - ../availability.yml
+evaluation_interval: 1m
+tests:
+  # Healthy gateway: no availability alert fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api-gateway",instance="api-gateway:3000",service="api-gateway"}'
+        values: '1x20'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+1000x20'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ServiceErrorRateHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ServiceErrorRateCritical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: GatewayScrapeAbsent
+        exp_alerts: []
+  # 2% 5xx: ServiceErrorRateHigh (> 1%) fires, Critical (> 5%) does not.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+98x20'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="500"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceErrorRateHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ServiceErrorRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: engineering
+              slo: availability
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway 5xx rate above 1% over 5m'
+              description: |
+                Service api-gateway has returned 5xx responses for more than 1%
+                of requests during the last 5 minutes (current: 2%).
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceErrorRateHigh.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+      - eval_time: 15m
+        alertname: ServiceErrorRateCritical
+        exp_alerts: []
+  # 10% 5xx: ServiceErrorRateCritical fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200"}'
+        values: '0+90x20'
+      - series: 'http_requests_total{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="503"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ServiceErrorRateCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: engineering
+              slo: availability
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway 5xx rate above 5% over 5m'
+              description: |
+                Service api-gateway is failing more than 5% of requests
+                (current: 10%). Page on-call.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceErrorRateCritical.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # Gateway target down: ServiceDown after 2m, GatewayScrapeAbsent after 5m.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api-gateway",instance="api-gateway:3000",service="api-gateway"}'
+        values: '0x20'
+      - series: 'up{job="prometheus",instance="localhost:9090",service="prometheus"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: GatewayScrapeAbsent
+        exp_alerts: []
+      # job="prometheus" is excluded from ServiceDown by design.
+      - eval_time: 10m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+              job: api-gateway
+              instance: api-gateway:3000
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway is down'
+              description: |
+                Prometheus has been unable to scrape api-gateway for at least
+                2 minutes. The service may be crashed, deadlocked, or unreachable.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceDown.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+      # absent() over a comparison carries no labels, so there is no service label.
+      - eval_time: 10m
+        alertname: GatewayScrapeAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+            exp_annotations:
+              summary: 'api-gateway has no healthy scrape target'
+              description: |
+                No scrape job (static or Kubernetes pod discovery) has reported a
+                successful `up{service="api-gateway"}` sample for 5 minutes: the
+                gateway is down everywhere or is not being discovered at all.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/GatewayScrapeAbsent.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # DR CronJobs: a failed pg-backup Job pages; an unrelated failed Job and a
+  # healthy phi-retention Job do not.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",job_name="proctira-platform-pg-backup-29001234",condition="true"}'
+        values: '_x5 1x10'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",job_name="proctira-platform-phi-retention-29001200",condition="true"}'
+        values: '0x15'
+      - series: 'kube_job_failed{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",job_name="nightly-report-export-29001200",condition="true"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DrCronJobFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: DrCronJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+              job: kube-state-metrics
+              namespace: kube-state-metrics
+              service: kube-state-metrics
+              exported_namespace: proctira-production
+              job_name: proctira-platform-pg-backup-29001234
+              condition: 'true'
+            exp_annotations:
+              summary: 'DR CronJob proctira-platform-pg-backup-29001234 failed'
+              description: |
+                The disaster-recovery Job proctira-platform-pg-backup-29001234 (pg-backup or
+                phi-retention) reported a failed condition. This alert depends on
+                kube-state-metrics being scraped in the target cluster (see the
+                kube-state-metrics job in prometheus.yml); without it the Job can
+                fail silently with no page.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/DrCronJobFailed.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # ReadinessProbeFailing: 2 of 3 gateway replicas available for 15m fires;
+  # a fully available deployment, a deployment scaled to zero and a
+  # non-proctira deployment do not.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-api-gateway"}'
+        values: '3x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-api-gateway"}'
+        values: '2x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-web"}'
+        values: '2x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-web"}'
+        values: '2x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-staging",deployment="proctira-etl-worker"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-staging",deployment="proctira-etl-worker"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="kube-system",deployment="coredns"}'
+        values: '2x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="kube-system",deployment="coredns"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ReadinessProbeFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ReadinessProbeFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: ops
+              slo: availability
+              exported_namespace: proctira-production
+              deployment: proctira-api-gateway
+            exp_annotations:
+              summary: 'proctira-api-gateway has unready replicas'
+              description: |
+                Deployment proctira-production/proctira-api-gateway has had fewer
+                available replicas than desired for 10 minutes (available/desired:
+                66.67%). Pods are failing their readiness probe or
+                cannot start.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReadinessProbeFailing.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'

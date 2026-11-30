@@ -33,6 +33,8 @@ export type StaffLeaveParams = Static<typeof StaffLeaveParamsSchema>;
 
 export const DecideStaffLeaveSchema = Type.Object({
   status: Type.Union([Type.Literal('approved'), Type.Literal('rejected')]),
+  /** PRC-L056: optional decider's reason (additive); not blank, at most 1000 chars (db/sql/117). */
+  decisionReason: Type.Optional(Type.String({ minLength: 1, maxLength: 1000, pattern: '\\S' })),
 });
 
 export type DecideStaffLeaveInput = Static<typeof DecideStaffLeaveSchema>;

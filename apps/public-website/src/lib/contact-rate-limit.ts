@@ -36,6 +36,10 @@ export function allowContactRequest(key: string, now = Date.now()): boolean {
  * The client IP is the entry `hops` positions from the right, so values a
  * client prepends to XFF are ignored. `0` disables XFF and uses `X-Real-IP`.
  * The edge/WAF should enforce its own throttle as well; this is best-effort.
+ *
+ * PRC-L216: returns `null` when neither `X-Forwarded-For` (with hops > 0) nor
+ * `X-Real-IP` names a client. Callers must not fall back to one shared
+ * bucket: one anonymous caller could then exhaust the limit for everyone.
  */
 export function readTrustedProxyHops(
   env: Record<string, string | undefined> = process.env,
@@ -49,7 +53,7 @@ export function readTrustedProxyHops(
 export function resolveClientKey(
   headers: Headers,
   trustedProxyHops: number = readTrustedProxyHops(),
-): string {
+): string | null {
   if (trustedProxyHops > 0) {
     const forwarded = headers.get('x-forwarded-for');
     if (forwarded) {
@@ -65,7 +69,7 @@ export function resolveClientKey(
       }
     }
   }
-  return headers.get('x-real-ip')?.trim() || 'unknown';
+  return headers.get('x-real-ip')?.trim() || null;
 }
 
 /** Test helper — clears in-memory buckets. */

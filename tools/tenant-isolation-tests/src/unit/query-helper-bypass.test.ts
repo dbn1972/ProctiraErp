@@ -66,7 +66,14 @@ const CITED_SITES = [
   {
     id: 'lms-modules',
     path: 'packages/backend/lms/src/pg-lms-repository.ts',
-    methods: ['createModule', 'findModule', 'listModules', 'createModuleItem', 'listModuleItems'],
+    methods: [
+      'createModule',
+      'findModule',
+      'listModules',
+      'createModuleItem',
+      'listModuleItems',
+      'listModuleItemsForModules',
+    ],
   },
   {
     id: 'registration-lookups',

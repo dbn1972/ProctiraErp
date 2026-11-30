@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
 import { fetchFromGateway, ProxyError, PROXY_TIMEOUT_MS } from '@/lib/api/proxy-download';
+import { readTextCapped } from '@/lib/api/upstream';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,7 +55,7 @@ export async function GET(
       );
     }
     if (!signed.ok) {
-      const body = await signed.text();
+      const body = await readTextCapped(signed);
       return new NextResponse(body, {
         status: signed.status,
         headers: { 'content-type': signed.headers.get('content-type') ?? 'application/json' },
@@ -77,7 +78,7 @@ export async function GET(
   }
 
   if (!upstream.ok) {
-    const body = await upstream.text();
+    const body = await readTextCapped(upstream);
     return new NextResponse(body, {
       status: upstream.status,
       headers: { 'content-type': upstream.headers.get('content-type') ?? 'application/json' },

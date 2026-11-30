@@ -1,0 +1,165 @@
+{
+  "persona": "student",
+  "user": "uat-student",
+  "role": "student",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Student portal",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "timetable",
+      "manualRef": "24. Student portal § Check your timetable",
+      "goal": "Check this week's timetable",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the menu, select Timetable.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Timetable",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Timetable",
+        "manualResult": "You see each class for that day, with the period, the start and end time and the room."
+      }
+    },
+    {
+      "id": "grades",
+      "manualRef": "24. Student portal § Grades",
+      "goal": "See published marks",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Grades in the student portal menu.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Grades",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Grades",
+        "manualResult": "Shows your published marks and report cards."
+      }
+    },
+    {
+      "id": "homework",
+      "manualRef": "24. Student portal § Homework",
+      "goal": "See homework that is due",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Homework in the student portal menu.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Homework",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Homework",
+        "manualResult": "Shows your assignments and quizzes that are due."
+      }
+    },
+    {
+      "id": "find-book",
+      "manualRef": "24. Student portal § Find a library book",
+      "goal": "Find the librarian's new book",
+      "requires": ["librarian:add-book"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the menu, select Library.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Library",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In Search titles, enter a title, author or ISBN.",
+          "action": "fill",
+          "target": {
+            "label": "Search titles"
+          },
+          "value": "Persona UAT Book {{run}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Select Search.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Persona UAT Book {{run}}",
+        "manualResult": "Matching titles are listed with the number of copies available. Your loans and holds are listed under My loans and My holds."
+      }
+    }
+  ]
+}

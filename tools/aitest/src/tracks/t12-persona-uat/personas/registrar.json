@@ -1,0 +1,325 @@
+{
+  "persona": "registrar",
+  "user": "uat-registrar",
+  "role": "registrar",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the Dashboard",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "admissions-enquiry",
+      "manualRef": "6. Admissions § Record an enquiry and turn it into an application",
+      "goal": "Open Admissions to record an enquiry (the manual says registrars see Access denied)",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Admissions, then select Enquiries.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Admissions",
+            "exact": true
+          },
+          "limitation": {
+            "manualRef": "1. Getting started § The screen layout",
+            "manualText": "registrars: Students, Admissions and Attendance",
+            "signal": {
+              "role": "heading",
+              "name": "Access denied"
+            }
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Admissions, then select Enquiries.",
+          "action": "click",
+          "target": {
+            "text": "Enquiries",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "New enquiry",
+        "manualResult": "The app creates an application and opens it (from the application code)."
+      }
+    },
+    {
+      "id": "add-staff",
+      "manualRef": "11. Staff, HR and payroll § Add a staff member",
+      "goal": "Create a staff record",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Staff.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Staff",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Select Add staff.",
+          "action": "click",
+          "target": {
+            "text": "Add staff",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "First name"
+          },
+          "value": "Persona"
+        },
+        {
+          "n": 4,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "Last name"
+          },
+          "value": "Registrar{{runAlpha}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "Date of birth"
+          },
+          "value": "1990-05-14"
+        },
+        {
+          "n": 6,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "Identity number"
+          },
+          "value": "AIT{{run}}"
+        },
+        {
+          "n": 7,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "Phone"
+          },
+          "value": "9000000001"
+        },
+        {
+          "n": 8,
+          "manualText": "Enter First name, Last name, Date of birth, Identity number, Phone and Position.",
+          "action": "fill",
+          "target": {
+            "label": "Position"
+          },
+          "value": "Lab assistant"
+        },
+        {
+          "n": 9,
+          "manualText": "Select Create staff record.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Create staff record"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Registrar{{runAlpha}}",
+        "manualResult": "The app opens the new staff member's profile (from the application code)."
+      }
+    },
+    {
+      "id": "record-leave",
+      "manualRef": "11. Staff, HR and payroll § Record a staff leave request",
+      "goal": "Record a leave request for a staff member",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the staff list, select Leave requests.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Staff",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the staff list, select Leave requests.",
+          "action": "click",
+          "target": {
+            "text": "Leave requests",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Under Request leave, choose the Staff member and the Leave type.",
+          "action": "select",
+          "target": {
+            "label": "Staff",
+            "exact": true
+          },
+          "value": "Registrar{{runAlpha}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Under Request leave, choose the Staff member and the Leave type.",
+          "action": "select",
+          "target": {
+            "label": "Leave type"
+          },
+          "value": "Unpaid",
+          "confusing": {
+            "observed": "Annual, Sick, Casual and Other leave can be approved only when the staff member has a leave balance for that type; a new staff member has none, and the approver then sees only \"Failed to decide leave\" (the gateway answers 422 \"No casual leave balance is configured for staff ...; set it via PUT /staff/:id/leave-balances before approving\"). The manual mentions no leave balances. The runner records Unpaid leave, which needs no balance.",
+            "suggested": "Add to Staff leave: Annual, Sick, Casual and Other leave use the staff member's leave balance. Set the balance before the leave is approved; Unpaid leave needs no balance. Add \"Failed to decide leave\" with this cause to the messages table."
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Enter the Start date and End date, and optionally a Reason.",
+          "action": "fill",
+          "target": {
+            "label": "Start date"
+          },
+          "value": "{{todayPlus:7}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Enter the Start date and End date, and optionally a Reason.",
+          "action": "fill",
+          "target": {
+            "label": "End date"
+          },
+          "value": "{{todayPlus:8}}"
+        },
+        {
+          "n": 7,
+          "manualText": "Enter the Start date and End date, and optionally a Reason.",
+          "action": "fill",
+          "target": {
+            "label": "Reason"
+          },
+          "value": "Persona UAT leave {{run}}"
+        },
+        {
+          "n": 8,
+          "manualText": "Select Submit leave.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Submit leave"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Leave request recorded.",
+        "manualResult": "\"Leave request recorded.\" appears and the request waits for approval in Leave requests (from the application code).",
+        "alt": {
+          "expectText": "Approve leave for Lab assistant · Persona Registrar{{runAlpha}}",
+          "observed": "No \"Leave request recorded.\" message appears: the form clears and the new request is listed under Leave requests with Approve and Reject buttons.",
+          "suggested": "Result: The form clears and the request is listed under Leave requests, waiting for approval."
+        }
+      }
+    },
+    {
+      "id": "view-invoices",
+      "manualRef": "12. Fees § Fee invoices",
+      "goal": "View the fee invoice list read-only",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Fees > Manage invoices",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Fees > Manage invoices",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Registrars can view the list but cannot save.",
+          "action": "expect",
+          "target": {
+            "role": "heading",
+            "name": "Fee invoices"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Fee invoices",
+        "manualResult": "Registrars can view the list but cannot save."
+      }
+    }
+  ]
+}

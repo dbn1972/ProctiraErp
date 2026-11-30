@@ -114,4 +114,29 @@ describe('PgStaffLeaveRepository balance concurrency (live)', () => {
       expect(await repo.getBalance(randomUUID(), staffA, 'annual')).toBeNull();
     },
   );
+
+  it.skipIf(!live)('PRC-L056: persists the decision reason in decision_reason', async () => {
+    const repo = new PgStaffLeaveRepository(pool!);
+    const service = new StaffLeaveService(repo);
+    const tenantId = randomUUID();
+    const staffId = randomUUID();
+    await ensurePgTestStaff(pool!, tenantId, staffId);
+    const leave = await service.createLeave(tenantId, {
+      staffId,
+      leaveType: 'casual',
+      startDate: '2026-12-07',
+      endDate: '2026-12-07',
+    });
+    expect(leave.decisionReason).toBeNull();
+    const rejected = await service.decideLeave(
+      tenantId,
+      leave.id,
+      { status: 'rejected', decisionReason: 'Board exam invigilation duty' },
+      'hr-1',
+    );
+    expect(rejected.decisionReason).toBe('Board exam invigilation duty');
+    const reread = await repo.findLeaveById(leave.id, tenantId);
+    expect(reread?.status).toBe('rejected');
+    expect(reread?.decisionReason).toBe('Board exam invigilation duty');
+  });
 });

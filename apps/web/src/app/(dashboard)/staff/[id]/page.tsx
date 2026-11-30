@@ -53,12 +53,14 @@ import {
   type TrainingCertification,
 } from '@/lib/api/staff';
 import {
+  deriveStaffProfileFacts,
   formatAppraisalScore,
   parseServiceHistory,
   sortAppraisalsDesc,
   summariseLeaveUsage,
   type LeaveUsage,
   type ServiceEvent,
+  type StaffProfileFacts,
 } from './profile-data';
 import { MAX_API_PAGE_SIZE } from '@/lib/api/pagination';
 import { listInstitutions } from '@/lib/api/institutions';
@@ -148,24 +150,6 @@ function avatarPalette(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
   return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length] ?? AVATAR_PALETTES[0];
-}
-
-/* ──────────────────────────────────────────── customData helpers ── */
-
-function readStr(cd: Record<string, unknown> | null | undefined, key: string): string {
-  const v = cd?.[key];
-  return typeof v === 'string' ? v : '';
-}
-
-function readArr(cd: Record<string, unknown> | null | undefined, key: string): string[] {
-  const v = cd?.[key];
-  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string');
-  if (typeof v === 'string' && v.trim())
-    return v
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-  return [];
 }
 
 /* ──────────────────────────────────────────── Status pill ── */
@@ -408,6 +392,7 @@ function OverviewTab({
   leaveUsage,
   templateScoreMax,
   labelMaps,
+  facts,
 }: {
   staff: Staff;
   assignments: Assignment[];
@@ -416,6 +401,7 @@ function OverviewTab({
   leaveUsage: LeaveUsage[] | null;
   templateScoreMax: Map<string, number>;
   labelMaps: LabelMaps;
+  facts: StaffProfileFacts;
 }) {
   const cd = staff.customData ?? {};
 
@@ -426,11 +412,8 @@ function OverviewTab({
   // Latest appraisal
   const latestAppraisal = appraisals.length > 0 ? (appraisals[0] ?? null) : null;
 
-  const qualification = readStr(cd, 'qualification');
-  const school = readStr(cd, 'institutionName') || readStr(cd, 'schoolName');
-  const subjects = readArr(cd, 'subjects');
-  const designation = readStr(cd, 'designation') || staff.position;
-  const joinDate = readStr(cd, 'joinDate') || readStr(cd, 'joinedDate');
+  // PRC-L048: facts from the staff position and assignment records, not customData.
+  const { designation, schools, subjects, firstAssignmentDate, unverifiedQualification } = facts;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
@@ -494,17 +477,25 @@ function OverviewTab({
                   </div>
                 </FactRow>
               )}
-              {school && <FactRow label="School">{school}</FactRow>}
-              {joinDate && (
-                <FactRow label="Joining date">
-                  {new Date(joinDate).toLocaleDateString('en-GB', {
+              {schools.length > 0 && <FactRow label="School">{schools.join(', ')}</FactRow>}
+              {firstAssignmentDate && (
+                <FactRow label="First assignment">
+                  {new Date(`${firstAssignmentDate}T00:00:00Z`).toLocaleDateString('en-GB', {
                     day: 'numeric',
                     month: 'short',
                     year: 'numeric',
+                    timeZone: 'UTC',
                   })}
                 </FactRow>
               )}
-              {qualification && <FactRow label="Qualification">{qualification}</FactRow>}
+              {unverifiedQualification && (
+                <FactRow label="Qualification">
+                  <span data-testid="staff-qualification-unverified">
+                    {unverifiedQualification}{' '}
+                    <span className="font-normal text-muted-foreground">(not verified)</span>
+                  </span>
+                </FactRow>
+              )}
               {staff.contactPhone && <FactRow label="Mobile">{staff.contactPhone}</FactRow>}
               {staff.contactEmail && (
                 <FactRow label="Email">
@@ -762,17 +753,13 @@ export default async function StaffProfilePage(props: PageProps) {
 
   const labelMaps = await buildAssignmentLabelMaps(assignments);
 
-  const cd = staff.customData ?? {};
   const fullName = `${staff.firstName} ${staff.lastName}`;
   const initials = `${staff.firstName.charAt(0)}${staff.lastName.charAt(0)}`.toUpperCase();
   const palette = avatarPalette(fullName);
-  const designation = readStr(cd, 'designation') || staff.position;
-  const subjects = readArr(cd, 'subjects');
-  const school = readStr(cd, 'institutionName') || readStr(cd, 'schoolName');
-  const joinDate = readStr(cd, 'joinDate') || readStr(cd, 'joinedDate');
-  const serviceYears = joinDate
-    ? Math.floor((Date.now() - new Date(joinDate).getTime()) / (1000 * 60 * 60 * 24 * 365))
-    : null;
+  // PRC-L048: structured sources only (position + assignment records).
+  const facts = deriveStaffProfileFacts(staff, assignments, labelMaps);
+  const { designation, subjects, serviceYears } = facts;
+  const school = facts.schools.join(', ');
 
   // Build sub-meta line for profile head
   const subMetaParts = [
@@ -910,6 +897,7 @@ export default async function StaffProfilePage(props: PageProps) {
             leaveUsage={leaveUsage}
             templateScoreMax={templateScoreMax}
             labelMaps={labelMaps}
+            facts={facts}
           />
         </TabsContent>
 

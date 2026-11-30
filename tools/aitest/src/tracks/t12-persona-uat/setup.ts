@@ -1,0 +1,235 @@
+/**
+ * Persona prerequisites on a throwaway stack.
+ *
+ * Credentials: the foundation's ensureKeycloakUsers writes one Keycloak user
+ * per UAT role user and keeps the generated passwords in
+ * <projectDir>/keycloak-users.tsv (mode 600). They are read here in-process
+ * and typed into the sign-in form; they never reach argv or a log.
+ *
+ * Portal links: the parent and student portals show data only for records
+ * linked to the signed-in account. A port of
+ * tools/scripts/uatenv/uatenv-link-portal-users.sh for the aitest stack: one
+ * gateway password sign-in creates the local user ids of uat-parent and
+ * uat-student, then (as the migrator, app.tenant_id bound to S) uat-parent
+ * joins the student's custody household with an active parent_child_links row
+ * and the student's custom_data.user_id is set to uat-student's local id.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { stackSecrets, TENANTS, withPg, type StackContext } from '../../foundation/index.js';
+
+export const PORTAL_STUDENT_ID = '00000000-0000-4000-8000-00000000a5b1';
+export const USER_DOMAIN = 'proctira-aitest.test';
+
+export function usernameFor(prefix: string): string {
+  return `${prefix}@${USER_DOMAIN}`;
+}
+
+/** Password of an aitest Keycloak user (never log the return value). */
+export function passwordFor(ctx: StackContext, prefix: string): string {
+  const file = join(ctx.state.projectDir, 'keycloak-users.tsv');
+  if (!existsSync(file)) throw new Error('keycloak-users.tsv missing: the stack needs --keycloak');
+  const row = readFileSync(file, 'utf8')
+    .split('\n')
+    .slice(1)
+    .map((l) => l.split('\t'))
+    .find((c) => c[0] === usernameFor(prefix));
+  if (!row?.[4]) throw new Error(`no Keycloak user ${usernameFor(prefix)} in the stack`);
+  return row[4];
+}
+
+async function gatewayPasswordLogin(ctx: StackContext, prefix: string): Promise<number> {
+  const res = await fetch(new URL('/api/v1/auth/password', ctx.state.urls.gateways[0]), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-tenant-id': TENANTS.S.id },
+    body: JSON.stringify({ username: usernameFor(prefix), password: passwordFor(ctx, prefix) }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  return res.status;
+}
+
+/**
+ * The realm file registers the gateway's single sign-on callback only for the
+ * developer ports (3000/3200), so Keycloak refuses the throwaway gateway's
+ * callback ("Invalid parameter: redirect_uri"). An operator registers the
+ * deployment's callback URL on the client; this does the same for the stack's
+ * gateway so "Sign in with your organization" can be followed. Returns the
+ * callback URL added (or already present).
+ */
+export async function registerSsoCallback(ctx: StackContext): Promise<string> {
+  const kc = `http://127.0.0.1:${ctx.state.ports.keycloak}`;
+  const gateway = ctx.state.urls.gateways[0];
+  if (!gateway) throw new Error('the stack has no gateway');
+  const callback = `${gateway}/api/v1/auth/callback`;
+  const tok = await fetch(`${kc}/realms/master/protocol/openid-connect/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'password',
+      client_id: 'admin-cli',
+      username: 'admin',
+      password: stackSecrets(ctx.state).keycloakAdminPassword,
+    }).toString(),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!tok.ok) throw new Error(`Keycloak admin token HTTP ${tok.status}`);
+  const auth = {
+    authorization: `Bearer ${String(((await tok.json()) as { access_token: string }).access_token)}`,
+  };
+  const base = `${kc}/admin/realms/proctira/clients`;
+  const list = (await (
+    await fetch(`${base}?clientId=proctira-gateway`, {
+      headers: auth,
+      signal: AbortSignal.timeout(30_000),
+    })
+  ).json()) as Array<{ id: string; redirectUris?: string[] }>;
+  const client = list[0];
+  if (!client) throw new Error('Keycloak client proctira-gateway not found');
+  const uris = client.redirectUris ?? [];
+  if (!uris.includes(callback)) {
+    const res = await fetch(`${base}/${client.id}`, {
+      method: 'PUT',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...client, redirectUris: [...uris, callback] }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) throw new Error(`Keycloak client update HTTP ${res.status}`);
+  }
+  return callback;
+}
+
+export interface PortalLinks {
+  parentLinks: number;
+  studentBindings: number;
+}
+
+/**
+ * Teacher persona's staff record (demo seed, Neha Verma): primary teacher of
+ * section G9B-MATH (TEACHER_SECTION_ID) at Mayur Vihar with an active
+ * assignment there. Teachers may write grades only for sections they teach
+ * (PRC-H066) and attendance only for classes they are assigned to (PRC-M172),
+ * both through `staff.user_id`. No seeded staff row has both a class
+ * assignment and a section, so setup also gives this staff member class B
+ * (TEACHER_CLASS_ID): what a principal does with "Give a teacher a class and
+ * subject" (manual chapter 11). Without it the teacher persona could not mark
+ * any class.
+ */
+export const TEACHER_STAFF_ID = '00000000-0000-4000-8000-00000000a593';
+export const TEACHER_CLASS_ID = '00000000-0000-4000-8000-00000000a562';
+export const TEACHER_SECTION_ID = '00000000-0000-4000-8000-00000000a572';
+const TEACHER_INSTITUTION_ID = '00000000-0000-4000-8000-00000000a551';
+
+/** Links uat-teacher's token subject to TEACHER_STAFF_ID; returns rows updated. */
+export async function bindTeacherToStaff(ctx: StackContext): Promise<number> {
+  // The gateway links a Keycloak user to a local user id on first sign-in and
+  // uses that id as the request subject, so staff.user_id holds the local id.
+  const status = await gatewayPasswordLogin(ctx, 'uat-teacher');
+  if (status !== 200) throw new Error(`uat-teacher: gateway password sign-in HTTP ${status}`);
+  const tenant = TENANTS.S.id;
+  return withPg(ctx.db.migratorUrl(), async (c) => {
+    await c.query('BEGIN');
+    try {
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
+      const ids = await c.query<{ user_id: string }>(
+        `SELECT data->>'id' AS user_id FROM control_plane_documents
+          WHERE collection = 'auth.keycloak_users' AND tenant_id::text = $1
+            AND split_part(id, ':', 2) = $2`,
+        [tenant, usernameFor('uat-teacher')],
+      );
+      const userId = ids.rows[0]?.user_id;
+      if (!userId) throw new Error('uat-teacher local identity not found');
+      await c.query(
+        `UPDATE staff SET user_id = NULL WHERE tenant_id = $1::uuid AND user_id = $2 AND id <> $3::uuid`,
+        [tenant, userId, TEACHER_STAFF_ID],
+      );
+      const res = await c.query(
+        `UPDATE staff SET user_id = $1 WHERE tenant_id = $2::uuid AND id = $3::uuid`,
+        [userId, tenant, TEACHER_STAFF_ID],
+      );
+      await c.query(
+        `INSERT INTO staff_assignments (tenant_id, staff_id, institution_id, class_id, role,
+                                        allocation_percentage, start_date, status)
+         SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Class teacher', 20, DATE '2026-04-01', 'ACTIVE'
+          WHERE NOT EXISTS (SELECT 1 FROM staff_assignments
+                             WHERE tenant_id = $1::uuid AND staff_id = $2::uuid AND class_id = $4::uuid
+                               AND status = 'ACTIVE')`,
+        [tenant, TEACHER_STAFF_ID, TEACHER_INSTITUTION_ID, TEACHER_CLASS_ID],
+      );
+      await c.query('COMMIT');
+      return res.rowCount ?? 0;
+    } catch (err) {
+      await c.query('ROLLBACK');
+      throw err;
+    }
+  });
+}
+
+export async function linkPortalUsers(ctx: StackContext): Promise<PortalLinks> {
+  for (const prefix of ['uat-parent', 'uat-student']) {
+    const status = await gatewayPasswordLogin(ctx, prefix);
+    if (status !== 200) throw new Error(`${prefix}: gateway password sign-in HTTP ${status}`);
+  }
+  const tenant = TENANTS.S.id;
+  const emails = [usernameFor('uat-parent'), usernameFor('uat-student')];
+  return withPg(ctx.db.migratorUrl(), async (c) => {
+    await c.query('BEGIN');
+    try {
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
+      const ids = await c.query<{ email: string; user_id: string }>(
+        `SELECT split_part(id, ':', 2) AS email, data->>'id' AS user_id
+           FROM control_plane_documents
+          WHERE collection = 'auth.keycloak_users' AND tenant_id::text = $1
+            AND split_part(id, ':', 2) = ANY($2::text[])`,
+        [tenant, emails],
+      );
+      const parent = ids.rows.find((r) => r.email === emails[0])?.user_id;
+      const student = ids.rows.find((r) => r.email === emails[1])?.user_id;
+      if (!parent || !student)
+        throw new Error('uat-parent / uat-student local identities not found');
+      const custody = await c.query<{ household_id: string }>(
+        `SELECT household_id FROM guardian_student_custody
+          WHERE tenant_id = $1::uuid AND student_id = $2::uuid AND status = 'active'
+          ORDER BY created_at LIMIT 1`,
+        [tenant, PORTAL_STUDENT_ID],
+      );
+      const household = custody.rows[0]?.household_id;
+      if (!household) throw new Error('portal student has no active custody household');
+      await c.query(
+        `INSERT INTO guardian_household_members (id, tenant_id, household_id, parent_user_id, role, status)
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, 'guardian', 'active')
+         ON CONFLICT (tenant_id, household_id, parent_user_id) DO UPDATE SET status = 'active'`,
+        [tenant, household, parent],
+      );
+      await c.query(
+        `INSERT INTO parent_child_links (id, tenant_id, parent_user_id, student_id, relationship, status,
+                                         is_primary, can_consent_medical, can_view_fees, household_id)
+         VALUES (gen_random_uuid(), $1::uuid, $2, $3::uuid, 'guardian', 'active', true, true, true, $4::uuid)
+         ON CONFLICT (tenant_id, parent_user_id, student_id)
+           DO UPDATE SET status = 'active', household_id = EXCLUDED.household_id`,
+        [tenant, parent, PORTAL_STUDENT_ID, household],
+      );
+      await c.query(
+        `UPDATE students SET custom_data = coalesce(custom_data, '{}'::jsonb) || jsonb_build_object('user_id', $1::text)
+          WHERE tenant_id = $2::uuid AND id = $3::uuid`,
+        [student, tenant, PORTAL_STUDENT_ID],
+      );
+      const links = await c.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM parent_child_links WHERE parent_user_id = $1 AND status = 'active'`,
+        [parent],
+      );
+      const bindings = await c.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM students WHERE tenant_id = $1::uuid AND custom_data->>'user_id' = $2`,
+        [tenant, student],
+      );
+      await c.query('COMMIT');
+      return {
+        parentLinks: Number(links.rows[0]?.n ?? 0),
+        studentBindings: Number(bindings.rows[0]?.n ?? 0),
+      };
+    } catch (err) {
+      await c.query('ROLLBACK');
+      throw err;
+    }
+  });
+}

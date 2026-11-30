@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import {
   RegistrationApiError,
   submitRegistration,
+  type ExistingApplication,
   type FieldError,
   type FormConfiguration,
   type RegistrationSubmissionInput,
@@ -47,6 +48,8 @@ export function ReviewStep({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldError[]>([]);
+  // PRC-L224: an application was already stored under this draft's submission key.
+  const [existingApplication, setExistingApplication] = useState<ExistingApplication | null>(null);
 
   useEffect(() => {
     update({
@@ -112,6 +115,7 @@ export function ReviewStep({
     setSubmitting(true);
     setError(null);
     setFieldErrors([]);
+    setExistingApplication(null);
 
     try {
       const documents = await Promise.all(
@@ -155,6 +159,18 @@ export function ReviewStep({
       reset();
       router.push('/apply/success');
     } catch (err) {
+      if (
+        err instanceof RegistrationApiError &&
+        err.code === 'IDEMPOTENCY_KEY_REUSED' &&
+        err.existingApplication
+      ) {
+        // PRC-L224: an earlier attempt with this key was stored (for example the
+        // response was lost) and the details were edited since. Say so and point
+        // at that application instead of a generic failure; never resubmit
+        // silently under a new key (that would create a duplicate application).
+        setExistingApplication(err.existingApplication);
+        return;
+      }
       if (err instanceof RegistrationApiError) {
         setFieldErrors(err.fieldErrors);
       }
@@ -171,6 +187,14 @@ export function ReviewStep({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function openExistingApplication(existing: ExistingApplication) {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(LAST_TRACKING_NUMBER_KEY, existing.trackingNumber);
+    }
+    reset();
+    router.push('/apply/success');
   }
 
   function handleBack() {
@@ -226,6 +250,27 @@ export function ReviewStep({
           )}
         </div>
       </div>
+
+      {existingApplication && (
+        <div
+          className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          role="alert"
+          data-testid="registration-already-submitted"
+        >
+          <p>
+            {t('registration.alreadySubmitted', {
+              trackingNumber: existingApplication.trackingNumber,
+            })}
+          </p>
+          <button
+            type="button"
+            className="btn-secondary mt-3"
+            onClick={() => openExistingApplication(existingApplication)}
+          >
+            {t('registration.viewEarlierApplication')}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div

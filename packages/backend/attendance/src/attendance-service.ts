@@ -40,6 +40,7 @@ import type {
   AttendancePercentageResult,
   ThresholdCheckResult,
 } from './attendance-repository.js';
+import type { AttendanceHolidayLookup } from './ops-service.js';
 import type {
   RecordStudentAttendanceInput,
   RecordBulkStudentAttendanceInput,
@@ -162,6 +163,12 @@ export interface AttendanceServiceOptions {
   classMembership?: AttendanceClassMembershipCheck | null;
   /** Defaults to `process.env.NODE_ENV`; production-like envs fail closed without membership. */
   nodeEnv?: string;
+  /**
+   * AIT-T06-008: academic-calendar holiday/break days (the PRC-M173 lookup). Student
+   * attendance on such a day is refused (422 NON_SCHOOL_DAY) and percentages leave
+   * rows on those days out. Omitted: every date is a school day (unchanged).
+   */
+  holidayLookup?: AttendanceHolidayLookup;
 }
 
 /**
@@ -236,6 +243,34 @@ export class AttendanceService {
     return calendarDateInZone(this.options.now?.() ?? new Date(), zone);
   }
 
+  /** AIT-T06-008: holiday/break days in [fromDate, toDate]; empty without a lookup or institution. */
+  private async nonSchoolDays(
+    tenantId: string,
+    institutionId: string | null | undefined,
+    fromDate: string,
+    toDate: string,
+  ): Promise<Set<string>> {
+    const lookup = this.options.holidayLookup;
+    if (!lookup || !institutionId) return new Set();
+    return lookup(tenantId, institutionId, fromDate, toDate);
+  }
+
+  /** AIT-T06-008: refuse student attendance for a holiday or break of the academic calendar. */
+  private async assertSchoolDay(
+    tenantId: string,
+    institutionId: string,
+    date: string,
+  ): Promise<void> {
+    const days = await this.nonSchoolDays(tenantId, institutionId, date, date);
+    if (days.has(date)) {
+      throw new AppError(
+        `Attendance cannot be recorded for ${date}: the academic calendar marks it as a holiday or break.`,
+        'NON_SCHOOL_DAY',
+        422,
+      );
+    }
+  }
+
   /** Update op whose audit row is written only when the status changes (PRC-M168). */
   private auditedUpdateOp(
     id: string,
@@ -298,6 +333,7 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
+    await this.assertSchoolDay(tenantId, input.institutionId, input.date);
 
     // Validate recording mode
     const config = await this.repository.getInstitutionAttendanceConfig(
@@ -386,6 +422,7 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
+    await this.assertSchoolDay(tenantId, input.institutionId, input.date);
 
     // Validate recording mode
     const config = await this.repository.getInstitutionAttendanceConfig(
@@ -774,8 +811,24 @@ export class AttendanceService {
 
     assertRangeWithinCap(query.startDate, query.endDate);
 
+    // AIT-T06-008: rows on holiday/break days of the academic calendar do not count.
+    let excludeDates: string[] = [];
+    if (this.options.holidayLookup) {
+      const institutionId =
+        query.institutionId ??
+        (query.classId
+          ? await this.repository.findClassInstitutionId(tenantId, query.classId)
+          : null);
+      excludeDates = [
+        ...(await this.nonSchoolDays(tenantId, institutionId, query.startDate, query.endDate)),
+      ];
+    }
+
     // PRC-M174: aggregated in SQL (GROUP BY student, status); no raw rows in memory.
-    const buckets = await this.repository.countStudentAttendanceByStatus(tenantId, query);
+    const buckets = await this.repository.countStudentAttendanceByStatus(tenantId, {
+      ...query,
+      excludeDates,
+    });
 
     type Tally = { p: number; a: number; e: number; l: number; ed: number; total: number };
     const empty = (): Tally => ({ p: 0, a: 0, e: 0, l: 0, ed: 0, total: 0 });

@@ -9,6 +9,20 @@
 #   APP_NAME  - The app directory name (e.g., web, registration-portal)
 #   APP_PORT  - Port the app listens on (default: 3000)
 #
+# Runtime configuration (PRC-L223). Nothing secret is baked into the image;
+# the orchestrator injects these at run time (names only, no values here):
+#   GATEWAY_URL           web, registration-portal, admin-console (server-side
+#                         gateway base; registration-portal refuses to serve in
+#                         production without it)
+#   AUTH_SERVICE_URL      admin-console auth upstream
+#   INSTALL_LOCK_FILE     install-wizard install lock (persistent volume path)
+#   INSTALL_BOOTSTRAP_SECRET  install-wizard operator secret (from a Secret)
+#   CONTACT_WEBHOOK_URL   public-website contact sink (https; from a Secret)
+#   STATUS_PROBE_*        public-website status page probe URLs
+#   TRUSTED_PROXY_HOPS    public-website proxies in front of the app (default 1)
+# Probes: liveness/startup GET /api/health, readiness GET /api/ready (503 with
+# the missing setting names when required runtime config is absent).
+#
 # Example:
 #   docker build \
 #     -f infrastructure/docker/Dockerfile.nextjs-app \

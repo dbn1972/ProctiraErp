@@ -36,16 +36,16 @@ vi.mock('@/lib/auth/server', () => ({
 }));
 
 const feesApi = vi.hoisted(() => ({
-  listOverdueReminders: vi.fn(),
-  listReminderSendAudits: vi.fn(),
-  listReminderSuppressions: vi.fn(),
+  listOverdueRemindersResult: vi.fn(),
+  listReminderSendAuditsResult: vi.fn(),
+  listReminderSuppressionsResult: vi.fn(),
   listFeePlansResult: vi.fn(),
   listInvoicesPageResult: vi.fn(),
   listInvoicesResult: vi.fn(),
   listReceiptsResult: vi.fn(),
   listReceiptsPageResult: vi.fn(),
-  listReconciliationBatches: vi.fn(),
-  listReconciliationRows: vi.fn(),
+  listReconciliationBatchesResult: vi.fn(),
+  listReconciliationRowsResult: vi.fn(),
   fetchDuesReportResult: vi.fn(),
   listNettableScholarshipDisbursementsResult: vi.fn(),
   listFeeStructuresResult: vi.fn(),
@@ -114,16 +114,16 @@ const EMPTY_PAGE = {
 
 function resetFetches() {
   for (const fn of Object.values(allFetches)) fn.mockReset();
-  feesApi.listOverdueReminders.mockResolvedValue({ data: [], asOf: '2026-11-01' });
-  feesApi.listReminderSendAudits.mockResolvedValue({ data: [], honestyNote: '' });
-  feesApi.listReminderSuppressions.mockResolvedValue([]);
+  feesApi.listOverdueRemindersResult.mockResolvedValue({ ok: true, data: [], asOf: '2026-11-01' });
+  feesApi.listReminderSendAuditsResult.mockResolvedValue({ ok: true, data: [], honestyNote: '' });
+  feesApi.listReminderSuppressionsResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.listFeePlansResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.listInvoicesPageResult.mockResolvedValue(EMPTY_PAGE);
   feesApi.listInvoicesResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.listReceiptsResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.listReceiptsPageResult.mockResolvedValue(EMPTY_PAGE);
-  feesApi.listReconciliationBatches.mockResolvedValue([]);
-  feesApi.listReconciliationRows.mockResolvedValue([]);
+  feesApi.listReconciliationBatchesResult.mockResolvedValue({ ok: true, items: [] });
+  feesApi.listReconciliationRowsResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.fetchDuesReportResult.mockResolvedValue({
     ok: true,
     report: { asOf: '2026-11-01', byClass: [], byStatus: [], overdue: [] },

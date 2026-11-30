@@ -100,10 +100,25 @@ export interface ReportStore {
       >
     >,
   ): Promise<ReportRunRecord | null>;
-  listRuns(
+  listRuns(tenantId: string, filter?: ReportRunFilter): Promise<ReportRunRecord[]>;
+  /**
+   * PRC-L143: one page of runs (newest first) and the total over the same filter, both
+   * computed by the store so `reportKeys` (the PRC-C009 entitlement set) applies before
+   * LIMIT and COUNT.
+   */
+  listRunsPage(
     tenantId: string,
-    filter?: { reportKey?: string; scheduleId?: string; templateId?: string },
-  ): Promise<ReportRunRecord[]>;
+    filter: ReportRunFilter,
+    page: { page: number; pageSize: number },
+  ): Promise<{ data: ReportRunRecord[]; totalItems: number }>;
+}
+
+export interface ReportRunFilter {
+  reportKey?: string;
+  scheduleId?: string;
+  templateId?: string;
+  /** Only runs of these report keys; an empty list matches nothing. */
+  reportKeys?: readonly string[];
 }
 
 export class InMemoryReportStore implements ReportStore {
@@ -230,13 +245,23 @@ export class InMemoryReportStore implements ReportStore {
     return { ...found };
   }
 
-  async listRuns(
+  async listRunsPage(
     tenantId: string,
-    filter?: { reportKey?: string; scheduleId?: string; templateId?: string },
-  ): Promise<ReportRunRecord[]> {
+    filter: ReportRunFilter,
+    page: { page: number; pageSize: number },
+  ): Promise<{ data: ReportRunRecord[]; totalItems: number }> {
+    const all = (await this.listRuns(tenantId, filter)).sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1),
+    );
+    const start = (page.page - 1) * page.pageSize;
+    return { data: all.slice(start, start + page.pageSize), totalItems: all.length };
+  }
+
+  async listRuns(tenantId: string, filter?: ReportRunFilter): Promise<ReportRunRecord[]> {
     return this.runs
       .filter((r) => {
         if (r.tenantId !== tenantId) return false;
+        if (filter?.reportKeys && !filter.reportKeys.includes(r.reportKey)) return false;
         if (filter?.scheduleId && r.scheduleId !== filter.scheduleId) return false;
         if (filter?.reportKey && r.reportKey !== filter.reportKey) return false;
         if (

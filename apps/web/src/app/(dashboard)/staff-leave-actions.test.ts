@@ -10,13 +10,19 @@ import { GatewayError } from '@/lib/api/gateway';
 
 const createStaffLeave = vi.fn();
 const decideStaffLeave = vi.fn();
+const listStaffLeaveBalancesResult = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/api/staff', () => ({
   createStaffLeave: (...a: unknown[]) => createStaffLeave(...a),
   decideStaffLeave: (...a: unknown[]) => decideStaffLeave(...a),
+  listStaffLeaveBalancesResult: (...a: unknown[]) => listStaffLeaveBalancesResult(...a),
 }));
 
-import { createStaffLeaveAction, decideStaffLeaveAction } from './staff-leave-actions';
+import {
+  createStaffLeaveAction,
+  decideStaffLeaveAction,
+  loadStaffLeaveBalanceAction,
+} from './staff-leave-actions';
 
 describe('staff leave actions (PRC-L412)', () => {
   beforeEach(() => {
@@ -51,15 +57,47 @@ describe('staff leave actions (PRC-L412)', () => {
   it('reports an approval decision', async () => {
     decideStaffLeave.mockResolvedValue({ id: 'leave-1' });
     const res = await decideStaffLeaveAction('leave-1', 'approved');
-    expect(decideStaffLeave).toHaveBeenCalledWith('leave-1', 'approved');
+    expect(decideStaffLeave).toHaveBeenCalledWith('leave-1', 'approved', undefined);
     expect(res.status).toBe('success');
     expect(res.message).toMatch(/approved/i);
   });
 
   it('reports a rejection decision', async () => {
     decideStaffLeave.mockResolvedValue({ id: 'leave-1' });
-    const res = await decideStaffLeaveAction('leave-1', 'rejected');
+    const res = await decideStaffLeaveAction('leave-1', 'rejected', 'No cover');
+    expect(decideStaffLeave).toHaveBeenCalledWith('leave-1', 'rejected', 'No cover');
     expect(res.message).toMatch(/rejected/i);
+  });
+  it('PRC-L056: refuses a rejection without a reason before calling the gateway', async () => {
+    const res = await decideStaffLeaveAction('leave-1', 'rejected', '   ');
+    expect(res).toEqual({ status: 'error', message: 'Enter a reason for rejecting this leave.' });
+    expect(decideStaffLeave).not.toHaveBeenCalled();
+  });
+  it('PRC-L056: reads the remaining balance for one leave type', async () => {
+    listStaffLeaveBalancesResult.mockResolvedValueOnce({
+      ok: true,
+      items: [
+        { staffId: 's1', leaveType: 'sick', balanceDays: 4 },
+        { staffId: 's1', leaveType: 'annual', balanceDays: 7.5 },
+      ],
+    });
+    await expect(loadStaffLeaveBalanceAction('s1', 'annual')).resolves.toEqual({
+      status: 'ok',
+      balanceDays: 7.5,
+    });
+    expect(listStaffLeaveBalancesResult).toHaveBeenCalledWith('s1');
+    listStaffLeaveBalancesResult.mockResolvedValueOnce({ ok: true, items: [] });
+    await expect(loadStaffLeaveBalanceAction('s1', 'casual')).resolves.toEqual({
+      status: 'none',
+    });
+    listStaffLeaveBalancesResult.mockResolvedValueOnce({
+      ok: false,
+      kind: 'forbidden',
+      status: 403,
+    });
+    await expect(loadStaffLeaveBalanceAction('s1', 'annual')).resolves.toEqual({
+      status: 'unavailable',
+    });
   });
 
   it('maps a refused decision to fixed permission copy, never the gateway text (RAW-WEB)', async () => {

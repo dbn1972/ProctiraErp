@@ -13,9 +13,11 @@
 import { NextResponse } from 'next/server';
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
 import { getSession } from '@/lib/auth/server';
+import { upstreamSignal } from '@/lib/api/upstream';
+import { UUID_RE } from '@/lib/validation/uuid';
 
-/** Same pattern the gateway route validates (lowercase UUID v4 from `uuidv4()`). */
-const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** Same pattern the gateway route validates (`UuidSchema`: lowercase, versions 1-8). */
+const JOB_ID = new RegExp(UUID_RE.source);
 
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
 
@@ -58,6 +60,7 @@ export async function GET(
           Accept: 'application/json',
         },
         cache: 'no-store',
+        signal: upstreamSignal(),
       },
     );
   } catch {

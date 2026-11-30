@@ -644,7 +644,8 @@ export class TimetableService {
       case 'section_archived':
         throw new ValidationError('Cannot enroll into an archived section');
       case 'full':
-        throw new ValidationError(`Section ${result.code} is at capacity (${result.capacity})`);
+        // AIT-T05-003: a full section is a state conflict (409), retryable once a seat frees.
+        throw new ConflictError(`Section ${result.code} is at capacity (${result.capacity})`);
     }
   }
 
@@ -715,7 +716,9 @@ export class TimetableService {
             ? 'NOT_FOUND'
             : error instanceof ValidationError
               ? 'VALIDATION_ERROR'
-              : 'ENROLL_FAILED';
+              : error instanceof ConflictError
+                ? 'CONFLICT'
+                : 'ENROLL_FAILED';
         failed.push({ studentId, code, message });
       }
     }
@@ -1138,7 +1141,12 @@ export class TimetableService {
       );
     }
     if (meeting.status !== 'active') {
-      throw new ValidationError('Cannot substitute an inactive or cancelled meeting');
+      // #805 M5: a distinct code so clients do not match on the message text.
+      throw new AppError(
+        'Cannot substitute an inactive or cancelled meeting',
+        'MEETING_NOT_ACTIVE',
+        400,
+      );
     }
     const substituteAbsences = await this.ops.listAbsences(tenantId, {
       institutionId,

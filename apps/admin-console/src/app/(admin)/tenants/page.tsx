@@ -14,8 +14,9 @@ import {
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { StubDataBanner } from '@/components/stub-data-banner';
+import { GatewayReadError } from '@/components/gateway-read-error';
 import { TenantsFilter } from './tenants-filter';
-import { listTenants, type TenantStatus } from '@/lib/api/tenants';
+import { listTenants, TENANT_LIST_PAGE_SIZE, type TenantStatus } from '@/lib/api/tenants';
 import { requireRole } from '@/lib/auth/server';
 import { formatDate } from '@/lib/utils';
 
@@ -31,7 +32,7 @@ const VALID_STATUSES: ReadonlyArray<TenantStatus | 'all'> = [
 export default async function TenantsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
   await requireRole('tenants', '/tenants');
 
@@ -41,15 +42,32 @@ export default async function TenantsPage({
     ? statusParam
     : 'all';
   const search = resolvedSearchParams.q ?? '';
-
-  const { tenants, source } = await listTenants({ status, search });
+  // PRC-L527: one server-side page of the filtered list.
+  const rawPage = Number(resolvedSearchParams.page);
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const { tenants, source, meta, error } = await listTenants({
+    status,
+    search,
+    page,
+    pageSize: TENANT_LIST_PAGE_SIZE,
+  });
+  const matchCount = meta?.totalItems ?? tenants.length;
+  const pageHref = (target: number) => {
+    const qs = new URLSearchParams();
+    if (status !== 'all') qs.set('status', status);
+    if (search) qs.set('q', search);
+    qs.set('page', String(target));
+    return `/tenants?${qs.toString()}`;
+  };
 
   // Unfiltered counts for the KPI row (real, derived only).
-  const { tenants: allTenants } = await listTenants();
-  const activeCount = allTenants.filter((t) => t.status === 'active').length;
-  const provisioningCount = allTenants.filter((t) => t.status === 'provisioning').length;
-  const suspendedCount = allTenants.filter((t) => t.status === 'suspended').length;
-
+  const { tenants: allTenants, error: allError } = await listTenants();
+  const readError = error ?? allError;
+  // PRC-H005: a failed read shows '—', never a fabricated 0.
+  const count = (value: number) => (allError ? null : value);
+  const activeCount = count(allTenants.filter((t) => t.status === 'active').length);
+  const provisioningCount = count(allTenants.filter((t) => t.status === 'provisioning').length);
+  const suspendedCount = count(allTenants.filter((t) => t.status === 'suspended').length);
   return (
     <>
       <PageHeader
@@ -65,9 +83,9 @@ export default async function TenantsPage({
       />
 
       <StubDataBanner source={source} />
-
+      <GatewayReadError error={readError} />
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile title="Total tenants" value={allTenants.length} icon={Building2} />
+        <StatTile title="Total tenants" value={count(allTenants.length)} icon={Building2} />
         <StatTile title="Active" value={activeCount} icon={CircleDot} />
         <StatTile title="Provisioning" value={provisioningCount} icon={Clock} />
         <StatTile title="Suspended" value={suspendedCount} icon={PauseCircle} />
@@ -77,8 +95,9 @@ export default async function TenantsPage({
         <CardHeader>
           <CardTitle>All tenants</CardTitle>
           <CardDescription>
-            {tenants.length} organisation{tenants.length === 1 ? '' : 's'} match the current
-            filters.
+            {error
+              ? 'Tenants could not be loaded.'
+              : `${matchCount} organisation${matchCount === 1 ? '' : 's'} match the current filters.`}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -102,7 +121,9 @@ export default async function TenantsPage({
               {tenants.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="text-center text-muted-foreground py-12">
-                    No tenants match the current filters.
+                    {error
+                      ? 'Tenants could not be loaded. See the error above.'
+                      : 'No tenants match the current filters.'}
                   </TableCell>
                 </TableRow>
               )}
@@ -141,6 +162,28 @@ export default async function TenantsPage({
               ))}
             </TableBody>
           </Table>
+          {meta && meta.totalPages > 1 ? (
+            <nav
+              aria-label="Tenant list pages"
+              className="flex items-center justify-between border-t border-border px-6 py-3 text-sm text-muted-foreground"
+            >
+              <span>
+                Page {meta.page} of {meta.totalPages}
+              </span>
+              <div className="flex gap-2">
+                {meta.page > 1 ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={pageHref(meta.page - 1)}>Previous page</Link>
+                  </Button>
+                ) : null}
+                {meta.page < meta.totalPages ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={pageHref(meta.page + 1)}>Next page</Link>
+                  </Button>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
         </CardContent>
       </Card>
     </>
@@ -153,7 +196,8 @@ function StatTile({
   icon: Icon,
 }: {
   title: string;
-  value: number;
+  /** Null when the count is unknown (failed read). */
+  value: number | null;
   icon: typeof Building2;
 }) {
   return (
@@ -162,7 +206,7 @@ function StatTile({
         <div className="space-y-1">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">{title}</div>
           <div className="text-3xl font-extrabold tracking-tight tabular-nums text-foreground">
-            {value}
+            {value ?? '—'}
           </div>
         </div>
         <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]">

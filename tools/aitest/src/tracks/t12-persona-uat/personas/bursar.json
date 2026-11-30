@@ -1,0 +1,472 @@
+{
+  "persona": "bursar",
+  "user": "uat-bursar",
+  "role": "bursar",
+  "tenant": "S",
+  "login": "web-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "manualRef": "1. Getting started § Sign in with email and password",
+      "goal": "Sign in with the email and password form and land on the starting screen",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "On the Welcome back screen",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Welcome back screen, enter your Email Address.",
+          "action": "fill",
+          "target": {
+            "label": "Email Address"
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "Enter your Password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign In.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign In",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Quick actions",
+        "manualResult": "Proctira opens your starting screen, or the screen you were trying to open before you signed in."
+      }
+    },
+    {
+      "id": "issue-invoice",
+      "manualRef": "12. Fees § Issue an invoice to one student",
+      "goal": "Issue an ad-hoc invoice of INR 1500 to Aarav Mehta",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Fees.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Invoices card, select Manage invoices.",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "In Issue invoice, type part of the student's name or code in the Student search box, then choose the student from the list.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta",
+          "limitation": {
+            "manualRef": "12. Fees § Fee invoices",
+            "manualText": "For bursars, the Student list in Issue invoice can show Unavailable",
+            "signal": {
+              "text": "No directory entries loaded"
+            }
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "select",
+          "target": {
+            "label": "Fee plan (optional)"
+          },
+          "value": "Ad-hoc (no plan)"
+        },
+        {
+          "n": 5,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Title override (optional)"
+          },
+          "value": "Persona UAT fee {{run}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Amount override INR (optional)"
+          },
+          "value": "1500"
+        },
+        {
+          "n": 7,
+          "manualText": "Select Issue invoice.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Issue invoice"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Persona UAT fee {{run}}",
+        "manualResult": "The invoice appears in the Invoices list with the status Open, and the parent can see it in the parent portal (from the application code)."
+      }
+    },
+    {
+      "id": "record-payment",
+      "manualRef": "12. Fees § Record a payment received at the fee counter",
+      "goal": "Record a part cash payment on an open invoice",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Fees, then select Manage invoices.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Fees, then select Manage invoices.",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Find the open invoice in the Invoices list. Select Open above the list to show only open invoices.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Open",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Select Record payment on the invoice.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Record payment"
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "In Record payment received, choose the Payment method: Cash, UPI or Card.",
+          "action": "select",
+          "target": {
+            "label": "Payment method"
+          },
+          "value": "Cash"
+        },
+        {
+          "n": 6,
+          "manualText": "Enter the Amount received (INR). You can enter less than the full amount for a part payment.",
+          "action": "fill",
+          "target": {
+            "label": "Amount received (INR)"
+          },
+          "value": "100"
+        },
+        {
+          "n": 7,
+          "manualText": "Enter the reference: the Receipt book number for cash, the UPI transaction id for UPI, or the Card approval code for a card.",
+          "action": "fill",
+          "target": {
+            "label": "Receipt book number"
+          },
+          "value": "RB-{{run}}"
+        },
+        {
+          "n": 8,
+          "manualText": "Select Record payment.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Record payment",
+            "within": {
+              "role": "dialog"
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "expectUrl": "/fees/invoices",
+        "manualResult": "A receipt is issued and the invoice balance goes down by the amount you entered. The invoice stays open until it is fully paid (from the application code)."
+      }
+    },
+    {
+      "id": "refund",
+      "manualRef": "12. Fees § Fee invoices",
+      "goal": "Refund part of a payment on a paid invoice",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Fees > Manage invoices",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Fees > Manage invoices",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Status filter",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Paid",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Refund",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Refund",
+            "exact": true
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "The payment the money goes back from",
+          "action": "select",
+          "target": {
+            "label": "Payment",
+            "exact": true
+          },
+          "selectFirst": true
+        },
+        {
+          "n": 6,
+          "manualText": "The refund amount",
+          "action": "fill",
+          "target": {
+            "label": "Amount (INR)"
+          },
+          "value": "1"
+        },
+        {
+          "n": 7,
+          "manualText": "Why the refund is made",
+          "action": "fill",
+          "target": {
+            "label": "Reason",
+            "exact": true
+          },
+          "value": "Persona UAT refund {{run}}"
+        },
+        {
+          "n": 8,
+          "manualText": "Checks the refund and opens Record this refund?",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Review refund"
+          }
+        },
+        {
+          "n": 9,
+          "manualText": "Confirms and saves the refund",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Record refund",
+            "within": {
+              "role": "dialog"
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "expectUrl": "/fees/invoices",
+        "manualResult": "A refund is posted back to the payer and recorded in the fee ledger (from the application code)."
+      }
+    },
+    {
+      "id": "issue-open-invoice",
+      "manualRef": "12. Fees § Issue an invoice to one student",
+      "goal": "Issue an ad-hoc invoice of INR 800 to Aarav Mehta",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Fees.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "On the Invoices card, select Manage invoices.",
+          "action": "click",
+          "target": {
+            "text": "Manage invoices",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "In Issue invoice, type part of the student's name or code in the Student search box, then choose the student from the list.",
+          "action": "select",
+          "target": {
+            "label": "Student",
+            "exact": true
+          },
+          "value": "Aarav Mehta",
+          "limitation": {
+            "manualRef": "12. Fees § Fee invoices",
+            "manualText": "For bursars, the Student list in Issue invoice can show Unavailable",
+            "signal": {
+              "text": "No directory entries loaded"
+            }
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "select",
+          "target": {
+            "label": "Fee plan (optional)"
+          },
+          "value": "Ad-hoc (no plan)"
+        },
+        {
+          "n": 5,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Title override (optional)"
+          },
+          "value": "Persona UAT term fee {{run}}"
+        },
+        {
+          "n": 6,
+          "manualText": "Choose a plan in Fee plan (optional), or leave Ad-hoc (no plan) and enter a Title override (optional) and an Amount override INR (optional).",
+          "action": "fill",
+          "target": {
+            "label": "Amount override INR (optional)"
+          },
+          "value": "800"
+        },
+        {
+          "n": 7,
+          "manualText": "Select Issue invoice.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Issue invoice"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Persona UAT term fee {{run}}",
+        "manualResult": "The invoice appears in the Invoices list with the status Open, and the parent can see it in the parent portal (from the application code)."
+      }
+    },
+    {
+      "id": "fee-reports",
+      "manualRef": "12. Fees § Fee reports",
+      "goal": "See open dues by class and invoice totals by status",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Fees > Open reports",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Fees",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Fees > Open reports",
+          "action": "click",
+          "target": {
+            "text": "Open reports",
+            "exact": true
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Dues by class",
+          "action": "expect",
+          "target": {
+            "text": "Dues by class",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "By status",
+          "action": "expect",
+          "target": {
+            "text": "By status",
+            "exact": true
+          }
+        },
+        {
+          "n": 5,
+          "manualText": "Download dues CSV",
+          "action": "expect",
+          "target": {
+            "text": "Download dues CSV",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Dues by class",
+        "manualResult": "See open and overdue dues by class and invoice totals by status, and download the dues as a CSV file."
+      }
+    }
+  ]
+}

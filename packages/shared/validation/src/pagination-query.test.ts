@@ -1,7 +1,12 @@
 import { PAGINATION_DEFAULTS } from '@proctira/common';
 import { describe, expect, it } from 'vitest';
 
-import { resolvePaginationQuery, validatePaginationQuery } from './pagination-query.js';
+import {
+  resolveOptInPagination,
+  resolvePaginationQuery,
+  sliceToPage,
+  validatePaginationQuery,
+} from './pagination-query.js';
 
 describe('validatePaginationQuery (W3-D1 pagination caps)', () => {
   it('skips validation when neither page nor pageSize is present', () => {
@@ -108,5 +113,41 @@ describe('blank pagination values (PRC-L360)', () => {
   it('blank page with explicit pageSize still validates pageSize', () => {
     const result = validatePaginationQuery({ page: '', pageSize: '500' });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('resolveOptInPagination / sliceToPage (topic 11)', () => {
+  it('is unpaged when neither page nor pageSize is sent', () => {
+    expect(resolveOptInPagination({})).toEqual({ paged: false });
+    expect(resolveOptInPagination({ status: 'open' })).toEqual({ paged: false });
+  });
+
+  it('pages with defaults when only one parameter is sent', () => {
+    expect(resolveOptInPagination({ page: '2' })).toEqual({ paged: true, page: 2, pageSize: 20 });
+    expect(resolveOptInPagination({ pageSize: '5' })).toEqual({
+      paged: true,
+      page: 1,
+      pageSize: 5,
+    });
+  });
+
+  it('rejects pageSize above 100 and non-integers', () => {
+    expect(resolveOptInPagination({ pageSize: '101' })).toMatchObject({ paged: 'invalid' });
+    expect(resolveOptInPagination({ page: '1.5' })).toMatchObject({ paged: 'invalid' });
+  });
+
+  it('slices one page and reports totals over the whole list', () => {
+    const rows = Array.from({ length: 7 }, (_, i) => i);
+    expect(sliceToPage(rows, 2, 3)).toEqual({
+      data: [3, 4, 5],
+      meta: { page: 2, pageSize: 3, totalItems: 7, totalPages: 3 },
+    });
+    expect(sliceToPage(rows, 4, 3).data).toEqual([]);
+    expect(sliceToPage([], 1, 3).meta).toEqual({
+      page: 1,
+      pageSize: 3,
+      totalItems: 0,
+      totalPages: 0,
+    });
   });
 });

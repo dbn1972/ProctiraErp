@@ -800,4 +800,10 @@ export class InMemoryLmsRepository implements LmsRepository {
       .filter((i) => i.tenantId === tenantId && i.moduleId === moduleId)
       .sort((a, b) => a.position - b.position);
   }
+  async listModuleItemsForModules(tenantId: string, moduleIds: string[]) {
+    const wanted = new Set(moduleIds);
+    return [...this.moduleItems.values()]
+      .filter((i) => i.tenantId === tenantId && wanted.has(i.moduleId))
+      .sort((a, b) => a.position - b.position);
+  }
 }

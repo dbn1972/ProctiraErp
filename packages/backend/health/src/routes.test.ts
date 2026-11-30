@@ -434,6 +434,51 @@ describe('Health Routes', () => {
     });
   });
 
+  describe('GET /health/vaccinations opt-in paging (PRC-L408)', () => {
+    beforeEach(async () => {
+      for (const dose of [1, 2, 3]) {
+        await app.inject({
+          method: 'POST',
+          url: '/health/vaccinations',
+          payload: {
+            studentId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+            vaccineName: 'MMR',
+            doseNumber: dose,
+            dateAdministered: '2024-06-01',
+          },
+        });
+      }
+    });
+
+    it('returns every row in the frozen { data } shape without paging parameters', async () => {
+      const response = await app.inject({ method: 'GET', url: '/health/vaccinations' });
+      expect(response.statusCode).toBe(200);
+      const body = JSON.parse(response.body);
+      expect(Object.keys(body)).toEqual(['data']);
+      expect(body.data).toHaveLength(3);
+    });
+
+    it('returns one page with totals when page/pageSize are sent', async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/health/vaccinations?page=2&pageSize=2',
+      });
+      expect(response.statusCode).toBe(200);
+      const body = JSON.parse(response.body);
+      expect(body.data).toHaveLength(1);
+      expect(body.meta).toEqual({ page: 2, pageSize: 2, totalItems: 3, totalPages: 2 });
+    });
+
+    it('rejects pageSize above 100', async () => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/health/vaccinations?pageSize=101',
+      });
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).code).toBe('VALIDATION_ERROR');
+    });
+  });
+
   // HL-O3 follow-up: the registers now audit, so in fail-closed production an auditor
   // failure reaches sendError. The body must not carry the driver/constraint text.
   describe('register reads when the PHI auditor fails (HL-O3)', () => {

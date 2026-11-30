@@ -313,6 +313,11 @@ export interface FeesPluginOptions {
    * netting routes fail closed (503) instead of trusting operator-typed ids/amounts.
    */
   scholarshipDisbursements?: ScholarshipDisbursementLookup;
+  /**
+   * AIT-T06-004/005: the tenant's IANA zone for due-date rules (dues report, overdue
+   * feed, `asOf` dates). Defaults to UTC when not wired.
+   */
+  timeZone?: (tenantId: string) => Promise<string>;
 }
 
 declare module 'fastify' {
@@ -692,8 +697,9 @@ export const feesPlugin = fp(
       prefix = '/fees',
       parentBinding,
       scholarshipDisbursements,
+      timeZone,
     } = options;
-    const feesService = new FeesService(repository, paymentAdapter);
+    const feesService = new FeesService(repository, paymentAdapter, timeZone ? { timeZone } : {});
     fastify.decorate('feesService', feesService);
 
     fastify.get(`${prefix}/plans`, async function listPlans(request, reply) {
@@ -1732,7 +1738,8 @@ export const feesPlugin = fp(
       if (asOfRaw !== undefined && !isValidIsoDate(asOfRaw)) {
         return validationFailed(reply, undefined, 'asOf must be an ISO-8601 date');
       }
-      const asOf = asOfRaw ? new Date(asOfRaw) : new Date();
+      // AIT-T06-005: asOf=YYYY-MM-DD is the start of that day in the tenant's zone.
+      const asOf = asOfRaw ? await feesService.resolveAsOf(tenantId, asOfRaw) : new Date();
       const report = await feesService.duesReport(tenantId, asOf);
       const format = String((request.query as { format?: string }).format ?? 'json').toLowerCase();
       if (format === 'csv') {
@@ -1888,7 +1895,7 @@ export const feesPlugin = fp(
       if (asOfRaw !== undefined && !isValidIsoDate(asOfRaw)) {
         return validationFailed(reply, undefined, 'asOf must be an ISO-8601 date');
       }
-      const asOf = asOfRaw ? new Date(asOfRaw) : new Date();
+      const asOf = asOfRaw ? await feesService.resolveAsOf(tenantId, asOfRaw) : new Date();
       const data = await feesService.listOverdueForReminder(tenantId, asOf);
       return reply.status(200).send({ data, asOf: asOf.toISOString() });
     });
