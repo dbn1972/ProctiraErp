@@ -1739,7 +1739,7 @@ export const feesPlugin = fp(
         return validationFailed(reply, undefined, 'asOf must be an ISO-8601 date');
       }
       // AIT-T06-005: asOf=YYYY-MM-DD is the start of that day in the tenant's zone.
-      const asOf = asOfRaw ? await feesService.resolveAsOf(tenantId, asOfRaw) : new Date();
+      const asOf = asOfRaw ? await feesService.resolveAsOf(tenantId, asOfRaw) : undefined;
       const report = await feesService.duesReport(tenantId, asOf);
       const format = String((request.query as { format?: string }).format ?? 'json').toLowerCase();
       if (format === 'csv') {

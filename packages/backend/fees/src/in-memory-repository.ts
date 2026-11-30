@@ -790,6 +790,17 @@ export class InMemoryFeesRepository implements FeesRepository {
     return out;
   }
 
+  async receivableByInvoiceAsOf(tenantId: string, asOf: Date) {
+    const out = new Map<string, number>();
+    for (const e of this.ledger) {
+      if (e.tenantId !== tenantId || e.account !== 'accounts_receivable') continue;
+      if (e.postedAt.getTime() >= asOf.getTime()) continue;
+      const signed = e.side === 'debit' ? e.amountCents : -e.amountCents;
+      out.set(e.invoiceId, (out.get(e.invoiceId) ?? 0) + signed);
+    }
+    return out;
+  }
+
   async listInvoicesPage(tenantId: string, page: FeesPageRequest) {
     return this.invoices
       .filter((i) => i.tenantId === tenantId)

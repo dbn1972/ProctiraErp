@@ -93,4 +93,26 @@ describe('AIT-T06-004/005/006 overdue follows the instalment schedule and the te
       '2027-05-01T10:00:00.000Z',
     );
   });
+
+  it('T06-006: a dues report as of a past date does not change after later payments', async () => {
+    vi.setSystemTime(ist('2027-04-30', 23));
+    const asOf = ist('2027-05-01', 0); // start of 1 May in IST
+    const atMonthEnd = await service.duesReport(TENANT, asOf);
+    vi.setSystemTime(ist('2027-06-15', 12));
+    await service.recordPayment(TENANT, 'bursar', {
+      invoiceId: invoiceOf.get(PAYS_NOTHING)!,
+      method: 'cash',
+      amountCents: FACE,
+      idempotencyKey: 'late-full',
+    });
+    const replayed = await service.duesReport(TENANT, asOf);
+    expect(replayed.byClass).toEqual(atMonthEnd.byClass);
+    expect(replayed.overdue).toEqual(atMonthEnd.overdue);
+    expect(replayed.byClass[0]).toMatchObject({
+      openCount: 2,
+      openCents: FACE - PART + FACE,
+      overdueCount: 1,
+      overdueCents: PART,
+    });
+  });
 });

@@ -2160,8 +2160,22 @@ export class FeesService {
     };
   }
 
-  async duesReport(tenantId: string, asOf: Date = new Date()) {
-    const invoices = await this.repository.listInvoicesForTenant(tenantId);
+  /**
+   * Dues by class and status. AIT-T06-006: `asOf` before now is reproducible: each
+   * invoice's outstanding balance is its receivable from the ledger legs posted before
+   * `asOf` (whatever its status today), so later payments, voids and newer invoices do
+   * not change a past month-end. Without `asOf` (or a future one) the live balances are
+   * used. The by-status counts use today's status of the invoices issued by then.
+   */
+  async duesReport(tenantId: string, asOfInput?: Date) {
+    const asOf = asOfInput ?? new Date();
+    const historical = asOfInput !== undefined && asOf.getTime() < Date.now();
+    const issuedBefore = historical
+      ? await this.repository.receivableByInvoiceAsOf(tenantId, asOf)
+      : null;
+    const invoices = (await this.repository.listInvoicesForTenant(tenantId)).filter(
+      (invoice) => !issuedBefore || issuedBefore.has(invoice.id),
+    );
     const byClass = new Map<
       string,
       {
@@ -2184,7 +2198,7 @@ export class FeesService {
     }> = [];
 
     // PRC-M249: outstanding = face − succeeded payments (SQL aggregate), open + overdue alike.
-    const collectible = invoices.filter((i) => isCollectible(i.status));
+    const collectible = invoices.filter((i) => issuedBefore !== null || isCollectible(i.status));
     const [paid, schedules, today] = await Promise.all([
       this.repository.sumSucceededPaymentsByInvoice(
         tenantId,
@@ -2203,8 +2217,11 @@ export class FeesService {
       statusRow.amountCents += invoice.amountCents;
       byStatus.set(invoice.status, statusRow);
 
-      if (!isCollectible(invoice.status)) continue;
-      const outstanding = Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0));
+      const outstanding = issuedBefore
+        ? Math.max(0, issuedBefore.get(invoice.id) ?? 0)
+        : isCollectible(invoice.status)
+          ? Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0))
+          : 0;
       if (outstanding === 0) continue;
       const classKey = invoice.classId ?? 'unassigned';
       const classRow = byClass.get(classKey) ?? {

@@ -391,6 +391,11 @@ export interface FeesRepository {
     data: Partial<Pick<FeeInvoiceEntity, 'status' | 'amountCents'>>,
   ): Promise<FeeInvoiceEntity | null>;
   /**
+   * AIT-T06-006: accounts-receivable balance (debit − credit) per invoice from the
+   * ledger legs posted before `asOf`. Invoices with no leg before `asOf` are absent.
+   */
+  receivableByInvoiceAsOf(tenantId: string, asOf: Date): Promise<Map<string, number>>;
+  /**
    * ENROLLED students of a class or grade. AIT-T06-003: with `academicPeriodId`, only
    * enrolments of that period (a rollover leaves previous-year rows ENROLLED).
    */

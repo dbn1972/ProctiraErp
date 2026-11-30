@@ -1082,6 +1082,26 @@ export class PgFeesRepository implements FeesRepository {
     });
   }
 
+  async receivableByInvoiceAsOf(tenantId: string, asOf: Date): Promise<Map<string, number>> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT invoice_id,
+                COALESCE(SUM(CASE WHEN side = 'debit' THEN amount_cents ELSE -amount_cents END), 0)::bigint
+                  AS receivable
+           FROM fee_ledger_entries
+          WHERE tenant_id = $1 AND account = 'accounts_receivable' AND posted_at < $2
+          GROUP BY invoice_id`,
+        [tenantId, asOf],
+      );
+      const out = new Map<string, number>();
+      for (const row of result.rows as Array<{ invoice_id: string; receivable: string }>) {
+        out.set(String(row.invoice_id), pgIntegerCents(row.receivable));
+      }
+      return out;
+    });
+  }
+
   async listInvoicesPage(tenantId: string, page: FeesPageRequest): Promise<FeeInvoiceEntity[]> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {

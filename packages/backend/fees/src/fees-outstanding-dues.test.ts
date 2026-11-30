@@ -20,7 +20,9 @@ describe('PRC-M249 outstanding dues', () => {
       dueAt: '2020-01-01T00:00:00.000Z',
     } as never);
     await service.recordPayment(TENANT, 'parent-1', { invoiceId: invoice.id, amountCents: 4_000 });
-    const asOf = new Date('2024-01-01T00:00:00Z');
+    // AIT-T06-006: a past asOf reads the ledger as of then, so the report date must
+    // come after the invoice and payment this test posts now.
+    const asOf = new Date('2099-01-01T00:00:00Z');
 
     const dues = await service.duesReport(TENANT, asOf);
     const cls = dues.byClass[0]!;
