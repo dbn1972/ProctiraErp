@@ -25,7 +25,7 @@ groups:
           description: |
             Service {{ $labels.service }} has returned 5xx responses for more than 1%
             of requests during the last 5 minutes (current: {{ $value | humanizePercentage }}).
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#error-rate-high'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceErrorRateHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       # PRC-M313: ServiceDown only sees jobs that exist; a gateway that vanished
@@ -48,7 +48,7 @@ groups:
             No scrape job (static or Kubernetes pod discovery) has reported a
             successful `up{service="api-gateway"}` sample for 5 minutes: the
             gateway is down everywhere or is not being discovered at all.
-          runbook_url: 'https://runbooks.proctira.org/services/api-gateway.md#service-down'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/GatewayScrapeAbsent.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       - alert: ServiceDown
@@ -63,7 +63,7 @@ groups:
           description: |
             Prometheus has been unable to scrape {{ $labels.service }} for at least
             2 minutes. The service may be crashed, deadlocked, or unreachable.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#service-down'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceDown.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       # PRC-L473: pg-backup / phi-retention run as Kubernetes CronJobs with no
@@ -86,7 +86,7 @@ groups:
             kube-state-metrics being scraped in the target cluster (see the
             kube-state-metrics job in prometheus.yml); without it the Job can
             fail silently with no page.
-          runbook_url: 'https://runbooks.proctira.org/services/dr-jobs.md#cronjob-failed'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/DrCronJobFailed.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       - alert: ServiceErrorRateCritical
@@ -106,5 +106,33 @@ groups:
           description: |
             Service {{ $labels.service }} is failing more than 5% of requests
             (current: {{ $value | humanizePercentage }}). Page on-call.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#error-rate-critical'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceErrorRateCritical.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+
+      # Readiness coverage: a Deployment whose pods keep failing their readiness
+      # probe (/health/ready, or /api/ready on the Next.js apps) has fewer
+      # available replicas than desired, while `up` can still be 1 for the pods
+      # that are scraped. kube_deployment_* come from the same kube-state-metrics
+      # job as DrCronJobFailed; its own namespace label arrives as
+      # exported_namespace. Deployments scaled to zero are ignored.
+      - alert: ReadinessProbeFailing
+        expr: |
+          (
+            max by (exported_namespace, deployment) (kube_deployment_status_replicas_available{deployment=~"proctira-.*"})
+            /
+            max by (exported_namespace, deployment) (kube_deployment_spec_replicas{deployment=~"proctira-.*"} > 0)
+          ) < 1
+        for: 10m
+        labels:
+          severity: warning
+          team: ops
+          slo: availability
+        annotations:
+          summary: '{{ $labels.deployment }} has unready replicas'
+          description: |
+            Deployment {{ $labels.exported_namespace }}/{{ $labels.deployment }} has had fewer
+            available replicas than desired for 10 minutes (available/desired:
+            {{ $value | humanizePercentage }}). Pods are failing their readiness probe or
+            cannot start.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReadinessProbeFailing.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'

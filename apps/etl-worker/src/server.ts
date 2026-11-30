@@ -28,6 +28,7 @@ import {
   type PersistencePolicyEnv,
   type ReadinessProbeOptions,
 } from '@proctira/database';
+import { DEFAULT_REDACT_PATHS } from '@proctira/logging';
 import { initTracing, observabilityPlugin, shutdownTracing } from '@proctira/observability';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -69,14 +70,23 @@ function readinessOptions(
   };
 }
 
+/**
+ * Fastify logger options: pino redaction of the credential and personal-data
+ * paths in DEFAULT_REDACT_PATHS (@proctira/logging). Exported for tests.
+ */
+export function etlWorkerLoggerOptions(level = process.env['LOG_LEVEL'] ?? 'info') {
+  return {
+    level,
+    redact: { paths: [...DEFAULT_REDACT_PATHS], censor: '[Redacted]' },
+  };
+}
+
 /** Build the Fastify app without listening (injectable for tests). */
 export async function buildEtlWorkerApp(
   options: BuildEtlWorkerOptions = {},
 ): Promise<FastifyInstance> {
   const fastify = Fastify({
-    logger: {
-      level: process.env['LOG_LEVEL'] ?? 'info',
-    },
+    logger: etlWorkerLoggerOptions(),
   });
 
   await fastify.register(observabilityPlugin, {

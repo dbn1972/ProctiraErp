@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
 import {
   AppError,
@@ -13,7 +13,7 @@ import {
   principalInstitutions,
 } from '@proctira/common';
 
-import { writeBoardExportArtifacts } from './board-export-generator.js';
+import { boardExportArtifactRoot, writeBoardExportArtifacts } from './board-export-generator.js';
 import {
   assertBoardExportCompleteness,
   validateBoardExportCompleteness,
@@ -73,6 +73,7 @@ import {
   type BoardExportSignedDownload,
 } from './signed-download.js';
 import {
+  isPathUnderRoot,
   transcriptArtifactRoot,
   buildTranscriptArtifacts,
   persistTranscriptArtifacts,
@@ -439,13 +440,13 @@ export class GradebookService {
               contentType: 'application/pdf',
             };
     if (!target.path) throw new NotFoundError(`Transcript ${format} artifact missing`);
-    const root = transcriptArtifactRoot();
-    if (!target.path.startsWith(root) && !target.path.startsWith('/tmp/')) {
+    // PRC-M514: only paths inside the configured artifact root (no /tmp/ allowance).
+    if (!isPathUnderRoot(target.path, transcriptArtifactRoot())) {
       throw new BusinessRuleError('Artifact path rejected');
     }
     let body: Buffer;
     try {
-      body = readFileSync(target.path);
+      body = await readFile(target.path);
     } catch {
       throw new NotFoundError(`Transcript ${format} artifact missing on disk`);
     }
@@ -1594,10 +1595,11 @@ export class GradebookService {
     };
 
     const resolved = pathForFormat();
-    if (!resolved.path.includes('sis-board-exports') && !resolved.path.startsWith('/tmp/')) {
+    // PRC-M514: only paths inside the configured export root (no substring or /tmp/ match).
+    if (!isPathUnderRoot(resolved.path, boardExportArtifactRoot())) {
       throw new BusinessRuleError('Artifact path rejected');
     }
-    const body = readFileSync(resolved.path);
+    const body = await readFile(resolved.path);
     await this.recordAudit({
       tenantId,
       action: 'board_export.download',

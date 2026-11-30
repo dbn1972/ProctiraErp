@@ -422,6 +422,12 @@ test.describe('Fees privacy and tenancy — live (E2E_BACKEND_READY)', () => {
             for (const s of leaked) {
               expect.soft(r.body, `${label} GET ${path} body`).not.toContain(s);
             }
+            // CIFIX-SR-3: no row of the other tenant at all, whatever it carries. This also
+            // catches a foreign row that shares the viewer's per-tenant document numbers and
+            // none of the seeded markers above (PRC-L107).
+            expect
+              .soft(r.body, `${label} GET ${path} has no row of the other tenant`)
+              .not.toContain(`"tenantId":"${otherTenant}"`);
           }
           // The viewer's own rows are there (the lists did read live data).
           const own200 = await probe(request, viewer, 'GET', '/fees/plans', undefined, extra);
