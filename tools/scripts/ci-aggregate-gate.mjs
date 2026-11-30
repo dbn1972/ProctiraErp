@@ -164,6 +164,12 @@ export function evaluate({ changes, results }) {
       result: results.migrationTimeouts,
       requiredWhen: () => true,
     },
+    // PRC-M425: @proctira/migrations (legacy import tooling) tests + typecheck.
+    {
+      job: 'migrations-tools',
+      result: results.migrationsTools,
+      requiredWhen: () => true,
+    },
     {
       job: 'codeowners-gate',
       result: results.codeownersGate,
@@ -327,6 +333,7 @@ function readEnv() {
       strictTenantFks: process.env.STRICT_TENANT_FKS_RESULT,
       tenantIdIndexes: process.env.TENANT_ID_INDEXES_RESULT,
       migrationTimeouts: process.env.MIGRATION_TIMEOUTS_RESULT,
+      migrationsTools: process.env.MIGRATIONS_TOOLS_RESULT,
       codeownersGate: process.env.CODEOWNERS_GATE_RESULT,
       reusableCiAssets: process.env.REUSABLE_CI_ASSETS_RESULT,
       runtimeTablePrivileges: process.env.RUNTIME_TABLE_PRIVILEGES_RESULT,

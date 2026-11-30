@@ -877,6 +877,12 @@ jobs:
         run: node tools/scripts/check-strict-tenant-fks.mjs --live --require-live
         env:
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+      # PRC-L351: every RLS-enabled public table must FORCE RLS (the migrator
+      # owns the tables; un-FORCEd RLS lets the owner bypass tenant policies).
+      - name: Prove every RLS table FORCEs row-level security (live catalog, PRC-L351)
+        run: node tools/scripts/check-force-rls.mjs --live --require-live
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
 
       # PRC-L294: no RLS policy may cast the tenant GUC to uuid (a malformed
       # GUC would raise 22P02 instead of denying).
@@ -887,7 +893,7 @@ jobs:
 
       # Every apply-sql.sh invocation in CI sets APPLY_STRICT_FKS=1, so CI only
       # ever exercised one of the script's two configurations. The other one --
-      # the default a developer gets from a bare `bash tools/scripts/apply-sql.sh`
+      # the default a developer gets from `NODE_ENV=development bash tools/scripts/apply-sql.sh`
       # -- was broken on a clean database. 100_tenant_id_uuid_fks closes with a
       # repo-wide assertion that every uuid tenant_id column has a validated FK
       # to tenants, but those FKs are created by 021b and validated by 068/082,
@@ -922,12 +928,14 @@ jobs:
           }
 
           # (a) The developer default. GitHub sets CI=true globally and
-          # apply-sql.sh reads CI *and* NODE_ENV to pick the default, so both are
-          # cleared. The grep is the point of the step: if a future job-level env
-          # var flips the default back on, this becomes a second strict apply that
-          # would otherwise pass silently while asserting nothing.
+          # apply-sql.sh reads CI *and* NODE_ENV to pick the default, so CI is
+          # cleared and NODE_ENV=development set (PRC-L290: with NODE_ENV unset
+          # the default is now strict; only development|test default off). The
+          # grep is the point of the step: if a future job-level env var flips
+          # the default back on, this becomes a second strict apply that would
+          # otherwise pass silently while asserting nothing.
           provision proctira_devdefault
-          env -u CI -u NODE_ENV -u APPLY_STRICT_FKS -u APPLY_SEEDS \
+          env -u CI -u APPLY_STRICT_FKS -u APPLY_SEEDS NODE_ENV=development \
             MIGRATOR_DATABASE_URL=postgresql://proctira:proctira_test@localhost:5432/proctira_devdefault \
             DATABASE_URL=postgresql://proctira_app:proctira_app_test@localhost:5432/proctira_devdefault \
             bash tools/scripts/apply-sql.sh | tee /tmp/apply-devdefault.log
@@ -1377,6 +1385,12 @@ jobs:
         run: node tools/scripts/check-strict-tenant-fks.mjs --live --require-live
         env:
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+      # PRC-L351: every RLS-enabled public table must FORCE RLS (the migrator
+      # owns the tables; un-FORCEd RLS lets the owner bypass tenant policies).
+      - name: Prove every RLS table FORCEs row-level security (live catalog, PRC-L351)
+        run: node tools/scripts/check-force-rls.mjs --live --require-live
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
 
       - name: Run unit isolation tests
         run: pnpm test:tenant-isolation:unit
@@ -1518,6 +1532,11 @@ jobs:
       - name: Fail when APPLY_STRICT_FKS / VALIDATE / repair posture is skipped
         run: node tools/scripts/check-strict-tenant-fks.mjs
 
+      # PRC-L351: the live FORCE RLS proof runs after the SQL apply in
+      # integration-test and tenant-isolation; its unit tests run here.
+      - name: Unit-test FORCE RLS live catalog gate (PRC-L351)
+        run: node --test tools/scripts/check-force-rls.test.mjs
+
   # ---------------------------------------------------------------------------
   # Leading tenant_id indexes — data gate (W1-DATA-16)
   # ---------------------------------------------------------------------------
@@ -1613,6 +1632,38 @@ jobs:
           DRILL_CONFIRM: '1'
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
           MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+  # ---------------------------------------------------------------------------
+  # Legacy data migration tooling — @proctira/migrations (PRC-M425)
+  # ---------------------------------------------------------------------------
+  # tools/migrations (MySQL -> PostgreSQL transform, validate, pgloader, CDC,
+  # runner) is the go-live import path (docs/operations/go-live-checklist.md).
+  # Its unit tests and typecheck run on every PR; always required by
+  # ci-aggregate. The testcontainers end-to-end fixture stays a residual.
+  # ---------------------------------------------------------------------------
+  migrations-tools:
+    name: Migrations Tools (PRC-M425)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck @proctira/migrations
+        run: pnpm --filter @proctira/migrations typecheck
+
+      - name: Unit-test @proctira/migrations
+        run: pnpm --filter @proctira/migrations test
 
   # ---------------------------------------------------------------------------
   # CODEOWNERS fail-closed gate — security governance (W1-SEC-13)
@@ -1999,6 +2050,7 @@ jobs:
       - strict-tenant-fks
       - tenant-id-indexes
       - migration-timeouts
+      - migrations-tools
       - codeowners-gate
       - reusable-ci-assets
       - runtime-table-privileges
@@ -2053,6 +2105,7 @@ jobs:
           STRICT_TENANT_FKS_RESULT: ${{ needs.strict-tenant-fks.result }}
           TENANT_ID_INDEXES_RESULT: ${{ needs.tenant-id-indexes.result }}
           MIGRATION_TIMEOUTS_RESULT: ${{ needs.migration-timeouts.result }}
+          MIGRATIONS_TOOLS_RESULT: ${{ needs.migrations-tools.result }}
           CODEOWNERS_GATE_RESULT: ${{ needs.codeowners-gate.result }}
           REUSABLE_CI_ASSETS_RESULT: ${{ needs.reusable-ci-assets.result }}
           RUNTIME_TABLE_PRIVILEGES_RESULT: ${{ needs.runtime-table-privileges.result }}
