@@ -1,6 +1,9 @@
 /**
- * Access-log redaction for capability tokens carried in query strings (PRC-L344).
+ * Access-log redaction for capability tokens carried in query strings (PRC-L344),
+ * and the gateway's Fastify logger options (prod-readiness Track 3: no PII in logs).
  */
+import { DEFAULT_REDACT_PATHS } from '@proctira/logging';
+
 const SENSITIVE_QUERY_KEYS = new Set([
   'token',
   'access_token',
@@ -43,5 +46,27 @@ export function redactedRequestSerializer(req: SerializableRequest) {
     hostname: req.hostname,
     remoteAddress: req.ip,
     remotePort: req.socket?.remotePort,
+  };
+}
+
+/**
+ * Fastify `logger` option for the gateway (`false` in tests). Every log line,
+ * including handler `request.log` calls, goes through pino redaction of the
+ * credential and personal-data paths in DEFAULT_REDACT_PATHS (@proctira/logging).
+ */
+export function gatewayLoggerOptions(
+  configEnv: string,
+  level = process.env['LOG_LEVEL'] || 'info',
+) {
+  if (configEnv === 'test') return false as const;
+  return {
+    level,
+    // PRC-L344: never log capability tokens carried in query strings.
+    serializers: { req: redactedRequestSerializer },
+    redact: { paths: [...DEFAULT_REDACT_PATHS], censor: '[Redacted]' },
+    transport:
+      configEnv === 'development'
+        ? { target: 'pino-pretty', options: { colorize: true } }
+        : undefined,
   };
 }
