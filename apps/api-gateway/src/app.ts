@@ -135,6 +135,7 @@ import {
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
+import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
 import healthPlugin from './plugins/health.js';
@@ -901,7 +902,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     baseDomain: config.tenant.baseDomain,
     headerName: config.tenant.headerName,
     excludePaths: [...authExcludePaths, '/api/v1/services'],
-    excludeRequest: (request) => isPublicRegistrationPath(request.url),
+    // AIT-T01-001: a platform-tenant operator (tenant claim `platform`) on a platform
+    // control-plane route has no tenant to resolve; the RBAC hook still decides it.
+    excludeRequest: (request) =>
+      isPublicRegistrationPath(request.url) || isPlatformOperatorControlPlaneRequest(request),
     resolveSlugToId: false,
     requireJwtTenantWhenAuthenticated: true,
   });
@@ -919,6 +923,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         { tenantId?: string; iat?: number; tenantStatus?: string } | null | undefined;
       const tenantId = user?.tenantId;
       if (!tenantId) return;
+      // AIT-T01-001: the platform tenant is not a tenant that can be suspended.
+      if (isPlatformOperatorControlPlaneRequest(request)) return;
       let blocked: boolean;
       let revokedAt: number | null;
       try {
