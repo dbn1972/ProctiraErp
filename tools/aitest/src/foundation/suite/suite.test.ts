@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { repoRootFromHere } from '../repo.js';
@@ -5,7 +6,7 @@ import { repoRootFromHere } from '../repo.js';
 import { listSuites } from '../../../bin/list-suites.mjs';
 
 import { discoverSuites, suitesForCadence } from './discover.js';
-import { suiteCommand, suiteEnv } from './runner.js';
+import { resolveStackPaths, suiteCommand, suiteEnv } from './runner.js';
 import type { StackState } from '../stack/types.js';
 import { validateSuiteSpec, type SuiteSpec } from './spec.js';
 
@@ -65,6 +66,37 @@ describe('suite discovery', () => {
       suiteCommand({ ...spec, runner: 'node', entry: 'src/tracks/t06/run.ts' }, '/a').args,
     ).toEqual(['--import', 'tsx', 'src/tracks/t06/run.ts']);
   });
+  it('resolves stack node-option files relative to tools/aitest', () => {
+    const aitestDir = join(repoRootFromHere(), 'tools/aitest');
+    const out = resolveStackPaths(
+      {
+        serviceNodeOptions: {
+          gateway: [
+            '--import',
+            'src/tracks/t06-compressed-year/clock-preload.mjs',
+            '--no-warnings',
+          ],
+          gateway2: ['--import', '/abs/x.mjs', '--import', 'tsx'],
+        },
+        serviceEnv: { gateway: { A: 'b' } },
+      },
+      aitestDir,
+    );
+    expect(out?.serviceNodeOptions?.gateway).toEqual([
+      '--import',
+      join(aitestDir, 'src/tracks/t06-compressed-year/clock-preload.mjs'),
+      '--no-warnings',
+    ]);
+    expect(out?.serviceNodeOptions?.gateway2).toEqual([
+      '--import',
+      '/abs/x.mjs',
+      '--import',
+      'tsx',
+    ]);
+    expect(out?.serviceEnv).toEqual({ gateway: { A: 'b' } });
+    expect(resolveStackPaths(undefined, aitestDir)).toBeUndefined();
+  });
+
   it('treats spec env as defaults the caller can override', () => {
     const spec = {
       env: { AITEST_X_DEFAULT: 'spec', AITEST_X_OVERRIDE: 'spec' },

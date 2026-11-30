@@ -5,7 +5,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import { serverGuard } from '../guard.js';
 import { repoRootFromHere } from '../repo.js';
@@ -41,6 +41,28 @@ export function suiteCommand(spec: SuiteSpec, aitestDir: string): { cmd: string;
     };
   }
   return { cmd: process.execPath, args: ['--import', 'tsx', spec.entry ?? ''] };
+}
+
+/**
+ * A suite's `stack.serviceNodeOptions` may name files relative to tools/aitest
+ * (for example `--import src/tracks/<unit>/x.mjs`). Services start with their
+ * own package as cwd, so such paths become absolute here. Flags and values
+ * that are not existing relative files stay unchanged.
+ */
+export function resolveStackPaths(
+  stack: SuiteSpec['stack'],
+  aitestDir: string,
+): SuiteSpec['stack'] {
+  if (!stack?.serviceNodeOptions) return stack;
+  const serviceNodeOptions: NonNullable<SuiteSpec['stack']>['serviceNodeOptions'] = {};
+  for (const [svc, args] of Object.entries(stack.serviceNodeOptions)) {
+    serviceNodeOptions[svc as keyof typeof serviceNodeOptions] = (args ?? []).map((a) =>
+      !a.startsWith('-') && !isAbsolute(a) && existsSync(join(aitestDir, a))
+        ? resolve(aitestDir, a)
+        : a,
+    );
+  }
+  return { ...stack, serviceNodeOptions };
 }
 
 export function suiteEnv(spec: SuiteSpec, s: StackState, outDir: string): NodeJS.ProcessEnv {
@@ -92,7 +114,7 @@ export async function runSuite(id: string, o: RunSuiteOptions = {}): Promise<num
       ...(spec.webApps ? { webApps: spec.webApps } : {}),
       ...(spec.keycloak ? { keycloak: spec.keycloak } : {}),
       ...(spec.nodeEnv ? { nodeEnv: spec.nodeEnv } : {}),
-      ...spec.stack,
+      ...resolveStackPaths(spec.stack, aitestDir),
     });
     owned = true;
   }
