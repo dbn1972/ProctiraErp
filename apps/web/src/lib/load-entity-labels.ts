@@ -138,18 +138,25 @@ async function fillMissing(
  * Student id -> label. When `ids` are given, ids beyond the first directory
  * page are resolved individually (PRC-M083) instead of falling back to a
  * truncated UUID.
+ *
+ * PRC-L231: with `ids`, only the first directory page is read and the rest of the
+ * shown ids are looked up one by one (at most 200), so labelling one page of rows no
+ * longer walks the whole tenant directory (up to 50 pages of 100). Without `ids` the
+ * full map is built as before.
  */
 export async function loadStudentLabelMap(
   ids?: Iterable<string | null | undefined>,
 ): Promise<Map<string, string>> {
-  const options = await loadStudentOptions();
+  const options =
+    ids === undefined ? await loadStudentOptions() : (await loadStudentDirectory()).options;
   return withStudentLabels(new Map(options.map((option) => [option.id, option.label])), ids);
 }
 
 export async function loadStaffLabelMap(
   ids?: Iterable<string | null | undefined>,
 ): Promise<Map<string, string>> {
-  const options = await loadStaffOptions();
+  const options =
+    ids === undefined ? await loadStaffOptions() : (await loadStaffDirectory()).options;
   return withStaffLabels(new Map(options.map((option) => [option.id, option.label])), ids);
 }
 

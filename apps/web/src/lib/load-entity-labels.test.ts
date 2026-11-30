@@ -183,3 +183,39 @@ describe('T-O1b staff picker options follow every page', () => {
     expect(await loadStaffOptions()).toHaveLength(100);
   });
 });
+
+describe('PRC-L231 id-scoped label maps do not walk the directory', () => {
+  const fullPage = (offset: number) =>
+    Array.from({ length: 100 }, (_, i) => ({
+      id: `s-${offset + i}`,
+      firstName: 'Student',
+      lastName: String(offset + i),
+      nationalId: null,
+    }));
+
+  it('labels the given ids from the first page plus per-id lookups', async () => {
+    api.listStudents.mockImplementation(async ({ page = 1 }: { page?: number }) => ({
+      data: fullPage((page - 1) * 100),
+      meta: { totalItems: 3000, totalPages: 30 },
+    }));
+    api.getStudent.mockImplementation(async (id: string) =>
+      id === 's-2500' ? { id, firstName: 'Late', lastName: 'Student', customData: {} } : null,
+    );
+    const labels = await loadStudentLabelMap(['s-5', 's-2500']);
+    expect(api.listStudents).toHaveBeenCalledTimes(1);
+    expect(api.getStudent).toHaveBeenCalledTimes(1);
+    expect(api.getStudent).toHaveBeenCalledWith('s-2500');
+    expect(labels.get('s-5')).toBe('Student 5');
+    expect(labels.get('s-2500')).toBe('Late Student');
+  });
+
+  it('still builds the full map when no ids are given', async () => {
+    api.listStudents.mockImplementation(async ({ page = 1 }: { page?: number }) => ({
+      data: page <= 3 ? fullPage((page - 1) * 100) : [],
+      meta: { totalItems: 300, totalPages: 3 },
+    }));
+    const labels = await loadStudentLabelMap();
+    expect(api.listStudents).toHaveBeenCalledTimes(3);
+    expect(labels.size).toBe(300);
+  });
+});
