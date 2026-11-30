@@ -8,6 +8,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/student/selected_student_store.dart';
 import '../data/parent_portal_models.dart';
 import '../data/parent_portal_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// First-class parent portal home (separate from staff-leaning HomeScreen).
 ///
@@ -137,7 +138,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     final String? studentId = _selectedStudentId;
     if (studentId == null || studentId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select a linked child first')),
+        SnackBar(content: Text(context.l10n.parentSelectChildFirst)),
       );
       return;
     }
@@ -148,11 +149,11 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Parent portal')),
+      appBar: AppBar(title: Text(context.l10n.parentPortal)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
-          Text('Your school connection', style: theme.textTheme.titleMedium),
+          Text(context.l10n.parentSchoolConnection, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           Text(
             // Copy matches what the screens do today: read-only views
@@ -163,7 +164,7 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 24),
-          Text('Child', style: theme.textTheme.titleMedium),
+          Text(context.l10n.parentChild, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           ..._childRegion(),
           if (!_loading && _error == null && _children.isNotEmpty) ...<Widget>[
@@ -216,20 +217,20 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
             child: FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
               onPressed: _load,
-              child: const Text('Retry'),
+              child: Text(context.l10n.retry),
             ),
           ),
         ),
       ];
     }
     if (_children.isEmpty) {
-      return const <Widget>[
+      return <Widget>[
         Card(
           child: ListTile(
             minTileHeight: 48,
-            leading: Icon(Icons.child_care_outlined),
-            title: Text('No children linked yet'),
-            subtitle: Text(
+            leading: const Icon(Icons.child_care_outlined),
+            title: Text(context.l10n.parentNoChildren),
+            subtitle: const Text(
               'Ask your school to link a child before messages, consents, or fees.',
             ),
           ),

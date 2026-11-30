@@ -8,7 +8,6 @@ import 'package:proctira_api_client/proctira_api_client.dart';
 
 import '../../../core/di/injector.dart';
 import '../../../core/errors/user_error_message.dart';
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/storage/cache_crypto.dart';
 import '../../../core/storage/captured_document_store.dart';
 import '../../../core/storage/database.dart';
@@ -19,6 +18,7 @@ import '../../../core/sync/sync_status_banner.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../data/document_service.dart';
 import '../data/student_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen that lets the user capture a document via camera or pick one from
 /// the gallery. The scan is saved on device and uploaded (bytes) to
@@ -141,7 +141,7 @@ class _DocumentCaptureScreenState extends State<DocumentCaptureScreen> {
     final XFile? picked = _picked;
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan document')),
+      appBar: AppBar(title: Text(l10n.scanDocument)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),

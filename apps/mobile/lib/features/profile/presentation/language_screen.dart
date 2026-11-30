@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/di/injector.dart';
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/tenant/tenant_provider.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Device-local language picker. There is no account-level locale API on mobile.
 class LanguageScreen extends StatelessWidget {
@@ -37,9 +37,9 @@ class LanguageScreen extends StatelessWidget {
                   text:
                       'Language is saved on this device. It is not synced to your account.',
                 ),
-                const RadioListTile<String?>(
+                RadioListTile<String?>(
                   value: null,
-                  title: Text('Device default'),
+                  title: Text(l10n.deviceDefault),
                 ),
                 ..._choices.map((Locale locale) {
                   return RadioListTile<String?>(

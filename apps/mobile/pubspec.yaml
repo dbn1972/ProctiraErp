@@ -69,6 +69,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # PRC-L007: generate lib/core/l10n/app_localizations*.dart from lib/l10n/*.arb.
+  generate: true
   assets:
     - assets/fonts/
   fonts:

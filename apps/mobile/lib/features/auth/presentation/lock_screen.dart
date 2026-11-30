@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/auth/auth_bloc.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Biometric app-lock screen (PRC-M469).
 ///
@@ -37,12 +38,12 @@ class LockScreen extends StatelessWidget {
                 onPressed: () =>
                     bloc.add(const AuthBiometricUnlockRequested()),
                 icon: const Icon(Icons.fingerprint),
-                label: const Text('Unlock'),
+                label: Text(context.l10n.unlock),
               ),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => bloc.add(const AuthLogoutRequested()),
-                child: const Text('Sign out'),
+                child: Text(context.l10n.signOut),
               ),
             ],
           ),

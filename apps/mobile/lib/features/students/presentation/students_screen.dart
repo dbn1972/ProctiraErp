@@ -10,6 +10,7 @@ import '../../../core/sync/sync_engine.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../data/student_repository.dart';
 import '../../../core/errors/user_error_message.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Searchable list of students backed by [StudentRepository] (cache-first).
 class StudentsScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Students')),
+      appBar: AppBar(title: Text(context.l10n.students)),
       body: SafeArea(
         child: Column(
           children: <Widget>[
