@@ -24,6 +24,22 @@
       "module": "Role dashboards",
       "value": "R",
       "source": "apps/web/src/lib/auth/domain-route-guards.ts REPORT_ROLE_DASHBOARD_ROLE_IDS (gateway report:read holders minus portal roles and platform_admin); packages/backend/report/src/catalogue-routes.ts GET /reports/dashboard"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-011", "AIT-T01-016"],
+      "role": "staff",
+      "module": "Attendance",
+      "value": "-",
+      "source": "packages/backend/attendance/src/attendance-access.ts ATTENDANCE_WRITE_ROLES (attendance.read, no staff); apps/web/src/lib/auth/domain-route-guards.ts ATTENDANCE_PACKAGE_ROLE_IDS (gateway grant ∩ package set)"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-012", "AIT-T01-017"],
+      "role": "staff",
+      "module": "Examinations",
+      "value": "-",
+      "source": "packages/backend/examination/src/examination-access.ts EXAM_READ_STAFF_ROLES (no staff); apps/web/src/lib/auth/web-rbac-registry.ts EXAMINATION_READ_ROLE_IDS"
     }
   ]
 }

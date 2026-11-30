@@ -6,8 +6,6 @@
     "manual-api:registrar:Academic periods, calendar and bell schedules": "AIT-T01-002",
     "manual-api:registrar:Admissions": "AIT-T01-003",
     "manual-api:registrar:Institutions, classes, curriculum and timetable": "AIT-T01-006",
-    "manual-api:staff:Attendance": "AIT-T01-016",
-    "manual-api:staff:Examinations": "AIT-T01-017",
     "manual-api:staff:Learning": "AIT-T01-007",
     "manual-role:health_officer": "AIT-T01-015",
     "manual-web:examinations_officer:Data warehouse": "AIT-T01-027",
@@ -48,8 +46,6 @@
     "manual-write:transport_admin:Parent portal": "AIT-T01-022",
     "manual-write:transport_manager:Parent portal": "AIT-T01-022",
     "manual-write:transport_officer:Parent portal": "AIT-T01-022",
-    "manual-write:warden:Parent portal": "AIT-T01-022",
-    "screen-data:staff:Attendance": "AIT-T01-011",
-    "screen-data:staff:Examinations": "AIT-T01-012"
+    "manual-write:warden:Parent portal": "AIT-T01-022"
   }
 }
