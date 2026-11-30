@@ -2033,7 +2033,9 @@ export class FeesService {
       lastSentAt.set(key, Math.max(lastSentAt.get(key) ?? 0, audit.createdAt.getTime()));
     };
     priorAudits.forEach(remember);
-    const sendDay = asOf.toISOString().slice(0, 10);
+    // AIT-T06-007: the school's (tenant) day, not the UTC date, so runs at 00:15 and
+    // 09:00 IST on one school day share the message id.
+    const sendDay = await this.tenantLocalDate(tenantId, asOf);
 
     for (const invoiceId of input.invoiceIds) {
       const row = byId.get(invoiceId);
