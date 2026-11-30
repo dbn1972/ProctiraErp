@@ -1,0 +1,16 @@
+{
+  "Rules": [
+    {
+      "ID": "proctira-lifecycle-temporary-expire",
+      "Status": "Enabled",
+      "Filter": { "Tag": { "Key": "x-proctira-lifecycle", "Value": "temporary" } },
+      "Expiration": { "Days": 7 }
+    },
+    {
+      "ID": "proctira-lifecycle-archive-transition",
+      "Status": "Enabled",
+      "Filter": { "Tag": { "Key": "x-proctira-lifecycle", "Value": "archive" } },
+      "Transitions": [{ "Days": 30, "StorageClass": "GLACIER_IR" }]
+    }
+  ]
+}

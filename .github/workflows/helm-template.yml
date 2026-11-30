@@ -223,6 +223,9 @@ jobs:
       # PRC-M624: Object Lock GOVERNANCE->COMPLIANCE switch and 35-day prod floor.
       - name: Unit-test backup Object Lock governance (PRC-M624)
         run: node --test tools/scripts/__tests__/backup-object-lock-governance.test.mjs
+      # PRC-M366: bucket lifecycle policy tag key/values match the storage adapters.
+      - name: Unit-test S3 object lifecycle policy (PRC-M366)
+        run: npx vitest run tools/scripts/__tests__/s3-lifecycle-policy.test.ts
       - name: Lint + template charts (deploy path check)
         run: |
           ./tools/scripts/helm-template-check.sh
