@@ -62,12 +62,14 @@ export async function runWebSecurity(
 ): Promise<void> {
   const production = h.ctx.state.options.nodeEnv === 'production';
 
-  // 1. Security headers on a gateway API response.
-  const g = await h.api.base.request('GET', '/health', {});
+  // 1. Security headers on a real authenticated gateway API response.
+  const g = await h.api.base.request('GET', '/api/v1/notifications/preferences', {
+    headers: h.adminHeader,
+  });
   recordViolations(
     recorder,
     findings,
-    'sec:hdr:gateway:/health',
+    'sec:hdr:gateway:/api/v1/notifications/preferences',
     'gateway',
     'Gateway security header',
     'OWASP baseline response headers (nosniff, no X-Powered-By, HSTS in production)',
