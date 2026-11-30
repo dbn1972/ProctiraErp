@@ -117,6 +117,13 @@ export interface LibraryFineFilter {
   studentId?: string;
 }
 
+/**
+ * Refusal reason of {@link LibraryRepository.claimCopyForCheckout} when the
+ * requested copy was lent by a concurrent checkout. The service then tries the
+ * next free copy of the item (AIT-T05-002).
+ */
+export const COPY_ALREADY_ON_LOAN = 'copy already on loan';
+
 export interface LibraryRepository {
   createItem(data: NewItem): Promise<LibraryItemEntity>;
   listItems(tenantId: string): Promise<LibraryItemEntity[]>;
