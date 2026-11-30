@@ -56,6 +56,26 @@ describe('gateway model (expected API layer) for three known roles', () => {
     // Platform admins pass the control plane.
     expect(model.decide(['platform_admin'], 'GET', '/api/v1/tenants').verdict).toBe('allow');
   });
+  it('AIT-T01-001: mirrors which routes accept a platform-tenant token (platform-tenant.ts)', async () => {
+    const model = await loadGatewayModel(repoRoot);
+    expect(model.acceptsPlatformTenant(['platform_admin'], 'GET', '/api/v1/tenants')).toBe(true);
+    expect(
+      model.acceptsPlatformTenant(['platform_admin'], 'POST', '/api/v1/tenants/:id/suspend'),
+    ).toBe(true);
+    expect(model.acceptsPlatformTenant(['ops_support'], 'GET', '/api/v1/platform/health')).toBe(
+      true,
+    );
+    // The tenant audit-log API stays tenant-scoped (PRC-L280), reads and writes.
+    expect(model.acceptsPlatformTenant(['platform_admin'], 'GET', '/api/v1/audit-logs')).toBe(
+      false,
+    );
+    expect(
+      model.acceptsPlatformTenant(['platform_admin'], 'PUT', '/api/v1/audit-logs/retention'),
+    ).toBe(false);
+    // Tenant routes and non-platform roles never.
+    expect(model.acceptsPlatformTenant(['platform_admin'], 'GET', '/api/v1/students')).toBe(false);
+    expect(model.acceptsPlatformTenant(['admin'], 'GET', '/api/v1/tenants')).toBe(false);
+  });
 
   it('builds principals for every catalogue role, the non-S UAT users and a reads-only scope pass', () => {
     const catalogue = listCatalogueRoles(repoRoot);

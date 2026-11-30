@@ -332,11 +332,16 @@ export function compareAll(
     const caseId = apiCaseId(o.principal, o);
     let v = apiVerdict(o.expected, o);
     // The platform operator (tenant claim `platform`) is refused at tenant resolution on
-    // tenant routes by design; the platform control plane must still accept it.
+    // tenant routes by design; the platform control plane must still accept it. The
+    // gateway's own predicate (platform-tenant.ts) decides which routes are control
+    // plane: the tenant audit-log API stays tenant-scoped (PRC-L280). A 401 from a
+    // handler that needs a tenant (not TENANT_RESOLUTION_FAILED) is not this refusal.
     const platformRefused =
       p?.tenant === 'platform' &&
       o.expected.resource === 'platform' &&
-      o.observed === 'unauthenticated';
+      o.observed === 'unauthenticated' &&
+      o.code === 'TENANT_RESOLUTION_FAILED' &&
+      model.acceptsPlatformTenant(p.roleIds, o.method, o.path);
     if (platformRefused) v = { passed: false };
     const detail = `${o.method} ${o.url} -> ${o.status} ${o.observed}${o.code ? ` ${o.code}` : ''}; model ${o.expected.verdict} (${o.expected.rule}${o.expected.resource ? ` ${o.expected.resource}:${o.expected.action ?? ''}` : ''})`;
     apiCases.push({ caseId, passed: v.passed, ...(v.reason ? { reason: v.reason } : {}), detail });

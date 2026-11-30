@@ -51,6 +51,14 @@ interface PlatformAreaModule {
   areaForPlatformRoute(method: string, path: string): string | undefined;
   hasAreaAccess(roles: unknown, area: string): boolean;
 }
+interface PlatformTenantModule {
+  PLATFORM_TENANT_ID: string;
+  isPlatformOperatorControlPlaneRequest(request: {
+    method: string;
+    url: string;
+    user: { tenantId: string; roles: Array<{ roleId: string }> };
+  }): boolean;
+}
 interface RegistrationAccessModule {
   isPublicRegistrationPath(path: string): boolean;
 }
@@ -74,6 +82,11 @@ export interface GatewayModel {
   /** Registry grants of one role, for reports. */
   grants(roleId: string): Array<{ resource: string; action: Action }>;
   inventoryPrefixes(): string[];
+  /**
+   * AIT-T01-001: whether the gateway's tenant plugin lets a platform-tenant token
+   * (tenant claim `platform`) through on this route (platform-tenant.ts).
+   */
+  acceptsPlatformTenant(roleIds: readonly string[], method: string, path: string): boolean;
 }
 
 async function load<T>(repoRoot: string, rel: string): Promise<T> {
@@ -91,6 +104,10 @@ export async function loadGatewayModel(repoRoot: string): Promise<GatewayModel> 
   const area = await load<PlatformAreaModule>(
     repoRoot,
     'apps/api-gateway/src/platform-area-rbac.ts',
+  );
+  const platformTenant = await load<PlatformTenantModule>(
+    repoRoot,
+    'apps/api-gateway/src/platform-tenant.ts',
   );
   const reg = await load<RegistrationAccessModule>(
     repoRoot,
@@ -166,5 +183,14 @@ export async function loadGatewayModel(repoRoot: string): Promise<GatewayModel> 
         .filter((x) => x.roleId === r)
         .flatMap((x) => x.permissions.map((p) => ({ resource: p.resource, action: p.action }))),
     inventoryPrefixes: () => mut.MUTATING_ROUTE_AUTHZ_INVENTORY.map((x) => x.pathPrefix),
+    acceptsPlatformTenant: (roleIds, method, path) =>
+      platformTenant.isPlatformOperatorControlPlaneRequest({
+        method: method.toUpperCase(),
+        url: concretePath(path.split('?')[0] ?? path),
+        user: {
+          tenantId: platformTenant.PLATFORM_TENANT_ID,
+          roles: roleIds.map((roleId) => ({ roleId })),
+        },
+      }),
   };
 }
