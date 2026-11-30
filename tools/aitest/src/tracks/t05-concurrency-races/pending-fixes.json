@@ -3,7 +3,6 @@
   "cases": {
     "race:payroll-post:replace-x3": "AIT-T05-001",
     "race:payroll-post:replace-x3:status": "AIT-T05-001",
-    "race:section-seat:capacity-5-of-10:status": "AIT-T05-003",
     "compat:seeded-student-id:exam-candidate": "AIT-T05-004",
     "compat:seeded-student-id:hostel-assignment": "AIT-T05-004"
   }
