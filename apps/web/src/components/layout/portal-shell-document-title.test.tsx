@@ -37,7 +37,11 @@ vi.mock('@/lib/auth', () => ({
   signOut: vi.fn(),
 }));
 
-import { BrandConfigProvider, clearBrandCache } from '@/providers/BrandConfigProvider';
+import {
+  BrandConfigProvider,
+  clearBrandCache,
+  DEFAULT_BRAND,
+} from '@/providers/BrandConfigProvider';
 import { ParentPortalShell } from './ParentPortalShell';
 import { StudentPortalShell } from './StudentPortalShell';
 
@@ -70,7 +74,7 @@ function renderShell(Shell: typeof ParentPortalShell) {
 
 beforeEach(() => {
   clearBrandCache();
-  document.title = 'ProctiraERP';
+  document.title = DEFAULT_BRAND.name;
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 });
@@ -122,7 +126,7 @@ describe.each([
     mockPathname = tab;
     renderShell(Shell);
     await waitFor(() => {
-      expect(document.title).toBe(`${tabLabel} | ProctiraERP`);
+      expect(document.title).toBe(`${tabLabel} | ${DEFAULT_BRAND.name}`);
     });
     expect(document.title).not.toContain(SCHOOL);
   });
