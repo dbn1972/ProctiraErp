@@ -40,6 +40,22 @@
       "role": "registrar",
       "module": "Institutions, classes, curriculum and timetable",
       "path": "/api/v1/classes"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-007"],
+      "source": "packages/backend/lms/src/lms-access.ts (LMS reads: staff or any authenticated learner); the staff authoring screens stay closed (DOMAIN_ROUTE_ROLE_IDS.lms)",
+      "role": "staff",
+      "module": "Learning",
+      "path": "/api/v1/lms/assignments"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-007"],
+      "source": "packages/backend/lms/src/lms-access.ts (LMS reads: staff or any authenticated learner); the staff authoring screens stay closed (DOMAIN_ROUTE_ROLE_IDS.lms)",
+      "role": "staff",
+      "module": "Learning",
+      "path": "/api/v1/lms/content"
     }
   ]
 }
