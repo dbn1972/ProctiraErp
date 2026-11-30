@@ -14,6 +14,7 @@ import type { ScholarshipActor } from './document-access.js';
 import type { ScholarshipDocumentBlobStore } from './document-blob-store.js';
 import {
   assertDocumentBytes,
+  DOCUMENT_MAX_BYTES,
   sanitizeFilename,
   type ScholarshipDocumentDownloadAuditEvent,
   sha256Hex,
@@ -50,6 +51,35 @@ const DOCUMENT_TYPE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
 /** PRC-M215: documents erased per tenant per retention sweep run. */
 export const DOCUMENT_PURGE_BATCH = 500;
+
+/** PRC-M355: default cap on documents per application (SCHOLARSHIP_MAX_DOCS_PER_APPLICATION). */
+export const DEFAULT_MAX_DOCS_PER_APPLICATION = 20;
+
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const value = Number(raw?.trim());
+  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * PRC-M355: per-application storage caps. `maxDocBytes`
+ * (SCHOLARSHIP_MAX_DOC_BYTES) can lower the per-document limit below the hard
+ * 10 MiB DOCUMENT_MAX_BYTES, never raise it.
+ */
+export function scholarshipDocumentLimits(env: NodeJS.ProcessEnv = process.env): {
+  maxDocsPerApplication: number;
+  maxDocBytes: number;
+} {
+  return {
+    maxDocsPerApplication: positiveInt(
+      env['SCHOLARSHIP_MAX_DOCS_PER_APPLICATION'],
+      DEFAULT_MAX_DOCS_PER_APPLICATION,
+    ),
+    maxDocBytes: Math.min(
+      positiveInt(env['SCHOLARSHIP_MAX_DOC_BYTES'], DOCUMENT_MAX_BYTES),
+      DOCUMENT_MAX_BYTES,
+    ),
+  };
+}
 
 export type VirusScanHook = (input: {
   bytes: Buffer;
@@ -105,6 +135,24 @@ export class ScholarshipDocumentService {
           message: 'Use a short lowercase type such as income_certificate',
         },
       ]);
+    }
+    // PRC-M355: per-application caps before the bytes reach storage.
+    const limits = scholarshipDocumentLimits();
+    if (limits.maxDocBytes < DOCUMENT_MAX_BYTES && input.bytes.length > limits.maxDocBytes) {
+      throw new AppError(
+        `Document exceeds the ${limits.maxDocBytes}-byte limit`,
+        'DOCUMENT_TOO_LARGE',
+        413,
+      );
+    }
+    const existing = await this.deps.documents.listActive(input.tenantId, input.application.id);
+    const held = existing.filter((row) => row.verificationStatus !== 'REJECTED').length;
+    if (held >= limits.maxDocsPerApplication) {
+      throw new AppError(
+        `An application can hold at most ${limits.maxDocsPerApplication} documents`,
+        'DOCUMENT_LIMIT_REACHED',
+        409,
+      );
     }
     const mimeType = assertDocumentBytes(input.bytes, input.declaredMime);
     const originalFilename = sanitizeFilename(input.filename);
