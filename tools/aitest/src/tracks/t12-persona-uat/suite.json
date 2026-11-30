@@ -1,0 +1,13 @@
+{
+  "id": "t12-persona-uat",
+  "title": "AI persona UAT: ten personas follow the user manual step by step in a browser; task failures, confusing steps and doc drift",
+  "cadence": ["weekly"],
+  "reason": "Replays about 40 manual tasks in a browser on a full stack with Keycloak and three Next builds (about an hour); writing new persona scripts needs an agent, so authoring stays a script/agent activity.",
+  "unit": "t12-persona-uat",
+  "profile": "full",
+  "keycloak": true,
+  "webApps": ["web", "admin-console", "registration-portal"],
+  "runner": "node",
+  "entry": "src/tracks/t12-persona-uat/persona-uat.aitest.ts",
+  "timeoutMinutes": 120
+}
