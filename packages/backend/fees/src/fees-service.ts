@@ -2878,7 +2878,11 @@ export class FeesService {
   /**
    * G-5 — clone fee structures (+ instalments) into a target academic period.
    * AIT-T06-010 (rollover): `targetStartDate` makes each copy start on the target year's
-   * first day (instalment due dates follow), and `classIdMap` (source class id -> the
+   * first day. With `sourceStartDate` (the source year's first day) each instalment keeps
+   * its day of the year: its offset is rebased by (source validFrom − source start), so
+   * a mid-year structure (Term 2, a superseding version, one created after the year
+   * began) keeps its dates one year on; a due date before the source start lands on the
+   * target start (offset clamped at 0). `classIdMap` (source class id -> the
    * target year's class; '' for a class a dry run would create) points class-level
    * copies at the target year's section. A class-level structure with no target class is
    * skipped and listed, never widened to grade level. Without `classIdMap` the class id
@@ -2891,6 +2895,7 @@ export class FeesService {
     targetPeriodId: string,
     options: {
       dryRun?: boolean;
+      sourceStartDate?: string;
       targetStartDate?: string;
       classIdMap?: ReadonlyMap<string, string>;
     } = {},
@@ -2943,6 +2948,11 @@ export class FeesService {
         ...(options.targetStartDate ? { validFrom: options.targetStartDate } : {}),
       });
       const instalments = await this.repository.listStructureInstalments(tenantId, row.id);
+      // AIT-T06-010: days from the source year's start to this structure's validFrom.
+      const rebaseDays =
+        options.targetStartDate && options.sourceStartDate
+          ? daysBetween(options.sourceStartDate, row.validFrom)
+          : 0;
       if (instalments.length > 0) {
         await this.repository.replaceStructureInstalments(
           tenantId,
@@ -2953,7 +2963,7 @@ export class FeesService {
             structureId: cloned.id,
             sequence: inst.sequence ?? index + 1,
             amountCents: inst.amountCents,
-            dueOffsetDays: inst.dueOffsetDays,
+            dueOffsetDays: Math.max(0, inst.dueOffsetDays + rebaseDays),
             label: inst.label,
           })),
         );

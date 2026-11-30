@@ -27,6 +27,8 @@ export type RolloverExtras = {
     targetPeriodId: string,
     options?: {
       dryRun?: boolean;
+      /** AIT-T06-010: the source period's first day (YYYY-MM-DD); instalments keep their day. */
+      sourceStartDate?: string;
       /** AIT-T06-010: the target period's first day (YYYY-MM-DD) for the copies. */
       targetStartDate?: string;
       /**
@@ -789,8 +791,9 @@ export class AcademicCalendarService {
     // ── Fee / timetable / LMS extras (preview counts on dry-run) ──
     if (dto.copyFeeStructures) {
       if (this.rolloverExtras?.copyFeeStructures) {
-        // AIT-T06-010: copies start on the target year's first day and point at the
-        // target year's section of each class (classes are created above).
+        // AIT-T06-010: copies start on the target year's first day, keep each
+        // instalment's day of the year, and point at the target year's section of each
+        // class (classes are created above).
         const classIdMap = new Map<string, string>();
         for (const c of sourceClasses) {
           const targetClass = targetByKey.get(classKey(c));
@@ -802,7 +805,12 @@ export class AcademicCalendarService {
           actorId,
           sourcePeriodId,
           dto.targetPeriodId,
-          { dryRun, targetStartDate: isoDate(target.startDate), classIdMap },
+          {
+            dryRun,
+            sourceStartDate: isoDate(source.startDate),
+            targetStartDate: isoDate(target.startDate),
+            classIdMap,
+          },
         );
       }
     }

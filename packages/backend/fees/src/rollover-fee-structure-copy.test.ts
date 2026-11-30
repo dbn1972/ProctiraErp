@@ -83,4 +83,49 @@ describe('AIT-T06-010 rollover fee-structure copy uses the target year', () => {
     const instalments = await service.listInstalments(TENANT, byCode.get('TUITION_R')!.id);
     expect(instalments.map((i) => i.dueDate)).toEqual(['2027-04-10', '2027-10-10']);
   });
+
+  it('keeps instalment days for structures that do not start on the period start', async () => {
+    const repository = new InMemoryFeesRepository();
+    const service = new FeesService(repository);
+    // Term 2 starts mid-year; a structure created before the year starts falls due on day 1.
+    const term2 = await service.createFeeStructure(TENANT, 'bursar', {
+      code: 'TERM2',
+      name: 'Term 2',
+      category: 'tuition',
+      amountCents: 2_400_000,
+      academicPeriodId: SOURCE,
+      validFrom: '2026-10-01',
+    });
+    await service.generateInstalmentSchedule(TENANT, term2.id, {
+      partCount: 2,
+      dueOffsetDays: [9, 101],
+    });
+    const early = await service.createFeeStructure(TENANT, 'bursar', {
+      code: 'ADMISSION',
+      name: 'Admission',
+      category: 'admission',
+      amountCents: 100_000,
+      academicPeriodId: SOURCE,
+      validFrom: '2026-03-15',
+    });
+    await service.generateInstalmentSchedule(TENANT, early.id, {
+      partCount: 2,
+      dueOffsetDays: [10, 27],
+    });
+    await service.cloneStructuresForPeriod(TENANT, 'bursar', SOURCE, TARGET, {
+      sourceStartDate: '2026-04-01',
+      targetStartDate: '2027-04-01',
+    });
+    const byCode = new Map(
+      (await service.listFeeStructures(TENANT))
+        .filter((s) => s.academicPeriodId === TARGET)
+        .map((s) => [s.code, s]),
+    );
+    expect(byCode.get('TERM2_R')).toMatchObject({ validFrom: '2027-04-01' });
+    const term2Dates = await service.listInstalments(TENANT, byCode.get('TERM2_R')!.id);
+    expect(term2Dates.map((i) => i.dueDate)).toEqual(['2027-10-10', '2028-01-10']);
+    // 2026-03-25 (before the year) lands on the target start; 2026-04-11 keeps its day.
+    const earlyDates = await service.listInstalments(TENANT, byCode.get('ADMISSION_R')!.id);
+    expect(earlyDates.map((i) => i.dueDate)).toEqual(['2027-04-01', '2027-04-11']);
+  });
 });
