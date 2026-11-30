@@ -126,3 +126,37 @@ capabilities:
   drop:
     - ALL
 {{- end }}
+
+{{/*
+Track 2: keys the enabled templates read from the platform Secret. The
+ExternalSecret copies exactly these (plus secrets.externalSecret.extraKeys).
+Keep in sync with templates/dr/*.yaml and the worker Deployments.
+*/}}
+{{- define "proctira.platformSecretKeys" -}}
+{{- $keys := list -}}
+{{- if .Values.etlWorker.enabled -}}
+{{- $keys = concat $keys (list "DATABASE_URL" "RABBITMQ_URL" "KAFKA_BROKERS" "REDIS_URL") -}}
+{{- end -}}
+{{- if .Values.examDocumentWorker.enabled -}}
+{{- $keys = concat $keys (list "DATABASE_URL" "RABBITMQ_URL") -}}
+{{- end -}}
+{{- if and .Values.dr.enabled .Values.dr.backup.enabled -}}
+{{- $keys = append $keys .Values.dr.databaseUrlSecretKey -}}
+{{- if .Values.dr.backup.encrypt.enabled -}}
+{{- $keys = append $keys .Values.dr.backup.encrypt.secretKey -}}
+{{- end -}}
+{{- if .Values.dr.backup.offsite.enabled -}}
+{{- $keys = concat $keys (list "S3_ACCESS_KEY" "S3_SECRET_KEY") -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.dr.enabled .Values.dr.phiRetention.enabled -}}
+{{- $keys = append $keys .Values.dr.phiRetention.databaseUrlSecretKey -}}
+{{- end -}}
+{{- $keys = concat $keys (.Values.secrets.externalSecret.extraKeys | default list) -}}
+{{- toJson ($keys | uniq | sortAlpha) -}}
+{{- end -}}
+
+{{/* Track 2: ClusterSecretStore name. */}}
+{{- define "proctira.secretStoreName" -}}
+{{- default (printf "proctira-%s" .Values.global.environment) .Values.secretStore.name -}}
+{{- end -}}

@@ -456,7 +456,7 @@ describe('TimetableService', () => {
     expect(result.enrolled).toHaveLength(2);
     expect(result.failed).toHaveLength(1);
     expect(result.failed[0]?.studentId).toBe(studentC);
-    expect(result.failed[0]?.code).toBe('VALIDATION_ERROR');
+    expect(result.failed[0]?.code).toBe('CONFLICT'); // AIT-T05-003: a full section is a 409 conflict
     expect(service.listAudits(tenantId).some((a) => a.action === 'section.bulk_enroll')).toBe(true);
   });
 

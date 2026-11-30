@@ -1,4 +1,5 @@
 /** PRC-M403: atomic capacity check and institution-local enrollment dates. */
+import { ConflictError } from '@proctira/common';
 import { describe, expect, it } from 'vitest';
 import { InMemoryTimetableRepository } from './in-memory-repository.js';
 import { TimetableService, calendarDateInZone } from './timetable-service.js';
@@ -62,5 +63,29 @@ describe('enrollment capacity + dates (PRC-M403)', () => {
     const row = await service.enrollStudent(tenantId, section.id, students[0]!);
     expect(row?.enrolledAt).toBe('2026-04-02');
     expect(calendarDateInZone(instant, 'UTC')).toBe('2026-04-01');
+  });
+
+  // AIT-T05-003: a full section is a state conflict (retryable once a seat frees),
+  // not a malformed request.
+  it('refuses an enrolment into a full section with 409 CONFLICT', async () => {
+    const service = new TimetableService(new InMemoryTimetableRepository());
+    const section = await service.createSection(tenantId, {
+      institutionId,
+      academicPeriodId,
+      name: 'Grade 7A',
+      capacity: 1,
+    });
+    await service.enrollStudent(tenantId, section.id, students[0]!);
+    const refusal = await service
+      .enrollStudent(tenantId, section.id, students[1]!)
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ConflictError);
+    expect(refusal).toMatchObject({ statusCode: 409, code: 'CONFLICT' });
+    expect((refusal as Error).message).toMatch(/is at capacity \(1\)/);
+
+    const bulk = await service.bulkEnrollStudents(tenantId, section.id, [students[2]!]);
+    expect(bulk.failed).toEqual([
+      expect.objectContaining({ studentId: students[2], code: 'CONFLICT' }),
+    ]);
   });
 });

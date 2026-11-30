@@ -48,20 +48,23 @@ describe('resolveClientKey (trusted proxy hops)', () => {
         new Headers({ 'x-forwarded-for': `10.9.9.${i}, 203.0.113.50` }),
         1,
       );
-      expect(allowContactRequest(key, 1_000)).toBe(true);
+      expect(key).toBe('203.0.113.50');
+      expect(allowContactRequest(key ?? '', 1_000)).toBe(true);
     }
     const key = resolveClientKey(new Headers({ 'x-forwarded-for': 'fresh, 203.0.113.50' }), 1);
-    expect(allowContactRequest(key, 1_000)).toBe(false);
+    expect(key).toBe('203.0.113.50');
+    expect(allowContactRequest(key ?? '', 1_000)).toBe(false);
   });
   it('honours two trusted hops (CDN + ingress)', () => {
     const h = new Headers({ 'x-forwarded-for': 'spoof, 203.0.113.9, 10.0.0.2' });
     expect(resolveClientKey(h, 2)).toBe('203.0.113.9');
   });
-  it('uses X-Real-IP when hops=0 or XFF absent, else "unknown"', () => {
+  it('uses X-Real-IP when hops=0 or XFF absent, else null (PRC-L216)', () => {
     const h = new Headers({ 'x-forwarded-for': '1.1.1.1', 'x-real-ip': '203.0.113.1' });
     expect(resolveClientKey(h, 0)).toBe('203.0.113.1');
     expect(resolveClientKey(new Headers({ 'x-real-ip': '203.0.113.2' }), 1)).toBe('203.0.113.2');
-    expect(resolveClientKey(new Headers(), 1)).toBe('unknown');
+    expect(resolveClientKey(new Headers(), 1)).toBeNull();
+    expect(resolveClientKey(new Headers({ 'x-forwarded-for': '1.1.1.1' }), 0)).toBeNull();
   });
   it('parses TRUSTED_PROXY_HOPS with a safe default', () => {
     expect(readTrustedProxyHops({})).toBe(1);
