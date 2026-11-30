@@ -1,0 +1,4 @@
+{
+  "$comment": "Manual errata for the t01 manual comparison (manual-errata.ts). The user manual is not edited by fix PRs; each entry records the corrected expectation for a finding whose correct source is the code, names the finding ids and the source it follows. The drift itself is listed in the fix task's manual-drift.md. Remove an entry when the manual is corrected and re-extracted (manual-errata.test.ts fails on a stale cell entry).",
+  "entries": []
+}
