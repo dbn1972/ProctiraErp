@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import type { TenantService } from '@proctira/backend-tenant';
 import { AppError } from '@proctira/common';
 import { getSharedPgPool } from '@proctira/database';
+import { resolveOptInPagination, sliceToPage } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -272,6 +273,16 @@ export const platformAdminUiPlugin = fp(
 
     fastify.get('/tenants', async (request, reply) => {
       const query = request.query as { status?: string; q?: string };
+      // PRC-L527: opt-in paging (topic 11). Unpaged keeps the frozen { items, data } shape.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid pagination parameters',
+          statusCode: 400,
+          errors: paging.errors,
+        });
+      }
       if (tenantService) {
         const status =
           query.status && query.status !== 'all'
@@ -284,9 +295,24 @@ export const platformAdminUiPlugin = fp(
             ...(status ? { status: status as ServiceTenantStatus } : {}),
             ...(query.q ? { search: query.q } : {}),
           },
-          { page: 1, pageSize: 200 },
+          paging.paged
+            ? { page: paging.page, pageSize: paging.pageSize }
+            : { page: 1, pageSize: 200 },
         );
         const items = result.data.map(toConsoleTenant);
+        if (paging.paged) {
+          return reply.send({
+            items,
+            data: items,
+            meta: {
+              source: 'tenant-service',
+              page: paging.page,
+              pageSize: paging.pageSize,
+              totalItems: result.meta.totalItems,
+              totalPages: result.meta.totalPages,
+            },
+          });
+        }
         return reply.send({ items, data: items, meta: { source: 'tenant-service' } });
       }
       let items = await tenants.list();
@@ -298,6 +324,14 @@ export const platformAdminUiPlugin = fp(
         items = items.filter(
           (t) => t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q),
         );
+      }
+      if (paging.paged) {
+        const page = sliceToPage(items, paging.page, paging.pageSize);
+        return reply.send({
+          items: page.data,
+          data: page.data,
+          meta: { source: 'console-document', ...page.meta },
+        });
       }
       return reply.send({ items, data: items, meta: { source: 'console-document' } });
     });

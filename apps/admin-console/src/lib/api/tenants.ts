@@ -80,23 +80,60 @@ const STUB_TENANTS: Tenant[] = [
 export interface ListTenantsParams {
   status?: TenantStatus | 'all';
   search?: string;
+  /** PRC-L527: request one server-side page (pageSize ≤ 100); omit for the full list. */
+  page?: number;
+  pageSize?: number;
 }
+
+/** Page envelope the gateway returns for a paged tenant list. */
+export interface TenantListMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export const TENANT_LIST_PAGE_SIZE = 50;
 
 /** List tenants. Falls back to stub data when gateway is unavailable. */
 export async function listTenants(params: ListTenantsParams = {}): Promise<{
   tenants: Tenant[];
   source: 'gateway' | 'stub';
+  meta?: TenantListMeta;
 }> {
   const search = new URLSearchParams();
   if (params.status && params.status !== 'all') {
     search.set('status', params.status);
   }
   if (params.search) search.set('q', params.search);
-
+  if (params.page !== undefined) {
+    search.set('page', String(Math.max(1, Math.floor(params.page) || 1)));
+    search.set(
+      'pageSize',
+      String(Math.min(100, Math.max(1, params.pageSize ?? TENANT_LIST_PAGE_SIZE))),
+    );
+  }
   const path = `/tenants${search.toString() ? `?${search.toString()}` : ''}`;
-  const response = await gatewayFetch<{ items?: Tenant[]; data?: Tenant[] }>(path);
+  const response = await gatewayFetch<{
+    items?: Tenant[];
+    data?: Tenant[];
+    meta?: Partial<TenantListMeta>;
+  }>(path);
   if (response.ok && response.data) {
     const items = response.data.items ?? response.data.data ?? [];
+    const meta = response.data.meta;
+    if (params.page !== undefined && typeof meta?.totalItems === 'number') {
+      return {
+        tenants: items,
+        source: 'gateway',
+        meta: {
+          page: meta.page ?? params.page,
+          pageSize: meta.pageSize ?? params.pageSize ?? TENANT_LIST_PAGE_SIZE,
+          totalItems: meta.totalItems,
+          totalPages: meta.totalPages ?? 1,
+        },
+      };
+    }
     return { tenants: items, source: 'gateway' };
   }
   // Prefer live gateway: if the host responded, do not invent stub rows.

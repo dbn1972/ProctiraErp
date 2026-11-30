@@ -120,6 +120,23 @@ describe('admin API clients', () => {
     expect(await getBreakGlassRequest('missing')).toBeNull();
   });
 
+  it('PRC-L527: requests one tenant page and returns the gateway totals', async () => {
+    gatewayFetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      data: {
+        items: [{ id: 't-51' }],
+        meta: { source: 'tenant-service', page: 2, pageSize: 50, totalItems: 51, totalPages: 2 },
+      },
+    });
+    const result = await listTenants({ status: 'active', page: 2 });
+    expect(gatewayFetch.mock.calls[0]![0]).toBe('/tenants?status=active&page=2&pageSize=50');
+    expect(result.meta).toEqual({ page: 2, pageSize: 50, totalItems: 51, totalPages: 2 });
+    gatewayFetch.mockResolvedValueOnce({ status: 200, ok: true, data: { items: [] } });
+    await listTenants({ page: 1, pageSize: 500 });
+    expect(gatewayFetch.mock.calls[1]![0]).toBe('/tenants?page=1&pageSize=100');
+  });
+
   it('prefers live gateway payloads', async () => {
     gatewayFetch.mockResolvedValueOnce({
       status: 200,
