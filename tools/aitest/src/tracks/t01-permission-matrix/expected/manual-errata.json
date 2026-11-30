@@ -86,6 +86,22 @@
       "role": "teacher",
       "module": "Examinations",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-021"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES school_nurse health:read (PHI reader, D2); counsellor health read/list only (lane 1, AIT-T01-013)",
+      "role": "counsellor",
+      "module": "Health records",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-021"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES school_nurse health:read (PHI reader, D2); counsellor health read/list only (lane 1, AIT-T01-013)",
+      "role": "school_nurse",
+      "module": "Health records",
+      "value": "R"
     }
   ]
 }
