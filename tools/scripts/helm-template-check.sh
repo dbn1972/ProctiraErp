@@ -854,6 +854,13 @@ pdb_count="$(grep -c '^kind: PodDisruptionBudget$' "$prod_out" || true)"
 rm -f "$prod_out"
 echo "OK production platform without split-domain Deployments (+ W1-OPS-17 PDBs)"
 
+# prod-readiness Track 2 — names-only secrets inventory covers every secret the
+# charts, gateway allowlist and deploy workflow use (no CI path-filter change).
+echo "==> Track 2 secrets inventory (names only)"
+node --test tools/scripts/check-secrets-inventory.test.mjs >/dev/null \
+  || die "check-secrets-inventory tests failed (run: node --test tools/scripts/check-secrets-inventory.test.mjs)"
+node tools/scripts/check-secrets-inventory.mjs
+
 lines="$(wc -l <"$platform_out" | tr -d ' ')"
 rm -f "$platform_out"
 echo "OK proctira-platform (${lines} lines, ${cron_count} CronJobs)"

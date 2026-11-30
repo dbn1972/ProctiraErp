@@ -41,7 +41,15 @@ function fixture(files, serviceKeys, optional = []) {
 }
 
 test('secret-name heuristic', () => {
-  for (const n of ['JWT_SECRET', 'KAFKA_SASL_PASSWORD', 'PHI_KMS_KEY_ID', 'DATABASE_URL']) {
+  for (const n of [
+    'JWT_SECRET',
+    'KAFKA_SASL_PASSWORD',
+    'PHI_KMS_KEY_ID',
+    'DATABASE_URL',
+    // prod-readiness Track 2: provider keys.
+    'MSG91_AUTH_KEY',
+    'SENDGRID_API_KEY',
+  ]) {
     assert.ok(SECRET_NAME.test(n), n);
   }
   for (const n of ['NODE_ENV', 'PORT', 'KEYCLOAK_ISSUER', 'NEXT_PUBLIC_WEB_URL']) {
@@ -92,4 +100,15 @@ test('CLI fails on an unlisted secret and passes once listed (serviceKeys or opt
 
 test('the repository allowlist covers every secret the gateway reads', () => {
   execFileSync('node', [script, '--root', repoRoot], { stdio: 'pipe' });
+});
+test('helper reads like trimmed(env, NAME) are scanned, so MSG91_AUTH_KEY must be allowlisted', () => {
+  const files = {
+    'packages/backend/notification/src/live.ts': "const k = trimmed(env, 'MSG91_AUTH_KEY');",
+  };
+  const bad = fixture(files, ['JWT_SECRET']);
+  assert.throws(
+    () => execFileSync('node', [script, '--root', bad], { stdio: 'pipe' }),
+    (err) => err.status === 1 && /MSG91_AUTH_KEY/.test(String(err.stderr)),
+  );
+  execFileSync('node', [script, '--root', fixture(files, [], ['MSG91_AUTH_KEY'])]);
 });

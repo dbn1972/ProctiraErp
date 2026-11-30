@@ -20,9 +20,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** Env names that carry credentials/keys or credential-bearing URLs. */
+/**
+ * Env names that carry credentials/keys or credential-bearing URLs.
+ * prod-readiness Track 2: AUTH_KEY / _API_KEY catch provider keys such as
+ * MSG91_AUTH_KEY.
+ */
 export const SECRET_NAME =
-  /(SECRET|PASSWORD|PRIVATE_KEY|ENCRYPTION_KEY|SIGNING|_KMS_|SASL_USERNAME|ACCESS_KEY|INSTALL_TOKEN|^DATABASE_URL$|^REDIS_URL$|^RABBITMQ_URL$|REPLICA_URL$)/;
+  /(SECRET|PASSWORD|PRIVATE_KEY|ENCRYPTION_KEY|SIGNING|_KMS_|SASL_USERNAME|ACCESS_KEY|AUTH_KEY|_API_KEY|INSTALL_TOKEN|^DATABASE_URL$|^REDIS_URL$|^RABBITMQ_URL$|REPLICA_URL$)/;
 
 /**
  * Secret-looking names that intentionally do NOT come from the shared bundle.
@@ -46,9 +50,16 @@ export const NOT_FROM_SHARED_BUNDLE = Object.freeze({
   WEBHOOK_SIGNING_KMS_REGION: 'AWS region (not a secret); plain env/config',
   S3_SSE_KMS_KEY_ID:
     'S3 SSE-KMS key identifier/ARN selector (not a secret); it names the CMK for server-side encryption, the credentials to use it come from the pod IAM role; plain env/config',
+  AWS_ACCESS_KEY_ID:
+    'SES live email signs with the pod IAM role (IRSA) in production; static AWS keys are a lab-only fallback and are never in the shared bundle',
+  AWS_SECRET_ACCESS_KEY:
+    'SES live email signs with the pod IAM role (IRSA) in production; static AWS keys are a lab-only fallback and are never in the shared bundle',
 });
 
 const ENV_READ = /\b(?:process\.env|env)(?:\??\.|\??\.?\[\s*['"`])([A-Z][A-Z0-9_]{2,})/g;
+/** Helper reads such as `trimmed(env, 'MSG91_AUTH_KEY')` (live channel senders). */
+const ENV_HELPER_READ =
+  /\b[A-Za-z_$][\w$]*\(\s*(?:process\.)?env\s*,\s*['"`]([A-Z][A-Z0-9_]{2,})['"`]/g;
 const TEST_FILE = /\.(test|spec)\.tsx?$|\.d\.ts$/;
 const SKIP_DIR = new Set(['node_modules', 'dist', '__tests__', 'test', 'tests', 'fixtures']);
 
@@ -83,7 +94,7 @@ export function secretEnvReads(root) {
   for (const dir of roots) {
     for (const file of sourceFiles(dir)) {
       const text = readFileSync(file, 'utf8');
-      for (const m of text.matchAll(ENV_READ)) {
+      for (const m of [...text.matchAll(ENV_READ), ...text.matchAll(ENV_HELPER_READ)]) {
         const name = m[1];
         if (SECRET_NAME.test(name) && !found.has(name)) {
           found.set(name, file.slice(root.length + 1));
