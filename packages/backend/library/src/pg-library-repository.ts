@@ -35,6 +35,7 @@ import type {
   NewItem,
   NewLoan,
 } from './library-repository.js';
+import { COPY_ALREADY_ON_LOAN } from './library-repository.js';
 
 export type PgPoolLike = Pick<pg.Pool, 'query' | 'end'> & Partial<Pick<pg.Pool, 'connect'>>;
 
@@ -372,7 +373,7 @@ export class PgLibraryRepository implements LibraryRepository {
           [args.copyId, args.tenantId],
         );
         if (!copyRes.rows[0]) {
-          return { claimed: false as const, reason: 'copy already on loan' };
+          return { claimed: false as const, reason: COPY_ALREADY_ON_LOAN };
         }
       }
 
