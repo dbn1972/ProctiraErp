@@ -17,6 +17,12 @@
  *                      "academicPeriodId", "studentIds": [...] }, ... ] }
  *     At least two tenants, each with its own token and real seeded ids.
  *   SUMMARY_PATH       — Where to write the JSON summary (default: k6-summary.json)
+ *   K6_PROFILE         — `load` (default: 1,000-VU ramp) or `smoke` (K6_VUS, default
+ *                        5, for K6_DURATION, default 60s; the release rehearsal R6)
+ *
+ * Fixtures for a seeded database (tools/scripts/seed-prodlike-volume.sh) come from
+ *   node tools/load-test/make-fixtures.mjs --tokens tokens.json --out fixtures.json
+ * which reads real ids for every seeded tenant (spreads load over all of them).
  *
  * PRC-L176: reads must return 200 (404 on a seeded id is a failure), bulk
  * attendance bodies are asserted, and a second tenant's token must be denied
@@ -31,6 +37,7 @@ import {
   bulkAttendanceBodyOk,
   isCrossTenantDenied,
   isReadSuccess,
+  selectProfile,
   validateFixtures,
 } from './lib.js';
 
@@ -52,13 +59,10 @@ if (!__ENV.LOAD_TEST_FIXTURES) {
 // open() is only available in the init context.
 const FIXTURES = validateFixtures(JSON.parse(open(__ENV.LOAD_TEST_FIXTURES)));
 
+const PROFILE = selectProfile(__ENV);
+
 export const options = {
-  stages: [
-    { duration: '30s', target: 200 }, // Ramp up to 200 VUs
-    { duration: '1m', target: 1000 }, // Ramp up to 1,000 VUs
-    { duration: '3m', target: 1000 }, // Hold at 1,000 VUs
-    { duration: '30s', target: 0 }, // Ramp down
-  ],
+  ...PROFILE,
   thresholds: {
     // p95 latency must be under 500ms
     http_req_duration: ['p(95)<500'],
