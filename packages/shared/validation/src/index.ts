@@ -19,6 +19,10 @@ export { validate, validateQuery, type ValidateOptions, type ValidationResult } 
 export {
   validatePaginationQuery,
   resolvePaginationQuery,
+  resolveOptInPagination,
+  sliceToPage,
+  type OptInPageMeta,
+  type OptInPagination,
   type ParsedPagination,
   type PaginationQueryValidation,
 } from './pagination-query';

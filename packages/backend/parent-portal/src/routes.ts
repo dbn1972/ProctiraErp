@@ -3,7 +3,12 @@
  */
 import { getActor } from '@proctira/backend-auth';
 import { AppError, UnauthenticatedError } from '@proctira/common';
-import { validate } from '@proctira/validation';
+import {
+  resolveOptInPagination,
+  sliceToPage,
+  validate,
+  type OptInPagination,
+} from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { isAcademicColumnMissingError } from './academic-visibility-errors.js';
@@ -60,6 +65,25 @@ export interface ParentPortalRoutesOptions {
   studentPrefix?: string;
   /** PRC-M533: see ParentPortalPluginOptions.auditActor — forwarded unchanged from the plugin. */
   auditActor?: (request: FastifyRequest) => ParentPortalAuditActor;
+}
+
+/**
+ * PRC-M536: list body for an opt-in paged list (topic 11). Without page/pageSize the
+ * frozen `{ data }` shape carries every row, so unpaged web and mobile consumers are
+ * never truncated; with them, one page plus `meta` totals.
+ */
+function listBody<T>(rows: T[], paging: OptInPagination): { data: T[]; meta?: unknown } {
+  if (paging.paged !== true) return { data: rows };
+  return sliceToPage(rows, paging.page, paging.pageSize);
+}
+
+function sendInvalidPaging(reply: FastifyReply, errors: unknown): FastifyReply {
+  return reply.status(400).send({
+    code: 'VALIDATION_ERROR',
+    message: 'Invalid pagination parameters',
+    statusCode: 400,
+    errors,
+  });
 }
 
 function getTenantId(request: FastifyRequest): string | null {
@@ -444,11 +468,14 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       try {
         const parentUserId = requireActorId(request);
         const threads = await parentPortalService.listThreadsForParent(tenantId, parentUserId);
-        return reply.status(200).send({ data: threads.map(formatThread) });
+        return reply.status(200).send(listBody(threads.map(formatThread), paging));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());
@@ -527,6 +554,9 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       try {
         const parentUserId = requireActorId(request);
@@ -535,7 +565,7 @@ export async function registerParentPortalRoutes(
           parentUserId,
           paramsResult.data.threadId,
         );
-        return reply.status(200).send({ data: messages.map(formatMessage) });
+        return reply.status(200).send(listBody(messages.map(formatMessage), paging));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());
@@ -611,11 +641,14 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       try {
         const parentUserId = requireActorId(request);
         const consents = await parentPortalService.listConsentsForParent(tenantId, parentUserId);
-        return reply.status(200).send({ data: consents.map(formatConsent) });
+        return reply.status(200).send(listBody(consents.map(formatConsent), paging));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());
@@ -886,10 +919,13 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
       if (!requireFeesStaff(request, reply)) return; // PRC-C008: staff-only
 
       const plans = await parentPortalService.listFeePlans(tenantId);
-      return reply.status(200).send({ data: plans.map(formatPlan) });
+      return reply.status(200).send(listBody(plans.map(formatPlan), paging));
     },
   );
 
@@ -944,6 +980,9 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       const scope = String(
         (request.query as { scope?: string } | undefined)?.scope ?? 'parent',
@@ -955,12 +994,12 @@ export async function registerParentPortalRoutes(
       try {
         if (scope === 'staff' && isFeesStaff(getActorRoles(request))) {
           const invoices = await parentPortalService.listInvoicesForStaff(tenantId);
-          return reply.status(200).send({ data: invoices.map(formatInvoice) });
+          return reply.status(200).send(listBody(invoices.map(formatInvoice), paging));
         }
 
         const parentUserId = requireActorId(request);
         const invoices = await parentPortalService.listInvoicesForParent(tenantId, parentUserId);
-        return reply.status(200).send({ data: invoices.map(formatInvoice) });
+        return reply.status(200).send(listBody(invoices.map(formatInvoice), paging));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());
@@ -1062,12 +1101,15 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       // PRC-C008: this returns the tenant-wide payment ledger — finance/admin staff only.
       // A guardian's own payment history is available via receipts on the parent-scope routes.
       if (!requireFeesStaff(request, reply)) return;
       const payments = await parentPortalService.listPaymentsForStaff(tenantId);
-      return reply.status(200).send({ data: payments.map(formatPayment) });
+      return reply.status(200).send(listBody(payments.map(formatPayment), paging));
     },
   );
 
@@ -1082,6 +1124,9 @@ export async function registerParentPortalRoutes(
           statusCode: 400,
         });
       }
+      // PRC-M536: opt-in paging (topic 11); unpaged requests keep the full list.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
 
       const scope = String(
         (request.query as { scope?: string } | undefined)?.scope ?? 'parent',
@@ -1092,12 +1137,12 @@ export async function registerParentPortalRoutes(
       try {
         if (scope === 'staff' && isFeesStaff(getActorRoles(request))) {
           const receipts = await parentPortalService.listReceiptsForStaff(tenantId);
-          return reply.status(200).send({ data: receipts.map(formatReceipt) });
+          return reply.status(200).send(listBody(receipts.map(formatReceipt), paging));
         }
 
         const parentUserId = requireActorId(request);
         const receipts = await parentPortalService.listReceiptsForParent(tenantId, parentUserId);
-        return reply.status(200).send({ data: receipts.map(formatReceipt) });
+        return reply.status(200).send(listBody(receipts.map(formatReceipt), paging));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());

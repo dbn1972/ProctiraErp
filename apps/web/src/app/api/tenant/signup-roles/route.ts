@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
-
+import { upstreamSignal } from '@/lib/api/upstream';
 /**
  * GET /api/tenant/signup-roles
  *
@@ -52,6 +52,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       // Roles change rarely — let Next cache for a minute so the public
       // sign-up screen does not hammer the tenant service on each visit.
       next: { revalidate: 60 },
+      signal: upstreamSignal(),
     });
 
     if (!upstream.ok) {
