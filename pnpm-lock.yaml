@@ -3844,6 +3844,9 @@ importers:
       '@proctira/backend-institution':
         specifier: workspace:*
         version: link:../../packages/backend/institution
+      '@proctira/backend-privacy':
+        specifier: workspace:*
+        version: link:../../packages/backend/privacy
       '@proctira/backend-staff':
         specifier: workspace:*
         version: link:../../packages/backend/staff
