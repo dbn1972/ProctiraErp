@@ -123,6 +123,114 @@ vi.mock('@/lib/api/staff', () => ({
 }));
 
 import StaffProfilePage from './page';
+import { deriveStaffProfileFacts } from './profile-data';
+import { getStaff, listStaffAssignments, type Assignment, type Staff } from '@/lib/api/staff';
+import { listInstitutions } from '@/lib/api/institutions';
+import { listSubjects } from '@/lib/institutions/api';
+
+const INSTITUTION_ID = '00000000-0000-4000-8000-0000000000a1';
+const SUBJECT_ID = '00000000-0000-4000-8000-0000000000b1';
+
+function assignment(overrides: Partial<Assignment>): Assignment {
+  return {
+    id: 'as',
+    staffId: STAFF_ID,
+    institutionId: INSTITUTION_ID,
+    subjectId: SUBJECT_ID,
+    classId: '',
+    role: 'SUBJECT_TEACHER',
+    allocationPercentage: 50,
+    startDate: '2019-06-01',
+    endDate: null,
+    status: 'ACTIVE',
+    createdAt: '',
+    updatedAt: '',
+    ...overrides,
+  };
+}
+
+const CUSTOM_DATA_CLAIMS = {
+  designation: 'Principal',
+  schoolName: 'Unlisted Academy',
+  subjects: ['Astrology'],
+  joinDate: '1990-01-01',
+  qualification: 'M.Sc. Physics',
+};
+
+describe('staff profile facts from structured records (PRC-L048)', () => {
+  const labels = {
+    institutionLabels: new Map([[INSTITUTION_ID, 'Green Valley School']]),
+    subjectLabels: new Map([[SUBJECT_ID, 'MATH · Mathematics']]),
+  };
+
+  it('uses position and assignment records, never customData designation/school/subjects/joinDate', () => {
+    const facts = deriveStaffProfileFacts(
+      { position: 'Teacher', customData: CUSTOM_DATA_CLAIMS },
+      [
+        assignment({ id: 'a1' }),
+        assignment({ id: 'a2', startDate: '2017-04-15', status: 'COMPLETED' }),
+        assignment({ id: 'a3', subjectId: 'unknown-subject' }),
+      ],
+      labels,
+      new Date('2025-04-14T00:00:00Z'),
+    );
+    expect(facts).toEqual({
+      designation: 'Teacher',
+      schools: ['Green Valley School'],
+      subjects: ['MATH · Mathematics'],
+      firstAssignmentDate: '2017-04-15',
+      serviceYears: 7,
+      unverifiedQualification: 'M.Sc. Physics',
+    });
+  });
+
+  it('reports no dates or service years without assignments', () => {
+    const facts = deriveStaffProfileFacts(
+      { position: 'Clerk', customData: { joinDate: '2001-01-01' } },
+      [],
+      labels,
+    );
+    expect(facts.firstAssignmentDate).toBeNull();
+    expect(facts.serviceYears).toBeNull();
+    expect(facts.schools).toEqual([]);
+    expect(facts.unverifiedQualification).toBeNull();
+  });
+
+  it('renders the structured facts and labels qualification as not verified', async () => {
+    vi.mocked(getStaff).mockResolvedValueOnce({
+      id: STAFF_ID,
+      firstName: 'Asha',
+      lastName: 'Rao',
+      position: 'Teacher',
+      status: 'ACTIVE',
+      identityNumber: 'EMP-1',
+      contactEmail: null,
+      contactPhone: '',
+      dateOfBirth: '1985-01-01',
+      createdAt: '',
+      updatedAt: '',
+      customData: CUSTOM_DATA_CLAIMS,
+    } as Staff);
+    vi.mocked(listStaffAssignments).mockResolvedValueOnce([assignment({ id: 'a1' })]);
+    vi.mocked(listInstitutions).mockResolvedValueOnce([
+      { id: INSTITUTION_ID, name: 'Green Valley School' },
+    ] as unknown as Awaited<ReturnType<typeof listInstitutions>>);
+    vi.mocked(listSubjects).mockResolvedValueOnce([
+      { id: SUBJECT_ID, code: 'MATH', name: 'Mathematics' },
+    ] as unknown as Awaited<ReturnType<typeof listSubjects>>);
+    render(await StaffProfilePage({ params: Promise.resolve({ id: STAFF_ID }) }));
+    const text = document.body.textContent ?? '';
+    for (const claim of ['Principal', 'Unlisted Academy', 'Astrology']) {
+      expect(text).not.toContain(claim);
+    }
+    expect(text).toContain('Green Valley School');
+    expect(screen.getByText('First assignment')).toBeTruthy();
+    expect(text).not.toContain('Joining date');
+    expect(screen.getByTestId('staff-qualification-unverified').textContent).toBe(
+      'M.Sc. Physics (not verified)',
+    );
+  });
+});
 
 describe('staff profile derivations (PRC-L048)', () => {
   it('derives approved days and pending requests from leave records', () => {
