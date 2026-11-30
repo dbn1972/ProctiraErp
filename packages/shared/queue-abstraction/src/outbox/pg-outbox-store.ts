@@ -170,13 +170,16 @@ export class PgOutboxStore implements OutboxStore {
           [entry.tenantId],
         );
       }
+      // UATENV-D42: explicit casts. A Prisma transaction client
+      // ($executeRawUnsafe) binds JS strings as `text`, and Postgres refuses
+      // text into the uuid / timestamptz columns (42804).
       await exec.query(
         `INSERT INTO transactional_outbox (
            id, tenant_id, aggregate_type, aggregate_id, event_type,
            payload, metadata, status, attempts, available_at, created_at
          ) VALUES (
-           $1, $2, $3, $4, $5,
-           $6::jsonb, $7::jsonb, 'pending', 0, $8, $9
+           $1::uuid, $2::uuid, $3, $4, $5,
+           $6::jsonb, $7::jsonb, 'pending', 0, $8::timestamptz, $9::timestamptz
          )`,
         [
           entry.id,
