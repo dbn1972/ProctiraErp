@@ -17,8 +17,13 @@ import {
 
 const EXAMINATION_READ: Permission = { resource: 'examination', action: 'read' };
 
-/** Gateway STAFF_READS + student examination.read (rbac-registry.ts). */
-const EXAMINATION_READ_ROLE_IDS = ['teacher', 'staff', 'student'] as const;
+/**
+ * Gateway STAFF_READS + student examination.read (rbac-registry.ts), narrowed
+ * to the roles examination-access.ts serves (EXAM_READ_STAFF_ROLES, and the
+ * student's own reads). AIT-T01-012/017: office `staff` holds the gateway read
+ * but the package refuses it, so the web does not grant it.
+ */
+const EXAMINATION_READ_ROLE_IDS = ['teacher', 'student'] as const;
 
 /** Gateway CAMPUS_MANAGE / STAFF_READS subset used by dashboard domain guards. */
 const DOMAIN_GRANTS: Record<string, Permission[]> = {

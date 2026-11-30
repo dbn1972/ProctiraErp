@@ -119,11 +119,38 @@ export const FEES_PACKAGE_ROLE_IDS: ReadonlySet<string> = new Set([
   'school-admin',
 ]);
 
+/**
+ * AIT-T01-011/016: role ids the attendance package allows `attendance.read`
+ * (`ATTENDANCE_WRITE_ROLES` incl. `ADMIN_ROLES` in
+ * packages/backend/attendance/src/attendance-access.ts). Office `staff` holds
+ * the gateway `attendance:read` grant (DEFAULT_ROLES) but the package refuses
+ * it, so the web guard requires both, as for transport, hostel and fees.
+ * Kept in sync by domain-route-guards.test.ts.
+ */
+export const ATTENDANCE_PACKAGE_ROLE_IDS: ReadonlySet<string> = new Set([
+  'teacher',
+  'class_teacher',
+  'class-teacher',
+  'attendance_officer',
+  'attendance-officer',
+  'registrar',
+  'admin',
+  'super-admin',
+  'super_admin',
+  'system_admin',
+  'system-admin',
+  'administrator',
+  'principal',
+  'school_admin',
+  'school-admin',
+]);
+
 /** Domains whose backend package adds its own role check after the gateway grant. */
 const DOMAIN_PACKAGE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<string>>> = {
   transport: TRANSPORT_PACKAGE_ROLE_IDS,
   hostel: HOSTEL_PACKAGE_ROLE_IDS,
   fees: FEES_PACKAGE_ROLE_IDS,
+  attendance: ATTENDANCE_PACKAGE_ROLE_IDS,
 };
 
 /**
@@ -194,14 +221,29 @@ export const ROUTE_ROLE_NAV_DOMAINS: Readonly<Record<string, DashboardDomain>> =
 };
 
 /**
+ * AIT-T01-011: nav entries for package-role domains whose nav permission
+ * (`attendance.read`) reaches roles the package refuses (office `staff`). The
+ * nav shows them only to a role in the domain's package set (D29 rule).
+ */
+export const PACKAGE_ROLE_NAV_DOMAINS: Readonly<Record<string, DashboardDomain>> = {
+  '/attendance': 'attendance',
+};
+
+/**
  * Whether the nav may show `href` to a user with these role ids. Client role
  * ids are normalised to hyphens (auth-user.ts normaliseAuthRole), so both
  * spellings are compared in hyphen form. Hrefs outside
- * {@link ROUTE_ROLE_NAV_DOMAINS} are not decided here.
+ * {@link ROUTE_ROLE_NAV_DOMAINS} and {@link PACKAGE_ROLE_NAV_DOMAINS} are not
+ * decided here.
  */
 export function navRolesAllowHref(href: string, roleIds: readonly string[]): boolean {
   const domain = ROUTE_ROLE_NAV_DOMAINS[href];
-  const routeRoles = domain ? DOMAIN_ROUTE_ROLE_IDS[domain] : undefined;
+  const packageDomain = PACKAGE_ROLE_NAV_DOMAINS[href];
+  const routeRoles = domain
+    ? DOMAIN_ROUTE_ROLE_IDS[domain]
+    : packageDomain
+      ? DOMAIN_PACKAGE_ROLE_IDS[packageDomain]
+      : undefined;
   if (!routeRoles) return true;
   const hyphen = (roleId: string) => roleId.toLowerCase().replace(/_/g, '-');
   const allowed = new Set([...routeRoles].map(hyphen));

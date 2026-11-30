@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ServerSession } from '@/lib/auth/server';
 import {
+  ATTENDANCE_PACKAGE_ROLE_IDS,
   canAccessDashboardDomain,
   DASHBOARD_DOMAIN_RESOURCES,
   DOMAIN_ROUTE_ROLE_IDS,
@@ -252,7 +253,55 @@ describe('dashboard domain route guards (PRC-L034)', () => {
       expect(navRolesAllowHref('/communication', roles), roles.join()).toBe(false);
     }
     // Other hrefs are left to the permission filters.
-    expect(navRolesAllowHref('/attendance', ['teacher'])).toBe(true);
+    expect(navRolesAllowHref('/students', ['teacher'])).toBe(true);
+  });
+  it('AIT-T01-011/016: attendance only where the gateway and the attendance package both allow it', () => {
+    for (const roleId of ['teacher', 'admin', 'principal', 'super-admin']) {
+      expect(canAccessDashboardDomain(session([roleId]), 'attendance'), roleId).toBe(true);
+    }
+    // `staff` holds gateway attendance:read (DEFAULT_ROLES) but attendance-access.ts
+    // refuses it, so the screen would open onto a 403. The registrar is in the
+    // package set but holds no gateway attendance grant.
+    for (const roleId of [
+      'staff',
+      'registrar',
+      'nurse',
+      'hr_officer',
+      'librarian',
+      'student',
+      'parent',
+    ]) {
+      expect(canAccessDashboardDomain(session([roleId]), 'attendance'), roleId).toBe(false);
+    }
+    // The nav follows the same set (client role ids are hyphenated).
+    for (const roles of [
+      ['teacher'],
+      ['class-teacher'],
+      ['attendance-officer'],
+      ['teacher', 'staff'],
+    ]) {
+      expect(navRolesAllowHref('/attendance', roles), roles.join()).toBe(true);
+    }
+    for (const roles of [['staff'], ['nurse'], []]) {
+      expect(navRolesAllowHref('/attendance', roles), roles.join()).toBe(false);
+    }
+  });
+  it('AIT-T01-011: mirrors the attendance package attendance.read roles exactly', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../../../../../packages/backend/attendance/src/attendance-access.ts'),
+      'utf8',
+    );
+    const block = (name: string): string[] => {
+      const body = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\] as const;`).exec(src)?.[1];
+      expect(body, name).toBeDefined();
+      return [...body!.matchAll(/'([a-z_-]+)'/g)].map((match) => match[1]!);
+    };
+    expect(src).toMatch(/'attendance\.read': ATTENDANCE_WRITE_ROLES,/);
+    expect(src).toMatch(
+      /const ATTENDANCE_WRITE_ROLES = \[[\s\S]*?\.\.\.ADMIN_ROLES,[\s\S]*?\] as const;/,
+    );
+    const packageRoles = new Set([...block('ATTENDANCE_WRITE_ROLES'), ...block('ADMIN_ROLES')]);
+    expect([...ATTENDANCE_PACKAGE_ROLE_IDS].sort()).toEqual([...packageRoles].sort());
   });
 
   it('UATENV-D25: every workflows role is a gateway workflow UI role id', () => {
