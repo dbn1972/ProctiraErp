@@ -7,7 +7,7 @@
  * value (CONVENTIONS / plan §6).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,7 +23,48 @@ interface GitleaksFinding {
   Description?: string;
 }
 
+/**
+ * Copy the files git would commit (tracked plus untracked, not ignored) into a
+ * temp dir, so gitignored build output (`dist/`, `.next/`) and `node_modules`
+ * are not scanned as "committed" secrets.
+ */
+function snapshotTree(repoRoot: string, into: string): string | null {
+  const ls = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (ls.status !== 0) return `git ls-files failed (exit ${String(ls.status)})`;
+  // A tracked file deleted in the working tree is still listed; skip it.
+  const files = ls.stdout.split('\0').filter((f) => f && existsSync(join(repoRoot, f)));
+  const list = join(into, 'files.lst');
+  writeFileSync(list, files.join('\0'));
+  const tree = join(into, 'tree');
+  mkdirSync(tree);
+  const tarFile = join(into, 'tree.tar');
+  const pack = spawnSync('tar', ['-cf', tarFile, '--null', '-T', list], { cwd: repoRoot });
+  if (pack.status !== 0) return `tar pack failed (exit ${String(pack.status)})`;
+  const unpack = spawnSync('tar', ['-xf', tarFile, '-C', tree]);
+  if (unpack.status !== 0) return `tar unpack failed (exit ${String(unpack.status)})`;
+  return null;
+}
+
 function runGitleaks(repoRoot: string): {
+  findings: GitleaksFinding[];
+  ran: boolean;
+  note: string;
+} {
+  const work = mkdtempSync(join(tmpdir(), 'aitt09-gitleaks-src-'));
+  try {
+    const err = snapshotTree(repoRoot, work);
+    if (err) return { findings: [], ran: false, note: err };
+    return runGitleaksOn(join(work, 'tree'));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function runGitleaksOn(source: string): {
   findings: GitleaksFinding[];
   ran: boolean;
   note: string;
@@ -34,7 +75,7 @@ function runGitleaks(repoRoot: string): {
     'run',
     '--rm',
     '-v',
-    `${repoRoot}:/repo:ro`,
+    `${source}:/repo:ro`,
     '-v',
     `${reportDir}:/out`,
     GITLEAKS_IMAGE,
@@ -48,7 +89,7 @@ function runGitleaks(repoRoot: string): {
     '/out/report.json',
     '--redact',
   ];
-  if (existsSync(join(repoRoot, '.gitleaks.toml'))) {
+  if (existsSync(join(source, '.gitleaks.toml'))) {
     args.push('--config', '/repo/.gitleaks.toml');
   }
   const res = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
