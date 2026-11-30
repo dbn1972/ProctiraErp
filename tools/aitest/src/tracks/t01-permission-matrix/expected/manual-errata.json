@@ -302,6 +302,22 @@
       "role": "teacher",
       "module": "Reports catalogue",
       "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-024"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "teacher",
+      "module": "Role dashboards",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-024"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "staff",
+      "module": "Role dashboards",
+      "value": "R"
     }
   ]
 }
