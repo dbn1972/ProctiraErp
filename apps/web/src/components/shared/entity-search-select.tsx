@@ -77,7 +77,11 @@ export function EntitySearchSelect({
   /** Submit-time validation message, not a load failure (PRC-L240). */
   fieldError?: string;
 }) {
-  const [query, setQuery] = useState('');
+  // A combobox with a preselected id shows that entry's label, so the required text field
+  // is not empty while an id is already chosen (PRC-M129).
+  const [query, setQuery] = useState(() =>
+    presentation === 'combobox' ? (options.find((o) => o.id === defaultValue)?.label ?? '') : '',
+  );
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -86,7 +90,9 @@ export function EntitySearchSelect({
 
   useEffect(() => {
     const q = query.trim();
-    if (!remoteSearch || q.length < 2) {
+    // The label of the already chosen entry is not a search (PRC-M129 preselection).
+    const showsChosen = Boolean(value) && options.some((o) => o.id === value && o.label === q);
+    if (!remoteSearch || q.length < 2 || showsChosen) {
       setRemoteState('idle');
       return;
     }
@@ -116,7 +122,7 @@ export function EntitySearchSelect({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, remoteSearch]);
+  }, [query, remoteSearch, value, options]);
 
   const allOptions = useMemo(() => {
     if (remoteOptions.length === 0) return options;

@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { ensurePgTestStudent } from '@proctira/database/test-fixtures';
+import { ensurePgTestStudent, ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { createLmsRepository, isPgLmsEnabled } from './create-lms-repository.js';
@@ -172,6 +172,54 @@ describe('PgLmsRepository', () => {
       expect(await repo.findSkillById(tenantB, skill.id)).toBeNull();
       expect(await repo.findSubmissionById(tenantB, submission.id)).toBeNull();
       expect(await repo.listMastery(tenantB, { studentId })).toEqual([]);
+    },
+  );
+
+  it.skipIf(!isPgLmsEnabled())(
+    'PRC-L330: listModuleItemsForModules reads several modules in one query, tenant-scoped',
+    async () => {
+      const pool = getSharedLmsPool();
+      expect(pool).not.toBeNull();
+      const repo = new PgLmsRepository(pool!);
+      const tenantId = randomUUID();
+      const otherTenant = randomUUID();
+      await ensurePgTestTenant(pool!, tenantId);
+      await ensurePgTestTenant(pool!, otherTenant);
+      const now = new Date();
+      const module = (tenant: string, position: number) => ({
+        id: randomUUID(),
+        tenantId: tenant,
+        institutionId: null,
+        academicPeriodId: null,
+        classKey: null,
+        title: `Module ${position}`,
+        position,
+        published: true,
+        createdBy: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const [m1, m2, foreign] = [module(tenantId, 0), module(tenantId, 1), module(otherTenant, 0)];
+      for (const m of [m1, m2, foreign]) await repo.createModule(m);
+      const item = (m: { id: string; tenantId: string }, position: number) => ({
+        id: randomUUID(),
+        tenantId: m.tenantId,
+        moduleId: m.id,
+        itemType: 'url' as const,
+        itemId: null,
+        title: `${m.id.slice(0, 4)}-${position}`,
+        position,
+        required: false,
+        createdAt: now,
+      });
+      for (const it of [item(m1, 1), item(m1, 0), item(m2, 0), item(foreign, 0)]) {
+        await repo.createModuleItem(it);
+      }
+      const items = await repo.listModuleItemsForModules(tenantId, [m1.id, m2.id, foreign.id]);
+      expect(items.map((i) => i.moduleId).sort()).toEqual([m1.id, m1.id, m2.id].sort());
+      expect(items.filter((i) => i.moduleId === m1.id).map((i) => i.position)).toEqual([0, 1]);
+      expect(await repo.listModuleItemsForModules(tenantId, [])).toEqual([]);
+      expect((await repo.listModuleItems(tenantId, m1.id)).map((i) => i.position)).toEqual([0, 1]);
     },
   );
 

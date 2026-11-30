@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth/cookies';
 import { sanitizeReturnTo } from '@/lib/auth/return-to';
 import { AUTH_COOKIES } from '@/lib/auth/session';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * GET /api/auth/callback?ticket=...&returnTo=...
@@ -27,7 +28,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   try {
     const ticketUrl = new URL('/api/v1/auth/ticket', getGatewayUrl());
     ticketUrl.searchParams.set('ticket', ticket);
-    upstream = await fetch(ticketUrl, { cache: 'no-store' });
+    upstream = await fetch(ticketUrl, { cache: 'no-store', signal: upstreamSignal() });
   } catch {
     return redirectToLogin({ error: 'auth_unavailable', returnTo });
   }

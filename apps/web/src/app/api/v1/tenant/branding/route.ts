@@ -62,6 +62,7 @@ import { NextResponse } from 'next/server';
 
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL } from '@/lib/api/gateway';
 import { AUTH_COOKIES, decodeTokenPayload } from '@/lib/auth';
+import { readTextCapped, upstreamSignal } from '@/lib/api/upstream';
 import {
   fetchSessionPublicBrand,
   withSessionBrandName,
@@ -90,9 +91,10 @@ export async function GET(): Promise<Response> {
         Accept: 'application/json',
       },
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
 
-    let body = await upstream.text();
+    let body = upstream.status === 200 ? await upstream.text() : await readTextCapped(upstream);
     if (upstream.status === 200) {
       body = await withSessionBrandName(body, accessToken, (await headers()).get('host'));
     }

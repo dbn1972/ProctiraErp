@@ -612,4 +612,6 @@ export interface LmsRepository {
   ): Promise<LmsModuleEntity[]>;
   createModuleItem(data: LmsModuleItemEntity): Promise<LmsModuleItemEntity>;
   listModuleItems(tenantId: string, moduleId: string): Promise<LmsModuleItemEntity[]>;
+  /** PRC-L330: items of several modules in one read, ordered by position. */
+  listModuleItemsForModules(tenantId: string, moduleIds: string[]): Promise<LmsModuleItemEntity[]>;
 }

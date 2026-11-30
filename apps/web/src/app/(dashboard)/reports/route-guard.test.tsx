@@ -74,6 +74,7 @@ const scheduleApi = vi.hoisted(() => ({
 vi.mock('@/lib/reports/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   listReportRuns: scheduleApi.listScheduleRuns,
+  listReportRunsPage: scheduleApi.listScheduleRuns,
   listReportSchedules: scheduleApi.listReportSchedules,
   listReportTemplates: scheduleApi.listScheduleTemplates,
 }));
@@ -115,7 +116,11 @@ function resetFetches() {
     status: 200,
     error: null,
   });
-  scheduleApi.listScheduleRuns.mockResolvedValue({ runs: [], source: 'gateway' });
+  scheduleApi.listScheduleRuns.mockResolvedValue({
+    runs: [],
+    meta: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
+    source: 'gateway',
+  });
   scheduleApi.listReportSchedules.mockResolvedValue({ schedules: [], source: 'gateway' });
   scheduleApi.listScheduleTemplates.mockResolvedValue({ templates: [TEMPLATE], source: 'gateway' });
   gradebookApi.listGradebookBoards.mockResolvedValue({ ok: true, data: [] });

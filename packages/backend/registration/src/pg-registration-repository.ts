@@ -134,6 +134,66 @@ function mapApplication(row: Record<string, unknown>): RegistrationEntity {
   };
 }
 
+/** PRC-L140: institution filters evaluated in SQL (same semantics as the JS filters). */
+interface InstitutionSqlFilter {
+  /** Drop rows the mapper would mark INACTIVE (case-insensitive status). */
+  activeOnly?: boolean;
+  areaIds?: readonly string[];
+  typeIds?: readonly string[];
+  /** Institutions with at least one live class in one of these grades. */
+  gradeIds?: readonly string[];
+  /** Case-insensitive substring of the name. */
+  nameSearch?: string;
+  /** Case-insensitive substring of the name, code or area name. */
+  nameCodeOrAreaSearch?: string;
+}
+
+function institutionFilterSql(
+  filter: InstitutionSqlFilter,
+  firstParam: number,
+): { sql: string; values: unknown[] } {
+  const clauses: string[] = [];
+  const values: unknown[] = [];
+  const param = (value: unknown) => {
+    values.push(value);
+    return `$${firstParam + values.length - 1}`;
+  };
+  if (filter.activeOnly) clauses.push(`upper(i.status) IS DISTINCT FROM 'INACTIVE'`);
+  // Text comparisons, so a malformed id in a public query matches nothing instead of
+  // failing the uuid cast.
+  if (filter.areaIds) clauses.push(`i.area_id::text = ANY(${param([...filter.areaIds])}::text[])`);
+  if (filter.typeIds) clauses.push(`i.type::text = ANY(${param([...filter.typeIds])}::text[])`);
+  if (filter.gradeIds) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM classes gc
+                WHERE gc.tenant_id = i.tenant_id
+                  AND gc.institution_id = i.id
+                  AND gc.deleted_at IS NULL
+                  AND gc.grade_id::text = ANY(${param([...filter.gradeIds])}::text[]))`,
+    );
+  }
+  if (filter.nameSearch) {
+    clauses.push(`strpos(lower(i.name), lower(${param(filter.nameSearch)})) > 0`);
+  }
+  if (filter.nameCodeOrAreaSearch) {
+    const p = param(filter.nameCodeOrAreaSearch);
+    clauses.push(
+      `(strpos(lower(i.name), lower(${p})) > 0
+         OR strpos(lower(i.code), lower(${p})) > 0
+         OR strpos(lower(COALESCE(a.name, '')), lower(${p})) > 0)`,
+    );
+  }
+  return {
+    sql: clauses
+      .map(
+        (c) => `
+           AND ${c}`,
+      )
+      .join(''),
+    values,
+  };
+}
+
 function mapInstitution(row: Record<string, unknown>): RegistrationInstitution {
   const grades = Array.isArray(row.available_grades)
     ? row.available_grades.map(String)
@@ -467,7 +527,17 @@ export class PgRegistrationRepository implements RegistrationRepository {
     filter: InstitutionLocationFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<InstitutionLocation>> {
-    let rows = (await this.loadInstitutions(tenantId)).filter((row) => row.status === 'ACTIVE');
+    // PRC-L140: status/area/type/grade/search run in SQL; the JS filters below stay as an
+    // exact-semantics net and the ordering and paging stay in JS (public order unchanged).
+    let rows = (
+      await this.loadInstitutions(tenantId, undefined, {
+        activeOnly: true,
+        areaIds: filter.areaId ? [filter.areaId] : undefined,
+        typeIds: filter.typeId ? [filter.typeId] : undefined,
+        gradeIds: filter.gradeId ? [filter.gradeId] : undefined,
+        nameCodeOrAreaSearch: filter.search,
+      })
+    ).filter((row) => row.status === 'ACTIVE');
     if (filter.areaId) rows = rows.filter((row) => row.areaId === filter.areaId);
     if (filter.typeId) rows = rows.filter((row) => row.typeId === filter.typeId);
     if (filter.gradeId) {
@@ -491,9 +561,17 @@ export class PgRegistrationRepository implements RegistrationRepository {
     filter: SchoolFinderFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<SchoolFinderResultRow>> {
-    let candidates = (await this.loadInstitutions(tenantId)).filter(
-      (row) => row.status === 'ACTIVE',
-    );
+    // PRC-L140: filters run in SQL; ordering (localeCompare / haversine) and paging stay
+    // in JS below so the public school finder order is unchanged.
+    let candidates = (
+      await this.loadInstitutions(tenantId, undefined, {
+        activeOnly: true,
+        areaIds: filter.areaIds?.length ? filter.areaIds : undefined,
+        typeIds: filter.schoolTypes?.length ? filter.schoolTypes : undefined,
+        gradeIds: filter.gradeLevels?.length ? filter.gradeLevels : undefined,
+        nameSearch: filter.search,
+      })
+    ).filter((row) => row.status === 'ACTIVE');
     if (filter.areaIds?.length) {
       const values = new Set(filter.areaIds);
       candidates = candidates.filter((row) => values.has(row.areaId));
@@ -555,8 +633,10 @@ export class PgRegistrationRepository implements RegistrationRepository {
   private async loadInstitutions(
     tenantId: string,
     institutionId?: string,
+    filter: InstitutionSqlFilter = {},
   ): Promise<RegistrationInstitution[]> {
     await this.ensureSchema();
+    const { sql: filterSql, values: filterValues } = institutionFilterSql(filter, 3);
     const result = await this.withTenant(tenantId, (client) =>
       client.query(
         `SELECT
@@ -595,10 +675,10 @@ export class PgRegistrationRepository implements RegistrationRepository {
           AND c.deleted_at IS NULL
          WHERE i.tenant_id = $1::uuid
            AND i.deleted_at IS NULL
-           AND ($2::uuid IS NULL OR i.id = $2::uuid)
+           AND ($2::uuid IS NULL OR i.id = $2::uuid)${filterSql}
          GROUP BY i.id, a.id, a.name
          ORDER BY i.name, i.id`,
-        [tenantId, institutionId ?? null],
+        [tenantId, institutionId ?? null, ...filterValues],
       ),
     );
     return result.rows.map((row) => mapInstitution(row as Record<string, unknown>));

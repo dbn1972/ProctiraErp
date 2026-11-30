@@ -74,3 +74,43 @@ export function resolvePaginationQuery(
     pageSize: input['pageSize'] ?? PAGINATION_DEFAULTS.PAGE_SIZE,
   });
 }
+
+/** Page envelope for an opt-in paged list (topic 11). */
+export interface OptInPageMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export type OptInPagination =
+  | { paged: false }
+  | { paged: true; page: number; pageSize: number }
+  | { paged: 'invalid'; errors: FieldError[] };
+
+/**
+ * Opt-in paging for list routes whose unpaged response shape is frozen (topic 11):
+ * `{ paged: false }` when the caller sent neither `page` nor `pageSize`, so the route
+ * keeps returning every row; otherwise the validated page (pageSize ≤ 100).
+ */
+export function resolveOptInPagination(query: Record<string, unknown>): OptInPagination {
+  const result = validatePaginationQuery(query ?? {});
+  if ('skipped' in result) return { paged: false };
+  if (!result.success) return { paged: 'invalid', errors: result.errors };
+  const { page, pageSize } = result.data as { page: number; pageSize: number };
+  return { paged: true, page, pageSize };
+}
+
+/** One page of an already filtered and ordered list, with totals over the whole list. */
+export function sliceToPage<T>(
+  rows: readonly T[],
+  page: number,
+  pageSize: number,
+): { data: T[]; meta: OptInPageMeta } {
+  const totalItems = rows.length;
+  const start = (page - 1) * pageSize;
+  return {
+    data: rows.slice(start, start + pageSize),
+    meta: { page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) },
+  };
+}

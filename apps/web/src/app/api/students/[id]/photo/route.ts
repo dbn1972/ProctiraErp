@@ -7,6 +7,7 @@
 import { NextResponse } from 'next/server';
 
 import { fetchFromGateway, ProxyError } from '@/lib/api/proxy-download';
+import { readTextCapped } from '@/lib/api/upstream';
 import { UUID_RE as UUID } from '@/lib/validation/uuid';
 
 export async function GET(
@@ -29,7 +30,7 @@ export async function GET(
   }
 
   if (!upstream.ok) {
-    const body = await upstream.text();
+    const body = await readTextCapped(upstream);
     return new NextResponse(body, {
       status: upstream.status,
       headers: { 'content-type': upstream.headers.get('content-type') ?? 'application/json' },

@@ -16,7 +16,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { StubDataBanner } from '@/components/stub-data-banner';
 import { GatewayReadError } from '@/components/gateway-read-error';
 import { TenantsFilter } from './tenants-filter';
-import { listTenants, type TenantStatus } from '@/lib/api/tenants';
+import { listTenants, TENANT_LIST_PAGE_SIZE, type TenantStatus } from '@/lib/api/tenants';
 import { requireRole } from '@/lib/auth/server';
 import { formatDate } from '@/lib/utils';
 
@@ -32,7 +32,7 @@ const VALID_STATUSES: ReadonlyArray<TenantStatus | 'all'> = [
 export default async function TenantsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
   await requireRole('tenants', '/tenants');
 
@@ -42,8 +42,23 @@ export default async function TenantsPage({
     ? statusParam
     : 'all';
   const search = resolvedSearchParams.q ?? '';
-
-  const { tenants, source, error } = await listTenants({ status, search });
+  // PRC-L527: one server-side page of the filtered list.
+  const rawPage = Number(resolvedSearchParams.page);
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const { tenants, source, meta, error } = await listTenants({
+    status,
+    search,
+    page,
+    pageSize: TENANT_LIST_PAGE_SIZE,
+  });
+  const matchCount = meta?.totalItems ?? tenants.length;
+  const pageHref = (target: number) => {
+    const qs = new URLSearchParams();
+    if (status !== 'all') qs.set('status', status);
+    if (search) qs.set('q', search);
+    qs.set('page', String(target));
+    return `/tenants?${qs.toString()}`;
+  };
 
   // Unfiltered counts for the KPI row (real, derived only).
   const { tenants: allTenants, error: allError } = await listTenants();
@@ -82,7 +97,7 @@ export default async function TenantsPage({
           <CardDescription>
             {error
               ? 'Tenants could not be loaded.'
-              : `${tenants.length} organisation${tenants.length === 1 ? '' : 's'} match the current filters.`}
+              : `${matchCount} organisation${matchCount === 1 ? '' : 's'} match the current filters.`}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -147,6 +162,28 @@ export default async function TenantsPage({
               ))}
             </TableBody>
           </Table>
+          {meta && meta.totalPages > 1 ? (
+            <nav
+              aria-label="Tenant list pages"
+              className="flex items-center justify-between border-t border-border px-6 py-3 text-sm text-muted-foreground"
+            >
+              <span>
+                Page {meta.page} of {meta.totalPages}
+              </span>
+              <div className="flex gap-2">
+                {meta.page > 1 ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={pageHref(meta.page - 1)}>Previous page</Link>
+                  </Button>
+                ) : null}
+                {meta.page < meta.totalPages ? (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={pageHref(meta.page + 1)}>Next page</Link>
+                  </Button>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
         </CardContent>
       </Card>
     </>

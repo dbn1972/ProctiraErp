@@ -442,7 +442,9 @@ class EnterMark extends GradesCommand {
             ? 'ZZ'
             : undefined;
     const existing = m.entries.find((e) => e.studentId === studentId && e.code === code);
-    const accept = !existing || isEditable(existing.status);
+    // PRC-M515: a letter on none of the tenant's grading scales is refused; the run's
+    // tenant always has the configured scale, so 'unknown' ('ZZ') must be rejected.
+    const accept = (!existing || isEditable(existing.status)) && this.letter !== 'unknown';
     const got = await attempt(() =>
       r.gradebook.upsertGradeEntry(r.tenantId, {
         studentId,

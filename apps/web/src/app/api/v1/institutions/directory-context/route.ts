@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL } from '@/lib/api/gateway';
 import { AUTH_COOKIES } from '@/lib/auth';
-
+import { readTextCapped, upstreamSignal } from '@/lib/api/upstream';
 export async function GET(): Promise<Response> {
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(AUTH_COOKIES.ACCESS_TOKEN)?.value ?? null;
@@ -28,9 +28,10 @@ export async function GET(): Promise<Response> {
           Accept: 'application/json',
         },
         cache: 'no-store',
+        signal: upstreamSignal(),
       },
     );
-    const body = await upstream.text();
+    const body = upstream.ok ? await upstream.text() : await readTextCapped(upstream);
     return new NextResponse(body, {
       status: upstream.status,
       headers: {

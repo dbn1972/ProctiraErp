@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
 import { getSession } from '@/lib/auth/server';
+import { upstreamSignal } from '@/lib/api/upstream';
 import { UUID_RE } from '@/lib/validation/uuid';
 
 /** Same pattern the gateway route validates (`UuidSchema`: lowercase, versions 1-8). */
@@ -59,6 +60,7 @@ export async function GET(
           Accept: 'application/json',
         },
         cache: 'no-store',
+        signal: upstreamSignal(),
       },
     );
   } catch {
