@@ -12,26 +12,25 @@
  *
  * A `platform` claim on any tenant route still fails tenant resolution (401),
  * and a token for the platform tenant without a platform role gets nothing.
+ *
+ * Reads only (GET, HEAD). A write's mutation audit row is recorded under the
+ * caller's tenant, and the Postgres audit store binds that tenant as a uuid
+ * (`audit_chain_lock_head`, db/sql/292), so a write under `platform` would commit
+ * with no audit row and trip the audit gate for every tenant (PRC-M014).
+ * Platform-tenant writes keep tenant resolution (401) until the audit path has a
+ * platform scope.
  */
 import { hasPlatformAdminRole } from '@proctira/common';
 import type { FastifyRequest } from 'fastify';
 
-import { MUTATING_HTTP_METHODS, resolveExactMutatingAuthz } from './mutating-route-authz.js';
 import { isAnyPlatformRole } from './platform-area-rbac.js';
 import { resourceForApiPath } from './rbac-registry.js';
 
 /** Tenant claim the auth service issues to platform operators. */
 export const PLATFORM_TENANT_ID = 'platform';
 
-/** RBAC resource the gateway evaluates for this request, as in the app.ts RBAC hook. */
-function rbacResourceFor(method: string, url: string): string | undefined {
-  if (MUTATING_HTTP_METHODS.has(method)) {
-    const guard = resolveExactMutatingAuthz(method, url);
-    // No inventory rule: only the platform-admin bypass (coarse `platform`) applies.
-    return guard ? guard.resource : resourceForApiPath(url) === 'platform' ? 'platform' : undefined;
-  }
-  return resourceForApiPath(url);
-}
+/** Methods a platform-tenant token may use on the control plane (see the note above). */
+const PLATFORM_TENANT_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 
 /** First `/api/v1` segment of the tenant-scoped audit-log API (`@proctira/backend-audit`). */
 const TENANT_AUDIT_LOG_SEGMENT = 'audit-logs';
@@ -41,6 +40,7 @@ export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): 
   if (!user || user.tenantId !== PLATFORM_TENANT_ID) return false;
   const roles = Array.isArray(user.roles) ? user.roles : [];
   if (!hasPlatformAdminRole(roles) && !isAnyPlatformRole(roles)) return false;
+  if (!PLATFORM_TENANT_METHODS.has(request.method.toUpperCase())) return false;
   const url = request.url.split('?')[0] ?? request.url;
   if (!url.startsWith('/api/v1/')) return false;
   // UATENV-D38: the tenant audit-log API binds every row to the caller's tenant
@@ -50,5 +50,5 @@ export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): 
   // The segment is read as resourceForApiPath reads it (empty segments dropped).
   const [segment] = url.slice('/api/v1/'.length).split('/').filter(Boolean);
   if (segment === TENANT_AUDIT_LOG_SEGMENT) return false;
-  return rbacResourceFor(request.method.toUpperCase(), url) === 'platform';
+  return resourceForApiPath(url) === 'platform';
 }

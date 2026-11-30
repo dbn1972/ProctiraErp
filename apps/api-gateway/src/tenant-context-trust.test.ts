@@ -212,10 +212,12 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
     expect(response.statusCode).toBeLessThan(500);
   });
 
-  it('platform_admin with the platform tenant claim reaches POST /api/v1/break-glass', async () => {
+  // Lane-1 review B1: a write's audit row needs a uuid tenant, so platform-tenant
+  // writes keep tenant resolution (platform-tenant-audit.test.ts).
+  it('platform_admin with the platform tenant claim is refused on POST /api/v1/break-glass', async () => {
     const response = await call('POST', '/api/v1/break-glass', platformToken('platform_admin'));
-    expect(response.statusCode).not.toBe(401);
-    expect(response.statusCode).toBeLessThan(500);
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
   });
 
   it('a narrower platform role reaches its console area and is refused outside it', async () => {
