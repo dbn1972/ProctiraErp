@@ -54,18 +54,27 @@ The thin chart (`infrastructure/helm/proctira-service`) that `deploy.yml` uses r
 
 The storage adapters (`packages/shared/storage/src/adapters/s3-adapter.ts` and `minio-adapter.ts`) tag each object with `x-proctira-lifecycle` = `temporary`, `permanent` or `archive` (PRC-M366). Nothing expires until the bucket has a lifecycle configuration that filters on that tag. `infrastructure/ops/s3-object-lifecycle.json` is that configuration:
 
-| Tag value   | Rule                                            |
-| ----------- | ----------------------------------------------- |
-| `temporary` | expire after 7 days                             |
-| `archive`   | transition to `GLACIER_IR` after 30 days        |
-| `permanent` | no rule (kept until the application deletes it) |
+| Tag value   | Rule                                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| `temporary` | expire after 7 days; on a versioned bucket, noncurrent versions expire 1 day after they become noncurrent |
+| `archive`   | transition to `GLACIER_IR` after 30 days                                                                  |
+| `permanent` | no rule (kept until the application deletes it)                                                           |
 
-Apply it to the application storage bucket (owner input `<BUCKET>`; not the backup bucket, which has its own Object Lock policy):
+On a versioned bucket, `Expiration` only adds a delete marker and keeps the old version, so the `temporary` rule also carries `NoncurrentVersionExpiration`. Tag filters do not match delete markers; if marker count matters, add a separate bucket-wide rule with `ExpiredObjectDeleteMarker`.
+
+Apply it to the application storage bucket (owner input `<BUCKET>`; not the backup bucket, which has its own Object Lock policy). `put-bucket-lifecycle-configuration` replaces the bucket's whole lifecycle configuration, so merge any existing rules first. The merge below keeps every existing rule except earlier `proctira-lifecycle-*` rules, which the file replaces:
 
 ```bash
+if aws s3api get-bucket-lifecycle-configuration --bucket <BUCKET> > current-lifecycle.json; then
+  jq -s '{Rules: ((.[0].Rules // []) | map(select(.ID | startswith("proctira-lifecycle-") | not))) + .[1].Rules}' \
+    current-lifecycle.json infrastructure/ops/s3-object-lifecycle.json > merged-lifecycle.json
+else
+  # NoSuchLifecycleConfiguration: the bucket has no rules yet.
+  cp infrastructure/ops/s3-object-lifecycle.json merged-lifecycle.json
+fi
 aws s3api put-bucket-lifecycle-configuration \
   --bucket <BUCKET> \
-  --lifecycle-configuration file://infrastructure/ops/s3-object-lifecycle.json
+  --lifecycle-configuration file://merged-lifecycle.json
 aws s3api get-bucket-lifecycle-configuration --bucket <BUCKET>
 ```
 

@@ -15,6 +15,7 @@ interface Rule {
   Status: string;
   Filter: { Tag?: { Key: string; Value: string } };
   Expiration?: { Days: number };
+  NoncurrentVersionExpiration?: { NoncurrentDays: number };
   Transitions?: { Days: number; StorageClass: string }[];
 }
 
@@ -59,6 +60,9 @@ describe('S3 object lifecycle policy (PRC-M366)', () => {
     const temporary = byValue.get('temporary');
     expect(temporary?.Expiration?.Days).toBeGreaterThan(0);
     expect(temporary?.Transitions).toBeUndefined();
+    // On a versioned bucket Expiration only adds a delete marker; the old
+    // version must expire too, or temporary data is kept indefinitely.
+    expect(temporary?.NoncurrentVersionExpiration?.NoncurrentDays).toBeGreaterThan(0);
     const archive = byValue.get('archive');
     expect(archive?.Expiration).toBeUndefined();
     expect(archive?.Transitions?.[0]?.StorageClass).toMatch(

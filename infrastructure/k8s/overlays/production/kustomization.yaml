@@ -9,6 +9,10 @@ resources:
   - network-policy.yaml
 # PRC-L567: every production PDB is a patch over the base PDB of the same name
 # (pod-disruption-budget.yaml under patches), including etl-worker.
+# Upgrade note: the etl-worker PDB was renamed from etl-worker-pdb to
+# etl-worker. On a cluster that applied the old overlay, run
+# `kubectl -n proctira delete pdb etl-worker-pdb` after applying this one
+# (or apply with --prune). Two PDBs on the same pods make evictions fail.
 
 # W1-OPS-08 — pin all service images via shared image-tag component
 # W1-OPS-16 — do NOT include components/split-domain-services (canonical in-process)

@@ -4,7 +4,8 @@
       "ID": "proctira-lifecycle-temporary-expire",
       "Status": "Enabled",
       "Filter": { "Tag": { "Key": "x-proctira-lifecycle", "Value": "temporary" } },
-      "Expiration": { "Days": 7 }
+      "Expiration": { "Days": 7 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 }
     },
     {
       "ID": "proctira-lifecycle-archive-transition",
