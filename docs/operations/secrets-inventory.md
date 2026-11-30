@@ -158,6 +158,8 @@ they get no ExternalSecret and no secret `envFrom`.
   a plaintext `METRICS_BEARER_TOKEN` in production values (W1-SEC-07).
 - Container images. Dockerfiles set only non-secret `ENV` defaults. No CI job
   scans built images for secrets today; the 2026-11-29 production-readiness
-  run scanned the main-built images once with gitleaks (0 findings).
+  run scanned the main-built images once with gitleaks: 0 leaks. `next build`
+  writes per-build Next.js preview-mode keys into `.next`; no app uses draft or
+  preview mode, and a rebuild replaces them.
 - Logs. The shared logger redacts credential paths
   (`packages/shared/logging/src/logger.ts`); `/api/ready` returns setting names only.
