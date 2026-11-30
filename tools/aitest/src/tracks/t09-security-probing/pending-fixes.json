@@ -1,0 +1,4 @@
+{
+  "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to their finding id (program plan D9). A pending case still runs and is reported pending-fix (not fail); P/t09-security-probing/patches/<finding id>.patch restores the failing assertion once the fix merges. Populated by the run that discovers a defect; empty when the live probes find no defect to carry.",
+  "cases": {}
+}
