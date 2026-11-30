@@ -39,6 +39,19 @@ describe('PRC-L493 SLO rule generation', () => {
     expect(lag.expr).toBe('max(slo_queue_lag_messages{service="worker-x"}) > 250');
   });
 
+  it('error-ratio expressions select the status_code label the HTTP metrics emit', () => {
+    // fastify-plugin.ts labels http_requests_total with `status_code`; a
+    // `status` matcher selects no series, so the error-rate alerts never fire.
+    const doc = generatePrometheusRules(SLO_CATALOG);
+    const gw = doc.groups.find((g) => g.name === 'slo_api_gateway')!;
+    const errorRate = gw.rules.find(
+      (r) => r.alert === sloAlertName('api-gateway', 'ServiceErrorRateHigh'),
+    )!;
+    expect(errorRate.expr).toContain('status_code=~"5.."');
+    for (const rule of doc.groups.flatMap((g) => g.rules)) {
+      expect(rule.expr).not.toMatch(/[{,]status=~/);
+    }
+  });
   it('reports a coverage failure for an alert with an unknown SLI mapping', () => {
     const slo = buildServiceSLO({
       service: 'odd',
