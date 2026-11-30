@@ -51,6 +51,20 @@ test('every not-applicable entry is valid, reasoned and names a real test', () =
   assert.doesNotMatch(text, /AUDIT_UNAVAILABLE|UATENV-D4[0-2]|E3F-N[13]|E2E-N[1-4]/);
 });
 
+test('the direct-DB reason states the policy, the coverage it drops and the follow-up', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const { reason } = allowlist.classes.NA_DIRECT_DB;
+  // The host can reach the UAT database; not writing it outside the API is a policy choice.
+  assert.doesNotMatch(reason, /does not expose|not reachable|cannot reach/i);
+  assert.match(reason, /policy/i);
+  const dropped = allowlist.entries
+    .filter((e) => e.class === 'NA_DIRECT_DB')
+    .reduce((n, e) => n + e.tests.length, 0);
+  assert.match(reason, new RegExp(`\\b${dropped} tests\\b`), 'states the real coverage loss');
+  assert.match(reason, /privacy and tenancy/i);
+  assert.match(reason, /follow-up: a read-only UAT database mode/i);
+});
+
 test('validateAllowlist refuses unknown specs, classes, titles and short reasons', () => {
   const specs = ['e2e/a.spec.ts'];
   const src =

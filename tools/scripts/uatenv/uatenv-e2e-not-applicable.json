@@ -6,7 +6,7 @@
   ],
   "classes": {
     "NA_DIRECT_DB": {
-      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). A deployed UAT stack does not expose its database to the test runner, and the runner writes UAT data only through the product API. The CI nightly still runs this test against its own stack."
+      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). The UAT host can reach the UAT database with the ops credentials, but UAT policy is that test tooling changes UAT data only through the product API, so the runner gets no database credentials. Coverage lost on UAT: 31 tests, including the parent and student portal privacy and tenancy checks (specs 59 and 61) and the gradebook cross-tenant check in spec 114. The CI nightly still runs them against its own stack. Follow-up: a read-only UAT database mode for the tests that only read, and a seed path through the API for the tests that write."
     },
     "NA_CI_SEED_ROWS": {
       "reason": "The test addresses fixed-id rows (b1000000-... hostel and bed, d1000000-... library item and loan) from the demo seeds db/sql/008b_hostel_seed.sql and db/sql/009b_library_seed.sql. The UAT data set (Sunrise demo plus tools/e2e/seed-e2e-tenants.sql) does not contain them; they answered 404 on UAT."
