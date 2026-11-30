@@ -208,8 +208,7 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
 
   it('platform_admin with the platform tenant claim lists tenants', async () => {
     const response = await call('GET', '/api/v1/tenants', platformToken('platform_admin'));
-    expect(response.statusCode).not.toBe(401);
-    expect(response.statusCode).toBeLessThan(500);
+    expect(response.statusCode).toBe(200);
   });
 
   // UATENV-D38 review G1: no reserved platform audit tenant exists yet, so a platform
