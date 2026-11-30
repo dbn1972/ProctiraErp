@@ -11,6 +11,8 @@ import {
   type DsarPackage,
   type PlatformAccess,
 } from '@/lib/api/platform.server';
+import { canAccessDashboardDomain } from '@/lib/auth/domain-route-guards';
+import { requireSession } from '@/lib/auth/server';
 import { loadStaffOptions, loadStudentOptions, withPersonLabels } from '@/lib/load-entity-labels';
 
 const SUBJECT = /^[A-Za-z0-9._@-]{1,200}$/;
@@ -28,6 +30,10 @@ export interface DsarExportResult {
 export async function buildDsarPackageAction(subjectIdInput: string): Promise<DsarExportResult> {
   const subjectId = subjectIdInput.trim();
   const empty = { pack: null, downloadJson: null, labels: {} };
+  // AIT-T01-004: the tenant admin reads /audit-logs, but the DSAR export stays a
+  // platform control-plane action (gateway `platform`, as the dsar layout checks).
+  const session = await requireSession('/audit-logs/dsar');
+  if (!canAccessDashboardDomain(session, 'billing')) return { status: 'forbidden', ...empty };
   if (!SUBJECT.test(subjectId)) {
     return { status: 'invalid', ...empty, message: 'Enter a valid subject id.' };
   }
