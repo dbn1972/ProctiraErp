@@ -355,7 +355,45 @@ export async function createScholarshipProgram(
   return mapProgram(result.data);
 }
 
+/** PRC-M482: the format the code column accepts (db/sql/332), upper-case. */
+const PROGRAM_CODE_COLUMN = /^[A-Z0-9][A-Z0-9-]{0,31}$/;
+
+export interface UpdateScholarshipProgramOptions {
+  /**
+   * PRC-M482: a code read from a legacy "Code:" description line. It moves to
+   * the code column when the column accepts it; otherwise (bad format, or 409/400
+   * from the gateway, e.g. another programme already has it) the update is sent
+   * without `code` and the line is put back into the description.
+   */
+  legacyCode?: string;
+}
+
 export async function updateScholarshipProgram(
+  id: string,
+  input: UpdateScholarshipProgramInput,
+  options: UpdateScholarshipProgramOptions = {},
+): Promise<ScholarshipProgram> {
+  const legacyCode = options.legacyCode?.trim().toUpperCase();
+  if (!legacyCode) return putScholarshipProgram(id, input);
+  const rest: UpdateScholarshipProgramInput = { ...input };
+  delete rest.code;
+  if (PROGRAM_CODE_COLUMN.test(legacyCode)) {
+    try {
+      return await putScholarshipProgram(id, { ...rest, code: legacyCode });
+    } catch (error) {
+      if (!(error instanceof GatewayError) || (error.status !== 409 && error.status !== 400)) {
+        throw error;
+      }
+    }
+  }
+  // An omitted description keeps the stored one, which still holds the line.
+  return putScholarshipProgram(id, {
+    ...rest,
+    ...(rest.description ? { description: `Code: ${legacyCode}\n${rest.description}` } : {}),
+  });
+}
+
+async function putScholarshipProgram(
   id: string,
   input: UpdateScholarshipProgramInput,
 ): Promise<ScholarshipProgram> {

@@ -43,18 +43,22 @@ export function EditProgramForm({ program }: EditProgramFormProps) {
 
     setError(null);
     startTransition(async () => {
-      const result = await updateScholarshipProgramAction(program.id, {
-        name,
-        totalSlots,
-        amountPerRecipient: awardAmount,
-        currency,
-        applicationStartDate,
-        applicationEndDate,
-        ...(description ? { description } : {}),
-        // PRC-M482: a legacy "Code:" line is moved into the code column on save.
-        ...(program.codeFromLegacyDescription ? { code: program.code } : {}),
-        status: statusRaw as 'draft' | 'open' | 'closed' | 'archived',
-      });
+      const result = await updateScholarshipProgramAction(
+        program.id,
+        {
+          name,
+          totalSlots,
+          amountPerRecipient: awardAmount,
+          currency,
+          applicationStartDate,
+          applicationEndDate,
+          ...(description ? { description } : {}),
+          status: statusRaw as 'draft' | 'open' | 'closed' | 'archived',
+        },
+        // PRC-M482: a legacy "Code:" line moves to the code column when the
+        // column accepts it; otherwise it stays in the description.
+        program.codeFromLegacyDescription ? { legacyCode: program.code } : {},
+      );
       if (result.status === 'error') {
         setError(result.message ?? 'Update failed');
         return;
