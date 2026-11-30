@@ -1,0 +1,364 @@
+# Journey SLIs, SLOs and burn-rate alerts (prod-readiness Track 3).
+#
+# SLO catalogue and rationale: docs/observability/SLI_SLO_CATALOG.md.
+#
+# Each journey is a set of api-gateway routes. The `route` label on
+# http_requests_total / http_request_duration_seconds_bucket is the registered
+# Fastify route pattern (routeOptions.url, e.g. /api/v1/fees/invoices/:id/pay),
+# never the raw URL, so the selectors below match patterns.
+#
+#   login          /api/v1/auth/{login,callback,password,password/mfa,ticket,refresh}
+#                  (packages/backend/auth/src/keycloak/routes.ts; dev authPlugin
+#                  login/refresh share the same patterns)
+#   attendance     POST|PUT|PATCH|DELETE /api/v1/attendance/** except
+#                  /api/v1/attendance/reports/** (exports are reads)
+#   fees-payment   POST /api/v1/fees/payments, /api/v1/fees/invoices/:id/pay,
+#                  /api/v1/parent-portal/fees/invoices/:id/pay
+#   report-cards   GET /api/v1/report-cards/jobs/** and /api/v1/gradebook/report-cards/**
+#
+# SLI = 1 - (5xx responses / all responses). 4xx (wrong password, validation)
+# is the caller's error and does not spend the budget.
+#
+# Burn alerts follow the SRE Workbook multi-window pattern:
+#   fast: 14.4x budget on 5m AND 1h  -> critical (2% of a 30d budget in 1h)
+#   slow:  6x  budget on 30m AND 6h  -> warning  (5% of a 30d budget in 6h)
+# The fast alert also needs >= 60 requests in the last hour, so one failed
+# request at night cannot page.
+groups:
+  # ── login: 99.9% availability, p95 < 1 s ─────────────────────────────────
+  - name: journey_login
+    interval: 30s
+    rules:
+      - record: journey:login:error_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)",status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[5m])), 1e-9)
+        labels: { journey: login }
+      - record: journey:login:error_ratio:rate30m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)",status_code=~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[30m])), 1e-9)
+        labels: { journey: login }
+      - record: journey:login:error_ratio:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)",status_code=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[1h])), 1e-9)
+        labels: { journey: login }
+      - record: journey:login:error_ratio:rate6h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)",status_code=~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[6h])), 1e-9)
+        labels: { journey: login }
+      - record: journey:login:requests:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[1h]))
+        labels: { journey: login }
+      - record: journey:login:latency_p95:rate5m
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[5m])))
+        labels: { journey: login }
+      - alert: LoginJourneyBurnRateFast
+        expr: |
+          journey:login:error_ratio:rate5m > (14.4 * 0.001)
+          and journey:login:error_ratio:rate1h > (14.4 * 0.001)
+          and journey:login:requests:rate1h > (60 / 3600)
+        for: 2m
+        labels:
+          severity: critical
+          team: engineering
+          slo: login-availability
+        annotations:
+          summary: 'Login journey burning its 99.9% error budget at 14.4x'
+          description: |
+            More than 1.44% of login, callback, password, ticket and refresh requests
+            returned 5xx over both the last 5 minutes and the last hour. At this rate the
+            30-day login error budget is gone in about 2 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/LoginJourneyBurnRateFast.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: LoginJourneyBurnRateSlow
+        expr: |
+          journey:login:error_ratio:rate30m > (6 * 0.001)
+          and journey:login:error_ratio:rate6h > (6 * 0.001)
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: login-availability
+        annotations:
+          summary: 'Login journey burning its 99.9% error budget at 6x'
+          description: |
+            More than 0.6% of login requests returned 5xx over both the last 30 minutes
+            and the last 6 hours. At this rate the 30-day budget is gone in about 5 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/LoginJourneyBurnRateSlow.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: LoginJourneyLatencyHigh
+        expr: journey:login:latency_p95:rate5m > 1
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: login-latency
+        annotations:
+          summary: 'Login journey p95 latency above 1s'
+          description: |
+            The 95th percentile of login route latency has been above the 1 second
+            objective for 15 minutes.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/LoginJourneyLatencyHigh.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+  # ── attendance writes: 99.5% availability, p95 < 1 s ─────────────────────
+  - name: journey_attendance
+    interval: 30s
+    rules:
+      - record: journey:attendance:error_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE",status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[5m])), 1e-9)
+        labels: { journey: attendance }
+      - record: journey:attendance:error_ratio:rate30m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE",status_code=~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[30m])), 1e-9)
+        labels: { journey: attendance }
+      - record: journey:attendance:error_ratio:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE",status_code=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[1h])), 1e-9)
+        labels: { journey: attendance }
+      - record: journey:attendance:error_ratio:rate6h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE",status_code=~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[6h])), 1e-9)
+        labels: { journey: attendance }
+      - record: journey:attendance:requests:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[1h]))
+        labels: { journey: attendance }
+      - record: journey:attendance:latency_p95:rate5m
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service="api-gateway",route=~"/api/v1/attendance/.+",route!~"/api/v1/attendance/reports/.+",method=~"POST|PUT|PATCH|DELETE"}[5m])))
+        labels: { journey: attendance }
+      - alert: AttendanceJourneyBurnRateFast
+        expr: |
+          journey:attendance:error_ratio:rate5m > (14.4 * 0.005)
+          and journey:attendance:error_ratio:rate1h > (14.4 * 0.005)
+          and journey:attendance:requests:rate1h > (60 / 3600)
+        for: 2m
+        labels:
+          severity: critical
+          team: engineering
+          slo: attendance-availability
+        annotations:
+          summary: 'Attendance write journey burning its 99.5% error budget at 14.4x'
+          description: |
+            More than 7.2% of attendance writes (marking, bulk marking, staff punch,
+            regularisation, leave) returned 5xx over both the last 5 minutes and the last
+            hour. At this rate the 30-day budget is gone in about 2 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AttendanceJourneyBurnRateFast.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: AttendanceJourneyBurnRateSlow
+        expr: |
+          journey:attendance:error_ratio:rate30m > (6 * 0.005)
+          and journey:attendance:error_ratio:rate6h > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: attendance-availability
+        annotations:
+          summary: 'Attendance write journey burning its 99.5% error budget at 6x'
+          description: |
+            More than 3% of attendance writes returned 5xx over both the last 30 minutes
+            and the last 6 hours. At this rate the 30-day budget is gone in about 5 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AttendanceJourneyBurnRateSlow.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: AttendanceJourneyLatencyHigh
+        expr: journey:attendance:latency_p95:rate5m > 1
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: attendance-latency
+        annotations:
+          summary: 'Attendance write journey p95 latency above 1s'
+          description: |
+            The 95th percentile of attendance write latency has been above the 1 second
+            objective for 15 minutes.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AttendanceJourneyLatencyHigh.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+  # ── fees payment: 99.9% availability, p95 < 2 s ──────────────────────────
+  - name: journey_fees_payment
+    interval: 30s
+    rules:
+      - record: journey:fees_payment:error_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST",status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[5m])), 1e-9)
+        labels: { journey: fees-payment }
+      - record: journey:fees_payment:error_ratio:rate30m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST",status_code=~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[30m])), 1e-9)
+        labels: { journey: fees-payment }
+      - record: journey:fees_payment:error_ratio:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST",status_code=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[1h])), 1e-9)
+        labels: { journey: fees-payment }
+      - record: journey:fees_payment:error_ratio:rate6h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST",status_code=~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[6h])), 1e-9)
+        labels: { journey: fees-payment }
+      - record: journey:fees_payment:requests:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[1h]))
+        labels: { journey: fees-payment }
+      - record: journey:fees_payment:latency_p95:rate5m
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service="api-gateway",route=~"/api/v1/(fees/payments|fees/invoices/:id/pay|parent-portal/fees/invoices/:id/pay)",method="POST"}[5m])))
+        labels: { journey: fees-payment }
+      - alert: FeesPaymentJourneyBurnRateFast
+        expr: |
+          journey:fees_payment:error_ratio:rate5m > (14.4 * 0.001)
+          and journey:fees_payment:error_ratio:rate1h > (14.4 * 0.001)
+          and journey:fees_payment:requests:rate1h > (60 / 3600)
+        for: 2m
+        labels:
+          severity: critical
+          team: engineering
+          slo: fees-payment-availability
+        annotations:
+          summary: 'Fees payment journey burning its 99.9% error budget at 14.4x'
+          description: |
+            More than 1.44% of fee payment requests (counter payments and parent portal
+            invoice pay) returned 5xx over both the last 5 minutes and the last hour. At
+            this rate the 30-day budget is gone in about 2 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/FeesPaymentJourneyBurnRateFast.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: FeesPaymentJourneyBurnRateSlow
+        expr: |
+          journey:fees_payment:error_ratio:rate30m > (6 * 0.001)
+          and journey:fees_payment:error_ratio:rate6h > (6 * 0.001)
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: fees-payment-availability
+        annotations:
+          summary: 'Fees payment journey burning its 99.9% error budget at 6x'
+          description: |
+            More than 0.6% of fee payment requests returned 5xx over both the last 30
+            minutes and the last 6 hours. At this rate the 30-day budget is gone in about
+            5 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/FeesPaymentJourneyBurnRateSlow.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: FeesPaymentJourneyLatencyHigh
+        expr: journey:fees_payment:latency_p95:rate5m > 2
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: fees-payment-latency
+        annotations:
+          summary: 'Fees payment journey p95 latency above 2s'
+          description: |
+            The 95th percentile of fee payment latency has been above the 2 second
+            objective for 15 minutes.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/FeesPaymentJourneyLatencyHigh.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+  # ── report cards read: 99.5% availability, p95 < 3 s ─────────────────────
+  - name: journey_report_cards
+    interval: 30s
+    rules:
+      - record: journey:report_cards:error_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET",status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[5m])), 1e-9)
+        labels: { journey: report-cards }
+      - record: journey:report_cards:error_ratio:rate30m
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET",status_code=~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[30m])), 1e-9)
+        labels: { journey: report-cards }
+      - record: journey:report_cards:error_ratio:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET",status_code=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[1h])), 1e-9)
+        labels: { journey: report-cards }
+      - record: journey:report_cards:error_ratio:rate6h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET",status_code=~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[6h])), 1e-9)
+        labels: { journey: report-cards }
+      - record: journey:report_cards:requests:rate1h
+        expr: |
+          sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[1h]))
+        labels: { journey: report-cards }
+      - record: journey:report_cards:latency_p95:rate5m
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[5m])))
+        labels: { journey: report-cards }
+      - alert: ReportCardsJourneyBurnRateFast
+        expr: |
+          journey:report_cards:error_ratio:rate5m > (14.4 * 0.005)
+          and journey:report_cards:error_ratio:rate1h > (14.4 * 0.005)
+          and journey:report_cards:requests:rate1h > (60 / 3600)
+        for: 2m
+        labels:
+          severity: critical
+          team: engineering
+          slo: report-cards-availability
+        annotations:
+          summary: 'Report card read journey burning its 99.5% error budget at 14.4x'
+          description: |
+            More than 7.2% of report card reads and downloads returned 5xx over both the
+            last 5 minutes and the last hour. At this rate the 30-day budget is gone in
+            about 2 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReportCardsJourneyBurnRateFast.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: ReportCardsJourneyBurnRateSlow
+        expr: |
+          journey:report_cards:error_ratio:rate30m > (6 * 0.005)
+          and journey:report_cards:error_ratio:rate6h > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: report-cards-availability
+        annotations:
+          summary: 'Report card read journey burning its 99.5% error budget at 6x'
+          description: |
+            More than 3% of report card reads returned 5xx over both the last 30 minutes
+            and the last 6 hours. At this rate the 30-day budget is gone in about 5 days.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReportCardsJourneyBurnRateSlow.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'
+      - alert: ReportCardsJourneyLatencyHigh
+        expr: journey:report_cards:latency_p95:rate5m > 3
+        for: 15m
+        labels:
+          severity: warning
+          team: engineering
+          slo: report-cards-latency
+        annotations:
+          summary: 'Report card read journey p95 latency above 3s'
+          description: |
+            The 95th percentile of report card read and download latency has been above
+            the 3 second objective for 15 minutes.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReportCardsJourneyLatencyHigh.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-journeys'

@@ -23,7 +23,7 @@ groups:
           description: |
             Process CPU on {{ $labels.service }} is at {{ $value | humanize }} cores
             (>85% of one core) over the last 5 minutes. Consider horizontal scaling.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#cpu-saturation'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ProcessCPUHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       - alert: ProcessMemoryHigh
@@ -53,7 +53,7 @@ groups:
           description: |
             Resident memory on {{ $labels.service }} ({{ $labels.namespace }}/{{ $labels.pod }})
             is at {{ $value | humanizePercentage }} of pod memory limit. Risk of OOM kill and restart.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#memory-saturation'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ProcessMemoryHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       - alert: EventLoopLagHigh
@@ -69,5 +69,5 @@ groups:
           description: |
             Node.js event loop lag on {{ $labels.service }} has exceeded 100ms for
             5 minutes. The service is CPU-bound or blocked on sync I/O.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#event-loop-lag'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EventLoopLagHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'

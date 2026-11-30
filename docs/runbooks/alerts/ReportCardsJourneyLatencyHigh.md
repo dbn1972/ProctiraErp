@@ -1,0 +1,105 @@
+# ReportCardsJourneyLatencyHigh
+
+| Field       | Value                                                                   |
+| ----------- | ----------------------------------------------------------------------- |
+| Severity    | `warning`                                                               |
+| Team        | `engineering`                                                           |
+| Rule        | `infra/observability/alerts/journeys.yml`, group `journey_report_cards` |
+| Fires after | `15m`                                                                   |
+
+```promql
+journey:report_cards:latency_p95:rate5m > 3
+```
+
+## Meaning
+
+The 95th percentile latency of the report card read journey (`GET /api/v1/report-cards/jobs/**`, `GET /api/v1/gradebook/report-cards[/**]`) has been above
+its 3 s objective for 15 minutes, measured on api-gateway's
+`http_request_duration_seconds_bucket` (recording rule
+`journey:report_cards:latency_p95:rate5m`).
+
+## Impact
+
+Teachers, parents and students cannot open or download report cards. Load arrives in bursts right after results are published. Slow rather than failing: users wait, retry, and may submit twice.
+
+## Diagnosis
+
+Set these once per shell. Commands only print names, counts and status codes,
+never secret values.
+
+```bash
+NS=proctira-production            # or proctira-staging
+# Compose stack: Prometheus listens on 127.0.0.1:9090. Kubernetes: port-forward
+# your Prometheus service to 9090 first.
+PROM_URL=http://127.0.0.1:9090
+q() { curl -sG "$PROM_URL/api/v1/query" --data-urlencode "query=$1" | jq -c '.data.result[] | {metric, value: .value[1]}'; }
+```
+
+1. Which routes are slow:
+   ```bash
+   q 'histogram_quantile(0.95, sum by (route, le) (rate(http_request_duration_seconds_bucket{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[5m])))'
+   q 'sum by (route) (rate(http_requests_total{service="api-gateway",route=~"/api/v1/(report-cards/jobs/.+|gradebook/report-cards(/.+)?)",method="GET"}[5m]))'
+   ```
+2. Is the gateway saturated? Check `ProcessCPUHigh` and `EventLoopLagHigh`, and
+   the autoscaler:
+   ```bash
+   q 'rate(process_cpu_seconds_total{service="api-gateway"}[5m])'
+   q 'nodejs_eventloop_lag_seconds{service="api-gateway"}'
+   kubectl -n "$NS" get hpa
+   kubectl -n "$NS" top pods -l app.kubernetes.io/name=api-gateway
+   ```
+3. Is the database slow?
+
+```bash
+# Connect with your operator (read-only) database role. Do not paste query text
+# that contains literal values into tickets or chat.
+psql "$OPERATOR_DATABASE_URL" -c "select state, wait_event_type, count(*) from pg_stat_activity where datname = current_database() group by 1, 2 order by 3 desc"
+psql "$OPERATOR_DATABASE_URL" -c "select pid, now() - query_start as age, wait_event_type, left(query, 60) as query from pg_stat_activity where state <> 'idle' and datname = current_database() order by age desc limit 10"
+```
+
+4. Journey dependencies:
+
+- **Postgres.** Report-card jobs and their generated output are read from
+  Postgres (db/sql/024 report-card job store).
+- **Generation.** Report cards are generated asynchronously by the report-card
+  queue consumer. A `404` on download is not a 5xx, but a generation backlog shows
+  up as `QueueLagHigh` on `tenant.*.report-card.generate`.
+
+5. Did it start with a deploy?
+
+```bash
+# Did this start with a deploy? Compare the alert start time with the last revisions.
+helm history proctira-api-gateway -n "$NS" --max 5
+kubectl -n "$NS" rollout history deploy/proctira-api-gateway
+```
+
+## Mitigation
+
+- Started with a deploy: roll back first, investigate after. Roll back the release that introduced the regression with the **Rollback**
+  workflow (`.github/workflows/rollback.yml`, inputs `environment`, `services`,
+  `revision` or `image_tag`, `dry_run=false`). Break-glass CLI steps are in
+  [deploy-rollback.md](../deploy-rollback.md) §3. Prefer Helm over
+  `kubectl rollout undo`: the release is Helm-managed, and an undo leaves Helm's
+  recorded revision out of step with the cluster.
+- Burst after publication: check `kubectl -n "$NS" get hpa`; if the gateway is
+  at its maximum replicas and CPU-bound, raise `autoscaling.maxReplicas` in
+  `infrastructure/helm/proctira-service/values-production.yaml` through a deploy.
+- Download errors only (`/download` routes): check the blob store reads in the
+  gateway log and the database activity check.
+- After mitigation, watch `journey:report_cards:error_ratio:rate5m` return below the
+  threshold; the alert resolves on its own.
+
+## Escalation
+
+This is a **warning** alert: Alertmanager posts it to Slack `#proctira-alerts`
+(route `severity="warning"`). It does not page. The on-call engineer acknowledges it
+in working hours. Raise it to an incident under
+[incident-response.md](../incident-response.md) if users report impact or a related
+critical alert fires.
+
+## Related
+
+- `ReportCardsJourneyBurnRateFast`
+- `ServiceErrorRateHigh`, `ErrorBudgetBurnFast`
+- [SLI_SLO_CATALOG.md](../../observability/SLI_SLO_CATALOG.md)
+- Dashboard: Grafana **ProctiraERP — Journeys** (`proctira-journeys`)
