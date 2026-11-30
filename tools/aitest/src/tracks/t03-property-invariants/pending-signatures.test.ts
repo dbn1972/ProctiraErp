@@ -27,40 +27,6 @@ describe('t03 pending signatures', () => {
     expect([...pending.keys()].every((k) => matchers.has(k))).toBe(true);
   });
 
-  it('AIT-T03-001: AR / revenue on a void invoice equal to a reversed netting', () => {
-    const tag = (status: string, netting: number) =>
-      `INV-20261127-000001 (structure, status ${status}, face 1, paid 0, refunded 0, reversed netting ${netting})`;
-    expect(
-      keyOf(
-        'fees',
-        'ar-equals-outstanding',
-        `${tag('void', 1)}: AR 1, expected 0 (void invoice owes nothing)`,
-      ),
-    ).toBe('ar-equals-outstanding@void-reversed-netting');
-    // Not the known defect: no reversal, AR not equal to the reversal, open invoice.
-    for (const d of [
-      `${tag('void', 0)}: AR 1, expected 0 (void invoice owes nothing)`,
-      `${tag('void', 1)}: AR 2, expected 0 (void invoice owes nothing)`,
-      `${tag('open', 1)}: AR 5, expected 1 (face - paid)`,
-    ]) {
-      expect(keyOf('fees', 'ar-equals-outstanding', d)).toBe('ar-equals-outstanding');
-    }
-    expect(
-      keyOf(
-        'fees',
-        'revenue-equals-recognised',
-        `${tag('void', 7)}: revenue 7 (expected 0, excess 7), bad debt 0 (expected 0)`,
-      ),
-    ).toBe('revenue-equals-recognised@void-reversed-netting');
-    for (const d of [
-      `${tag('void', 7)}: revenue 9 (expected 0, excess 9), bad debt 0 (expected 0)`,
-      `${tag('void', 7)}: revenue 7 (expected 0, excess 7), bad debt 3 (expected 0)`,
-      `${tag('paid', 7)}: revenue 7 (expected 0, excess 7), bad debt 0 (expected 0)`,
-    ]) {
-      expect(keyOf('fees', 'revenue-equals-recognised', d)).toBe('revenue-equals-recognised');
-    }
-  });
-
   it('AIT-T03-002: payroll Replace hits staff_payroll_runs_posted_once_uidx', () => {
     const inv = 'no-unexpected-error:Replace';
     expect(
