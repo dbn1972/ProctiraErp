@@ -143,6 +143,7 @@ const DOMAIN_PACKAGE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<strin
  * - lms: lms-access.ts LMS_STAFF_ROLES
  * - pipelines: etl-access.ts ETL_STAFF_ROLES
  * - reports: report-access.ts staff union (admin, finance, academic, exam, registrar)
+ *   ∩ gateway report:read (AIT-T01-008: examinations_officer, EXAM_STAFF_ROLES)
  * - scholarships: scholarship-access.ts SCHOLARSHIP_OFFICER_ROLES
  * - staff: staff-access.ts `staff.read`
  * - students: student-access.ts READ_ROLES
@@ -163,7 +164,7 @@ export const DOMAIN_ROUTE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<
   library: new Set(['admin', 'principal', 'super-admin', 'librarian']),
   lms: new Set(['admin', 'principal', 'teacher', 'super-admin']),
   pipelines: new Set(['admin', 'principal', 'super-admin']),
-  reports: new Set(['admin', 'principal', 'teacher', 'super-admin']),
+  reports: new Set(['admin', 'principal', 'teacher', 'super-admin', 'examinations_officer']),
   scholarships: new Set(['admin', 'principal', 'super-admin']),
   staff: new Set([
     'admin',
@@ -213,8 +214,9 @@ export function navRolesAllowHref(href: string, roleIds: readonly string[]): boo
  * (packages/backend/report/src/catalogue-routes.ts:642) does not call
  * requireReportStaff: it serves any gateway `report:read` holder. This set is
  * that grant minus portal roles and platform_admin, so office `staff` keeps
- * the staff dashboard the home page links to. The catalogue pages keep the
- * narrower `reports` set. Kept in sync by domain-route-guards.test.ts.
+ * the staff dashboard the home page links to; AIT-T01-009: that grant includes
+ * `examinations_officer` (DEFAULT_ROLES report:read). The catalogue pages keep
+ * the narrower `reports` set. Kept in sync by domain-route-guards.test.ts.
  */
 export const REPORT_ROLE_DASHBOARD_ROLE_IDS: ReadonlySet<string> = new Set([
   'admin',
@@ -222,6 +224,7 @@ export const REPORT_ROLE_DASHBOARD_ROLE_IDS: ReadonlySet<string> = new Set([
   'teacher',
   'staff',
   'super-admin',
+  'examinations_officer',
 ]);
 
 /**

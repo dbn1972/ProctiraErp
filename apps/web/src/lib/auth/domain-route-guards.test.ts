@@ -44,6 +44,7 @@ const GATEWAY_ROLE_IDS: ReadonlySet<string> = new Set([
   // DEFAULT_ROLES catalogue roles (packages/shared/auth/src/rbac.ts).
   'librarian',
   'communications_officer',
+  'examinations_officer',
 ]);
 
 /** Gateway `report:read` holders (evidence rbac-matrix.json, rbac-registry.ts). */
@@ -56,6 +57,8 @@ const GATEWAY_REPORT_READ_ROLE_IDS: ReadonlySet<string> = new Set([
   'guardian',
   'parent',
   'platform_admin',
+  // DEFAULT_ROLES examinations_officer holds report:read (AIT-T01-008/009).
+  'examinations_officer',
 ]);
 
 interface DomainCase {
@@ -144,7 +147,8 @@ const A_BATCH_SET_DOMAINS: DomainCase[] = [
   },
   {
     domain: 'reports',
-    allowed: ['admin', 'principal', 'teacher', 'super-admin'],
+    // AIT-T01-008: report-access.ts EXAM_STAFF_ROLES + catalogue report:read.
+    allowed: ['admin', 'principal', 'teacher', 'super-admin', 'examinations_officer'],
     denied: [
       'staff',
       'registrar',
@@ -585,7 +589,16 @@ describe('dashboard domain route guards (PRC-L034)', () => {
   it('A-batch: the report role dashboard admits staff, the report catalogue does not', () => {
     // GET /api/v1/reports/dashboard (packages/backend/report/src/catalogue-routes.ts:642)
     // serves any gateway report:read holder; the catalogue routes add requireReportStaff.
-    for (const roleId of ['admin', 'principal', 'teacher', 'staff', 'super-admin', 'STAFF']) {
+    for (const roleId of [
+      'admin',
+      'principal',
+      'teacher',
+      'staff',
+      'super-admin',
+      'STAFF',
+      // AIT-T01-009: catalogue report:read.
+      'examinations_officer',
+    ]) {
       expect(canAccessReportRoleDashboard(session([roleId])), roleId).toBe(true);
     }
     for (const roleId of [
@@ -608,7 +621,7 @@ describe('dashboard domain route guards (PRC-L034)', () => {
 
   it('A-batch: the report role dashboard set is gateway report:read minus portal roles', () => {
     expect([...REPORT_ROLE_DASHBOARD_ROLE_IDS].sort()).toEqual(
-      ['admin', 'principal', 'teacher', 'staff', 'super-admin'].sort(),
+      ['admin', 'principal', 'teacher', 'staff', 'super-admin', 'examinations_officer'].sort(),
     );
     for (const roleId of REPORT_ROLE_DASHBOARD_ROLE_IDS) {
       expect(GATEWAY_REPORT_READ_ROLE_IDS.has(roleId), `${roleId} has gateway report:read`).toBe(
