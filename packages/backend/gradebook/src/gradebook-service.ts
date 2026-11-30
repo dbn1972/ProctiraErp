@@ -515,16 +515,30 @@ export class GradebookService {
     return this.repo.createCreditRule(row);
   }
 
+  /** AIT-T03-003: board of a grade entry, from section -> institution -> board. */
+  private async entryBoardId(tenantId: string, sectionId: string | null): Promise<string | null> {
+    if (!sectionId) return null;
+    const section = await this.repo.getSection(tenantId, sectionId);
+    if (!section) return null;
+    const institution = await this.repo.getInstitution(tenantId, section.institutionId);
+    // institutions.board_id is nullable; the row mapper turns NULL into 'null'.
+    const boardId = institution?.boardId;
+    return boardId && boardId !== 'null' ? boardId : null;
+  }
+
   /**
-   * AIT-T03-003 (PRC-M515 letter part): the stored letter follows the tenant's grading
-   * scale. With a score, the letter is the band that contains the score; a supplied
-   * letter is kept only when it is that band in one of the tenant's scales (multi-board
-   * tenants), otherwise it is replaced by the default scale's band. A letter-only entry
-   * must be a band label of a tenant scale (400 otherwise). A tenant with no scale bands
-   * keeps the supplied letter unchanged.
+   * AIT-T03-003 (PRC-M515 letter part): the stored letter follows the grading scale of
+   * the entry's board (section -> institution -> board; the board's default scale).
+   * With a score, the letter is the band that contains the score (a differing supplied
+   * letter is replaced); a letter-only entry must be a band label of that scale (400
+   * otherwise). With no board, the tenant's only scale (or only default scale) is used.
+   * When several boards have a default scale and the entry has no board, no letter is
+   * derived: a supplied letter is kept only if it is the score's band in some tenant
+   * scale. A tenant, or a board, with no scale bands keeps the supplied letter unchanged.
    */
   private async resolveEntryLetter(
     tenantId: string,
+    sectionId: string | null,
     numericScore: number | null,
     letterGrade: string | null,
   ): Promise<string | null> {
@@ -532,23 +546,43 @@ export class GradebookService {
       (scale) => scale.bands.length > 0,
     );
     if (scales.length === 0) return letterGrade;
+    const boardId = await this.entryBoardId(tenantId, sectionId);
+    let scale: (typeof scales)[number] | null = null;
+    if (boardId) {
+      const boardScales = scales.filter((row) => row.boardId === boardId);
+      if (boardScales.length === 0) return letterGrade;
+      scale = boardScales.find((row) => row.isDefault) ?? boardScales[0]!;
+    } else {
+      const defaults = scales.filter((row) => row.isDefault);
+      if (scales.length === 1) scale = scales[0]!;
+      else if (defaults.length === 1) scale = defaults[0]!;
+    }
+    if (scale) {
+      if (numericScore != null) {
+        return resolveBandFromPercent(numericScore, scale.bands)?.label ?? null;
+      }
+      const band = resolveBandFromLetter(letterGrade ?? '', scale.bands);
+      if (band) return band.label;
+      throw new ValidationError(
+        `letterGrade '${letterGrade ?? ''}' is not a band of the configured grading scale`,
+      );
+    }
     if (numericScore != null) {
       if (letterGrade) {
-        for (const scale of scales) {
-          const supplied = resolveBandFromLetter(letterGrade, scale.bands);
+        for (const candidate of scales) {
+          const supplied = resolveBandFromLetter(letterGrade, candidate.bands);
           if (
             supplied &&
-            resolveBandFromPercent(numericScore, scale.bands)?.label === supplied.label
+            resolveBandFromPercent(numericScore, candidate.bands)?.label === supplied.label
           ) {
             return supplied.label;
           }
         }
       }
-      const scale = scales.find((row) => row.isDefault) ?? scales[0]!;
-      return resolveBandFromPercent(numericScore, scale.bands)?.label ?? null;
+      return null;
     }
-    for (const scale of scales) {
-      const band = resolveBandFromLetter(letterGrade ?? '', scale.bands);
+    for (const candidate of scales) {
+      const band = resolveBandFromLetter(letterGrade ?? '', candidate.bands);
       if (band) return band.label;
     }
     throw new ValidationError(
@@ -582,6 +616,7 @@ export class GradebookService {
 
     const letterGrade = await this.resolveEntryLetter(
       tenantId,
+      input.sectionId ?? null,
       input.numericScore ?? null,
       input.letterGrade ?? null,
     );
