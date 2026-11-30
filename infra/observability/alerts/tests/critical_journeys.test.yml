@@ -1,0 +1,139 @@
+# promtool unit tests for alerts/critical_journeys.yml (prod-readiness Track 3).
+# Run: promtool test rules infra/observability/alerts/tests/*.yml
+rule_files:
+  - ../critical_journeys.yml
+evaluation_interval: 1m
+tests:
+  # 5xx on the journeys' own routes: both route-scoped alerts fire.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/auth/password",method="POST",status_code="200"}'
+        values: '0+95x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/auth/password",method="POST",status_code="502"}'
+        values: '0+5x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/parent-portal/fees/invoices/:id/pay",method="POST",status_code="200"}'
+        values: '0+95x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/parent-portal/fees/invoices/:id/pay",method="POST",status_code="500"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AuthLoginJourneyErrorBudgetBurn
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AuthLoginJourneyErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: engineering
+              slo: auth-login-journey
+              journey: auth-login
+            exp_annotations:
+              summary: 'Auth / login journey error rate above 1%'
+              description: |
+                More than 1% of login, callback, password, ticket and refresh requests
+                returned 5xx for 5 minutes. See docs/observability/SLO_CRITICAL_JOURNEYS.md.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AuthLoginJourneyErrorBudgetBurn.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
+      - eval_time: 20m
+        alertname: ParentPortalJourneyErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: engineering
+              slo: parent-portal-journey
+              journey: parent-portal
+            exp_annotations:
+              summary: 'Parent portal journey error rate above 2%'
+              description: |
+                More than 2% of /api/v1/parent-portal/* requests returned 5xx for 10 minutes.
+                Parent messaging, consent, fees and report card views may be impacted.
+                See docs/observability/SLO_CRITICAL_JOURNEYS.md.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ParentPortalJourneyErrorBudgetBurn.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
+  # Healthy journeys; 50% 5xx on an unrelated gateway route. The old
+  # service-level expressions fired here; the route-scoped ones must not.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/auth/password",method="POST",status_code="200"}'
+        values: '0+100x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/parent-portal/children",method="GET",status_code="200"}'
+        values: '0+100x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/library/books",method="GET",status_code="200"}'
+        values: '0+100x30'
+      - series: 'http_requests_total{service="api-gateway",route="/api/v1/library/books",method="GET",status_code="500"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AuthLoginJourneyErrorBudgetBurn
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ParentPortalJourneyErrorBudgetBurn
+        exp_alerts: []
+  # AuthAuditWriteFailing: a long-lived failed series that keeps increasing.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-a",outcome="stored"}'
+        values: '0+20x60'
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-a",outcome="failed"}'
+        values: '0x20 1+1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: AuthAuditWriteFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              slo: auth-audit
+            exp_annotations:
+              summary: 'Auth audit events are failing to reach the audit table'
+              description: |
+                api-gateway reported auth audit writes with outcome="failed" in the last
+                15 minutes. Those sign-in, refresh or logout events exist only in the
+                gateway log until the audit store recovers.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AuthAuditWriteFailing.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # AuthAuditWriteFailing: the first-ever failure on a pod creates the series
+  # with value 1. increase() sees nothing; the "new series" clause fires.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-b",outcome="stored"}'
+        values: '0+20x60'
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-b",outcome="failed"}'
+        values: '_x30 1x30'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+      - eval_time: 38m
+        alertname: AuthAuditWriteFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              slo: auth-audit
+            exp_annotations:
+              summary: 'Auth audit events are failing to reach the audit table'
+              description: |
+                api-gateway reported auth audit writes with outcome="failed" in the last
+                15 minutes. Those sign-in, refresh or logout events exist only in the
+                gateway log until the audit store recovers.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AuthAuditWriteFailing.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+      # 30 minutes after that single failure, with no new ones, it resolves.
+      - eval_time: 59m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []
+  # Only stored / log_only outcomes: never fires.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-c",outcome="stored"}'
+        values: '0+20x60'
+      - series: 'auth_audit_events_total{service="api-gateway",pod="api-gateway-c",outcome="log_only"}'
+        values: '0+3x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AuthAuditWriteFailing
+        exp_alerts: []

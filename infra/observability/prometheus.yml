@@ -38,6 +38,7 @@ rule_files:
   - alerts/saturation.yml
   - alerts/queue_lag.yml
   - alerts/critical_journeys.yml
+  - alerts/journeys.yml
 
 alerting:
   alertmanagers:

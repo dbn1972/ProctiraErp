@@ -49,7 +49,10 @@ const expectedAlertGroups = {
   'infra/observability/alerts/critical_journeys.yml': [
     'ParentPortalJourneyErrorBudgetBurn',
     'AuthLoginJourneyErrorBudgetBurn',
+    'AuthAuditWriteFailing',
   ],
+  'infra/observability/alerts/journeys.yml': ['Login', 'Attendance', 'FeesPayment', 'ReportCards']
+    .flatMap((j) => ['BurnRateFast', 'BurnRateSlow', 'LatencyHigh'].map((s) => `${j}Journey${s}`)),
 };
 
 async function loadYaml() {

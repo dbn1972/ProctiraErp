@@ -1,6 +1,11 @@
-# Critical journey burn alerts (G-502).
-# Complements availability/latency with journey-oriented labels for on-call.
-# Expressions remain service-level until route labels are exported.
+# Critical journey burn alerts (G-502), route-scoped (prod-readiness Track 3).
+#
+# These two alert names predate journeys.yml and are kept so existing
+# references stay valid. They now select the journey's own routes (the
+# `route` label is the registered Fastify pattern) instead of every
+# api-gateway request, so a 5xx burst on an unrelated module no longer pages
+# the login or parent-portal owner. The SLO-based burn alerts for login,
+# attendance, fees payment and report cards live in journeys.yml.
 groups:
   - name: critical_journeys
     interval: 30s
@@ -8,9 +13,9 @@ groups:
       - alert: ParentPortalJourneyErrorBudgetBurn
         expr: |
           (
-            sum(rate(http_requests_total{service="api-gateway",status_code=~"5.."}[5m]))
+            sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/parent-portal/.+",status_code=~"5.."}[5m]))
             /
-            sum(rate(http_requests_total{service="api-gateway"}[5m]))
+            clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/parent-portal/.+"}[5m])), 1e-9)
           ) > 0.02
         for: 10m
         labels:
@@ -19,19 +24,19 @@ groups:
           slo: parent-portal-journey
           journey: parent-portal
         annotations:
-          summary: 'Parent portal journey error budget burning on api-gateway'
+          summary: 'Parent portal journey error rate above 2%'
           description: |
-            api-gateway 5xx rate is above 2% for 10m. Parent messaging / consent / fees
-            journeys may be impacted. See docs/observability/SLO_CRITICAL_JOURNEYS.md.
-          runbook_url: 'https://runbooks.proctira.org/services/api-gateway.md#error-rate-high'
+            More than 2% of /api/v1/parent-portal/* requests returned 5xx for 10 minutes.
+            Parent messaging, consent, fees and report card views may be impacted.
+            See docs/observability/SLO_CRITICAL_JOURNEYS.md.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ParentPortalJourneyErrorBudgetBurn.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
-
       - alert: AuthLoginJourneyErrorBudgetBurn
         expr: |
           (
-            sum(rate(http_requests_total{service=~"auth|api-gateway",status_code=~"5.."}[5m]))
+            sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)",status_code=~"5.."}[5m]))
             /
-            sum(rate(http_requests_total{service=~"auth|api-gateway"}[5m]))
+            clamp_min(sum(rate(http_requests_total{service="api-gateway",route=~"/api/v1/auth/(login|callback|password|password/mfa|ticket|refresh)"}[5m])), 1e-9)
           ) > 0.01
         for: 5m
         labels:
@@ -40,9 +45,38 @@ groups:
           slo: auth-login-journey
           journey: auth-login
         annotations:
-          summary: 'Auth / login journey error budget burning'
+          summary: 'Auth / login journey error rate above 1%'
           description: |
-            Combined auth + api-gateway 5xx rate above 1% for 5m.
-            See docs/observability/SLO_CRITICAL_JOURNEYS.md.
-          runbook_url: 'https://runbooks.proctira.org/services/auth.md#error-rate-high'
+            More than 1% of login, callback, password, ticket and refresh requests
+            returned 5xx for 5 minutes. See docs/observability/SLO_CRITICAL_JOURNEYS.md.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AuthLoginJourneyErrorBudgetBurn.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
+  # #805 S-N2: auth_audit_events_total{outcome} counts every audited sign-in,
+  # refresh and logout by storage outcome (stored | log_only | failed). A
+  # failed write means the event is only in the gateway log, not in the
+  # audit table, so the security trail has a gap.
+  - name: auth_audit
+    interval: 30s
+    rules:
+      - alert: AuthAuditWriteFailing
+        # The second clause catches the first failure on a pod: prom-client
+        # creates the {outcome="failed"} series on its first increment, and
+        # increase() cannot see a series' first sample. It fires while the
+        # series is younger than 15 minutes.
+        expr: |
+          sum(increase(auth_audit_events_total{outcome="failed"}[15m])) > 0
+          or
+          count(auth_audit_events_total{outcome="failed"} unless auth_audit_events_total{outcome="failed"} offset 15m) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: security
+          slo: auth-audit
+        annotations:
+          summary: 'Auth audit events are failing to reach the audit table'
+          description: |
+            api-gateway reported auth audit writes with outcome="failed" in the last
+            15 minutes. Those sign-in, refresh or logout events exist only in the
+            gateway log until the audit store recovers.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/AuthAuditWriteFailing.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
