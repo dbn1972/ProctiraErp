@@ -85,8 +85,18 @@ probe_start() {
     PROBE_TENANT_ID="${PROBE_TENANT_ID:-}" \
     node "${REPO_ROOT}/tools/scripts/prod-rehearsal/probe.mjs" --out "${REHEARSAL_DIR}/probe-${name}.jsonl" \
     --interval "$PROBE_INTERVAL" --marker-prefix "pr-${name}" >"${LOGS}/probe-${name}.summary.json" 2>"${LOGS}/probe-${name}.err" &
+  echo $! >>"${BIN}/probe.pids"
   echo $!
 }
+# A phase that dies (set -e) must not leave its probe writing forever.
+stop_all_probes() {
+  local p
+  if [[ -f "${BIN}/probe.pids" ]]; then
+    while read -r p; do kill -TERM "$p" 2>/dev/null || true; done <"${BIN}/probe.pids"
+    rm -f "${BIN}/probe.pids"
+  fi
+}
+trap stop_all_probes EXIT
 probe_stop() {
   kill -TERM "$1" 2>/dev/null || true
   wait "$1" 2>/dev/null || true
@@ -308,6 +318,14 @@ R5() {
     BACKUP_AGE_IDENTITY_FILE="${SECRETS_DIR}/age.key" \
     bash "${REPO_ROOT}/tools/scripts/pg-backup.sh" 2>"${LOGS}/r5-backup.log" | tail -n 1)"
   backup_ms="$(elapsed "$t0")"
+  # Single-node posture: Keycloak's database lives on the same Postgres and is
+  # lost with it, but pg-backup.sh covers one database. Back it up too
+  # (bootstrap role: pg-backup.sh requires a role that bypasses RLS).
+  local kc_artifact
+  mkdir -p "${dumpdir}/keycloak"
+  kc_artifact="$(DATABASE_URL="${BOOTSTRAP_DATABASE_URL%/*}/keycloak" BACKUP_DIR="${dumpdir}/keycloak" BACKUP_ENCRYPT=1 \
+    BACKUP_AGE_RECIPIENT="$(cat "${SECRETS_DIR}/age.pub")" \
+    bash "${REPO_ROOT}/tools/scripts/pg-backup.sh" 2>"${LOGS}/r5-backup-keycloak.log" | tail -n 1)"
   sleep 60
   loss="$(pr_now_ms)"
   pr_assert_target_container "${PR_PROJECT}-postgres-1"
@@ -323,6 +341,41 @@ R5() {
     bash "${REPO_ROOT}/tools/scripts/pg-restore.sh" "$artifact" >"${LOGS}/r5-restore.log" 2>&1
   migrate_from "$REPO_ROOT" "${LOGS}/r5-migrate-noop.log"
   restore_ms="$(elapsed "$t")"
+  # Cluster-level role the restore does not carry (docs/BACKUP_RESTORE.md §3.5).
+  psql "$BOOTSTRAP_DATABASE_URL" -v ON_ERROR_STOP=1 -q -v pw="$BACKUP_ROLE_PASSWORD" >/dev/null <<'SQL'
+SELECT format('CREATE ROLE proctira_backup LOGIN BYPASSRLS PASSWORD %L', :'pw')
+  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'proctira_backup') \gexec
+GRANT pg_read_all_data TO proctira_backup;
+SQL
+  # Identity provider: recreate its role + database, restore it, restart it,
+  # then time until a password sign-in through the gateway works again.
+  local kc_pw idp_ms
+  kc_pw="$(pr_secret compose.env KEYCLOAK_DB_PASSWORD)"
+  # One-shot service: `up --wait` fails on its (successful) exit, so wait on it.
+  pr_assert_target_container "${PR_PROJECT}-keycloak-db-init-1"
+  pr_compose up -d keycloak-db-init >"${LOGS}/r5-keycloak-restore.log" 2>&1
+  [[ "$(docker wait "${PR_PROJECT}-keycloak-db-init-1")" == 0 ]] || pr_die "keycloak-db-init failed"
+  DATABASE_URL="postgresql://keycloak:${kc_pw}@127.0.0.1:${PR_PG_PORT}/keycloak" RESTORE_CONFIRM_DB=keycloak \
+    BACKUP_AGE_IDENTITY_FILE="${SECRETS_DIR}/age.key" \
+    bash "${REPO_ROOT}/tools/scripts/pg-restore.sh" "$kc_artifact" >>"${LOGS}/r5-keycloak-restore.log" 2>&1
+  pr_assert_target_container "${PR_PROJECT}-keycloak-1"
+  docker restart "${PR_PROJECT}-keycloak-1" >>"${LOGS}/r5-keycloak-restore.log" 2>&1
+  idp_ms=null
+  # shellcheck disable=SC1091
+  set -a && source "${SECRETS_DIR}/probe.env" && set +a
+  local deadline=$(($(date +%s) + 300))
+  while (($(date +%s) < deadline)); do
+    if PROBE_BASE_URL="http://127.0.0.1:${PR_GATEWAY_PORT}" node -e '
+const e = process.env;
+fetch(`${e.PROBE_BASE_URL}/api/v1/auth/password`, { method: "POST",
+  headers: { "content-type": "application/json", "x-tenant-id": e.PROBE_TENANT_ID },
+  body: JSON.stringify({ username: e.PROBE_USERNAME, password: e.PROBE_PASSWORD }),
+  signal: AbortSignal.timeout(5000) }).then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1));'; then
+      idp_ms=$(($(pr_now_ms) - loss))
+      break
+    fi
+    sleep 2
+  done
   # Wait for the probe to see a stable recovery, then stop it.
   sleep 60
   probe_stop "$pid"
@@ -342,7 +395,7 @@ console.log(JSON.stringify({
   probe: summarize(samples, { intervalMs: Number(process.argv[6]) }),
 }));' "${REPO_ROOT}/tools/scripts/prod-rehearsal/probe.mjs" "${REHEARSAL_DIR}/probe-r5.jsonl" "$loss" \
     "${LOGS}/r5-restored-markers.txt" \
-    "{\"at\":\"$(pr_utc)\",\"backupMs\":${backup_ms},\"restoreStepMs\":${restore_ms},\"artifactBytes\":$(wc -c <"$artifact")}" \
+    "{\"at\":\"$(pr_utc)\",\"backupMs\":${backup_ms},\"restoreStepMs\":${restore_ms},\"artifactBytes\":$(wc -c <"$artifact"),\"keycloakArtifactBytes\":$(wc -c <"$kc_artifact"),\"idpSignInRecoveredMsAfterLoss\":${idp_ms}}" \
     "$PROBE_INTERVAL" >"${REHEARSAL_DIR}/R5.json"
 }
 
@@ -353,6 +406,26 @@ R6() {
   # k6 smoke (K6_IMAGE = grafana/k6@sha256:..., pinned by digest). Fixtures:
   # seeded ids (R1) + one token per tenant (LOAD_TEST_TOKENS json file, made
   # by the operator for the seeded tenants) via tools/load-test/make-fixtures.mjs.
+  # One bearer per seeded tenant from the keycloak-setup.sh users (gateway
+  # password sign-in); written mode 600 under secrets/, never printed.
+  if [[ -n "${K6_IMAGE:-}" && -z "${LOAD_TEST_TOKENS:-}" && -f "${SECRETS_DIR}/rehearsal-users.tsv" ]]; then
+    LOAD_TEST_TOKENS="${SECRETS_DIR}/k6-tokens.json"
+    (umask 077 && BASE="http://127.0.0.1:${PR_GATEWAY_PORT}" node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+const rows = readFileSync(process.argv[1], "utf8").trim().split("\n").slice(1).map((l) => l.split("\t"));
+const out = {};
+for (const [username, slug, tenantId, password] of rows) {
+  const r = await fetch(`${process.env.BASE}/api/v1/auth/password`, { method: "POST",
+    headers: { "content-type": "application/json", "x-tenant-id": tenantId },
+    body: JSON.stringify({ username, password }) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.accessToken) throw new Error(`sign-in failed for ${slug}: HTTP ${r.status}`);
+  out[slug] = j.accessToken;
+}
+writeFileSync(process.argv[2], JSON.stringify(out), { mode: 0o600 });
+console.log(`k6 tokens: ${Object.keys(out).length} tenants`);' "${SECRETS_DIR}/rehearsal-users.tsv" "$LOAD_TEST_TOKENS") \
+      >"${LOGS}/r6-tokens.log" 2>&1
+  fi
   if [[ -n "${K6_IMAGE:-}" && -n "${LOAD_TEST_TOKENS:-}" ]]; then
     [[ "$K6_IMAGE" == *@sha256:* ]] || pr_die "K6_IMAGE must be pinned by digest"
     node "${REPO_ROOT}/tools/load-test/make-fixtures.mjs" --ids "${REHEARSAL_DIR}/prodlike-ids.json" \

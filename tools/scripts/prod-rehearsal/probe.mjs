@@ -50,8 +50,13 @@ function byTick(samples) {
 
 /**
  * Downtime and error totals.
- * A tick fails when any of its checks is not 2xx. Downtime = the longest run of
- * consecutive failed ticks × interval. Per-check longest runs are also given.
+ * A tick fails when any of its checks is not 2xx. Downtime = the longest
+ * wall-clock span of a run of consecutive failed ticks: from the first failed
+ * tick's start to the next passing tick's start (or the last tick's start +
+ * interval when the run never ends). Failed requests can wait for the request
+ * timeout, so a tick may take much longer than the interval (rehearsal R5:
+ * 43 failed ticks spanned 54 s), and ticks × interval would understate it.
+ * longestFailedTicks and per-check longest runs count ticks.
  * @param {{tick:number, check:string, status:number, t:number}[]} samples
  * @param {{ intervalMs?: number }} [opts]
  */
@@ -63,11 +68,17 @@ export function summarize(samples, { intervalMs = 250 } = {}) {
   let longest = 0;
   let run = 0;
   let failedTicks = 0;
+  let runStartT = null;
+  let downtimeMs = 0;
+  const tickT = (list) => Math.min(...list.map((s) => s.t));
   for (const { list } of ticks) {
     const tickOk = list.every(isOk);
     if (tickOk) {
+      if (runStartT !== null) downtimeMs = Math.max(downtimeMs, tickT(list) - runStartT);
+      runStartT = null;
       run = 0;
     } else {
+      if (runStartT === null) runStartT = tickT(list);
       run += 1;
       failedTicks += 1;
       longest = Math.max(longest, run);
@@ -90,11 +101,14 @@ export function summarize(samples, { intervalMs = 250 } = {}) {
       }
     }
   }
+  if (runStartT !== null) {
+    downtimeMs = Math.max(downtimeMs, tickT(ticks[ticks.length - 1].list) + intervalMs - runStartT);
+  }
   return {
     ticks: ticks.length,
     failedTicks,
     longestFailedTicks: longest,
-    downtimeMs: longest * intervalMs,
+    downtimeMs,
     longestFailedTicksByCheck: longestByCheck,
     byCheck,
     firstT: samples.length ? Math.min(...samples.map((s) => s.t)) : null,
@@ -270,8 +284,11 @@ async function run(args) {
   );
 }
 
+// Under `node -e` (run.sh imports the helpers that way) argv[1] is the first
+// script argument, which is this file's path: that is not a direct run.
+const isEval = process.execArgv.some((a) => ['-e', '--eval', '-p', '--print'].includes(a));
 const isDirect =
-  process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
+  !isEval && process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
 if (isDirect) {
   let args;
   try {

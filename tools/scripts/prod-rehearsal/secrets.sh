@@ -7,6 +7,7 @@
 #   urls.env      bootstrap / migrator / runtime / backup database URLs (host side)
 #   shared.json   the fake ClusterSecretStore value for proctira/production/shared
 #                 (every key in the thin chart's serviceKeys.api-gateway)
+#   keycloak-realm.json  rendered realm (no users; client secret = compose.env)
 #   age.key       age identity (when `age-keygen` is on PATH); age.pub recipient
 # Values never reach git, stdout or logs: this script prints file names only.
 # Idempotent: existing files are kept unless FORCE=1. teardown.sh deletes the dir.
@@ -55,6 +56,7 @@ KEYCLOAK_ADMIN=rehearsal-admin
 KEYCLOAK_ADMIN_PASSWORD=${KC_ADMIN}
 KEYCLOAK_HOSTNAME=http://keycloak:8080
 KEYCLOAK_DB_PASSWORD=${KC_DB}
+KEYCLOAK_REALM_FILE=${SECRETS_DIR}/keycloak-realm.json
 DATABASE_URL=postgresql://proctira_app:${APP}@postgres:5432/proctira
 REDIS_URL=redis://:${REDIS}@redis:6379
 RABBITMQ_URL=amqp://proctira:${RABBIT}@rabbitmq:5672
@@ -143,6 +145,21 @@ const value = {};
 for (const k of keys) value[k] = fromCompose[k] ?? randomBytes(32).toString('hex');
 writeFileSync(out, JSON.stringify(value), { mode: 0o600 });
 process.stderr.write(`shared.json: ${keys.length} keys\n`);
+NODE
+
+# Operator-rendered realm for the production overlay (KEYCLOAK_REALM_FILE): the
+# repo export minus its users, with the gateway client secret from compose.env.
+CLIENT_SECRET="$KC_CLIENT" node - "${REPO_ROOT}/infra/keycloak/proctira-realm.json" "${SECRETS_DIR}/keycloak-realm.json" <<'NODE'
+const { readFileSync, writeFileSync } = require('node:fs');
+const [src, out] = process.argv.slice(2);
+const realm = JSON.parse(readFileSync(src, 'utf8'));
+delete realm.users;
+const client = (realm.clients ?? []).find((c) => c.clientId === 'proctira-gateway');
+if (!client) throw new Error('client proctira-gateway missing from the realm export');
+client.secret = process.env.CLIENT_SECRET;
+client.redirectUris = ['http://api.prodrehearsal.test:35600/api/v1/auth/callback'];
+client.webOrigins = ['http://app.prodrehearsal.test:35601'];
+writeFileSync(out, JSON.stringify(realm), { mode: 0o600 });
 NODE
 
 if command -v age-keygen >/dev/null 2>&1; then

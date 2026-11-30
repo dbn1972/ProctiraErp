@@ -41,7 +41,7 @@ test('no failures → zero downtime', () => {
   assert.equal(s.byCheck.write['2xx'], 40);
 });
 
-test('downtime is the longest run of consecutive failed ticks × interval', () => {
+test('downtime is the longest failed run, start to next passing tick', () => {
   const samples = [
     ...ticks(1, 10),
     ...ticks(11, 13, { ready: 503 }), // 3 failed ticks
@@ -109,4 +109,27 @@ test('RPO is null when nothing acknowledged survived (or nothing was acknowledge
   const samples = ticks(1, 5);
   assert.equal(computeRpo({ samples, lossAtMs: Infinity, restoredMarkers: [] }).rpoMs, null);
   assert.equal(computeRpo({ samples: [], lossAtMs: 0, restoredMarkers: [] }).ackedBeforeLoss, 0);
+});
+
+test('downtime uses wall-clock time when failed ticks wait for the request timeout', () => {
+  // Ticks 1-3 pass at 250 ms spacing; ticks 4-6 fail and each takes 2 s (timeout);
+  // tick 7 passes. Downtime = t(7) - t(4) = 6000 ms, not 3 ticks × 250 ms.
+  const at = (n, t, codes) => tick(n, codes).map((s) => ({ ...s, t }));
+  const samples = [
+    ...at(1, 0, {}),
+    ...at(2, 250, {}),
+    ...at(3, 500, {}),
+    ...at(4, 750, { ready: 0, list: 0, write: 0 }),
+    ...at(5, 2750, { ready: 503, list: 0, write: 0 }),
+    ...at(6, 4750, { ready: 0, list: 0, write: 0 }),
+    ...at(7, 6750, {}),
+  ];
+  const s = summarize(samples, { intervalMs: INTERVAL });
+  assert.equal(s.longestFailedTicks, 3);
+  assert.equal(s.downtimeMs, 6000);
+});
+test('a failed run that never recovers counts to the last tick + interval', () => {
+  const at = (n, t, codes) => tick(n, codes).map((s) => ({ ...s, t }));
+  const samples = [...at(1, 0, {}), ...at(2, 250, { ready: 0 }), ...at(3, 2250, { ready: 0 })];
+  assert.equal(summarize(samples, { intervalMs: INTERVAL }).downtimeMs, 2250);
 });
