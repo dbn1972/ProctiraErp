@@ -4,13 +4,14 @@
 import Link from 'next/link';
 
 import {
-  listOverdueReminders,
-  listReminderSendAudits,
-  listReminderSuppressions,
+  listOverdueRemindersResult,
+  listReminderSendAuditsResult,
+  listReminderSuppressionsResult,
 } from '@/lib/api/fees';
 import { loadStudentOptions } from '@/lib/load-entity-labels';
 import { DunningConsole } from '../_components/dunning-console';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
+import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 
 export const dynamic = 'force-dynamic';
@@ -20,12 +21,32 @@ export default async function FeesDunningPage() {
   if (!(await hasDashboardDomainRouteAccess('fees', '/fees'))) {
     return <RouteAccessDenied />;
   }
-  const [overdue, suppressions, auditPayload, studentOptions] = await Promise.all([
-    listOverdueReminders(),
-    listReminderSuppressions(),
-    listReminderSendAudits(),
+  const [overdue, suppressionsResult, auditPayload, studentOptions] = await Promise.all([
+    listOverdueRemindersResult(),
+    listReminderSuppressionsResult(),
+    listReminderSendAuditsResult(),
     loadStudentOptions(),
   ]);
+  // PRC-M146: a failed or denied fees read shows the failure, not an empty console.
+  if (!overdue.ok || !suppressionsResult.ok || !auditPayload.ok) {
+    const failure = !overdue.ok
+      ? overdue
+      : !suppressionsResult.ok
+        ? suppressionsResult
+        : auditPayload.ok
+          ? null
+          : auditPayload;
+    return (
+      <div className="p-6">
+        <ListLoadFailure
+          kind={failure?.kind ?? 'unavailable'}
+          status={failure?.status}
+          returnTo="/fees/dunning"
+        />
+      </div>
+    );
+  }
+  const suppressions = suppressionsResult.items;
   const studentLabels = Object.fromEntries(
     studentOptions.map((option) => [option.id, option.label]),
   );

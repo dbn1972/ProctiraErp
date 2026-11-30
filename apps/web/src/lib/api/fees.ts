@@ -480,20 +480,20 @@ export interface FeeReconciliationRow {
   createdAt: string;
 }
 
-export async function listReconciliationBatches(): Promise<FeeReconciliationBatch[]> {
-  const result = await gatewayFetch<{ data: FeeReconciliationBatch[] }>(
-    '/fees/reconciliation/batches',
-    { throwOnError: false, next: { revalidate: 0 } },
-  );
-  return result.data?.data ?? [];
+/** PRC-M146: a failed or denied reconciliation read is reported, not shown as empty. */
+export function listReconciliationBatchesResult(): Promise<ListResult<FeeReconciliationBatch>> {
+  return fetchList<FeeReconciliationBatch>('/fees/reconciliation/batches', {
+    next: { revalidate: 0 },
+  });
 }
 
-export async function listReconciliationRows(batchId: string): Promise<FeeReconciliationRow[]> {
-  const result = await gatewayFetch<{ data: FeeReconciliationRow[] }>(
+export function listReconciliationRowsResult(
+  batchId: string,
+): Promise<ListResult<FeeReconciliationRow>> {
+  return fetchList<FeeReconciliationRow>(
     `/fees/reconciliation/batches/${encodeURIComponent(batchId)}/rows`,
-    { throwOnError: false, next: { revalidate: 0 } },
+    { next: { revalidate: 0 } },
   );
-  return result.data?.data ?? [];
 }
 
 export async function resolveReconciliationException(
@@ -676,27 +676,37 @@ export interface SendRemindersResult {
   }>;
 }
 
-export async function listOverdueReminders(asOf?: string): Promise<{
-  data: OverdueReminderRow[];
-  asOf: string;
-}> {
+/** A fees read that keeps why it failed (PRC-M146). */
+export type FeesReadResult<T> =
+  ({ ok: true } & T) | { ok: false; kind: ListFailureKind; status: number };
+
+function feesReadFailure(status: number): { ok: false; kind: ListFailureKind; status: number } {
+  return { ok: false, kind: classifyListFailure(status), status };
+}
+
+export async function listOverdueRemindersResult(asOf?: string): Promise<
+  FeesReadResult<{
+    data: OverdueReminderRow[];
+    asOf: string;
+  }>
+> {
   const qs = asOf ? `?asOf=${encodeURIComponent(asOf)}` : '';
   const result = await gatewayFetch<{ data: OverdueReminderRow[]; asOf: string }>(
     `/fees/reminders/overdue${qs}`,
     { throwOnError: false, next: { revalidate: 0 } },
   );
+  if (!result.ok) return feesReadFailure(result.status);
   return {
-    data: result.data?.data ?? [],
+    ok: true,
+    data: Array.isArray(result.data?.data) ? result.data.data : [],
     asOf: result.data?.asOf ?? new Date().toISOString(),
   };
 }
 
-export async function listReminderSuppressions(): Promise<ReminderSuppression[]> {
-  const result = await gatewayFetch<{ data: ReminderSuppression[] }>(
-    '/fees/reminders/suppressions',
-    { throwOnError: false, next: { revalidate: 0 } },
-  );
-  return result.data?.data ?? [];
+export function listReminderSuppressionsResult(): Promise<ListResult<ReminderSuppression>> {
+  return fetchList<ReminderSuppression>('/fees/reminders/suppressions', {
+    next: { revalidate: 0 },
+  });
 }
 
 export async function addReminderSuppression(input: {
@@ -728,16 +738,20 @@ export async function removeReminderSuppression(id: string): Promise<void> {
   }
 }
 
-export async function listReminderSendAudits(): Promise<{
-  data: ReminderSendAudit[];
-  honestyNote: string;
-}> {
+export async function listReminderSendAuditsResult(): Promise<
+  FeesReadResult<{
+    data: ReminderSendAudit[];
+    honestyNote: string;
+  }>
+> {
   const result = await gatewayFetch<{ data: ReminderSendAudit[]; honestyNote: string }>(
     '/fees/reminders/audit',
     { throwOnError: false, next: { revalidate: 0 } },
   );
+  if (!result.ok) return feesReadFailure(result.status);
   return {
-    data: result.data?.data ?? [],
+    ok: true,
+    data: Array.isArray(result.data?.data) ? result.data.data : [],
     honestyNote:
       result.data?.honestyNote ?? 'Sandbox fee reminders — no live Twilio/SES claim (G-709).',
   };

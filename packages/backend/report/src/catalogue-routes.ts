@@ -1,5 +1,5 @@
 import { AppError, NotFoundError } from '@proctira/common';
-import { validate } from '@proctira/validation';
+import { resolveOptInPagination, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
@@ -17,7 +17,12 @@ import {
   DenialAuditCoalescer,
   type DenialAuditCoalescingOptions,
 } from './denial-audit-coalescer.js';
-import { canAccessReport, isReportManager, isReportStaff } from './report-access.js';
+import {
+  canAccessReport,
+  entitledReportKeys,
+  isReportManager,
+  isReportStaff,
+} from './report-access.js';
 import {
   NoopReportAuditPort,
   type ReportAuditEvent,
@@ -315,7 +320,8 @@ export function registerCatalogueRoutes(
     const tenantId = resolveTenantId(request);
     if (!tenantId) return tenantMissing(reply);
     if (!requireReportStaff(request, reply)) return;
-    const query = validate(ListRunsQuerySchema, request.query ?? {});
+    const { page, pageSize, ...filterQuery } = (request.query ?? {}) as Record<string, unknown>;
+    const query = validate(ListRunsQuerySchema, filterQuery);
     if (!query.success) {
       return reply.status(400).send({
         code: 'VALIDATION_ERROR',
@@ -324,11 +330,26 @@ export function registerCatalogueRoutes(
         errors: query.errors,
       });
     }
+    // PRC-L143: opt-in paging (topic 11); unpaged requests keep the frozen { data } shape.
+    const paging = resolveOptInPagination({ page, pageSize });
+    if (paging.paged === 'invalid') {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid pagination parameters',
+        statusCode: 400,
+        errors: paging.errors,
+      });
+    }
     try {
-      const runs = await service.listRuns(tenantId, query.data);
       // PRC-C009: non-managers only see runs for reports their role is entitled to (a finance
-      // clerk should not see exam-result runs, etc.). Managers/admins see all.
+      // clerk should not see exam-result runs, etc.). Managers/admins see all. PRC-L143: the
+      // entitlement set is applied in the store's WHERE, so a page is never under-filled
+      // and totalItems never counts a hidden run.
       const roles = resolveRoles(request);
+      const entitled = entitledReportKeys(roles);
+      const filter = entitled === 'all' ? query.data : { ...query.data, reportKeys: entitled };
+      const pageResult = paging.paged ? await service.listRunsPage(tenantId, filter, paging) : null;
+      const runs = pageResult ? pageResult.data : await service.listRuns(tenantId, filter);
       const manager = isReportManager(roles);
       const visibleRuns = manager
         ? runs
@@ -352,6 +373,17 @@ export function registerCatalogueRoutes(
           resolveUserId(request),
         ),
       );
+      if (pageResult && paging.paged) {
+        return reply.send({
+          data: payload,
+          meta: {
+            page: paging.page,
+            pageSize: paging.pageSize,
+            totalItems: pageResult.totalItems,
+            totalPages: Math.ceil(pageResult.totalItems / paging.pageSize),
+          },
+        });
+      }
       return reply.send({ data: payload });
     } catch (error: unknown) {
       return sendError(reply, error);

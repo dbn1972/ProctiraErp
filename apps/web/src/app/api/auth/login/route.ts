@@ -9,6 +9,7 @@ import {
 import { AUTH_COOKIES } from '@/lib/auth/session';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
 import { isPlatformOperatorClaims, type SessionTokenClaims } from '@/lib/auth/verified-token';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/login
@@ -63,10 +64,16 @@ export async function POST(request: Request): Promise<NextResponse> {
   let upstream: Response;
   let keycloak = true;
   try {
-    upstream = await fetch(new URL('/api/v1/auth/password', getGatewayUrl()).toString(), init);
+    upstream = await fetch(new URL('/api/v1/auth/password', getGatewayUrl()).toString(), {
+      ...init,
+      signal: upstreamSignal(),
+    });
     if (KEYCLOAK_ROUTE_ABSENT.has(upstream.status)) {
       keycloak = false;
-      upstream = await fetch(`${getAuthServiceUrl()}/auth/login`, init);
+      upstream = await fetch(`${getAuthServiceUrl()}/auth/login`, {
+        ...init,
+        signal: upstreamSignal(),
+      });
     }
   } catch {
     return NextResponse.json(

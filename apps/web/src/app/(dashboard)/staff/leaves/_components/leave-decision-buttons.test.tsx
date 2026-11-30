@@ -68,6 +68,10 @@ describe('IssueTranscriptByName (PRC-L056)', () => {
     expect(screen.getByText('Issue official transcript for Meera Nair?')).toBeVisible();
     fireEvent.click(screen.getByTestId('issue-transcript-confirm-confirm'));
     await waitFor(() => expect(issueTranscriptAction).toHaveBeenCalledWith({ studentId: 's1' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Issued transcript version 2.');
+    // The picker keeps its own (empty) search live region, so match the issue message.
+    expect(await screen.findByText('Issued transcript version 2.')).toHaveAttribute(
+      'role',
+      'status',
+    );
   });
 });

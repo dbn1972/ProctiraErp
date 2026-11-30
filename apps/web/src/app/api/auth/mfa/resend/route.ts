@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthServiceUrl, readRequestCookie } from '@/lib/auth/cookies';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
 import { AUTH_COOKIES } from '@/lib/auth/session';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/mfa/resend
@@ -39,6 +40,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       body: JSON.stringify({ mfaToken }),
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return NextResponse.json(

@@ -1971,22 +1971,38 @@ export class PgLmsRepository implements LmsRepository {
   }
   async listModuleItems(tenantId: string, moduleId: string) {
     await this.ensureSchema();
-    return this.withTenant(tenantId, async (client) => {
-      const res = await client.query(
-        `SELECT * FROM lms_module_items WHERE tenant_id=$1 AND module_id=$2 ORDER BY position ASC`,
-        [tenantId, moduleId],
-      );
-      return (res.rows as Record<string, unknown>[]).map((row) => ({
-        id: String(row.id),
-        tenantId: String(row.tenant_id),
-        moduleId: String(row.module_id),
-        itemType: row.item_type as 'assignment' | 'content' | 'discussion' | 'url',
-        itemId: row.item_id ? String(row.item_id) : null,
-        title: String(row.title),
-        position: Number(row.position),
-        required: Boolean(row.required),
-        createdAt: row.created_at as Date,
-      }));
-    });
+    return this.withTenant(tenantId, (client) =>
+      this.selectModuleItems(client, tenantId, [moduleId]),
+    );
+  }
+
+  /** PRC-L330: one tenant transaction and one query for every requested module. */
+  async listModuleItemsForModules(tenantId: string, moduleIds: string[]) {
+    if (moduleIds.length === 0) return [];
+    await this.ensureSchema();
+    return this.withTenant(tenantId, (client) =>
+      this.selectModuleItems(client, tenantId, moduleIds),
+    );
+  }
+
+  /** Runs only inside a caller's withTenant transaction (W1-DATA-13). */
+  private async selectModuleItems(client: PgQueryable, tenantId: string, moduleIds: string[]) {
+    const res = await client.query(
+      `SELECT * FROM lms_module_items
+        WHERE tenant_id=$1 AND module_id = ANY($2::uuid[])
+        ORDER BY position ASC`,
+      [tenantId, moduleIds],
+    );
+    return (res.rows as Record<string, unknown>[]).map((row) => ({
+      id: String(row.id),
+      tenantId: String(row.tenant_id),
+      moduleId: String(row.module_id),
+      itemType: row.item_type as 'assignment' | 'content' | 'discussion' | 'url',
+      itemId: row.item_id ? String(row.item_id) : null,
+      title: String(row.title),
+      position: Number(row.position),
+      required: Boolean(row.required),
+      createdAt: row.created_at as Date,
+    }));
   }
 }

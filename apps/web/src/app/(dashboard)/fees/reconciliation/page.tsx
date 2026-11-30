@@ -3,9 +3,10 @@
  */
 import Link from 'next/link';
 
-import { listReconciliationBatches, listReconciliationRows } from '@/lib/api/fees';
+import { listReconciliationBatchesResult, listReconciliationRowsResult } from '@/lib/api/fees';
 import { ReconciliationWorkspace } from '../_components/reconciliation-workspace';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
+import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 
 export const dynamic = 'force-dynamic';
@@ -20,13 +21,38 @@ export default async function FeesReconciliationPage({
     return <RouteAccessDenied />;
   }
   const params = (await searchParams) ?? {};
-  const batches = await listReconciliationBatches();
+  // PRC-M146: a failed or denied read shows the failure, not an empty workspace.
+  const batchesResult = await listReconciliationBatchesResult();
+  if (!batchesResult.ok) {
+    return (
+      <div className="p-6">
+        <ListLoadFailure
+          kind={batchesResult.kind}
+          status={batchesResult.status}
+          returnTo="/fees/reconciliation"
+        />
+      </div>
+    );
+  }
+  const batches = batchesResult.items;
   const requested = params?.batch?.trim() || null;
   const selectedBatchId =
     (requested && batches.some((batch) => batch.id === requested) ? requested : null) ??
     batches[0]?.id ??
     null;
-  const rows = selectedBatchId ? await listReconciliationRows(selectedBatchId) : [];
+  const rowsResult = selectedBatchId ? await listReconciliationRowsResult(selectedBatchId) : null;
+  if (rowsResult && !rowsResult.ok) {
+    return (
+      <div className="p-6">
+        <ListLoadFailure
+          kind={rowsResult.kind}
+          status={rowsResult.status}
+          returnTo="/fees/reconciliation"
+        />
+      </div>
+    );
+  }
+  const rows = rowsResult?.ok ? rowsResult.items : [];
 
   return (
     <div className="space-y-6 p-6">

@@ -87,6 +87,8 @@ const gradebookApi = vi.hoisted(() => ({
   listGpaSnapshots: vi.fn(),
   listReportCardJobs: vi.fn(),
   listTranscripts: vi.fn(),
+  listTranscriptsPage: vi.fn(),
+  listReportCardJobsPage: vi.fn(),
 }));
 
 vi.mock('@/lib/api/gradebook', () => gradebookApi);
@@ -194,6 +196,15 @@ function resetFetches() {
   gradebookApi.listGpaSnapshots.mockResolvedValue({ ok: true, data: [] });
   gradebookApi.listReportCardJobs.mockResolvedValue({ ok: true, data: [] });
   gradebookApi.listTranscripts.mockResolvedValue({ ok: true, data: [] });
+  const emptyPage = { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 };
+  gradebookApi.listTranscriptsPage.mockResolvedValue({
+    ok: true,
+    data: { rows: [], meta: emptyPage },
+  });
+  gradebookApi.listReportCardJobsPage.mockResolvedValue({
+    ok: true,
+    data: { rows: [], meta: emptyPage },
+  });
   feesApi.listInvoicesResult.mockResolvedValue({ ok: true, items: [] });
   feesApi.listInvoices.mockResolvedValue([]);
   fetchSpy.mockRejectedValue(new Error('unexpected network read'));

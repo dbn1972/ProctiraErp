@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server';
 
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
+import { readTextCapped, upstreamFailureResponse, upstreamSignal } from '@/lib/api/upstream';
 import { canAccessExaminationRoutes } from '@/lib/auth/examination-route-guards';
 import { getSession } from '@/lib/auth/server';
 import { UUID_RE as UUID } from '@/lib/validation/uuid';
@@ -38,16 +39,22 @@ export async function GET(
     return NextResponse.json({ code: 'UNAUTHENTICATED', message: 'Sign in' }, { status: 401 });
   }
 
-  const upstream = await fetch(
-    `${GATEWAY_BASE_URL}${GATEWAY_API_PREFIX}/examinations/${id}/documents/jobs/${jobId}/download`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}`, 'X-Tenant-ID': tenantId },
-      cache: 'no-store',
-    },
-  );
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `${GATEWAY_BASE_URL}${GATEWAY_API_PREFIX}/examinations/${id}/documents/jobs/${jobId}/download`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}`, 'X-Tenant-ID': tenantId },
+        cache: 'no-store',
+        signal: upstreamSignal(),
+      },
+    );
+  } catch (error) {
+    return upstreamFailureResponse(error);
+  }
 
   if (!upstream.ok) {
-    const body = await upstream.text();
+    const body = await readTextCapped(upstream);
     return new NextResponse(body, {
       status: upstream.status,
       headers: { 'content-type': upstream.headers.get('content-type') ?? 'application/json' },

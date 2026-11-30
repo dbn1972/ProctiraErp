@@ -5,18 +5,27 @@
  * Replaces placeholder-only Student Records surface.
  */
 import { Card, CardContent } from '@proctira/ui/components';
-import { listGpaSnapshots, listReportCardJobs, listTranscripts } from '@/lib/api/gradebook';
-import { getStudent, listStudents } from '@/lib/api/students';
+import { listGpaSnapshots, listReportCardJobsPage, listTranscriptsPage } from '@/lib/api/gradebook';
+import { loadStudentDirectory, withStudentLabels } from '@/lib/load-entity-labels';
+import { buildHref, PlatformPagination } from '@/components/platform/PlatformSurfaceState';
 
 import { IssueTranscriptByName } from '../_components/issue-transcript-by-name';
-import { studentDisplayName } from '../_components/student-placement-label';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  searchParams?: Promise<{ studentId?: string }>;
+  searchParams?: Promise<{ studentId?: string; page?: string; jobsPage?: string }>;
+}
+
+/** PRC-M129: rows per page of the transcripts and report-card job lists. */
+const TRANSCRIPTS_PAGE_SIZE = 25;
+const JOBS_PAGE_SIZE = 10;
+
+function positivePage(value: string | undefined): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
 }
 
 export default async function StudentRecordsPage(props: PageProps) {
@@ -26,36 +35,54 @@ export default async function StudentRecordsPage(props: PageProps) {
   }
   const searchParams = await props.searchParams;
   const studentId = searchParams?.studentId?.trim() || '';
+  const page = positivePage(searchParams?.page);
+  const jobsPage = positivePage(searchParams?.jobsPage);
 
-  const [transcriptsResult, jobsResult, gpaResult, studentsResult] = await Promise.all([
-    listTranscripts(studentId ? { studentId } : undefined),
-    listReportCardJobs(),
+  // PRC-M129: transcripts and jobs are read one server-side page at a time, and the
+  // student picker searches the whole directory instead of the first 100 students.
+  const [transcriptsResult, jobsResult, gpaResult, directory] = await Promise.all([
+    listTranscriptsPage({
+      ...(studentId ? { studentId } : {}),
+      page,
+      pageSize: TRANSCRIPTS_PAGE_SIZE,
+    }),
+    listReportCardJobsPage({ page: jobsPage, pageSize: JOBS_PAGE_SIZE }),
     studentId ? listGpaSnapshots(studentId) : Promise.resolve({ ok: true as const, data: [] }),
-    listStudents({ page: 1, pageSize: 100, sortBy: 'lastName', sortOrder: 'asc' }),
+    loadStudentDirectory(),
   ]);
 
-  const studentNames = new Map(
-    studentsResult.data.map((student) => [
-      student.id,
-      studentDisplayName(student.firstName, student.lastName),
-    ]),
+  const transcripts = transcriptsResult.ok ? transcriptsResult.data.rows : [];
+  const jobs = jobsResult.ok ? jobsResult.data.rows : [];
+  const snapshots = gpaResult.ok ? gpaResult.data : [];
+
+  // Every shown row gets a name: ids outside the first directory page are resolved by id
+  // rather than rendered as a generic "Student".
+  const studentNames = await withStudentLabels(
+    new Map(directory.options.map((option) => [option.id, option.label])),
+    [
+      studentId,
+      ...transcripts.map((row) => row.studentId),
+      ...jobs.map((job) => String(job.metadata.studentId ?? '')),
+    ],
   );
-  if (studentId && !studentNames.has(studentId)) {
-    const named = await getStudent(studentId);
-    if (named) studentNames.set(studentId, studentDisplayName(named.firstName, named.lastName));
-  }
-  const nameFor = (id: string) => studentNames.get(id) ?? 'Student';
-  const namedStudents = [...studentNames.entries()].map(([id, label]) => ({ id, label }));
+  const nameFor = (id: string) => studentNames.get(id) ?? 'Unknown student';
+  const namedStudents = directory.options.some((option) => option.id === studentId)
+    ? directory.options
+    : studentId && studentNames.has(studentId)
+      ? [{ id: studentId, label: studentNames.get(studentId)! }, ...directory.options]
+      : directory.options;
+  const hrefFor = (target: { page?: number; jobsPage?: number }) =>
+    buildHref('/students/records', {
+      studentId: studentId || undefined,
+      page: target.page ?? page,
+      jobsPage: target.jobsPage ?? jobsPage,
+    });
 
   const apiError = !transcriptsResult.ok
     ? transcriptsResult.error
     : !jobsResult.ok
       ? jobsResult.error
       : null;
-
-  const transcripts = transcriptsResult.ok ? transcriptsResult.data : [];
-  const jobs = jobsResult.ok ? jobsResult.data : [];
-  const snapshots = gpaResult.ok ? gpaResult.data : [];
 
   return (
     <div className="space-y-6 p-6">
@@ -87,7 +114,11 @@ export default async function StudentRecordsPage(props: PageProps) {
           <p className="text-sm text-muted-foreground">
             Each issue creates a new immutable version; prior checksums stay unchanged.
           </p>
-          <IssueTranscriptByName students={namedStudents} defaultStudentId={studentId} />
+          <IssueTranscriptByName
+            students={namedStudents}
+            totalAvailable={directory.total}
+            defaultStudentId={studentId}
+          />
         </CardContent>
       </Card>
 
@@ -129,6 +160,13 @@ export default async function StudentRecordsPage(props: PageProps) {
               </table>
             </div>
           )}
+          {transcriptsResult.ok ? (
+            <PlatformPagination
+              meta={transcriptsResult.data.meta}
+              hrefFor={(p) => hrefFor({ page: p })}
+              itemLabel="transcripts"
+            />
+          ) : null}
         </CardContent>
       </Card>
 
@@ -161,7 +199,7 @@ export default async function StudentRecordsPage(props: PageProps) {
             </p>
           ) : (
             <ul className="space-y-1 text-sm text-muted-foreground">
-              {jobs.slice(0, 10).map((job) => (
+              {jobs.map((job) => (
                 <li key={job.id}>
                   {job.status} · {nameFor(String(job.metadata.studentId ?? ''))} ·{' '}
                   {job.artifactUri ?? job.errorMessage ?? job.id}
@@ -169,6 +207,13 @@ export default async function StudentRecordsPage(props: PageProps) {
               ))}
             </ul>
           )}
+          {jobsResult.ok ? (
+            <PlatformPagination
+              meta={jobsResult.data.meta}
+              hrefFor={(p) => hrefFor({ jobsPage: p })}
+              itemLabel="report-card jobs"
+            />
+          ) : null}
         </CardContent>
       </Card>
     </div>

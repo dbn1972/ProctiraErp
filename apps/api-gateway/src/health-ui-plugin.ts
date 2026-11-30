@@ -29,6 +29,7 @@ import {
   type ScreeningProgramEntity,
 } from '@proctira/backend-health';
 import { AppError } from '@proctira/common';
+import { resolveOptInPagination, sliceToPage } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -523,21 +524,54 @@ export const healthUiPlugin = fp(
     fastify.get('/health/records', async (request, reply) => {
       const tenantId = assertHealthAccess(request, reply);
       if (!tenantId) return reply;
+      // PRC-L408: opt-in paging (topic 11). Without page/pageSize the frozen full-list
+      // shape is returned unchanged.
+      const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+      if (paging.paged === 'invalid') {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid pagination parameters',
+          statusCode: 400,
+          errors: paging.errors,
+        });
+      }
       try {
         const context = await accessContextOf(request, tenantId);
         // Seed rows are dev/test demo data (empty in production, G-705); live rows are PHI.
         const seeded = forTenant(seed.records, tenantId);
         const live = await filterByStudent(await liveRecords(tenantId), tenantId, context);
+        const data = mergeById(seeded, live).sort((a, b) =>
+          b.lastUpdated.localeCompare(a.lastUpdated),
+        );
+        const source = sourceMeta(repository, live.length, seeded.length);
+        if (paging.paged) {
+          // Paged after the access filter, so totals count only rows this caller may
+          // see; only the students on the returned page are audited as read.
+          const page = sliceToPage(data, paging.page, paging.pageSize);
+          const liveIds = new Set(live.map((r) => r.id));
+          await auditReads(
+            tenantId,
+            context,
+            page.data.filter((r) => liveIds.has(r.id)).map((r) => r.studentId),
+            'health_record.list',
+          );
+          return reply.send({
+            data: page.data,
+            meta: {
+              ...source,
+              ...page.meta,
+              withAllergies: data.filter((r) => (r.allergies?.length ?? 0) > 0).length,
+              withChronic: data.filter((r) => (r.chronicConditions?.length ?? 0) > 0).length,
+            },
+          });
+        }
         await auditReads(
           tenantId,
           context,
           live.map((r) => r.studentId),
           'health_record.list',
         );
-        const data = mergeById(seeded, live).sort((a, b) =>
-          b.lastUpdated.localeCompare(a.lastUpdated),
-        );
-        return reply.send({ data, meta: sourceMeta(repository, live.length, seeded.length) });
+        return reply.send({ data, meta: source });
       } catch (error) {
         return sendError(reply, error);
       }

@@ -8,6 +8,7 @@ import {
 } from '@/lib/auth/cookies';
 import { AUTH_COOKIES, decodeTokenPayload } from '@/lib/auth/session';
 import { resolveTenantForRequest } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/logout
@@ -44,6 +45,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         },
         body: JSON.stringify(refreshToken ? { refreshToken } : {}),
         cache: 'no-store',
+        signal: upstreamSignal(),
       });
     } catch {
       // Even if the upstream call fails, we still clear local cookies.
