@@ -1,6 +1,8 @@
 import type { Logger, LoggerOptions } from 'pino';
 import pino from 'pino';
 
+import { PII_REDACT_PATHS } from './pii-redaction.js';
+
 /**
  * Context fields that can be attached to log entries for
  * multi-tenant request tracing.
@@ -34,7 +36,7 @@ export interface CreateLoggerOptions {
  * PRC-L353 — secrets/credentials that must never reach log sinks.
  * Covers top-level and one-level-nested fields plus request header shapes.
  */
-export const DEFAULT_REDACT_PATHS: readonly string[] = [
+const CREDENTIAL_REDACT_PATHS: readonly string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
   'headers.authorization',
@@ -55,6 +57,16 @@ export const DEFAULT_REDACT_PATHS: readonly string[] = [
   '*.authorization',
   '*.cookie',
 ];
+
+/**
+ * Every pino logger built from this package redacts credentials (PRC-L353)
+ * and personal data (pii-redaction.ts). Fastify apps that configure pino
+ * through Fastify's `logger` option pass this same list as `redact.paths`.
+ */
+export const DEFAULT_REDACT_PATHS: readonly string[] = Object.freeze([
+  ...CREDENTIAL_REDACT_PATHS,
+  ...PII_REDACT_PATHS,
+]);
 
 /**
  * Creates a configured Pino logger with structured JSON output,

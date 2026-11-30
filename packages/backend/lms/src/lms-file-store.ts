@@ -1,6 +1,12 @@
 /**
  * G-915 — LMS file store: StorageAdapter when a bucket is configured,
  * otherwise a local-disk fallback. HMAC download tokens stay tenant-bound.
+ *
+ * PRC-M303: in a deployed environment (isDeployedEnvironment) student files
+ * never land on ephemeral disk. A storage adapter that fails to initialise is
+ * an error (503 STORAGE_UNAVAILABLE), not a silent fallback, and without a
+ * bucket the local store needs an explicit LMS_FILE_ROOT (a persistent volume);
+ * os.tmpdir() is a dev/test default only.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -8,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 
-import { isProductionLike } from '@proctira/common/node-env';
+import { AppError } from '@proctira/common';
+import { isDeployedEnvironment, isProductionLike } from '@proctira/common/node-env';
 import {
   createStorageAdapter,
   type StorageAdapter,
@@ -304,8 +311,31 @@ export function verifyLmsFileDownloadToken(
   return { ok: true };
 }
 
+/** PRC-M303: storage refusal in a deployed environment (no silent local/tmp fallback). */
+export const LMS_STORAGE_UNAVAILABLE_CODE = 'STORAGE_UNAVAILABLE';
+
+/**
+ * The reply body carries only the fixed message (route `sendError` sends
+ * `toJSON()`); the configuration detail stays on `cause` for server logs.
+ */
+function storageUnavailable(detail: string, cause?: unknown): AppError {
+  const error = new AppError('LMS file storage is unavailable', LMS_STORAGE_UNAVAILABLE_CODE, 503);
+  return Object.assign(error, { cause: cause ?? new Error(detail), detail });
+}
+
+function deployed(): boolean {
+  return isDeployedEnvironment(process.env.NODE_ENV, process.env);
+}
+
 function fileRoot(): string {
-  return process.env.LMS_FILE_ROOT?.trim() || join(tmpdir(), 'proctira-lms-files');
+  const configured = process.env.LMS_FILE_ROOT?.trim();
+  if (configured) return configured;
+  if (deployed()) {
+    throw storageUnavailable(
+      'set S3_BUCKET (object storage) or LMS_FILE_ROOT (a persistent volume)',
+    );
+  }
+  return join(tmpdir(), 'proctira-lms-files');
 }
 
 export function buildLmsStorageKey(tenantId: string, fileId: string, filename: string): string {
@@ -339,6 +369,11 @@ function storageConfigFromEnv(): StorageAdapterConfig | null {
 
 let cachedAdapter: StorageAdapter | null | undefined;
 
+/** Test hook: forget the cached adapter so the next call re-reads the env. */
+export function resetLmsStorageAdapterForTests(): void {
+  cachedAdapter = undefined;
+}
+
 function getAdapter(): StorageAdapter | null {
   if (cachedAdapter !== undefined) return cachedAdapter;
   const config = storageConfigFromEnv();
@@ -348,7 +383,12 @@ function getAdapter(): StorageAdapter | null {
   }
   try {
     cachedAdapter = createStorageAdapter(config);
-  } catch {
+  } catch (err) {
+    // PRC-M303: a configured bucket that cannot be used is an error when deployed
+    // (not cached, so a fixed configuration recovers without a restart).
+    if (deployed()) {
+      throw storageUnavailable('storage adapter init failed', err);
+    }
     cachedAdapter = null;
   }
   return cachedAdapter;

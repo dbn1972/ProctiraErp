@@ -28,10 +28,12 @@ const yamlFiles = [
   'infra/observability/docker-compose.observability.yml',
 ];
 
+// tenant-overview.json was removed: it queried tenant_id, which the HTTP
+// metrics never carry by design (W1-SEC-07), so it could never show data.
 const jsonFiles = [
   'infra/observability/grafana/dashboards/service-overview.json',
   'infra/observability/grafana/dashboards/slo-tracking.json',
-  'infra/observability/grafana/dashboards/tenant-overview.json',
+  'infra/observability/grafana/dashboards/journeys.json',
   'infra/observability/grafana/dashboards/dependencies.json',
 ];
 
@@ -45,11 +47,25 @@ const expectedAlertGroups = {
   'infra/observability/alerts/latency.yml': ['ServiceP95LatencyHigh'],
   'infra/observability/alerts/error_rate.yml': ['ErrorBudgetBurnFast'],
   'infra/observability/alerts/saturation.yml': ['ProcessCPUHigh', 'ProcessMemoryHigh'],
-  'infra/observability/alerts/queue_lag.yml': ['KafkaConsumerLagHigh', 'KafkaConsumerLagCritical'],
+  // PRC-M312: queue alerts on the gateway's own queue metrics; QueueMetricsAbsent
+  // is the guard that the old exporter-based rules never had.
+  'infra/observability/alerts/queue_lag.yml': [
+    'QueueLagHigh',
+    'QueueLagCritical',
+    'QueueDeadLetterDeliveries',
+    'QueueMetricsAbsent',
+  ],
   'infra/observability/alerts/critical_journeys.yml': [
     'ParentPortalJourneyErrorBudgetBurn',
     'AuthLoginJourneyErrorBudgetBurn',
+    'AuthAuditWriteFailing',
   ],
+  'infra/observability/alerts/journeys.yml': [
+    'Login',
+    'Attendance',
+    'FeesPayment',
+    'ReportCards',
+  ].flatMap((j) => ['BurnRateFast', 'BurnRateSlow', 'LatencyHigh'].map((s) => `${j}Journey${s}`)),
 };
 
 async function loadYaml() {

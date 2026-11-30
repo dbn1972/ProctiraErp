@@ -10,10 +10,47 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 
 import { AppError } from '@proctira/common';
+import { isDeployedEnvironment } from '@proctira/common/node-env';
 import { PdfDocument, PdfFlow } from '@proctira/pdf-lite';
 
+/** Dev/test default only; deployed images cannot write here (PRC-M514). */
+export const DEV_TRANSCRIPT_ARTIFACT_DIR = '/opt/cursor/artifacts/sis-transcripts';
+
+/**
+ * PRC-M514: a deployed environment (isDeployedEnvironment) has no artifact
+ * default. The directory must be configured (a persistent volume); otherwise
+ * artifact writes and downloads fail closed with 503. The reply carries only
+ * the fixed message; the variable name stays on `detail` for logs.
+ */
+export function artifactStorageNotConfigured(envVar: string): AppError {
+  const error = new AppError(
+    'Artifact storage is not configured',
+    'ARTIFACT_STORAGE_NOT_CONFIGURED',
+    503,
+  );
+  return Object.assign(error, { detail: `set ${envVar} to a persistent directory` });
+}
+
+/** Configured artifact directory, or the dev default outside a deployed environment. */
+export function configuredArtifactRoot(envVar: string, devDefault: string): string {
+  const configured = process.env[envVar]?.trim();
+  if (configured) return configured;
+  if (isDeployedEnvironment(process.env['NODE_ENV'], process.env)) {
+    throw artifactStorageNotConfigured(envVar);
+  }
+  return devDefault;
+}
+
+/**
+ * PRC-M514: true only when `path` resolves strictly inside `root`. No `/tmp/`
+ * or substring allowance, and `..` segments cannot climb out.
+ */
+export function isPathUnderRoot(path: string, root: string): boolean {
+  return resolve(path).startsWith(resolve(root) + sep);
+}
+
 export function transcriptArtifactRoot(): string {
-  return process.env.SIS_TRANSCRIPT_DIR ?? '/opt/cursor/artifacts/sis-transcripts';
+  return configuredArtifactRoot('SIS_TRANSCRIPT_DIR', DEV_TRANSCRIPT_ARTIFACT_DIR);
 }
 
 const UUID_SEGMENT_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

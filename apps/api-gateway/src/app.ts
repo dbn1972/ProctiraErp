@@ -112,7 +112,7 @@ import {
 } from './institution-scope.js';
 import { verifySecretCandidates } from './jwt-secrets.js';
 import { loadGatewayKeycloakConfig } from './keycloak-config.js';
-import { redactedRequestSerializer } from './log-redaction.js';
+import { gatewayLoggerOptions } from './log-redaction.js';
 import { PARKED_GATEWAY_PREFIXES } from './mount-matrix.js';
 import {
   attachMutatingRouteAuthzTracker,
@@ -256,18 +256,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // construction prematurely. It is used later by registerDomainPlugins.
 
   const app = Fastify({
-    logger:
-      config.env !== 'test'
-        ? {
-            level: process.env['LOG_LEVEL'] || 'info',
-            // PRC-L344: never log capability tokens carried in query strings.
-            serializers: { req: redactedRequestSerializer },
-            transport:
-              config.env === 'development'
-                ? { target: 'pino-pretty', options: { colorize: true } }
-                : undefined,
-          }
-        : false,
+    // PRC-L344 query-token serializer + credential/PII redaction (log-redaction.ts).
+    logger: gatewayLoggerOptions(config.env),
     // W1-SEC-07: forwarding headers are ignored unless the socket peer matches
     // an explicit TRUSTED_PROXY_CIDRS entry. Never use blanket trustProxy=true.
     trustProxy:

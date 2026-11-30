@@ -1,0 +1,82 @@
+# promtool unit tests for alerts/latency.yml (prod-readiness Track 3).
+# Run: promtool test rules infra/observability/alerts/tests/*.yml
+# Thresholds: P95 > 500ms for 5m (warning), P99 > 2s for 10m (critical).
+rule_files:
+  - ../latency.yml
+evaluation_interval: 1m
+tests:
+  # Every request under 100ms: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="0.1"}'
+        values: '0+100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="0.5"}'
+        values: '0+100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ServiceP95LatencyHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ServiceP99LatencyHigh
+        exp_alerts: []
+  # 90% under 500ms, the rest under 1s: P95 = 750ms (fires), P99 = 950ms (does not).
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="0.5"}'
+        values: '0+90x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="1"}'
+        values: '0+100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceP95LatencyHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ServiceP95LatencyHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: engineering
+              slo: latency
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway P95 latency above 500ms'
+              description: |
+                Service api-gateway P95 latency is 750ms over
+                the last 5 minutes (SLO: < 500ms).
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceP95LatencyHigh.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+      - eval_time: 20m
+        alertname: ServiceP99LatencyHigh
+        exp_alerts: []
+  # Every request between 2.5s and 5s: P99 = 4.975s for 10m pages.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="2.5"}'
+        values: '0x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="5"}'
+        values: '0+100x30'
+      - series: 'http_request_duration_seconds_bucket{job="api-gateway",service="api-gateway",route="/api/v1/students",method="GET",status_code="200",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ServiceP99LatencyHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ServiceP99LatencyHigh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: engineering
+              slo: latency
+              service: api-gateway
+            exp_annotations:
+              summary: 'api-gateway P99 latency above 2s'
+              description: |
+                Service api-gateway P99 latency is 4.975s
+                over the last 5 minutes. Sustained tail latency, page on-call.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceP99LatencyHigh.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
