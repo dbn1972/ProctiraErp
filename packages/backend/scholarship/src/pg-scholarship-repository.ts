@@ -47,7 +47,10 @@ import type {
   ApproveApplicationCommand,
   ApproveApplicationOutcome,
 } from './scholarship-repository.js';
-import { APPROVABLE_APPLICATION_STATUSES } from './scholarship-repository.js';
+import {
+  APPROVABLE_APPLICATION_STATUSES,
+  ProgramCodeConflictError,
+} from './scholarship-repository.js';
 import { buildUtilizationReport, UTILIZATION_GROUP_EXPR } from './utilization-report.js';
 
 export type PgPoolLike = Pick<pg.Pool, 'query' | 'end'> & Partial<Pick<pg.Pool, 'connect'>>;
@@ -108,6 +111,18 @@ function resolveAmountCents(centsRaw: unknown, majorRaw: unknown): number {
   return pgNumericMajorToCents(majorRaw);
 }
 
+const PROGRAM_CODE_UNIQUE_INDEX = 'scholarship_programs_tenant_code_uidx';
+
+/** PRC-M482: a unique violation on the per-tenant code index (db/sql/333) is a typed conflict. */
+function rethrowProgramCodeConflict(error: unknown): never {
+  const pgError = error as { code?: string; constraint?: string; detail?: string };
+  if (pgError?.code === '23505' && pgError.constraint === PROGRAM_CODE_UNIQUE_INDEX) {
+    const code = /\(tenant_id, code\)=\([^,]+, ([^)]+)\)/.exec(pgError.detail ?? '')?.[1] ?? '';
+    throw new ProgramCodeConflictError(code);
+  }
+  throw error;
+}
+
 function mapProgram(row: Record<string, unknown>): ScholarshipProgramEntity {
   const amountPerRecipientCents = resolveAmountCents(
     row.amount_per_recipient_cents,
@@ -117,6 +132,7 @@ function mapProgram(row: Record<string, unknown>): ScholarshipProgramEntity {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     name: String(row.name),
+    code: row.code == null ? null : String(row.code),
     description: row.description == null ? null : String(row.description),
     applicationStartDate: dateOnly(row.application_start_date),
     applicationEndDate: dateOnly(row.application_end_date),
@@ -269,9 +285,10 @@ export class PgScholarshipRepository implements ScholarshipRepository {
         `INSERT INTO scholarship_programs (
            id, tenant_id, name, description, application_start_date, application_end_date,
            total_slots, used_slots, amount_per_recipient, amount_per_recipient_cents, currency,
-           disbursement_frequency, eligibility, status, academic_period_id, funding_source_id
+           disbursement_frequency, eligibility, status, academic_period_id, funding_source_id,
+           code
          ) VALUES (
-           $1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16
+           $1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17
          ) RETURNING *`,
         [
           data.id,
@@ -290,10 +307,11 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           data.status,
           data.academicPeriodId,
           data.fundingSourceId,
+          data.code ?? null,
         ],
       );
       return mapProgram(result.rows[0] as Record<string, unknown>);
-    });
+    }).catch(rethrowProgramCodeConflict);
   }
 
   async updateProgram(
@@ -316,7 +334,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
            application_end_date = $6::date, total_slots = $7, used_slots = $8,
            amount_per_recipient = $9, amount_per_recipient_cents = $10, currency = $11,
            disbursement_frequency = $12, eligibility = $13::jsonb, status = $14,
-           academic_period_id = $15, funding_source_id = $16, updated_at = now()
+           academic_period_id = $15, funding_source_id = $16, code = $17, updated_at = now()
          WHERE id = $1 AND tenant_id = $2
          RETURNING *`,
         [
@@ -336,11 +354,12 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           merged.status,
           merged.academicPeriodId,
           merged.fundingSourceId,
+          merged.code ?? null,
         ],
       );
       if (!result.rows[0]) return null;
       return mapProgram(result.rows[0] as Record<string, unknown>);
-    });
+    }).catch(rethrowProgramCodeConflict);
   }
 
   async findProgramById(id: string, tenantId: string): Promise<ScholarshipProgramEntity | null> {

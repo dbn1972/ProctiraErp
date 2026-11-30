@@ -51,6 +51,8 @@ export function EditProgramForm({ program }: EditProgramFormProps) {
         applicationStartDate,
         applicationEndDate,
         ...(description ? { description } : {}),
+        // PRC-M482: a legacy "Code:" line is moved into the code column on save.
+        ...(program.codeFromLegacyDescription ? { code: program.code } : {}),
         status: statusRaw as 'draft' | 'open' | 'closed' | 'archived',
       });
       if (result.status === 'error') {

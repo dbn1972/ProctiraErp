@@ -61,6 +61,12 @@ export interface ScholarshipProgram {
   id: string;
   name: string;
   code: string;
+  /**
+   * PRC-M482: true when `code` was read from a legacy "Code:" line in the
+   * description (no value in the code column yet); the next save writes it to
+   * the column.
+   */
+  codeFromLegacyDescription?: boolean;
   totalSlots: number;
   /** PRC-L268 (D1): award per recipient in integer minor units (paise for INR). */
   awardAmountCents: number;
@@ -127,6 +133,8 @@ export interface CreateScholarshipProgramInput {
 
 export interface UpdateScholarshipProgramInput {
   name?: string;
+  /** PRC-M482: programme code column (letters, digits, hyphens; stored upper-case). */
+  code?: string;
   description?: string;
   applicationStartDate?: string;
   applicationEndDate?: string;
@@ -180,10 +188,33 @@ function toRequestCents(major: number): number {
   return majorUnitsToCents(major);
 }
 
-function mapProgram(raw: Record<string, unknown>): ScholarshipProgram {
+/** PRC-M482: legacy rows kept the code as a "Code: X" line inside the description. */
+const LEGACY_CODE_LINE = /^[ \t]*Code:[ \t]*([A-Za-z0-9-]+)[ \t]*(?:\r?\n|$)/m;
+
+/**
+ * PRC-M482: splits a legacy "Code: X" line out of a description, so the code
+ * is shown once and an edit of the description cannot drop or duplicate it.
+ */
+export function splitLegacyProgramCode(description: string | null): {
+  code: string | null;
+  description: string | null;
+} {
+  if (!description) return { code: null, description };
+  const match = LEGACY_CODE_LINE.exec(description);
+  if (!match) return { code: null, description };
+  const rest = (
+    description.slice(0, match.index) + description.slice(match.index + match[0].length)
+  ).trim();
+  return { code: match[1]!.toUpperCase(), description: rest || null };
+}
+
+export function mapProgram(raw: Record<string, unknown>): ScholarshipProgram {
   const name = String(raw.name ?? '');
-  const description = (raw.description as string | null | undefined) ?? null;
-  const codeFromDescription = description?.match(/Code:\s*([A-Z0-9-]+)/i)?.[1];
+  const legacy = splitLegacyProgramCode((raw.description as string | null | undefined) ?? null);
+  const columnCode = typeof raw.code === 'string' && raw.code.trim() ? raw.code.trim() : null;
+  // The code column wins; a legacy line is still stripped from the description.
+  const description = legacy.description;
+  const codeFromDescription = columnCode ? undefined : (legacy.code ?? undefined);
   const awardAmountCents = gatewayMoneyCents(
     raw.awardAmountCents ?? raw.amountPerRecipientCents,
     raw.awardAmount ?? raw.amountPerRecipient,
@@ -192,7 +223,8 @@ function mapProgram(raw: Record<string, unknown>): ScholarshipProgram {
   return {
     id: String(raw.id ?? ''),
     name,
-    code: slugCode(name, String(raw.code ?? codeFromDescription ?? '')),
+    code: slugCode(name, columnCode ?? codeFromDescription ?? ''),
+    ...(codeFromDescription ? { codeFromLegacyDescription: true } : {}),
     totalSlots: Number(raw.totalSlots ?? 0),
     awardAmountCents,
     awardAmount: awardAmountCents / 100,
@@ -292,19 +324,16 @@ export async function getScholarshipProgram(id: string): Promise<ScholarshipProg
 export async function createScholarshipProgram(
   input: CreateScholarshipProgramInput,
 ): Promise<ScholarshipProgram> {
-  const description = [
-    input.code ? `Code: ${input.code}` : null,
-    input.description,
-    input.eligibilityNotes,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  // PRC-M482: the code goes to its own column, not into the description.
+  const description = [input.description, input.eligibilityNotes].filter(Boolean).join('\n');
+  const code = input.code?.trim().toUpperCase() || undefined;
 
   const awardCents = toRequestCents(input.awardAmount);
   const result = await gatewayFetch<Record<string, unknown>>('/scholarships/programs', {
     method: 'POST',
     json: {
       name: input.name,
+      code,
       description: description || undefined,
       applicationStartDate: input.applicationStartDate,
       applicationEndDate: input.applicationEndDate,
@@ -323,7 +352,7 @@ export async function createScholarshipProgram(
       message: result.error?.message ?? 'Failed to create scholarship program',
     });
   }
-  return mapProgram({ ...result.data, code: input.code ?? result.data['code'] });
+  return mapProgram(result.data);
 }
 
 export async function updateScholarshipProgram(
