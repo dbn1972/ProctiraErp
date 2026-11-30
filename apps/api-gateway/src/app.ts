@@ -121,6 +121,7 @@ import {
 } from './mutating-route-authz.js';
 import {
   AuditAvailabilityGate,
+  AuditRejectionBreaker,
   buildAuditValues,
   isAtomicMutationAuditPath,
   isAuditableMutationOutcome,
@@ -1347,14 +1348,25 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         'mutation audit retry exhausted (PRC-M014) — manual reconciliation required',
       ),
   );
+  // SEM-2: refused rows are counted on /metrics, and a burst of them re-closes
+  // the gate so a systematic row-shape regression fails closed.
+  const auditRejectionBreaker = new AuditRejectionBreaker();
+  const auditRejectedRows = app.hasDecorator('metrics')
+    ? app.metrics.counter({
+        name: 'mutation_audit_rejected_rows_total',
+        help: 'Post-hoc mutation audit rows refused by the audit store as invalid (not retried)',
+        labelNames: ['operation'] as const,
+      })
+    : undefined;
   app.addHook('preHandler', async (request, reply) => {
     if (!shouldAuditMutation(request.method, request.url)) return;
     const path = request.url.split('?')[0]!;
     if (isAtomicMutationAuditPath(path)) return;
     if (!shouldFailClosedOnMutationAuditFailure({ path })) return;
-    if (await auditGate.isAvailable()) return;
+    const rejecting = auditRejectionBreaker.tripped();
+    if (!rejecting && (await auditGate.isAvailable())) return;
     request.log.error(
-      { path, method: request.method },
+      { path, method: request.method, reason: rejecting ? 'audit-rows-rejected' : 'audit-down' },
       'audit unavailable; mutation refused before handler',
     );
     reply.header('retry-after', '5');
@@ -1417,6 +1429,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         { err: outcome.error, path, method: request.method, requestId: request.id },
         'mutation audit row rejected (UATENV-D40) — not retried, manual reconciliation required',
       );
+      auditRejectedRows?.inc({ operation });
+      if (auditRejectionBreaker.record()) {
+        request.log.error(
+          { path, method: request.method },
+          'mutation audit rejections over threshold (SEM-2) — refusing security-sensitive mutations',
+        );
+      }
       reply.header('x-audit-status', 'rejected');
       reply.header('x-audit-request-id', request.id);
       return payload;

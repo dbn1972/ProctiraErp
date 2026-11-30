@@ -233,6 +233,36 @@ export class AuditAvailabilityGate {
   }
 }
 
+/** Refused audit rows within {@link AUDIT_REJECTION_WINDOW_MS} that re-close the gate. */
+export const AUDIT_REJECTION_THRESHOLD = 5;
+export const AUDIT_REJECTION_WINDOW_MS = 60_000;
+/**
+ * SEM-2 (follow-up to UATENV-D40): one refused audit row must not fail
+ * unrelated writes, but a systematic row-shape regression would otherwise lose
+ * every sensitive audit row behind a 2xx. Once `threshold` refusals land within
+ * `windowMs`, `tripped()` is true and the preHandler fails closed again until
+ * the window drains. While tripped no sensitive write reaches the store, so at
+ * most `threshold` rows are lost per window.
+ */
+export class AuditRejectionBreaker {
+  private readonly hits: number[] = [];
+  constructor(
+    private readonly threshold = AUDIT_REJECTION_THRESHOLD,
+    private readonly windowMs = AUDIT_REJECTION_WINDOW_MS,
+    private readonly now: () => number = Date.now,
+  ) {}
+  /** Record one refused row; returns whether the breaker is now tripped. */
+  record(): boolean {
+    this.hits.push(this.now());
+    if (this.hits.length > this.threshold) this.hits.shift();
+    return this.tripped();
+  }
+  tripped(): boolean {
+    const since = this.now() - this.windowMs;
+    while (this.hits.length > 0 && this.hits[0]! <= since) this.hits.shift();
+    return this.hits.length >= this.threshold;
+  }
+}
 /**
  * PRC-M014: bounded in-process retry for an audit row whose write failed
  * *after* the mutation committed. The client keeps the true 2xx (no ambiguous
