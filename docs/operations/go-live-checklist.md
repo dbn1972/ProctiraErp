@@ -29,7 +29,13 @@ variable the production overlay requires (`${VAR:?}`) must be set: `POSTGRES_PAS
 `KEYCLOAK_DB_PASSWORD`, `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `JWT_SECRET`,
 `COOKIE_SECRET`, `CORS_ORIGINS`, `TRUSTED_PROXY_CIDRS`, `S3_ENDPOINT`, `S3_REGION`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `KEYCLOAK_ISSUER`, `KEYCLOAK_CLIENT_SECRET`,
-`KEYCLOAK_REDIRECT_URI`, `NEXT_PUBLIC_WEB_URL`, `GATEWAY_URL`.
+`KEYCLOAK_REDIRECT_URI`, `NEXT_PUBLIC_WEB_URL`, `GATEWAY_URL`, `KEYCLOAK_REALM_FILE`.
+
+`KEYCLOAK_REALM_FILE` is the realm Keycloak imports on first start: a copy of
+`infra/keycloak/proctira-realm.json` with its `users` removed (the export carries the
+`india-admin` development user and password), the `proctira-gateway` client `secret` set to
+`KEYCLOAK_CLIENT_SECRET`, and the production redirect URI and web origins. Keep it outside the
+repo with the env file (mode 0600, readable by the Keycloak container user, uid 1000).
 
 ```bash
 docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.production.yml \

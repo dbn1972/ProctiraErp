@@ -232,18 +232,22 @@ export function parseProductionOverlay(text) {
   if (doc.errors.length > 0) throw new Error(`invalid YAML: ${doc.errors[0].message}`);
   const compose = doc.toJS();
   const portTags = {};
+  const volumeTags = {};
   for (const name of Object.keys(compose?.services ?? {})) {
-    const node = doc.getIn(['services', name, 'ports'], true);
-    portTags[name] = node?.tag;
+    portTags[name] = doc.getIn(['services', name, 'ports'], true)?.tag;
+    volumeTags[name] = doc.getIn(['services', name, 'volumes'], true)?.tag;
   }
-  return { compose, portTags };
+  return { compose, portTags, volumeTags };
 }
+
+/** Repo realm export: development client secret and the `india-admin` user. */
+const DEV_REALM_FILE = 'infra/keycloak/proctira-realm.json';
 
 /**
  * PRC-M311 / PRC-M530: the single-node production overlay posture.
  * @param {{ base: any, overlay: any, portTags: Record<string, string|undefined> }} input
  */
-export function checkProductionOverlay({ base, overlay, portTags = {} }) {
+export function checkProductionOverlay({ base, overlay, portTags = {}, volumeTags = {} }) {
   const errors = [];
   const where = PRODUCTION_OVERLAY_REL;
   const svc = (name) => overlay?.services?.[name] ?? {};
@@ -262,6 +266,29 @@ export function checkProductionOverlay({ base, overlay, portTags = {} }) {
     if (!isRequiredVar(kc.environment?.[key])) {
       errors.push(`${where}: keycloak ${key} must be required via \${${key}:?...} (PRC-M530)`);
     }
+  }
+  // Production Keycloak imports an operator-rendered realm, never the repo
+  // export (it ships a development client secret and a user with a committed
+  // password). The base mounts that export, so the overlay must !override it.
+  const kcVolumes = (kc.volumes ?? []).map((v) =>
+    v !== null && typeof v === 'object' ? String(v.source ?? '') : String(v),
+  );
+  if (volumeTags.keycloak !== '!override') {
+    errors.push(
+      `${where}: keycloak must re-declare volumes with !override; a plain list merges the base mount of ${DEV_REALM_FILE} back in (PRC-M530)`,
+    );
+  }
+  if (kcVolumes.some((v) => v.includes(DEV_REALM_FILE))) {
+    errors.push(`${where}: keycloak must not import ${DEV_REALM_FILE} in production (PRC-M530)`);
+  }
+  if (
+    !kcVolumes.some((v) =>
+      /^\$\{KEYCLOAK_REALM_FILE:\?[^}]*\}:\/opt\/keycloak\/data\/import\//.test(v),
+    )
+  ) {
+    errors.push(
+      `${where}: keycloak realm import must come from \${KEYCLOAK_REALM_FILE:?...} (operator-rendered realm) (PRC-M530)`,
+    );
   }
   if (String(svc('kafka').environment?.KAFKA_AUTO_CREATE_TOPICS_ENABLE) !== 'false') {
     errors.push(`${where}: kafka KAFKA_AUTO_CREATE_TOPICS_ENABLE must be 'false' (PRC-M311)`);
@@ -346,10 +373,12 @@ function main(argv) {
     errors.push(`${PRODUCTION_OVERLAY_REL}: missing (PRC-M311 / PRC-M530 production overlay)`);
   } else {
     try {
-      const { compose: overlay, portTags } = parseProductionOverlay(
-        readFileSync(overlayPath, 'utf8'),
-      );
-      errors.push(...checkProductionOverlay({ base: compose, overlay, portTags }));
+      const {
+        compose: overlay,
+        portTags,
+        volumeTags,
+      } = parseProductionOverlay(readFileSync(overlayPath, 'utf8'));
+      errors.push(...checkProductionOverlay({ base: compose, overlay, portTags, volumeTags }));
     } catch (err) {
       errors.push(`${PRODUCTION_OVERLAY_REL}: ${err instanceof Error ? err.message : String(err)}`);
     }

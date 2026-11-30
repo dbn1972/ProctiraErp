@@ -12,7 +12,8 @@
 #   - providers: ALLOW_SANDBOX_PROVIDERS='0'; PROVIDER_MODE defaults to live
 #   - Keycloak runs `start` (production mode) on Postgres, with KEYCLOAK_ADMIN,
 #     KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_HOSTNAME and the gateway client secret
-#     required (${VAR:?}); no admin/admin or dev client-secret defaults
+#     required (${VAR:?}); no admin/admin or dev client-secret defaults; it
+#     imports KEYCLOAK_REALM_FILE (operator-rendered), never the repo export
 #   - Kafka: KAFKA_AUTO_CREATE_TOPICS_ENABLE='false' plus the one-shot
 #     kafka-topics-init service that creates the topics the code uses
 #   - datastores publish no host ports at all (reach them on the compose
@@ -120,6 +121,13 @@ services:
         condition: service_completed_successfully
     ports: !override
       - '127.0.0.1:${KEYCLOAK_PORT:-8080}:8080'
+    # The base mounts the repo realm export, which carries a development client
+    # secret and the `india-admin` user with a committed password. Production
+    # imports an operator-rendered realm instead (no users; the client secret
+    # equals KEYCLOAK_CLIENT_SECRET; see docs/operations/go-live-checklist.md).
+    volumes: !override
+      - '${KEYCLOAK_REALM_FILE:?Set KEYCLOAK_REALM_FILE (operator-rendered realm, no dev users or secrets)}:/opt/keycloak/data/import/proctira-realm.json:ro'
+      - keycloak-data:/opt/keycloak/data
     environment:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Set KEYCLOAK_ADMIN (no admin default)}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}

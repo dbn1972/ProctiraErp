@@ -214,9 +214,9 @@ const baseCompose = parse(readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8')
 const overlayText = readFileSync(join(ROOT, PRODUCTION_OVERLAY_REL), 'utf8');
 const overlayFresh = () => parseProductionOverlay(overlayText);
 const overlayErrors = (mutate = () => {}) => {
-  const { compose: overlay, portTags } = overlayFresh();
-  mutate(overlay, portTags);
-  return checkProductionOverlay({ base: baseCompose, overlay, portTags }).join('\n');
+  const { compose: overlay, portTags, volumeTags } = overlayFresh();
+  mutate(overlay, portTags, volumeTags);
+  return checkProductionOverlay({ base: baseCompose, overlay, portTags, volumeTags }).join('\n');
 };
 
 test('PRC-M311/M530: the on-disk production overlay passes', () => {
@@ -269,6 +269,21 @@ test('PRC-M311/M530: each production rule fails when its setting is removed', ()
       /must be pinned/,
     ],
     [(o) => (o.services['keycloak-db-init'].image = 'postgres'), /must be pinned/],
+    // Rehearsal R1: the overlay imported the repo realm export (dev client
+    // secret + india-admin with a committed password) into production Keycloak.
+    [(o, p, v) => delete v.keycloak, /keycloak must re-declare volumes with !override/],
+    [
+      (o) =>
+        (o.services.keycloak.volumes = [
+          './infra/keycloak/proctira-realm.json:/opt/keycloak/data/import/proctira-realm.json:ro',
+          'keycloak-data:/opt/keycloak/data',
+        ]),
+      /must not import infra\/keycloak\/proctira-realm\.json/,
+    ],
+    [
+      (o) => (o.services.keycloak.volumes = ['keycloak-data:/opt/keycloak/data']),
+      /realm import must come from \$\{KEYCLOAK_REALM_FILE/,
+    ],
   ];
   for (const [mutate, re] of cases) {
     assert.match(overlayErrors(mutate), re, String(mutate));
