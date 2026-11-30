@@ -36,6 +36,10 @@ function clashList(details: unknown): MeetingClash[] | undefined {
 const INACTIVE_MEETING_GATEWAY_MESSAGE = 'Cannot substitute an inactive or cancelled meeting';
 const INACTIVE_MEETING_ACTION_MESSAGE =
   'This meeting slot is inactive or cancelled, so it cannot take a substitute. Choose an active slot.';
+/** PRC-M101 refusal text from TimetableService.assertStaffAtInstitution (UATENV-D41). */
+const OTHER_INSTITUTION_GATEWAY_MESSAGE = 'Staff member is not assigned to this institution';
+const OTHER_INSTITUTION_ACTION_MESSAGE =
+  "This staff member has no active assignment at the meeting's institution, so they cannot substitute there. Choose staff from that institution.";
 
 function fail(
   error: unknown,
@@ -146,6 +150,14 @@ export async function createSubstitutionAction(input: {
       error.message === INACTIVE_MEETING_GATEWAY_MESSAGE
     ) {
       return fail(error, INACTIVE_MEETING_ACTION_MESSAGE);
+    }
+    // UATENV-D41: a stale or cross-institution pick gets named copy, not the generic text.
+    if (
+      error instanceof GatewayError &&
+      error.status === 400 &&
+      error.message === OTHER_INSTITUTION_GATEWAY_MESSAGE
+    ) {
+      return fail(error, OTHER_INSTITUTION_ACTION_MESSAGE);
     }
     return fail(error);
   }
