@@ -49,6 +49,14 @@ describeLive('PgOutboxStore enqueue with text-bound parameters, live (UATENV-D42
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // transactional_outbox_tenant_fk needs the tenant row; it is rolled back too.
+      await client.query(`SELECT set_config('app.platform_admin', '1', true)`);
+      await client.query(
+        `INSERT INTO tenants (id, name, slug) VALUES ($1, 'outbox-d42-probe', 'outbox-d42-probe')
+         ON CONFLICT (id) DO NOTHING`,
+        [TENANT],
+      );
+      await client.query(`SELECT set_config('app.platform_admin', '', true)`);
       await client.query(
         `SELECT set_config('app.tenant_id', $1, true), set_config('app.current_tenant_id', $1, true)`,
         [TENANT],
