@@ -2,11 +2,15 @@
  * Rate-limit and lockout phase of the t09 live suite. Runs LAST because it can
  * trip limits / lock the probing principal.
  *
- * With the gateway's rate limit lowered (suite serviceEnv
- * RATE_LIMIT_MAX_REQUESTS), a burst past the limit must start returning 429.
- * Rotating X-Forwarded-For must not reset the limit (the dev stack trusts no
- * proxy, so the socket IP is the key). Login lockout: repeated wrong-password
- * grants for a throwaway Keycloak user must be throttled/locked.
+ * The suite sets the gateway's RATE_LIMIT_MAX_REQUESTS (suite serviceEnv) high
+ * enough that the earlier phases are not throttled (they also wait out a 429
+ * and retry), and the burst here is sized from it: max + BURST_MARGIN
+ * requests, which must start returning 429. Rotating X-Forwarded-For must not
+ * reset the limit (the authenticated key is tenantId:sub). Login lockout:
+ * after repeated wrong-password grants for a Keycloak user, the correct
+ * password must be refused too; a status sequence alone cannot show a lockout,
+ * because Keycloak answers invalid_grant both for a wrong password and for a
+ * locked account.
  *
  * Case id `sec:rate:*`, `sec:lockout:*`.
  */
@@ -18,20 +22,41 @@ import {
 } from '../../foundation/index.js';
 import { readEnvFile } from '../../foundation/stack/secrets.js';
 
-import { TOKEN_PROBE_ROUTE, type AuthHeader, type SecurityHarness } from './harness.js';
+import { freshAuthHeader, TOKEN_PROBE_ROUTE, type SecurityHarness } from './harness.js';
 
-const BURST = 180;
+/** Requests past the configured max in one burst. */
+const BURST_MARGIN = 100;
+/** Largest configured max the burst is sized for (keeps the phase short). */
+const MAX_BURST_LIMIT = 2000;
+/** Wrong-password attempts before the correct one (above the UAT realm failureFactor 10). */
+export const LOCKOUT_ATTEMPTS = 12;
+const LOCKOUT_USER = 'uat-student';
 
 /**
- * Earlier phases take longer than a Keycloak access token's lifetime, so the
- * rate-limit phase mints a fresh token right before the burst — a stale token
- * would 401 at the auth layer before the rate limiter (a preHandler) ever runs,
- * which would look like "no limit" when the limiter was simply never reached.
+ * Lockout verdict: the correct password, sent after the wrong attempts, must
+ * be refused. A grant that succeeds means no lockout; a grant that could not
+ * be judged (no wrong attempt was refused by Keycloak) is inconclusive.
  */
-async function freshAuthHeader(h: SecurityHarness): Promise<AuthHeader> {
-  if (!h.keycloak) return h.adminHeader;
-  const grant = await keycloakPasswordGrant(h.ctx.state, 'uat-tenant-admin');
-  return { authorization: `Bearer ${grant.accessToken}`, 'x-tenant-id': h.tenantSId };
+export function lockoutVerdict(
+  wrongStatuses: readonly number[],
+  correctGrant: { ok: boolean; error?: string },
+): { ok: boolean | 'skip'; note: string } {
+  const refused = wrongStatuses.filter((s) => s === 400 || s === 401).length;
+  if (refused === 0) {
+    return {
+      ok: 'skip',
+      note: `no wrong-password attempt was refused by Keycloak (statuses ${wrongStatuses.join(',')})`,
+    };
+  }
+  return correctGrant.ok
+    ? {
+        ok: false,
+        note: `correct password accepted after ${wrongStatuses.length} wrong attempts (statuses ${wrongStatuses.join(',')}): no lockout`,
+      }
+    : {
+        ok: true,
+        note: `correct password refused after ${wrongStatuses.length} wrong attempts (${correctGrant.error ?? 'refused'})`,
+      };
 }
 
 export async function runRateLimit(
@@ -42,10 +67,11 @@ export async function runRateLimit(
   const configuredMax = Number(
     h.ctx.state.options.serviceEnv?.gateway?.['RATE_LIMIT_MAX_REQUESTS'] ?? '0',
   );
+  const BURST = configuredMax + BURST_MARGIN;
   const authHeader = await freshAuthHeader(h);
-  if (!configuredMax || configuredMax > BURST) {
+  if (!configuredMax || configuredMax > MAX_BURST_LIMIT) {
     recorder.record('sec:rate:burst', 'skip', {
-      reason: `rate limit not lowered for this run (max=${configuredMax || 'default'}); run the t09 suite with RATE_LIMIT_MAX_REQUESTS<=${BURST}`,
+      reason: `rate limit not set for this run (max=${configuredMax || 'default'}); run the t09 suite with RATE_LIMIT_MAX_REQUESTS<=${MAX_BURST_LIMIT}`,
     });
   } else {
     // Burst of identical requests: once past the limit the gateway must 429.
@@ -130,9 +156,9 @@ export async function runRateLimit(
   }
   const tokenUrl = keycloakJwksUrl(h.ctx.state).replace('/certs', '/token');
   const clientSecret = readEnvFile(h.ctx.state.envFile)['KEYCLOAK_CLIENT_SECRET'];
-  const username = `uat-student@proctira-aitest.test`;
+  const username = `${LOCKOUT_USER}@proctira-aitest.test`;
   const statuses: number[] = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < LOCKOUT_ATTEMPTS; i++) {
     const res = await fetch(tokenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -147,12 +173,28 @@ export async function runRateLimit(
     }).catch(() => undefined);
     statuses.push(res?.status ?? 0);
   }
-  // Brute-force protection shows up as the realm refusing even after the
-  // attempts stop; here we record whether every attempt was simply 401 (no
-  // lockout) or whether the realm changed behaviour. Lockout is realm config,
-  // so a uniform 401 is recorded as an observation, not a hard finding.
-  const allUnauthorized = statuses.every((s) => s === 401 || s === 400);
-  recorder.record('sec:lockout:brute-force', true, {
-    detail: `statuses=${statuses.join(',')}${allUnauthorized ? ' (realm brute-force detection may be disabled in the dev realm)' : ''}`,
-  });
+  // The correct password right after the wrong ones: a locked account refuses it.
+  const correct = await keycloakPasswordGrant(h.ctx.state, LOCKOUT_USER).then(
+    () => ({ ok: true }),
+    (e: Error) => ({ ok: false, error: e.message }),
+  );
+  const v = lockoutVerdict(statuses, correct);
+  if (v.ok === 'skip') {
+    recorder.record('sec:lockout:brute-force', 'skip', { reason: v.note });
+    return;
+  }
+  recorder.record('sec:lockout:brute-force', v.ok, { detail: v.note });
+  if (!v.ok) {
+    findings.add({
+      severity: 'medium',
+      category: 'security',
+      module: 'auth',
+      title: 'No login lockout after repeated wrong passwords',
+      evidence: `sec:lockout:brute-force -> ${v.note}`,
+      expected: `the correct password is refused after ${LOCKOUT_ATTEMPTS} wrong attempts (Keycloak brute-force detection)`,
+      actual: 'correct password accepted: brute-force protection is off in the realm',
+      patch: '',
+      prc_match: '',
+    });
+  }
 }

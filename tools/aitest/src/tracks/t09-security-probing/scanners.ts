@@ -14,14 +14,9 @@ import { pathToFileURL } from 'node:url';
 
 import { FindingsWriter, repoRootFromHere, ResultsRecorder } from '../../foundation/index.js';
 
-const GITLEAKS_IMAGE = 'zricethezav/gitleaks:v8.21.2';
+import { gitleaksVerdict, type GitleaksOutcome } from './gitleaks-verdict.js';
 
-interface GitleaksFinding {
-  RuleID?: string;
-  File?: string;
-  StartLine?: number;
-  Description?: string;
-}
+const GITLEAKS_IMAGE = 'zricethezav/gitleaks:v8.21.2';
 
 /**
  * Copy the files git would commit (tracked plus untracked, not ignored) into a
@@ -49,31 +44,39 @@ function snapshotTree(repoRoot: string, into: string): string | null {
   return null;
 }
 
-function runGitleaks(repoRoot: string): {
-  findings: GitleaksFinding[];
-  ran: boolean;
-  note: string;
-} {
+function runGitleaks(repoRoot: string): GitleaksOutcome {
   const work = mkdtempSync(join(tmpdir(), 'aitt09-gitleaks-src-'));
   try {
     const err = snapshotTree(repoRoot, work);
-    if (err) return { findings: [], ran: false, note: err };
+    if (err) return { findings: [], ran: true, failed: true, note: err };
     return runGitleaksOn(join(work, 'tree'));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-function runGitleaksOn(source: string): {
-  findings: GitleaksFinding[];
-  ran: boolean;
-  note: string;
-} {
+function runGitleaksOn(source: string): GitleaksOutcome {
   const reportDir = mkdtempSync(join(tmpdir(), 'aitt09-gitleaks-'));
+  try {
+    return gitleaksVerdict(...runGitleaksContainer(source, reportDir));
+  } finally {
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+}
+
+/** Runs the gitleaks container; returns its outcome and the report text (if any). */
+function runGitleaksContainer(
+  source: string,
+  reportDir: string,
+): [{ error?: string; status: number | null }, string | undefined] {
   const report = join(reportDir, 'report.json');
+  // Run as the calling user so the report is ours to read and remove.
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  const gid = typeof process.getgid === 'function' ? process.getgid() : undefined;
   const args = [
     'run',
     '--rm',
+    ...(uid !== undefined && gid !== undefined ? ['--user', `${uid}:${gid}`] : []),
     '-v',
     `${source}:/repo:ro`,
     '-v',
@@ -93,21 +96,8 @@ function runGitleaksOn(source: string): {
     args.push('--config', '/repo/.gitleaks.toml');
   }
   const res = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (res.error)
-    return { findings: [], ran: false, note: `docker unavailable: ${res.error.message}` };
-  if (!existsSync(report)) {
-    return { findings: [], ran: res.status === 0, note: `no report (exit ${String(res.status)})` };
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(report, 'utf8')) as GitleaksFinding[];
-    return {
-      findings: Array.isArray(parsed) ? parsed : [],
-      ran: true,
-      note: `exit ${String(res.status)}`,
-    };
-  } catch (e) {
-    return { findings: [], ran: true, note: `report parse error: ${(e as Error).message}` };
-  }
+  const text = existsSync(report) ? readFileSync(report, 'utf8') : undefined;
+  return [{ ...(res.error ? { error: res.error.message } : {}), status: res.status }, text];
 }
 
 interface AuditRecord {
@@ -188,6 +178,10 @@ async function main(): Promise<void> {
   const gl = runGitleaks(repoRoot);
   if (!gl.ran) {
     recorder.record('sec:scan:gitleaks', 'skip', { reason: gl.note });
+  } else if (gl.failed) {
+    recorder.record('sec:scan:gitleaks', false, {
+      detail: `scan gave no usable report: ${gl.note}`,
+    });
   } else {
     recorder.record('sec:scan:gitleaks', gl.findings.length === 0, {
       detail: `${gl.findings.length} potential secret(s) (${gl.note})`,

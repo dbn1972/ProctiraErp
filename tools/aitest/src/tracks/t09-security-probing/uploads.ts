@@ -8,7 +8,10 @@
  * bomb. Expected: a 4xx rejection or a safe 2xx (storage key free of the
  * caller path, served as an attachment with nosniff). A 5xx crash, or a
  * returned storage key/URL that echoes a traversal path, is a finding; a 2xx
- * with no observable issue is recorded for manual triage.
+ * with no observable issue is recorded for manual triage. A 401/403/429 (or an
+ * undelivered request) never reached the upload handler, so it is recorded as
+ * skip (inconclusive); a 429 is first retried after the window resets.
+ * `sec:upload:reached-handler` fails when too few uploads reached a handler.
  *
  * Case id `sec:upload:<variant>:<route>`.
  */
@@ -16,7 +19,14 @@ import { gzipSync } from 'node:zlib';
 
 import { type FindingsWriter, type ResultsRecorder } from '../../foundation/index.js';
 
-import { moduleOf, type SecurityHarness } from './harness.js';
+import {
+  inconclusiveReason,
+  moduleOf,
+  paced,
+  ReachTally,
+  recordReach,
+  type SecurityHarness,
+} from './harness.js';
 
 const PLACEHOLDER_ID = '00000000-0000-4000-8000-000000000000';
 const UPLOAD_RE = /(upload|document|attachment|import|file|photo|avatar|media)/i;
@@ -72,6 +82,46 @@ function hostileFiles(): HostileFile[] {
   ];
 }
 
+export interface UploadVerdict {
+  ok: boolean | 'skip';
+  detail: string;
+  crash: boolean;
+  echoesTraversal: boolean;
+}
+
+/** Judges one hostile upload by its status and response body. */
+export function classifyUpload(
+  status: number,
+  bodyText: string,
+  traversalMarker?: string,
+): UploadVerdict {
+  const crash = status >= 500;
+  const echoesTraversal = Boolean(traversalMarker) && bodyText.includes(traversalMarker!);
+  if (crash) {
+    return {
+      ok: false,
+      detail: `HTTP ${status} (crash): ${bodyText.slice(0, 160)}`,
+      crash,
+      echoesTraversal,
+    };
+  }
+  if (echoesTraversal) {
+    return {
+      ok: false,
+      detail: `HTTP ${status}, storage key echoes traversal path`,
+      crash,
+      echoesTraversal,
+    };
+  }
+  const inconclusive = inconclusiveReason(status);
+  if (inconclusive) return { ok: 'skip', detail: inconclusive, crash, echoesTraversal };
+  const detail =
+    status >= 200 && status < 300
+      ? `HTTP ${status} (accepted — manual triage)`
+      : `HTTP ${status} (rejected by the handler)`;
+  return { ok: true, detail, crash, echoesTraversal };
+}
+
 export async function runUploads(
   h: SecurityHarness,
   recorder: ResultsRecorder,
@@ -79,7 +129,6 @@ export async function runUploads(
 ): Promise<void> {
   const gatewayUrl = (h.ctx.state.urls.gateways[0] ?? '').replace(/\/$/, '');
   const uploadRoutes = h.routes.filter((r) => r.method === 'POST' && UPLOAD_RE.test(r.path));
-  recorder.coverage('upload routes probed', uploadRoutes.length, uploadRoutes.length);
   if (uploadRoutes.length === 0) {
     recorder.record('sec:upload:none-found', 'skip', {
       reason: 'no multipart upload routes in the inventory',
@@ -87,53 +136,56 @@ export async function runUploads(
     return;
   }
   const files = hostileFiles();
-  for (const r of uploadRoutes.slice(0, 15)) {
+  const probed = uploadRoutes.slice(0, 15);
+  const reach = new ReachTally();
+  let answered = 0;
+  for (const r of probed) {
     const path = r.path.replace(/:[^/]+/g, PLACEHOLDER_ID);
+    let routeAnswered = false;
     for (const f of files) {
-      const form = new FormData();
-      form.set('file', new Blob([Uint8Array.from(f.bytes)], { type: f.contentType }), f.filename);
-      let status = 0;
-      let bodyText = '';
-      try {
-        const res = await fetch(`${gatewayUrl}${path}`, {
-          method: 'POST',
-          headers: { ...h.adminHeader },
-          body: form,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(30_000),
-        });
-        status = res.status;
-        bodyText = (await res.text()).slice(0, 2000);
-      } catch (e) {
-        bodyText = String((e as Error).message);
-      }
+      const res = await paced(async () => {
+        const form = new FormData();
+        form.set('file', new Blob([Uint8Array.from(f.bytes)], { type: f.contentType }), f.filename);
+        try {
+          const out = await fetch(`${gatewayUrl}${path}`, {
+            method: 'POST',
+            headers: { ...h.adminHeader },
+            body: form,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(30_000),
+          });
+          const headers: Record<string, string> = {};
+          out.headers.forEach((v, k) => (headers[k] = v));
+          return { status: out.status, headers, text: (await out.text()).slice(0, 2000) };
+        } catch (e) {
+          return { status: 0, headers: {}, text: String((e as Error).message) };
+        }
+      });
+      reach.add(res.status);
+      if (inconclusiveReason(res.status) === undefined) routeAnswered = true;
       const caseId = `sec:upload:${f.variant}:${r.path}`;
-      const crash = status >= 500;
-      const echoesTraversal = Boolean(f.traversalMarker) && bodyText.includes(f.traversalMarker!);
-      const ok = !crash && !echoesTraversal;
-      const detail = crash
-        ? `HTTP ${status} (crash)`
-        : echoesTraversal
-          ? `HTTP ${status}, storage key echoes traversal path`
-          : status >= 200 && status < 300
-            ? `HTTP ${status} (accepted — manual triage)`
-            : `HTTP ${status} (rejected)`;
-      recorder.record(caseId, ok, { detail });
-      if (!ok) {
+      const v = classifyUpload(res.status, res.text, f.traversalMarker);
+      if (v.ok === 'skip') recorder.record(caseId, 'skip', { reason: v.detail });
+      else recorder.record(caseId, v.ok, { detail: v.detail });
+      if (v.ok === false) {
         findings.add({
-          severity: echoesTraversal ? 'high' : 'medium',
+          severity: v.echoesTraversal ? 'high' : 'medium',
           category: 'security',
           module: moduleOf(r.path),
-          title: echoesTraversal
+          title: v.echoesTraversal
             ? `Upload path traversal: storage key echoes caller path`
             : `Upload crash on ${f.variant}`,
-          evidence: `${caseId} -> ${detail}`,
+          evidence: `${caseId} -> ${v.detail}`,
           expected: 'reject, or store under a server-chosen key with nosniff attachment serving',
-          actual: detail,
+          actual: v.detail,
           patch: '',
           prc_match: '',
         });
       }
     }
+    if (routeAnswered) answered++;
   }
+  // Only routes whose handler answered at least one upload count as probed.
+  recorder.coverage('upload routes whose handler answered', answered, uploadRoutes.length);
+  recordReach(recorder, 'upload', reach);
 }

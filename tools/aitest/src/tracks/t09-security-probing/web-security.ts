@@ -63,18 +63,26 @@ export async function runWebSecurity(
   const production = h.ctx.state.options.nodeEnv === 'production';
 
   // 1. Security headers on a real authenticated gateway API response.
+  // Judged on a 200 handler response only: an auth-layer error response would
+  // not show the headers the gateway sends with real data.
   const g = await h.api.base.request('GET', '/api/v1/notifications/preferences', {
     headers: h.adminHeader,
   });
-  recordViolations(
-    recorder,
-    findings,
-    'sec:hdr:gateway:/api/v1/notifications/preferences',
-    'gateway',
-    'Gateway security header',
-    'OWASP baseline response headers (nosniff, no X-Powered-By, HSTS in production)',
-    checkSecurityHeaders(g.headers, { surface: 'gateway', production }),
-  );
+  if (g.status !== 200) {
+    recorder.record('sec:hdr:gateway:/api/v1/notifications/preferences', 'skip', {
+      reason: `expected a 200 data response to judge headers on, got HTTP ${g.status}`,
+    });
+  } else {
+    recordViolations(
+      recorder,
+      findings,
+      'sec:hdr:gateway:/api/v1/notifications/preferences',
+      'gateway',
+      'Gateway security header',
+      'OWASP baseline response headers (nosniff, no X-Powered-By, HSTS in production)',
+      checkSecurityHeaders(g.headers, { surface: 'gateway', production }),
+    );
+  }
 
   // 2. Security headers on a web HTML document.
   let webUrl: string | undefined;
@@ -165,7 +173,7 @@ export async function runWebSecurity(
   if (!production) {
     recorder.record('sec:hdr:production-only', 'skip', {
       reason:
-        'HSTS / Secure cookie / /docs-hidden require nodeEnv=production (t09-security-production suite)',
+        'HSTS / Secure cookie / /docs-hidden need a stack started with nodeEnv=production; no production-mode t09 suite is configured yet',
     });
   } else {
     const docs = await h.api.base.request('GET', '/docs/json', {});

@@ -13,7 +13,7 @@
     "timeoutMinutes": 150,
     "stack": {
       "serviceEnv": {
-        "gateway": { "RATE_LIMIT_MAX_REQUESTS": "100" }
+        "gateway": { "RATE_LIMIT_MAX_REQUESTS": "1000" }
       }
     }
   },

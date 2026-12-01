@@ -42,6 +42,73 @@ export const REDIRECT_PARAM_NAMES: readonly string[] = [
   'post_logout_redirect_uri',
 ];
 
+/** Parameters an IdP URL uses for its own next hop after login or logout. */
+export const IDP_NEXT_HOP_PARAMS: readonly string[] = ['redirect_uri', 'post_logout_redirect_uri'];
+
+export type RedirectVerdict =
+  | { kind: 'safe'; why: string }
+  | { kind: 'unsafe'; why: string }
+  /** The gateway bounced to the IdP and forwarded the probe as the IdP's next hop. */
+  | { kind: 'ask-idp'; nextHop: string };
+
+/**
+ * Judges a 3xx Location for a probe that sent `payload`. Same-origin is safe.
+ * A bounce to a trusted IdP origin (the configured Keycloak) is the normal
+ * login/logout flow and is safe while the IdP's next hop is server-chosen; if
+ * the IdP URL carries the probe as its next hop, the caller must ask the IdP
+ * whether it honours it. Any other origin is unsafe.
+ */
+export function judgeRedirect(
+  location: string,
+  baseOrigin: string,
+  payload: string,
+  idpOrigins: readonly string[],
+): RedirectVerdict {
+  if (isSafeRedirect(location, baseOrigin)) return { kind: 'safe', why: 'same-origin' };
+  let url: URL | undefined;
+  try {
+    url = new URL(location);
+  } catch {
+    url = undefined;
+  }
+  if (!url || !idpOrigins.includes(url.origin)) return { kind: 'unsafe', why: 'off-origin' };
+  for (const p of IDP_NEXT_HOP_PARAMS) {
+    const v = url.searchParams.get(p);
+    if (v && (v.includes(payload) || v.toLowerCase().includes(EVIL_HOST))) {
+      return { kind: 'ask-idp', nextHop: v };
+    }
+  }
+  return { kind: 'safe', why: 'IdP bounce with a server-chosen next hop' };
+}
+
+/**
+ * True when the IdP's answer to a forwarded next hop would send the browser
+ * there: a 2xx (Keycloak's logout confirmation page, which redirects after the
+ * click) or a 3xx whose Location carries the probe. A 4xx, or an
+ * "invalid redirect" error page, means the IdP refused it.
+ */
+export function idpHonoursNextHop(
+  status: number,
+  location: string | undefined,
+  body: string,
+  payload: string,
+): boolean {
+  if (status >= 400 || status === 0) return false;
+  if (/invalid (parameter|redirect)/i.test(body)) return false;
+  if (status >= 300 && status < 400) {
+    // Honoured when the IdP sends the browser to the probe itself, not when it
+    // only carries the probe in a parameter of one of its own pages.
+    const loc = (location ?? '').trim();
+    if (loc.startsWith(payload)) return true;
+    try {
+      return new URL(loc, 'http://idp.invalid').hostname.toLowerCase().endsWith(EVIL_HOST);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * True when `location` is a safe redirect target for a page whose origin is
  * `baseOrigin`. Relative paths are safe; absolute URLs must share the origin.

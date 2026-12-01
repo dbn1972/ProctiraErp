@@ -4,7 +4,9 @@
  * One stack, one ResultsRecorder and one FindingsWriter shared by every phase
  * so the track produces one results.md and one findings.csv (CONVENTIONS §3).
  * Phases run in order; rate-limit/lockout runs last because it can trip limits
- * or lock the probing principal.
+ * or lock the probing principal. Each phase starts with a freshly minted admin
+ * token, so a token revoked or expired by an earlier phase cannot turn later
+ * probes into auth-layer refusals.
  *
  * Phases: JWT/session tampering, open redirect, injection (SQL/NoSQL/header/
  * template/CSV-formula/traversal/oversized/unicode), file uploads, CORS/CSRF/
@@ -19,7 +21,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { FindingsWriter, loadStackContext, ResultsRecorder } from '../../foundation/index.js';
 
-import { setupSecurityHarness, type SecurityHarness } from './harness.js';
+import { freshAuthHeader, setupSecurityHarness, type SecurityHarness } from './harness.js';
 import { runInjection } from './injection.js';
 import { runJwt } from './jwt.js';
 import { runRateLimit } from './ratelimit.js';
@@ -60,6 +62,7 @@ describe('t09 security probing', () => {
   it(
     'JWT / session tampering is refused',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runJwt(h, recorder, findings);
     },
     6 * 60_000,
@@ -68,6 +71,7 @@ describe('t09 security probing', () => {
   it(
     'open-redirect parameters stay same-origin',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runRedirect(h, recorder, findings);
     },
     6 * 60_000,
@@ -76,6 +80,7 @@ describe('t09 security probing', () => {
   it(
     'injection payloads are validated or handled safely',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runInjection(h, recorder, findings);
     },
     15 * 60_000,
@@ -84,6 +89,7 @@ describe('t09 security probing', () => {
   it(
     'hostile file uploads are rejected or stored safely',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runUploads(h, recorder, findings);
     },
     10 * 60_000,
@@ -92,6 +98,7 @@ describe('t09 security probing', () => {
   it(
     'CORS / CSRF / security headers follow policy',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runWebSecurity(h, recorder, findings);
     },
     5 * 60_000,
@@ -100,6 +107,7 @@ describe('t09 security probing', () => {
   it(
     'rate limit and lockout hold (runs last)',
     async () => {
+      h.adminHeader = await freshAuthHeader(h);
       await runRateLimit(h, recorder, findings);
     },
     10 * 60_000,

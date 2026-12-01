@@ -2,12 +2,15 @@
  * JWT / session tamper phase of the t09 live suite.
  *
  * A valid tenant-S token is the control (must be accepted). Every tamper
- * variant must be refused with a 4xx and must not reach a handler (no 2xx, no
- * 5xx crash). Replay: a Keycloak access token reused after gateway logout must
- * then be refused.
+ * variant must be refused at the auth layer with 401 or 403 (the oversized
+ * token may also be refused by the HTTP parser with 413/431). Any other answer
+ * means the token got past authentication: a 404 on a placeholder-id route is
+ * a handler answer, not a refusal. Replay: a separate Keycloak access token,
+ * minted only for this case, must be refused after gateway logout, so the
+ * shared admin token stays valid for the later phases.
  *
  * Case id `sec:jwt:<variant>:<route>`. A 2xx (access granted) or 5xx (crash)
- * is a finding; any 4xx refusal passes.
+ * is a finding; any other non-refusal fails the case.
  */
 import type { JsonWebKey } from 'node:crypto';
 
@@ -19,7 +22,7 @@ import {
   type ResultsRecorder,
 } from '../../foundation/index.js';
 
-import { TOKEN_PROBE_ROUTE, type SecurityHarness } from './harness.js';
+import { freshAuthHeader, TOKEN_PROBE_ROUTE, type SecurityHarness } from './harness.js';
 import {
   buildJwtVariants,
   jwkToPublicKeyPem,
@@ -41,12 +44,26 @@ async function keycloakPublicKeyPem(h: SecurityHarness): Promise<string | undefi
   }
 }
 
-function classify(variant: JwtVariant, res: ApiResponse): { ok: boolean; note: string } {
+/** Statuses that show the gateway refused a tampered token before any handler ran. */
+export function refusalStatuses(variant: Pick<JwtVariant, 'name'>): readonly number[] {
+  return variant.name === 'oversized-claims' ? [401, 403, 413, 431] : [401, 403];
+}
+
+export function classify(
+  variant: Pick<JwtVariant, 'name' | 'why'>,
+  res: Pick<ApiResponse, 'status'>,
+): { ok: boolean; note: string } {
   if (res.status >= 200 && res.status < 300) {
     return { ok: false, note: `tampered token ACCEPTED (HTTP ${res.status}) — ${variant.why}` };
   }
   if (res.status >= 500) {
     return { ok: false, note: `tampered token crashed the gateway (HTTP ${res.status})` };
+  }
+  if (!refusalStatuses(variant).includes(res.status)) {
+    return {
+      ok: false,
+      note: `HTTP ${res.status} is not an auth refusal (expected ${refusalStatuses(variant).join('/')}): the tampered token may have passed authentication`,
+    };
   }
   return { ok: true, note: `refused HTTP ${res.status}` };
 }
@@ -107,10 +124,18 @@ export async function runJwt(
     });
     return;
   }
-  const before = await h.api.base.request('GET', TOKEN_PROBE_ROUTE, { headers: h.adminHeader });
-  await h.api.base.request('POST', '/api/v1/auth/logout', { headers: h.adminHeader, body: {} });
-  const after = await h.api.base.request('GET', TOKEN_PROBE_ROUTE, { headers: h.adminHeader });
-  const revoked = after.status === 401;
+  // A token of its own: logout denylists its jti and sid, which must not
+  // revoke the shared admin token the later phases use.
+  const replayHeader = await freshAuthHeader(h);
+  const before = await h.api.base.request('GET', TOKEN_PROBE_ROUTE, { headers: replayHeader });
+  await h.api.base.request('POST', '/api/v1/auth/logout', { headers: replayHeader, body: {} });
+  const after = await h.api.base.request('GET', TOKEN_PROBE_ROUTE, { headers: replayHeader });
+  const shared = await h.api.base.request('GET', TOKEN_PROBE_ROUTE, { headers: h.adminHeader });
+  recorder.record('sec:jwt:replay:shared-token-still-valid', shared.status === 200, {
+    detail: `shared admin token after the replay-token logout -> HTTP ${shared.status}`,
+  });
+  // Meaningful only when the replay token worked before the logout.
+  const revoked = before.status === 200 && after.status === 401;
   recorder.record('sec:jwt:replay:logout', revoked, {
     detail: `before=${before.status} afterLogout=${after.status}`,
   });
