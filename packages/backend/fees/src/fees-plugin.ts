@@ -706,7 +706,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: fee-plan catalogue is a staff surface — deny self-scope callers.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const plans = await feesService.listFeePlans(tenantId);
       return reply.status(200).send({ data: plans.map(formatPlan) });
     });
@@ -728,7 +728,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const plan = await feesService.createFeePlan(tenantId, getActorId(request), result.data);
           return reply.status(201).send(formatPlan(plan));
@@ -743,7 +743,7 @@ export const feesPlugin = fp(
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: scope is derived from the caller's role, not a ?scope query param.
       const readScope = resolveFeesReadScope(request, reply);
-      if (!readScope) return;
+      if (!readScope) return reply;
       const institutionId =
         typeof (request.query as { institutionId?: string }).institutionId === 'string'
           ? (request.query as { institutionId?: string }).institutionId
@@ -807,7 +807,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const invoice = await feesService.createInvoice(
             tenantId,
@@ -838,7 +838,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'invoice.void')) return;
+        if (!requireFeesAction(request, reply, 'invoice.void')) return reply;
         const bodyResult = validate(VoidInvoiceSchema, request.body ?? {});
         if (!bodyResult.success || bodyResult.data.reason.trim() === '') {
           return reply.status(400).send({
@@ -887,7 +887,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'payment.record')) return;
+        if (!requireFeesAction(request, reply, 'payment.record')) return reply;
         // PRC-M511: parent/guardian self-pay callers may only pay invoices of their own linked
         // students, the payer identity is taken from the JWT (client payerUserId is ignored), and
         // staff-only tender types (cash) are rejected on this self-service path.
@@ -956,7 +956,7 @@ export const feesPlugin = fp(
       // PRC-C005: the tenant-wide payments list is a staff surface. A guardian's own payment
       // history is served by the parent-portal self routes, not this endpoint — so a parent
       // (even with ?scope=parent) is denied here.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const page = parseFeesPage(request.query);
       if (!page) return invalidFeesPage(reply);
       const payments = await feesService.listPaymentsPage(tenantId, page);
@@ -982,7 +982,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'payment.record')) return;
+        if (!requireFeesAction(request, reply, 'payment.record')) return reply;
         // PRC-M511: same self-pay constraints as /invoices/:id/pay.
         const actorId = getActorId(request);
         if (isSelfPayCaller(request)) {
@@ -1041,7 +1041,7 @@ export const feesPlugin = fp(
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: role-derived scope, not the ?scope query param.
       const readScope = resolveFeesReadScope(request, reply);
-      if (!readScope) return;
+      if (!readScope) return reply;
       if (readScope === 'self') {
         if (!parentBinding) return reply.status(403).send(forbiddenSelfScope());
         const studentIds = await parentBinding.listLinkedStudentIds(tenantId, getActorId(request));
@@ -1088,7 +1088,7 @@ export const feesPlugin = fp(
         if (!tenantId) return tenantRequired(reply);
         // PRC-C005: role-derived scope with per-receipt ownership for self-scope callers.
         const readScope = resolveFeesReadScope(request, reply);
-        if (!readScope) return;
+        if (!readScope) return reply;
         try {
           const receipt = await feesService.getReceipt(tenantId, paramsResult.data.id);
           if (readScope === 'self') {
@@ -1134,7 +1134,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesStaffRead(request, reply)) return;
+        if (!requireFeesStaffRead(request, reply)) return reply;
         try {
           const rows = await feesService.listRefundablePayments(tenantId, paramsResult.data.id);
           return reply.status(200).send({
@@ -1165,7 +1165,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesStaffRead(request, reply)) return;
+        if (!requireFeesStaffRead(request, reply)) return reply;
         try {
           const entries = await feesService.getInvoiceLedger(tenantId, paramsResult.data.id);
           return reply.status(200).send({
@@ -1185,7 +1185,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: tenant-wide ledger — staff only.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const balance = await feesService.getTrialBalance(tenantId);
       return reply.status(200).send({
         ...balance,
@@ -1197,7 +1197,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: fee-structure catalogue is a staff surface.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const asOf =
         typeof (request.query as { asOf?: unknown })?.asOf === 'string'
           ? (request.query as { asOf: string }).asOf
@@ -1229,7 +1229,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const structure = await feesService.createFeeStructure(
             tenantId,
@@ -1277,7 +1277,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const structure = await feesService.supersedeFeeStructure(
             tenantId,
@@ -1322,7 +1322,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const instalments = await feesService.generateInstalmentSchedule(
             tenantId,
@@ -1361,7 +1361,7 @@ export const feesPlugin = fp(
         // PRC-C005: instalment schedules are structure-level (not per-student PII); allow either
         // staff or self-scope callers (parent UI reads plan instalments), but require a fees read
         // permission via role — not a query param.
-        if (!resolveFeesReadScope(request, reply)) return;
+        if (!resolveFeesReadScope(request, reply)) return reply;
         try {
           const instalments = await feesService.listInstalments(tenantId, paramsResult.data.id);
           return reply.status(200).send({
@@ -1402,7 +1402,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const result = await feesService.bulkInvoiceClass(tenantId, getActorId(request), {
             ...bodyResult.data,
@@ -1446,7 +1446,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         try {
           const preview = await feesService.previewBulkInvoice(tenantId, {
             ...bodyResult.data,
@@ -1475,7 +1475,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'concession.apply')) return;
+        if (!requireFeesAction(request, reply, 'concession.apply')) return reply;
         try {
           const applied = await feesService.applyConcession(
             tenantId,
@@ -1513,7 +1513,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'concession.approve')) return;
+        if (!requireFeesAction(request, reply, 'concession.approve')) return reply;
         try {
           const applied = await feesService.approveConcession(
             tenantId,
@@ -1552,7 +1552,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'concession.approve')) return;
+        if (!requireFeesAction(request, reply, 'concession.approve')) return reply;
         try {
           const rejected = await feesService.rejectConcession(
             tenantId,
@@ -1600,7 +1600,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'refund.record')) return;
+        if (!requireFeesAction(request, reply, 'refund.record')) return reply;
         try {
           const refund = await feesService.recordRefund(
             tenantId,
@@ -1650,7 +1650,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'credit_note.issue')) return;
+        if (!requireFeesAction(request, reply, 'credit_note.issue')) return reply;
         try {
           const result = await feesService.issueCreditNote(
             tenantId,
@@ -1704,7 +1704,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'write_off.record')) return;
+        if (!requireFeesAction(request, reply, 'write_off.record')) return reply;
         try {
           const result = await feesService.writeOffInvoice(
             tenantId,
@@ -1733,7 +1733,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: tenant-wide dues report — staff only.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const asOfRaw = (request.query as { asOf?: string }).asOf;
       if (asOfRaw !== undefined && !isValidIsoDate(asOfRaw)) {
         return validationFailed(reply, undefined, 'asOf must be an ISO-8601 date');
@@ -1774,7 +1774,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'reconciliation.import')) return;
+        if (!requireFeesAction(request, reply, 'reconciliation.import')) return reply;
         try {
           const imported = await feesService.importReconciliationCsv(
             tenantId,
@@ -1804,7 +1804,7 @@ export const feesPlugin = fp(
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
         // PRC-C005: reconciliation is a finance-ops surface — staff only.
-        if (!requireFeesStaffRead(request, reply)) return;
+        if (!requireFeesStaffRead(request, reply)) return reply;
         const batches = await feesService.listReconciliationBatches(tenantId);
         return reply.status(200).send({ data: batches.map(formatReconBatch) });
       },
@@ -1828,7 +1828,7 @@ export const feesPlugin = fp(
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
         // PRC-C005: reconciliation rows — staff only.
-        if (!requireFeesStaffRead(request, reply)) return;
+        if (!requireFeesStaffRead(request, reply)) return reply;
         const rows = await feesService.listReconciliationRows(tenantId, paramsResult.data.id);
         return reply.status(200).send({ data: rows.map(formatReconRow) });
       },
@@ -1863,7 +1863,7 @@ export const feesPlugin = fp(
         }
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'reconciliation.import')) return;
+        if (!requireFeesAction(request, reply, 'reconciliation.import')) return reply;
         try {
           const updated = await feesService.resolveReconciliationException(
             tenantId,
@@ -1890,7 +1890,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: tenant-wide overdue list — staff only.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const asOfRaw = (request.query as { asOf?: string }).asOf;
       if (asOfRaw !== undefined && !isValidIsoDate(asOfRaw)) {
         return validationFailed(reply, undefined, 'asOf must be an ISO-8601 date');
@@ -1906,7 +1906,7 @@ export const feesPlugin = fp(
         // PRC-C005: reminder suppressions are a staff surface.
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesStaffRead(request, reply)) return;
+        if (!requireFeesStaffRead(request, reply)) return reply;
         const data = await feesService.listReminderSuppressions(tenantId);
         return reply.status(200).send({
           data: data.map((row) => ({
@@ -1927,7 +1927,7 @@ export const feesPlugin = fp(
       ) {
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'reminder.manage')) return;
+        if (!requireFeesAction(request, reply, 'reminder.manage')) return reply;
         const parsed = validate(AddSuppressionSchema, request.body);
         if (!parsed.success) return validationFailed(reply, parsed.errors);
         const body = parsed.data;
@@ -1955,7 +1955,7 @@ export const feesPlugin = fp(
       ) {
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'reminder.manage')) return;
+        if (!requireFeesAction(request, reply, 'reminder.manage')) return reply;
         const params = validate(IdParamsSchema, request.params);
         if (!params.success) return validationFailed(reply, params.errors);
         try {
@@ -1971,7 +1971,7 @@ export const feesPlugin = fp(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       // PRC-C005: reminder audit trail — staff only.
-      if (!requireFeesStaffRead(request, reply)) return;
+      if (!requireFeesStaffRead(request, reply)) return reply;
       const data = await feesService.listReminderSendAudits(tenantId);
       return reply.status(200).send({
         data: data.map((row) => ({
@@ -1997,7 +1997,7 @@ export const feesPlugin = fp(
       ) {
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'reminder.manage')) return;
+        if (!requireFeesAction(request, reply, 'reminder.manage')) return reply;
         const parsed = validate(SendRemindersSchema, request.body);
         if (!parsed.success) return validationFailed(reply, parsed.errors);
         const body = parsed.data;
@@ -2023,7 +2023,7 @@ export const feesPlugin = fp(
       ) {
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'concession.approve')) return;
+        if (!requireFeesAction(request, reply, 'concession.approve')) return reply;
         if (!scholarshipDisbursements) return scholarshipLookupUnavailable(reply);
         const data = await feesService.listNettableScholarshipDisbursements(
           tenantId,
@@ -2051,8 +2051,8 @@ export const feesPlugin = fp(
         if (!tenantId) return tenantRequired(reply);
         // Netting writes the fee ledger (fees.write, #503) and auto-approves a concession, so it
         // also needs concession.approve (PRC-H020). Both checks are required.
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
-        if (!requireFeesAction(request, reply, 'concession.approve')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
+        if (!requireFeesAction(request, reply, 'concession.approve')) return reply;
         // PRC-L105: schema-validate ids/amount; amountCents is optional because PRC-H020 derives
         // it from the verified disbursement (a mismatching amount is rejected).
         const parsed = validate(ScholarshipNetSchema, request.body);
@@ -2089,7 +2089,7 @@ export const feesPlugin = fp(
       ) {
         const tenantId = getTenantId(request);
         if (!tenantId) return tenantRequired(reply);
-        if (!requireFeesAction(request, reply, 'fees.write')) return;
+        if (!requireFeesAction(request, reply, 'fees.write')) return reply;
         const parsed = validate(ClonePeriodSchema, request.body);
         if (!parsed.success) return validationFailed(reply, parsed.errors);
         const body = parsed.data;
