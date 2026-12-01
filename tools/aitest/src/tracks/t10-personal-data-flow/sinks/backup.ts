@@ -24,6 +24,7 @@ import { join } from 'node:path';
 
 import { run, type StackContext } from '../../../foundation/index.js';
 import { findCanaries, type Canary } from '../canary.js';
+import { stripComments } from '../lifecycle.js';
 
 export interface BackupModeResult {
   mode: 'refuse-plaintext' | 'plaintext-allowed' | 'encrypted';
@@ -205,34 +206,36 @@ export async function runBackupSink(
   return results;
 }
 
+/** The restore scripts whose code must re-apply erasures (docs alone do not count). */
+export const RESTORE_SCRIPTS = ['tools/scripts/pg-restore.sh', 'tools/scripts/restore-drill.sh'];
+
+/**
+ * True when restore-script code (comments removed) re-applies erasures: it
+ * reads privacy_erasure_requests in SQL, or runs a re-apply/replay-erasure
+ * command. A runbook sentence or a comment cannot satisfy it.
+ */
+export function scriptReappliesErasure(text: string, file: string): boolean {
+  return /\bFROM\s+"?privacy_erasure_requests\b|(?:re-?apply|replay)[-_]erasures?\b/i.test(
+    stripComments(text, file),
+  );
+}
+
 /**
  * Restore path vs erasure: a backup taken before an erasure brings the erased
  * subject back on restore unless the restore procedure re-applies completed
- * erasures. Returns the restore files that mention re-applying erasures.
+ * erasures. Returns the restore scripts whose code does so.
  */
 export function restoreReappliesErasure(repoRoot: string): {
   checked: string[];
   mentions: string[];
 } {
-  const files = [
-    'tools/scripts/pg-restore.sh',
-    'tools/scripts/restore-drill.sh',
-    'docs/BACKUP_RESTORE.md',
-  ];
   const mentions: string[] = [];
   const checked: string[] = [];
-  for (const f of files) {
+  for (const f of RESTORE_SCRIPTS) {
     const p = join(repoRoot, f);
     if (!existsSync(p)) continue;
     checked.push(f);
-    const text = readFileSync(p, 'utf8');
-    if (
-      /privacy_erasure_requests|re-?appl\w* (completed )?erasure|erasure (replay|re-?apply)|anonymi[sz]\w* after restore/i.test(
-        text,
-      )
-    ) {
-      mentions.push(f);
-    }
+    if (scriptReappliesErasure(readFileSync(p, 'utf8'), f)) mentions.push(f);
   }
   return { checked, mentions };
 }

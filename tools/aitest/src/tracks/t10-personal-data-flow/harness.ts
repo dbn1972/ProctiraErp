@@ -575,7 +575,15 @@ export async function busPhase(h: T10Harness): Promise<void> {
   }
   const kafka = await scanKafka(h.ctx, h.canaries);
   if (kafka.error) check(h, 'pii:bus:kafka', 'skip', `kafka tools failed: ${kafka.error}`);
-  else {
+  else if (kafka.topics.length === 0) {
+    // Nothing to inspect is not evidence that events are clean.
+    check(
+      h,
+      'pii:bus:kafka',
+      'skip',
+      'no Kafka topic exists on this stack (no producer is wired), so no event could be inspected',
+    );
+  } else {
     const bad = kafka.channels.filter((c) => c.fields.length > 0);
     check(
       h,
@@ -598,13 +606,17 @@ export async function busPhase(h: T10Harness): Promise<void> {
   h.sinkSummary['kafka'] = kafka;
   const minio = await scanMinio(h.ctx, h.run, h.canaries);
   const healthInObjects = minio.files.filter((f) => classesOf(h, f.fields).has('health'));
+  // An empty bucket store proves nothing about stored objects: skip it.
+  const minioEmpty = !minio.error && minio.objects === 0;
   check(
     h,
     'pii:objects:minio',
-    minio.error ? 'skip' : healthInObjects.length === 0,
+    minio.error || minioEmpty ? 'skip' : healthInObjects.length === 0,
     minio.error
       ? `minio scan failed: ${minio.error}`
-      : `${minio.objects} object file(s); with canaries: ${minio.files.map((f) => `${f.path}[${f.fields.join(' ')}]`).join('; ') || '-'}`,
+      : minioEmpty
+        ? 'MinIO holds no objects on this stack (the artefact store is in memory), so no stored object could be inspected'
+        : `${minio.objects} object file(s); with canaries: ${minio.files.map((f) => `${f.path}[${f.fields.join(' ')}]`).join('; ') || '-'}`,
     {
       key: 'objects:minio',
       severity: 'high',

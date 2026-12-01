@@ -396,6 +396,36 @@ function listSources(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * Source text with comments removed, so a static check matches code only and
+ * a comment or commented-out SQL cannot satisfy it. Line comments count only
+ * at the start of a line or after whitespace (so `http://` survives).
+ */
+export function stripComments(text: string, file: string): string {
+  if (/\.sh$/.test(file)) return text.replace(/(^|\s)#.*$/gm, '$1');
+  const noBlocks = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  if (/\.sql$/.test(file)) return noBlocks.replace(/--.*$/gm, '');
+  return noBlocks.replace(/(^|\s)\/\/.*$/gm, '$1');
+}
+
+/** A read of consent state in code: SQL on the consent tables, or a call of a consent reader. */
+const CONSENT_READ_RE =
+  /\b(?:FROM|JOIN)\s+"?(?:parent|student)_consents\b|(?:[.!=(&|?:,]|\bawait|\breturn)\s*(?:[\w$]+\.)*(?:listConsents|getConsents|consentGranted|hasConsent)\s*\(/i;
+
+/** True when `text` (from `file`) reads consent state outside comments. */
+export function readsConsent(text: string, file: string): boolean {
+  return CONSENT_READ_RE.test(stripComments(text, file));
+}
+
+/** True when `text` (from `file`) has an age-based DELETE of `table` outside comments. */
+export function deletesByAge(text: string, file: string, table: string): boolean {
+  const re = new RegExp(
+    `DELETE\\s+FROM\\s+"?${table}"?\\b[\\s\\S]{0,600}?(interval|cutoff|retention|older|created_at\\s*<|expires_at\\s*<)`,
+    'i',
+  );
+  return re.test(stripComments(text, file));
+}
+
 /** table → files with an age-based DELETE (or archival) of that table. */
 export function retentionEnforcers(
   repoRoot: string,
@@ -408,13 +438,10 @@ export function retentionEnforcers(
   for (const f of files) {
     const text = readFileSync(f, 'utf8');
     for (const t of tables) {
-      const re = new RegExp(
-        `DELETE\\s+FROM\\s+"?${t}"?\\b[\\s\\S]{0,600}?(interval|cutoff|retention|older|created_at\\s*<|expires_at\\s*<)`,
-        'i',
-      );
       const phiJob =
-        f.endsWith('phi-retention-job.mjs') && new RegExp(`table:\\s*'${t}'`).test(text);
-      if (re.test(text) || phiJob) out.get(t)?.push(f.slice(repoRoot.length + 1));
+        f.endsWith('phi-retention-job.mjs') &&
+        new RegExp(`table:\\s*'${t}'`).test(stripComments(text, f));
+      if (deletesByAge(text, f, t) || phiJob) out.get(t)?.push(f.slice(repoRoot.length + 1));
     }
   }
   return out;
@@ -433,11 +460,7 @@ export function consentConsumers(repoRoot: string): string[] {
     /(parent-portal\/src\/(in-memory-repository|parent-portal-repository|parent-portal-service|pg-parent-portal-repository|routes|schemas|index)\.ts|students-360\/(store|service|routes|schemas|index)\.ts|privacy\/src\/(domain-anonymizers|tenant-data-registry)\.ts)$/;
   return files
     .filter((f) => !owners.test(f))
-    .filter((f) =>
-      /parent_consents|student_consents|listConsents|getConsents|consentGranted|hasConsent/.test(
-        readFileSync(f, 'utf8'),
-      ),
-    )
+    .filter((f) => readsConsent(readFileSync(f, 'utf8'), f))
     .map((f) => f.slice(repoRoot.length + 1));
 }
 

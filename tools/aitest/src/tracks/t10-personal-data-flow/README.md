@@ -54,4 +54,12 @@ A failing case is a finding (`findings.csv`, ids `AIT-T10-NNN` in a stable sever
 Its case id goes into `pending-fixes.json`, so the suite reports it `pending-fix` and the leg
 stays green; `P/t10-personal-data-flow/patches/<finding id>.patch` removes the entries again
 once the fix has merged. Unit tests (`*.test.ts`, PR CI): tagger on schema snippets, canary
-search over CSV/JSON/text, the rule table (kept in step with `staff-access.ts`), log secret scan.
+search over CSV/JSON/text, the rule table (kept in step with `staff-access.ts`), log secret scan,
+and the static design checks.
+
+A sink with nothing in it is a `skip`, not a pass: Kafka with no topic (no producer is wired)
+and MinIO with no object (the artefact store is in memory). The static design checks match
+code with comments removed, never documentation: the restore check needs a restore script that
+reads `privacy_erasure_requests` or runs a re-apply-erasures command, the consent check needs a
+SQL read of the consent tables or a call of a consent reader, and the retention check needs an
+uncommented age-based `DELETE`.
