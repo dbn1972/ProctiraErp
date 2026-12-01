@@ -132,6 +132,10 @@ ensure "$U" KAFKA_AUTO_CREATE_TOPICS true
 ensure "$U" GATEWAY_URL "$SCHEME://api.$PLATFORM$PUBLIC_SUFFIX"
 ensure "$U" NEXT_PUBLIC_API_URL "$SCHEME://api.$PLATFORM$PUBLIC_SUFFIX"
 ensure "$U" AUTH_SERVICE_URL http://api-gateway:3000
+# E3C-N3 (UATENV-D47): UAT-only artifact paths on the gateway-artifacts volume, mounted at
+# /var/lib/proctira/artifacts (docker-compose.uatenv.yml) and archived by uatenv-backup.sh.
+ensure "$U" SIS_TRANSCRIPT_DIR /var/lib/proctira/artifacts/sis-transcripts
+ensure "$U" SIS_BOARD_EXPORT_DIR /var/lib/proctira/artifacts/sis-board-exports
 
 # --- Gateway-only secrets (env_file on api-gateway) ----------------------------------
 ensure "$G" AUDIT_CHAIN_HMAC_KEY "$(hex 32)"

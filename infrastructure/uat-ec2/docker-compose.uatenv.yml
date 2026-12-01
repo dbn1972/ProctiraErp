@@ -23,6 +23,8 @@
 #   - an nginx reverse proxy (`proxy`) fronts web, gateway, registration portal
 #     and Keycloak by host name on UATENV_PROXY_PORT;
 #   - json-file log rotation on every service;
+#   - the gateway keeps transcript / board-export files on the gateway-artifacts
+#     volume (E3C-N3), which uatenv-backup.sh archives;
 #   - the secondary apps sit behind the `secondary` profile.
 # No secret values live here: they come from the env files in the host-only
 # secrets directory (UATENV_SECRETS_DIR, mode 700).
@@ -199,9 +201,16 @@ services:
     environment:
       # Trust the UAT-internal CA for MinIO TLS (public certificate only).
       NODE_EXTRA_CA_CERTS: /etc/uatenv/ca.crt
+      # E3C-N3 (UATENV-D47): transcript, report-card and board-export files. Deployed
+      # gateways fail closed without them (PRC-M514); both sit on gateway-artifacts.
+      SIS_TRANSCRIPT_DIR: ${SIS_TRANSCRIPT_DIR:?Set SIS_TRANSCRIPT_DIR (uatenv-secrets.sh)}
+      SIS_BOARD_EXPORT_DIR: ${SIS_BOARD_EXPORT_DIR:?Set SIS_BOARD_EXPORT_DIR (uatenv-secrets.sh)}
     volumes:
       - ${UATENV_RUNTIME_DIR:?Set UATENV_RUNTIME_DIR}/generated/tls/ca.crt:/etc/uatenv/ca.crt:ro
+      - gateway-artifacts:/var/lib/proctira/artifacts
     depends_on: !override
+      gateway-artifacts-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -221,6 +230,31 @@ services:
         limits:
           cpus: '1.0'
           memory: 2g
+    logging: *uatenv-logging
+
+  # One-shot: a new named volume is root-owned, and the gateway runs as fastify (uid 1001),
+  # so hand the volume root to it before the gateway starts. Same image, no network.
+  # uatenv-backup.sh also runs tar in this service (as fastify) to archive the volume.
+  gateway-artifacts-init:
+    image: proctira/api-gateway:uatenv-${UATENV_TAG:?Set UATENV_TAG}
+    pull_policy: never
+    restart: 'no'
+    network_mode: none
+    read_only: true
+    user: '0:0'
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - chown fastify:nodejs /var/lib/proctira/artifacts && chmod 0700 /var/lib/proctira/artifacts
+    volumes:
+      - gateway-artifacts:/var/lib/proctira/artifacts
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 64m
     logging: *uatenv-logging
 
   etl-worker:
@@ -381,6 +415,10 @@ services:
           cpus: '0.15'
           memory: 384m
     logging: *uatenv-logging
+
+volumes:
+  # E3C-N3: SIS_TRANSCRIPT_DIR / SIS_BOARD_EXPORT_DIR; in the nightly backup.
+  gateway-artifacts: {}
 
 networks:
   proctira:
