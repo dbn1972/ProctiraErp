@@ -52,6 +52,7 @@ import {
 } from '@proctira/backend-assessment';
 import { attendancePlugin, createAttendanceRepository } from '@proctira/backend-attendance';
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
+import { createKeycloakIdentityStore, loadKeycloakAuthConfig } from '@proctira/backend-auth';
 import {
   communicationPlugin,
   createCommunicationRepository,
@@ -125,6 +126,7 @@ import {
   createNotificationDeliveryPublisherFromEnv,
   createNotificationStack,
   notificationPlugin,
+  type RecipientContactResolver,
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
@@ -224,6 +226,22 @@ import { createTenantTimeZoneResolver, pgTenantTimeZoneSources } from './tenant-
 import { createWebhookSigningSecretsFromEnv } from './webhook-signing-secrets-wiring.js';
 import { EngineBackedWorkflowUiStore } from './workflow-ui-engine-store.js';
 import { workflowUiPlugin } from './workflow-ui-plugin.js';
+
+/**
+ * PR A T1.8 (D8): recipient contacts for live notification delivery.
+ * Email comes from the Keycloak identity projection (auth.keycloak_users, tenant
+ * scoped) when Keycloak is configured; otherwise there is no address source and live
+ * email fails closed. Phone: no phone directory exists for users or guardians, so live
+ * SMS fails closed ("No phone number on file") until one is added (product decision).
+ */
+function createNotificationContactResolver(): RecipientContactResolver {
+  const identityStore = loadKeycloakAuthConfig(process.env) ? createKeycloakIdentityStore() : null;
+  return {
+    email: async (tenantId, userId) =>
+      (await identityStore?.findUserById?.(userId, tenantId))?.email ?? null,
+    phone: async () => null,
+  };
+}
 
 /** Single shared privacy repository for hold gates + /privacy HTTP (W1-SEC-06). */
 const sharedPrivacyRepository = createPrivacyRepository();
@@ -1840,6 +1858,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       await scope.register(notificationPlugin, {
         repository,
         prefsStore,
+        // PR A T1.8: live email/SMS address resolved contacts, never the user id.
+        contactResolver: createNotificationContactResolver(),
         queuePublisher: deliveryHandle?.publisher,
         // g7_platform-003: dedicated consumer adapter so the plugin starts the retry/delivery
         // worker (onReady/onClose). Without this, published retries are never consumed.

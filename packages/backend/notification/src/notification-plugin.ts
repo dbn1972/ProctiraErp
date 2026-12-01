@@ -34,6 +34,7 @@ import {
   type SmsSender,
   type NotificationQueuePublisher,
   type NotificationServiceConfig,
+  type RecipientContactResolver,
 } from './notification-service.js';
 import type { NotificationPrefsStore } from './prefs-store.js';
 import { registerNotificationRoutes } from './routes.js';
@@ -66,6 +67,11 @@ export interface NotificationPluginOptions {
   deliveryWorkerQueue?: QueueAdapter;
   /** Service configuration overrides */
   config?: Partial<NotificationServiceConfig>;
+  /**
+   * PR A T1.8: recipient email/phone lookup for live delivery. Without it, live email and
+   * SMS fail closed ("No email address on file" / "No phone number on file").
+   */
+  contactResolver?: RecipientContactResolver;
   /** Route prefix for notifications (default: '/notifications') */
   prefix?: string;
 }
@@ -104,6 +110,7 @@ export const notificationPlugin = fp(
       queuePublisher,
       deliveryWorkerQueue,
       config,
+      contactResolver,
       prefix = '/notifications',
     } = options;
 
@@ -115,7 +122,7 @@ export const notificationPlugin = fp(
       webhookSender,
       smsSender,
       queuePublisher,
-      config,
+      contactResolver ? { ...config, contactResolver } : config,
     );
 
     // Decorate fastify with the notification service
