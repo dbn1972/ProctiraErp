@@ -71,3 +71,67 @@ describe('PRC-M326 live adapter capability', () => {
     expect(caps.filter((c) => c.channel !== 'idp').every((c) => !c.liveReady)).toBe(true);
   });
 });
+
+describe('PR A T1.7 PSP readiness follows the mounted webhook (PRC-M326/M512)', () => {
+  it('PSP is liveReady when the Razorpay webhook route is mounted', () => {
+    const psp = listProviderCapabilities(FULL, { pspWebhookMounted: true }).find(
+      (c) => c.channel === 'psp',
+    )!;
+    expect(psp).toMatchObject({ mode: 'live', adapter: 'RazorpayPaymentAdapter', liveReady: true });
+    expect(psp.notes).not.toMatch(/not mounted/i);
+  });
+
+  it('PSP stays not ready with full credentials when the webhook is not mounted', () => {
+    const psp = listProviderCapabilities(FULL, { pspWebhookMounted: false }).find(
+      (c) => c.channel === 'psp',
+    )!;
+    expect(psp.liveReady).toBe(false);
+    expect(psp.notes).toMatch(/not mounted/i);
+  });
+
+  it('PROVIDER_MODE_FEES=live alone makes only the PSP live', () => {
+    const env = {
+      ...FULL,
+      PROVIDER_MODE: 'sandbox',
+      PROVIDER_MODE_FEES: 'live',
+    };
+    const caps = listProviderCapabilities(env, { pspWebhookMounted: true });
+    const byChannel = Object.fromEntries(caps.map((c) => [c.channel, c]));
+    expect(byChannel.psp).toMatchObject({ mode: 'live', liveReady: true });
+    for (const channel of ['sms', 'email', 'push']) {
+      expect(byChannel[channel], channel).toMatchObject({ mode: 'sandbox', liveReady: false });
+    }
+  });
+
+  it('PROVIDER_MODE_NOTIFICATION=live makes sms/email/push live but not the PSP', () => {
+    const env = { ...FULL, PROVIDER_MODE: 'sandbox', PROVIDER_MODE_NOTIFICATION: 'live' };
+    const byChannel = Object.fromEntries(
+      listProviderCapabilities(env, { pspWebhookMounted: true }).map((c) => [c.channel, c]),
+    );
+    expect(byChannel.psp).toMatchObject({ mode: 'sandbox', liveReady: false });
+    for (const channel of ['sms', 'email', 'push']) {
+      expect(byChannel[channel], channel).toMatchObject({ mode: 'live', liveReady: true });
+    }
+  });
+
+  it('notes name the emulator override variable and say it is not certified', () => {
+    const env = {
+      ...FULL,
+      NODE_ENV: 'test',
+      RAZORPAY_API_BASE_URL: 'http://razorpay-emulator:4000/v1',
+      MSG91_API_BASE_URL: 'http://msg91-emulator:4000/api/v5',
+      SES_API_BASE_URL: 'http://ses-emulator:4000',
+      FCM_TOKEN_URL: 'http://fcm-emulator:4000/token',
+    };
+    const byChannel = Object.fromEntries(
+      listProviderCapabilities(env, { pspWebhookMounted: true }).map((c) => [c.channel, c]),
+    );
+    expect(byChannel.psp!.notes).toMatch(/RAZORPAY_API_BASE_URL.*UAT emulator.*not certified/);
+    expect(byChannel.sms!.notes).toMatch(/MSG91_API_BASE_URL/);
+    expect(byChannel.email!.notes).toMatch(/SES_API_BASE_URL/);
+    expect(byChannel.push!.notes).toMatch(/FCM_TOKEN_URL/);
+    for (const cap of Object.values(byChannel)) {
+      expect(cap.notes).not.toContain('emulator:4000');
+    }
+  });
+});

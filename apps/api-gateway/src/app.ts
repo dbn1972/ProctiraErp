@@ -124,6 +124,7 @@ import {
   AuditRejectionBreaker,
   buildAuditValues,
   isAtomicMutationAuditPath,
+  RAZORPAY_WEBHOOK_PATH,
   isAuditableMutationOutcome,
   MutationAuditRetryQueue,
   resolveAuditEntityId,
@@ -553,6 +554,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     '/api/v1/auth/mfa/verify',
     // HMAC capability URL (short TTL). The token is the credential; JWT is not sent.
     '/api/v1/scholarships/document-downloads',
+    // PR A T1.7: Razorpay webhook. The X-Razorpay-Signature HMAC over the raw body is
+    // the credential (verified by the fees handler before anything is parsed); the
+    // route exists only when fees run live with full Razorpay config.
+    RAZORPAY_WEBHOOK_PATH,
     '/auth/mfa/otp/send',
     '/auth/mfa/otp/resend',
     '/auth/mfa/resend',
@@ -1462,6 +1467,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     if (url.startsWith('/api/v1/auth/') || url === '/api/v1/auth') return;
     // Signed document download authenticates with its own HMAC token.
     if (url === '/api/v1/scholarships/document-downloads') return;
+    // PR A T1.7: the Razorpay webhook authenticates with its HMAC signature.
+    if (url === RAZORPAY_WEBHOOK_PATH) return;
 
     const user = request.user;
     if (!user) {

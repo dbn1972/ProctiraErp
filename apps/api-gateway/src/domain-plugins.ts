@@ -89,6 +89,7 @@ import {
   FeesService,
   feesPlugin,
   majorUnitsToCents,
+  resolveRazorpayWebhookConfig,
 } from '@proctira/backend-fees';
 import {
   createGradebookRepository,
@@ -1933,13 +1934,17 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     proxyPrefixes: ['/fees'],
     register: async (scope) => {
       // Pg when DATABASE_URL (db/sql/010 + 011_fees_finance_schema.sql + 031); else in-memory.
-      // Sandbox PaymentAdapter only — live PSP waived (G-202).
+      // Payment adapter from env (sandbox unless fees run live with Razorpay config).
+      // PR A T1.7: the signed Razorpay webhook is mounted only when fees run live with
+      // the full Razorpay config (resolveRazorpayWebhookConfig); otherwise no route.
       // Registered before library so fines can share createFeesRepository().
       const repository = createFeesRepository();
       const parentRepo = createParentPortalRepository();
+      const razorpayWebhook = resolveRazorpayWebhookConfig(process.env);
       await scope.register(feesPlugin, {
         repository,
         prefix: '/fees',
+        ...(razorpayWebhook ? { razorpayWebhook } : {}),
         // AIT-T06-004/005: dues and overdue follow the school's (tenant) calendar day.
         timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         scholarshipDisbursements: createScholarshipDisbursementLookup(scholarshipRepositoryForFees),
