@@ -29,6 +29,7 @@ import {
   type PersonaRole,
   type Row,
 } from './hostel-screens';
+import { waitForStreamedContent } from '../helpers/streamed-content';
 
 export {
   BACKEND_READY,
@@ -472,6 +473,8 @@ export async function chooseOption(page: Page, triggerId: string, name: string):
 export async function reloadUntil(page: Page, check: () => Promise<void>): Promise<void> {
   await expect(async () => {
     await page.reload({ waitUntil: 'load' });
+    // E3C-N5: strict checks must not see React's hidden streamed copy.
+    await waitForStreamedContent(page);
     await check();
   }).toPass({ timeout: 75_000, intervals: [2_000, 5_000, 10_000] });
 }

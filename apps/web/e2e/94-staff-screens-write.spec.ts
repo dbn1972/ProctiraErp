@@ -28,6 +28,7 @@ import {
   utcDate,
   type Row,
 } from './fixtures/staff-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Staff / HR module — every write screen saves through its own form (screen → API → DB).
@@ -349,6 +350,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     const end = utcDate(12);
 
     await page.goto('/staff/leaves', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const form = page.locator('form').filter({ has: page.locator('#leave-staff') });
     await expect(form.locator('#leave-start')).toBeEnabled({ timeout: 30_000 });
     await pickStaff(form, 'leave-staff', staff);
@@ -376,6 +378,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     });
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(row.getByTestId('leave-decided')).toHaveText('approved');
     await expect(other.getByTestId('leave-decided')).toHaveText('rejected');
 

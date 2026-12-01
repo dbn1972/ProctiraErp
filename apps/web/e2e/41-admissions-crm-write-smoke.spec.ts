@@ -15,6 +15,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
 import { parentPortalJwtHeaders } from './fixtures/parent-portal-auth';
 import { uniqueFarFutureYearWindow, uniqueGradeOrder } from './fixtures/test-data';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -322,6 +323,7 @@ test.describe('Admissions CRM — live chain (E2E_BACKEND_READY)', () => {
     expect(merit.entries.some((row) => row.applicationId === applicationId)).toBe(true);
 
     await page.goto(`/admissions/${applicationId}`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await hydrated(page, 'create-offer-form');
     await page.getByTestId('offer-class').selectOption(classId);
     await page.getByTestId('offer-fee').fill('25000');
@@ -415,6 +417,7 @@ test.describe('Admissions CRM — live chain (E2E_BACKEND_READY)', () => {
     expect(student).toMatchObject({ firstName, lastName });
 
     await page.goto(`/admissions/${applicationId}`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByTestId('enrolled-badge')).toBeVisible();
     await expect(page.getByTestId('enrolled-student-link')).toHaveAttribute(
       'href',
