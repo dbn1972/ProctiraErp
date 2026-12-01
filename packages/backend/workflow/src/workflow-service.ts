@@ -36,6 +36,7 @@ import type {
   WorkflowStateInput,
   WorkflowTransitionInput,
 } from './schemas.js';
+import { evaluateTransitionConditions } from './transition-conditions.js';
 import type {
   WorkflowRepository,
   WorkflowDefinitionEntity,
@@ -221,6 +222,13 @@ export class WorkflowService {
       );
     }
 
+    // PRC-M461: an instance runs the definition written for its entity type.
+    if (input.entityType !== definition.entityType) {
+      throw new ValidationError(
+        `Workflow definition '${definition.id}' applies to '${definition.entityType}', not '${input.entityType}'`,
+      );
+    }
+
     // Find the initial state
     const initialState = definition.states.find((s) => s.type === WorkflowStateType.INITIAL);
     if (!initialState) {
@@ -322,6 +330,13 @@ export class WorkflowService {
     if (!validTransition) {
       throw new BusinessRuleError(
         `Transition '${input.action}' is not allowed from state '${instance.currentStateId}'`,
+      );
+    }
+
+    // PRC-M461 (DR49): every condition must hold on the instance metadata; unknown fields fail closed.
+    if (!evaluateTransitionConditions(validTransition.conditions, instance.metadata)) {
+      throw new BusinessRuleError(
+        `Transition '${input.action}' conditions are not met for this ${instance.entityType}`,
       );
     }
 
