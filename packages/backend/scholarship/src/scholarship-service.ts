@@ -107,6 +107,16 @@ export const INSTALMENTS_PER_FREQUENCY: Readonly<Record<DisbursementFrequency, n
   monthly: 12,
 };
 
+/** PRC-M540 (DR49): allowed programme status moves. A closed programme is never reopened. */
+export const PROGRAM_STATUS_TRANSITIONS: Readonly<
+  Record<ScholarshipProgramEntity['status'], readonly ScholarshipProgramEntity['status'][]>
+> = {
+  draft: ['open', 'archived'],
+  open: ['closed'],
+  closed: ['archived'],
+  archived: [],
+};
+
 /**
  * Interface for Workflow Engine integration.
  * Requirement 11.3: Route applications through configurable approval workflow.
@@ -365,8 +375,16 @@ export class ScholarshipService {
       assertGpaScale(input.eligibility);
       updateData.eligibility = input.eligibility;
     }
-    if (input.status !== undefined)
-      updateData.status = input.status as ScholarshipProgramEntity['status'];
+    if (input.status !== undefined && input.status !== existing.status) {
+      // PRC-M540 (DR49): draft → open → closed, no reopening; archive from draft or closed.
+      const next = input.status as ScholarshipProgramEntity['status'];
+      if (!PROGRAM_STATUS_TRANSITIONS[existing.status].includes(next)) {
+        throw new BusinessRuleError(
+          `Cannot move a scholarship program from '${existing.status}' to '${next}'`,
+        );
+      }
+      updateData.status = next;
+    }
     if (input.academicPeriodId !== undefined) updateData.academicPeriodId = input.academicPeriodId;
     if (input.fundingSourceId !== undefined) updateData.fundingSourceId = input.fundingSourceId;
 
