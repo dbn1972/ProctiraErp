@@ -3,6 +3,7 @@
  * real tenant lifecycle — not hard-coded payloads and a console-only tenant store.
  */
 import type { TenantAdminProvisioner, TenantService } from '@proctira/backend-tenant';
+import { PLATFORM_AUDIT_TENANT_ID } from '@proctira/common';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -73,11 +74,59 @@ describe('queryPlatformAudit', () => {
       expect.objectContaining({
         id: 'a1',
         action: 'student.update',
-        actor: 'Registrar',
+        // Owner "Deny" (AIT-T01-001): school rows show the opaque user id only.
+        actor: 'u1',
         tenantId: 't1',
       }),
     ]);
     expect(JSON.stringify(rows)).not.toContain('Live gateway');
+  });
+
+  // AIT-T01-001 remainder, owner "Deny": platform staff see metadata only. A school
+  // row's actor name and free-text reason are personal data; the console feed shows
+  // the opaque user id and no reason. Platform audit tenant rows (D36) keep theirs.
+  it('hides school actor names and reasons; keeps platform audit tenant rows as stored', async () => {
+    const pool: SqlPool = {
+      query: (text) => {
+        if (!text.includes('audit_log_entries')) return Promise.resolve({ rows: [] });
+        return Promise.resolve({
+          rows: [
+            {
+              id: 's1',
+              tenant_id: '7c9e6679-7425-50de-a3b7-5a5c0e3c8b11',
+              entity_type: 'student',
+              entity_id: 'stu-1',
+              operation: 'UPDATE',
+              user_id: 'user-uuid-1',
+              user_name: 'Asha Registrar',
+              occurred_at: new Date('2026-01-01T00:00:00Z'),
+              metadata: { reason: 'Guardian asked to correct the name of Ravi Kumar' },
+            },
+            {
+              id: 'p1',
+              tenant_id: PLATFORM_AUDIT_TENANT_ID,
+              entity_type: 'platform_console',
+              entity_id: '/api/v1/tenants',
+              operation: 'CREATE',
+              user_id: 'uat-platform-operator',
+              user_name: 'uat-platform-operator',
+              occurred_at: new Date('2026-01-01T00:00:01Z'),
+              metadata: { reason: 'console read' },
+            },
+          ],
+        });
+      },
+    };
+    const rows = await queryPlatformAudit(pool);
+    expect(rows[0]).toMatchObject({ id: 's1', actor: 'user-uuid-1', reason: null });
+    expect(JSON.stringify(rows[0])).not.toContain('Asha');
+    expect(JSON.stringify(rows[0])).not.toContain('Ravi');
+    expect(rows[1]).toMatchObject({
+      id: 'p1',
+      actor: 'uat-platform-operator',
+      reason: 'console read',
+      tenantId: PLATFORM_AUDIT_TENANT_ID,
+    });
   });
 });
 
