@@ -105,10 +105,8 @@ describe.skipIf(!DATABASE_URL)('D36 reserved platform audit tenant RLS guard (li
       await sqlState({ 'app.tenant_id': RESERVED }, insertStudent, [randomUUID(), RESERVED]),
     ).toBe('42501');
     const count = await withPgTenant(pool, RESERVED, async (client) => {
-      const { rows } = await client.query<{ n: string }>(
-        'SELECT count(*)::text AS n FROM students',
-      );
-      return Number(rows[0]!.n);
+      const { rows } = await client.query('SELECT count(*)::text AS n FROM students');
+      return Number((rows as Array<{ n: string }>)[0]!.n);
     });
     expect(count).toBe(0);
   });
