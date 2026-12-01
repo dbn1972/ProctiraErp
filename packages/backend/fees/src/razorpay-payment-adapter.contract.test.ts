@@ -322,3 +322,103 @@ describe('PR A T1.2 RAZORPAY_API_BASE_URL guard', () => {
     expect(config?.apiBaseUrl).toBe('http://razorpay-emulator:4000/v1');
   });
 });
+
+describe('PR A T1.9 against the UAT Razorpay emulator (interop with the real app code)', () => {
+  // The emulator is the committed UAT container code (infrastructure/uat-ec2/emulators).
+  const EMU_KEY_ID = 'rzp_test_Interop000001';
+  const EMU_KEY_SECRET = 'interop-key-secret';
+  const EMU_WEBHOOK_SECRET = 'interop-webhook-secret';
+  const CAPTURE = 'interop-capture-token';
+  const hooks: Array<{ raw: string; signature: string | undefined }> = [];
+  let receiver: Server;
+  let emulator: Server;
+  let emuBase: string;
+
+  beforeAll(async () => {
+    const { createEmulatorServer } =
+      await import('../../../../infrastructure/uat-ec2/emulators/provider-emulator.mjs');
+    receiver = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const sig = req.headers['x-razorpay-signature'];
+      hooks.push({
+        raw: Buffer.concat(chunks).toString('utf8'),
+        signature: typeof sig === 'string' ? sig : undefined,
+      });
+      res.end('{}');
+    });
+    await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+    const hookUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook`;
+    emulator = createEmulatorServer('razorpay', {
+      RAZORPAY_KEY_ID: EMU_KEY_ID,
+      RAZORPAY_KEY_SECRET: EMU_KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: EMU_WEBHOOK_SECRET,
+      RAZORPAY_EMULATOR_WEBHOOK_URL: hookUrl,
+      EMULATOR_CAPTURE_TOKEN: CAPTURE,
+    });
+    await new Promise<void>((resolve) => emulator.listen(0, '127.0.0.1', resolve));
+    emuBase = `http://127.0.0.1:${(emulator.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => emulator.close(() => resolve()));
+    await new Promise<void>((resolve) => receiver.close(() => resolve()));
+  });
+
+  it('order -> emulator checkout -> signed webhook settles -> provider refund', async () => {
+    const live = loadRazorpayConfigFromEnv({
+      NODE_ENV: 'test',
+      RAZORPAY_KEY_ID: EMU_KEY_ID,
+      RAZORPAY_KEY_SECRET: EMU_KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: EMU_WEBHOOK_SECRET,
+      RAZORPAY_API_BASE_URL: `${emuBase}/v1`,
+    })!;
+    const razorpay = new OfflineTenderPaymentAdapter(new RazorpayPaymentAdapter(live));
+    const repository = new InMemoryFeesRepository();
+    const service = new FeesService(repository, razorpay);
+    const invoice = await service.createInvoice(TENANT, 'bursar-1', {
+      studentId: STUDENT,
+      title: 'Interop',
+      amountCents: 150_000,
+    });
+    const order = await service.createOnlinePaymentOrder(TENANT, 'parent-1', invoice.id);
+    expect(order.orderId).toMatch(/^order_[A-Za-z0-9]{14}$/);
+
+    const pay = await fetch(`${emuBase}/_emulator/checkout/${order.orderId}/pay`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${CAPTURE}`, 'content-type': 'application/json' },
+      body: '{"method":"upi"}',
+    });
+    expect(pay.status).toBe(200);
+    expect(hooks).toHaveLength(1);
+    const settled = await settleRazorpayWebhook({
+      repository,
+      rawBody: hooks[0]!.raw,
+      signature: hooks[0]!.signature,
+      webhookSecret: EMU_WEBHOOK_SECRET,
+    });
+    expect(settled).toMatchObject({ settled: true, invoiceStatus: 'paid' });
+    // Signed with the configured secret only: another secret does not verify.
+    expect(verifyRazorpayWebhookSignature(hooks[0]!.raw, hooks[0]!.signature, 'other-secret')).toBe(
+      false,
+    );
+
+    const [payment] = await repository.listPaymentsForInvoice(TENANT, invoice.id);
+    const refund = await service.recordRefund(TENANT, 'bursar-1', {
+      invoiceId: invoice.id,
+      paymentId: payment!.id,
+      amountCents: 50_000,
+      reason: 'interop refund',
+    });
+    expect(refund.status).toBe('posted');
+    const state = (await (
+      await fetch(`${emuBase}/_emulator/state`, { headers: { authorization: `Bearer ${CAPTURE}` } })
+    ).json()) as { refunds: Array<{ payment_id: string; amount: number; notes: unknown }> };
+    expect(state.refunds).toHaveLength(1);
+    expect(state.refunds[0]).toMatchObject({
+      payment_id: payment!.idempotencyKey!.slice('razorpay:'.length),
+      amount: 50_000,
+      notes: { invoiceId: invoice.id, refundRowId: refund.id },
+    });
+  });
+});
