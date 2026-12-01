@@ -4,15 +4,8 @@ import { useState, useTransition } from 'react';
 
 import { issueTranscriptAction } from '@/app/(dashboard)/gradebook-actions';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import {
-  Button,
-  Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@proctira/ui/components';
+import { EntitySearchSelect } from '@/components/shared/entity-search-select';
+import { Button } from '@proctira/ui/components';
 
 interface NamedStudent {
   id: string;
@@ -22,13 +15,19 @@ interface NamedStudent {
 /**
  * Issue a transcript by student name. The stored id stays in component state
  * and is not the visible label.
+ *
+ * PRC-M129: `students` is only the first directory page; the combobox also searches the
+ * whole directory server-side, so a student after the first 100 can still be chosen.
  */
 export function IssueTranscriptByName({
   students,
   defaultStudentId = '',
+  totalAvailable,
 }: {
   students: NamedStudent[];
   defaultStudentId?: string;
+  /** Directory size when `students` is a capped first page. */
+  totalAvailable?: number;
 }) {
   const initial = students.some((student) => student.id === defaultStudentId)
     ? defaultStudentId
@@ -38,7 +37,8 @@ export function IssueTranscriptByName({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const selectedLabel = students.find((student) => student.id === studentId)?.label ?? '';
+  const [pickedLabel, setPickedLabel] = useState('');
+  const selectedLabel = students.find((student) => student.id === studentId)?.label ?? pickedLabel;
 
   function issue() {
     setMessage(null);
@@ -72,21 +72,21 @@ export function IssueTranscriptByName({
         setConfirming(true);
       }}
     >
-      <div className="space-y-1.5">
-        <Label htmlFor="transcriptStudent">Student</Label>
-        <Select value={studentId} onValueChange={setStudentId}>
-          <SelectTrigger id="transcriptStudent" className="min-w-[18rem]">
-            <SelectValue placeholder="Select a student" />
-          </SelectTrigger>
-          <SelectContent>
-            {students.map((student) => (
-              <SelectItem key={student.id} value={student.id}>
-                {student.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <EntitySearchSelect
+        id="transcriptStudent"
+        name="transcriptStudentId"
+        label="Student"
+        presentation="combobox"
+        className="min-w-[18rem]"
+        options={students}
+        defaultValue={initial}
+        required
+        remoteSearch="student"
+        totalAvailable={totalAvailable}
+        onValueChange={setStudentId}
+        onOptionSelected={(option) => setPickedLabel(option?.label ?? '')}
+        placeholder="Search by name or admission number…"
+      />
       <Button type="submit" disabled={pending || !studentId}>
         {pending ? 'Issuing…' : 'Issue official transcript'}
       </Button>

@@ -56,8 +56,11 @@ class DioParentPortalRepository implements ParentPortalRepository {
     required String studentId,
   }) async {
     final String id = _requireStudentId(studentId);
+    // PRC-L211: the server narrows to this child; the local filter stays as
+    // defense in depth.
     final List<Map<String, dynamic>> rows = await _getList(
       '$_prefix/messages/threads',
+      queryParameters: <String, dynamic>{'studentId': id},
     );
     return rows
         .map(_parseThread)
@@ -68,7 +71,10 @@ class DioParentPortalRepository implements ParentPortalRepository {
   @override
   Future<List<ParentConsent>> listConsents({required String studentId}) async {
     final String id = _requireStudentId(studentId);
-    final List<Map<String, dynamic>> rows = await _getList('$_prefix/consents');
+    final List<Map<String, dynamic>> rows = await _getList(
+      '$_prefix/consents',
+      queryParameters: <String, dynamic>{'studentId': id},
+    );
     return rows
         .map(_parseConsent)
         .where((ParentConsent consent) => consent.studentId == id)
@@ -80,6 +86,7 @@ class DioParentPortalRepository implements ParentPortalRepository {
     final String id = _requireStudentId(studentId);
     final List<Map<String, dynamic>> rows = await _getList(
       '$_prefix/fees/invoices',
+      queryParameters: <String, dynamic>{'studentId': id},
     );
     return rows
         .map(_parseInvoice)
@@ -112,8 +119,11 @@ class DioParentPortalRepository implements ParentPortalRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _getList(String path) async {
-    final Object? body = await _get(path);
+  Future<List<Map<String, dynamic>>> _getList(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    final Object? body = await _get(path, queryParameters: queryParameters);
     if (body is! Map) {
       throw const ParentPortalException('Unexpected parent portal response');
     }
@@ -127,9 +137,15 @@ class DioParentPortalRepository implements ParentPortalRepository {
         .toList(growable: false);
   }
 
-  Future<Object?> _get(String path) async {
+  Future<Object?> _get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
     try {
-      final Response<dynamic> response = await _dio.get<dynamic>(path);
+      final Response<dynamic> response = await _dio.get<dynamic>(
+        path,
+        queryParameters: queryParameters,
+      );
       return response.data;
     } on DioException catch (error) {
       throw ParentPortalException(

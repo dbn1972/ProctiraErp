@@ -3,7 +3,8 @@
 #   - proctira database: tools/scripts/pg-backup.sh as proctira_backup
 #     (BYPASSRLS + pg_read_all_data), gpg-encrypted (BACKUP_ENCRYPT=1)
 #   - keycloak database: pg_dump as its owner role, gpg-encrypted
-# Both are kept BACKUP_RETENTION_DAYS (7) days in backups/ (mode 700).
+#   - secrets: MINIO_KMS_SECRET_KEY from secrets/uatenv.env, gpg-encrypted
+# All are kept BACKUP_RETENTION_DAYS (7) days in backups/ (mode 700).
 # Passwords reach pg_dump/psql through PGPASSWORD, never argv.
 #   uatenv-backup.sh [--init-key]   (--init-key: create the gpg key if absent, then exit)
 set -euo pipefail
@@ -68,6 +69,13 @@ PGPASSWORD="$(uatenv_url_password "$KEYCLOAK_DATABASE_URL")" \
 gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$KC_OUT.gpg" --encrypt "$KC_OUT"
 rm -f "$KC_OUT"
 find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'keycloak-*.dump.gpg' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
+# ENV-MINIO-KMS: MinIO objects written with SSE are unreadable without MINIO_KMS_SECRET_KEY,
+# so keep it next to the dumps, gpg-encrypted. The value goes through stdin, never argv.
+uatenv_log "secrets -> MINIO_KMS_SECRET_KEY (encrypted)"
+SEC_OUT="$UATENV_BACKUPS/secrets-$TS.env.gpg"
+grep '^MINIO_KMS_SECRET_KEY=' "$UATENV_SEC/uatenv.env" |
+  gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$SEC_OUT" --encrypt
+find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'secrets-*.env.gpg' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
 
 chmod 600 "$UATENV_BACKUPS"/*.gpg
 uatenv_log "backup done: $(ls -1 "$UATENV_BACKUPS" | wc -l) artifact(s) in backups/"

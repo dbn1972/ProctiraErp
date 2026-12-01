@@ -7,7 +7,8 @@
  * never mounted them. This shim implements the narrow Prisma surface those
  * services use (`findUnique` / `findFirst` / `findMany` / `create` / `update` /
  * `delete` with flat equality `where`, compound-unique `where`, `deletedAt:
- * null` and single-key `orderBy`) so the routes can be mounted without
+ * null`, single-key `orderBy` and to-one relation `include` / `include.select`
+ * for the relations declared below) so the routes can be mounted without
  * `DATABASE_URL` (dev / unit tests) and behave like the Prisma path.
  *
  * `institution.findFirst` delegates to the {@link InstitutionRepository} so the
@@ -24,11 +25,25 @@ type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
 type OrderBy = Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
 
+/** `include: { rel: true }` or `include: { rel: { select: { field: true } } }`. */
+type Include = Record<string, boolean | { select?: Record<string, boolean> }>;
+
 interface FindArgs {
   where?: Where;
   orderBy?: OrderBy;
   take?: number;
   skip?: number;
+  include?: Include;
+}
+
+/**
+ * A to-one relation resolved by foreign key, as Prisma does for `include`
+ * (the related row is returned whatever its `deletedAt`; a null or dangling
+ * key gives `null`).
+ */
+interface Relation {
+  foreignKey: string;
+  target: () => ModelTable;
 }
 
 function isPlainObject(value: unknown): value is Row {
@@ -113,9 +128,46 @@ class NotFoundRecord extends Error {
 class ModelTable {
   private readonly rows = new Map<string, Row>();
 
-  constructor(private readonly defaults: () => Row) {}
+  constructor(
+    private readonly defaults: () => Row,
+    private readonly relations: Record<string, Relation> = {},
+  ) {}
 
-  async findUnique(args: { where: Where }): Promise<Row | null> {
+  /** PRC-L476: attach `include`d relations the way Prisma does. */
+  private withIncludes(row: Row, include: Include | undefined): Row {
+    if (!include) return { ...row };
+    const out: Row = { ...row };
+    for (const [name, spec] of Object.entries(include)) {
+      if (!spec) continue;
+      const relation = this.relations[name];
+      if (!relation) {
+        throw new Error(`in-memory prisma: unknown relation '${name}' in include`);
+      }
+      const key = row[relation.foreignKey];
+      const related = typeof key === 'string' ? relation.target().peek(key) : null;
+      if (!related) {
+        out[name] = null;
+        continue;
+      }
+      const select = typeof spec === 'object' ? spec.select : undefined;
+      out[name] = select
+        ? Object.fromEntries(
+            Object.entries(select)
+              .filter(([, on]) => on)
+              .map(([field]) => [field, related[field]]),
+          )
+        : related;
+    }
+    return out;
+  }
+
+  /** Row by primary key, for relation resolution. */
+  peek(id: string): Row | null {
+    const row = this.rows.get(id);
+    return row ? { ...row } : null;
+  }
+
+  async findUnique(args: { where: Where; include?: Include }): Promise<Row | null> {
     return this.findFirst(args);
   }
 
@@ -124,7 +176,7 @@ class ModelTable {
       Array.from(this.rows.values()).filter((r) => matches(r, args.where)),
       args.orderBy,
     );
-    return found[0] ? { ...found[0] } : null;
+    return found[0] ? this.withIncludes(found[0], args.include) : null;
   }
 
   async findMany(args: FindArgs = {}): Promise<Row[]> {
@@ -134,14 +186,14 @@ class ModelTable {
     );
     if (args.skip) rows = rows.slice(args.skip);
     if (args.take !== undefined) rows = rows.slice(0, args.take);
-    return rows.map((r) => ({ ...r }));
+    return rows.map((r) => this.withIncludes(r, args.include));
   }
 
   async count(args: FindArgs = {}): Promise<number> {
     return Array.from(this.rows.values()).filter((r) => matches(r, args.where)).length;
   }
 
-  async create(args: { data: Row }): Promise<Row> {
+  async create(args: { data: Row; include?: Include }): Promise<Row> {
     const now = new Date();
     const row: Row = {
       ...this.defaults(),
@@ -151,15 +203,15 @@ class ModelTable {
       updatedAt: now,
     };
     this.rows.set(row['id'] as string, row);
-    return { ...row };
+    return this.withIncludes(row, args.include);
   }
 
-  async update(args: { where: Where; data: Row }): Promise<Row> {
+  async update(args: { where: Where; data: Row; include?: Include }): Promise<Row> {
     const current = await this.findFirst({ where: args.where });
     if (!current) throw new NotFoundRecord();
     const next: Row = { ...current, ...args.data, updatedAt: new Date() };
     this.rows.set(next['id'] as string, next);
-    return { ...next };
+    return this.withIncludes(next, args.include);
   }
 
   updateMany(args: { where?: Where; data: Row }): Promise<{ count: number }> {
@@ -205,6 +257,8 @@ export function createInMemoryAcademicsPrisma(
   options: InMemoryAcademicsPrismaOptions = {},
 ): PrismaClient {
   const soft = () => ({ deletedAt: null });
+  // PRC-L476: staff backs the `class.classTeacher` relation include.
+  const staff = new ModelTable(soft);
   const tables = {
     academicPeriod: new ModelTable(() => ({
       status: 'active',
@@ -216,16 +270,15 @@ export function createInMemoryAcademicsPrisma(
     })),
     enrollment: new ModelTable(() => ({ status: 'ENROLLED', classId: null, exitedAt: null })),
     grade: new ModelTable(soft),
-    class: new ModelTable(() => ({ capacity: null, ...soft() })),
+    class: new ModelTable(() => ({ capacity: null, classTeacherStaffId: null, ...soft() }), {
+      classTeacher: { foreignKey: 'classTeacherStaffId', target: () => staff },
+    }),
     subject: new ModelTable(soft),
     institutionSubject: new ModelTable(() => ({})),
-    // PRC-L476: `ClassService.requireStaff()` calls `this.prisma.staff.findFirst(...)`.
-    // Without this table the delegate is `undefined` and the lookup crashes with
-    // a TypeError instead of correctly returning null (NotFoundError) when no
-    // staff row was seeded. This is an empty-by-default flat table — it does not
-    // give parity with Prisma's `classTeacher` relation include (tracked
-    // separately as NEEDS_DECISION; this fix only prevents the crash).
-    staff: new ModelTable(soft),
+    // PRC-L476: `ClassService.requireStaff()` calls `this.prisma.staff.findFirst(...)`
+    // (empty by default, so an unseeded id is a NotFoundError, not a TypeError), and
+    // `include: { classTeacher: { select } }` on class reads resolves against it.
+    staff,
   };
 
   const institution = {

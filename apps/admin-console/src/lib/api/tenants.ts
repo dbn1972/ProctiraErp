@@ -5,7 +5,7 @@
  * gateway is unavailable (developer running the admin console standalone)
  * we fall back to deterministic stub data so the screens still render.
  */
-import { GATEWAY_UNREACHABLE_WRITE_ERROR, gatewayFetch } from './gateway';
+import { GATEWAY_UNREACHABLE_WRITE_ERROR, gatewayFetch, type GatewayResponse } from './gateway';
 import { RESOURCE_ID_PATTERN, pathSegment, verbSegment } from './path-segment';
 
 export type TenantStatus = 'provisioning' | 'active' | 'suspended' | 'decommissioning' | 'archived';
@@ -80,28 +80,70 @@ const STUB_TENANTS: Tenant[] = [
 export interface ListTenantsParams {
   status?: TenantStatus | 'all';
   search?: string;
+  /** PRC-L527: request one server-side page (pageSize ≤ 100); omit for the full list. */
+  page?: number;
+  pageSize?: number;
 }
+
+/** Page envelope the gateway returns for a paged tenant list. */
+export interface TenantListMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export const TENANT_LIST_PAGE_SIZE = 50;
 
 /** List tenants. Falls back to stub data when gateway is unavailable. */
 export async function listTenants(params: ListTenantsParams = {}): Promise<{
   tenants: Tenant[];
   source: 'gateway' | 'stub';
+  meta?: TenantListMeta;
+  /** Set when the gateway answered with an error (PRC-H005: show it, never a fabricated 0). */
+  error?: string;
 }> {
   const search = new URLSearchParams();
   if (params.status && params.status !== 'all') {
     search.set('status', params.status);
   }
   if (params.search) search.set('q', params.search);
-
+  if (params.page !== undefined) {
+    search.set('page', String(Math.max(1, Math.floor(params.page) || 1)));
+    search.set(
+      'pageSize',
+      String(Math.min(100, Math.max(1, params.pageSize ?? TENANT_LIST_PAGE_SIZE))),
+    );
+  }
   const path = `/tenants${search.toString() ? `?${search.toString()}` : ''}`;
-  const response = await gatewayFetch<{ items?: Tenant[]; data?: Tenant[] }>(path);
+  const response = await gatewayFetch<{
+    items?: Tenant[];
+    data?: Tenant[];
+    meta?: Partial<TenantListMeta>;
+  }>(path);
   if (response.ok && response.data) {
     const items = response.data.items ?? response.data.data ?? [];
+    const meta = response.data.meta;
+    if (params.page !== undefined && typeof meta?.totalItems === 'number') {
+      return {
+        tenants: items,
+        source: 'gateway',
+        meta: {
+          page: meta.page ?? params.page,
+          pageSize: meta.pageSize ?? params.pageSize ?? TENANT_LIST_PAGE_SIZE,
+          totalItems: meta.totalItems,
+          totalPages: meta.totalPages ?? 1,
+        },
+      };
+    }
     return { tenants: items, source: 'gateway' };
   }
-  // Prefer live gateway: if the host responded, do not invent stub rows.
+  // Prefer live gateway: if the host responded, do not invent stub rows. A refusal or
+  // failure is reported as an error so the screens never show a live-looking 0 (PRC-H005).
   if (response.status > 0) {
-    return { tenants: [], source: 'gateway' };
+    return response.ok
+      ? { tenants: [], source: 'gateway' }
+      : { tenants: [], source: 'gateway', error: tenantReadError(response) };
   }
 
   const filtered = STUB_TENANTS.filter((tenant) => {
@@ -120,19 +162,29 @@ export async function listTenants(params: ListTenantsParams = {}): Promise<{
 /** Fetch a single tenant by id. Falls back to stub fixtures. */
 export async function getTenant(
   id: string,
-): Promise<{ tenant: Tenant | null; source: 'gateway' | 'stub' }> {
+): Promise<{ tenant: Tenant | null; source: 'gateway' | 'stub'; error?: string }> {
   if (!RESOURCE_ID_PATTERN.test(id)) return { tenant: null, source: 'gateway' };
   const response = await gatewayFetch<Tenant>(`/tenants/${pathSegment(id)}`);
   if (response.ok && response.data) {
     return { tenant: response.data, source: 'gateway' };
   }
   if (response.status > 0) {
-    return { tenant: null, source: 'gateway' };
+    // 404 is a real "not found"; any other failure is a read error (PRC-H005).
+    return response.ok || response.status === 404
+      ? { tenant: null, source: 'gateway' }
+      : { tenant: null, source: 'gateway', error: tenantReadError(response) };
   }
   return {
     tenant: STUB_TENANTS.find((t) => t.id === id) ?? null,
     source: 'stub',
   };
+}
+
+/** Operator-facing message for a failed tenant read: HTTP status, error code and message. */
+function tenantReadError(response: GatewayResponse<unknown>): string {
+  const code = response.error?.code ?? 'GATEWAY_ERROR';
+  const message = response.error?.message ?? 'Gateway request failed.';
+  return `Tenant data could not be loaded (HTTP ${response.status} ${code}): ${message}`;
 }
 
 export interface CreateTenantInput {

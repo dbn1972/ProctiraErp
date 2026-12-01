@@ -14,7 +14,8 @@
     "lint": "next lint",
     "clean": "rm -rf .next out",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.playwright.json",
-    "check:lighthouse": "node ../../tools/scripts/check-lighthouse.mjs"
+    "check:lighthouse": "node ../../tools/scripts/check-lighthouse.mjs",
+    "gen:sw": "node scripts/gen-sw-classifier.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

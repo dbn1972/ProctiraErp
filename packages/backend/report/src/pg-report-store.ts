@@ -13,6 +13,7 @@ import type {
   ReportScheduleRecord,
   ReportStore,
   ScheduleCadence,
+  ReportRunFilter,
 } from './report-store.js';
 
 const ensureReportSchemaReady = createDatabaseSchemaReadinessCheck('reports', 'reports');
@@ -68,6 +69,32 @@ function mapSchedule(row: Record<string, unknown>): ReportScheduleRecord {
     createdAt: asDate(row.created_at),
     updatedAt: asDate(row.updated_at),
   };
+}
+
+/**
+ * WHERE clause for report_runs. `reportKeys` (PRC-C009 entitlement, PRC-L143) is
+ * applied in SQL so LIMIT and COUNT only ever see runs the caller may list.
+ */
+function runFilterSql(
+  tenantId: string,
+  filter?: ReportRunFilter,
+): { where: string; values: unknown[] } {
+  const clauses = ['tenant_id = $1'];
+  const values: unknown[] = [tenantId];
+  const key = filter?.reportKey ?? filter?.templateId;
+  if (key) {
+    values.push(key);
+    clauses.push(`report_key = $${values.length}`);
+  }
+  if (filter?.scheduleId) {
+    values.push(filter.scheduleId);
+    clauses.push(`schedule_id = $${values.length}`);
+  }
+  if (filter?.reportKeys) {
+    values.push([...filter.reportKeys]);
+    clauses.push(`report_key = ANY($${values.length}::text[])`);
+  }
+  return { where: clauses.join(' AND '), values };
 }
 
 function mapRun(row: Record<string, unknown>): ReportRunRecord {
@@ -403,28 +430,40 @@ export class PgReportStore implements ReportStore {
     });
   }
 
-  async listRuns(
-    tenantId: string,
-    filter?: { reportKey?: string; scheduleId?: string; templateId?: string },
-  ): Promise<ReportRunRecord[]> {
+  async listRuns(tenantId: string, filter?: ReportRunFilter): Promise<ReportRunRecord[]> {
     return this.tenant(tenantId, async (client) => {
-      const clauses = ['tenant_id = $1'];
-      const values: unknown[] = [tenantId];
-      let i = 2;
-      const key = filter?.reportKey ?? filter?.templateId;
-      if (key) {
-        clauses.push(`report_key = $${i++}`);
-        values.push(key);
-      }
-      if (filter?.scheduleId) {
-        clauses.push(`schedule_id = $${i++}`);
-        values.push(filter.scheduleId);
-      }
+      const { where, values } = runFilterSql(tenantId, filter);
       const { rows } = await client.query(
-        `SELECT * FROM report_runs WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC`,
+        `SELECT * FROM report_runs WHERE ${where} ORDER BY created_at DESC`,
         values,
       );
       return (rows as Record<string, unknown>[]).map(mapRun);
+    });
+  }
+
+  /** PRC-L143: page and total in one tenant transaction, entitlement filter in the WHERE. */
+  async listRunsPage(
+    tenantId: string,
+    filter: ReportRunFilter,
+    page: { page: number; pageSize: number },
+  ): Promise<{ data: ReportRunRecord[]; totalItems: number }> {
+    return this.tenant(tenantId, async (client) => {
+      const { where, values } = runFilterSql(tenantId, filter);
+      const count = await client.query(
+        `SELECT COUNT(*)::int AS total FROM report_runs WHERE ${where}`,
+        values,
+      );
+      const n = values.length;
+      const { rows } = await client.query(
+        `SELECT * FROM report_runs WHERE ${where}
+          ORDER BY created_at DESC, id DESC
+          LIMIT $${n + 1} OFFSET $${n + 2}`,
+        [...values, page.pageSize, (page.page - 1) * page.pageSize],
+      );
+      return {
+        data: (rows as Record<string, unknown>[]).map(mapRun),
+        totalItems: Number((count.rows[0] as { total?: unknown } | undefined)?.total ?? 0),
+      };
     });
   }
 }

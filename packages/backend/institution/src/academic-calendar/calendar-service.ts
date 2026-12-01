@@ -428,6 +428,20 @@ export class AcademicCalendarService {
     target: PeriodRow,
     dryRun: boolean,
   ): Promise<RolloverSummary> {
+    // AIT-T06-009: a real run that copies the timetable previews the copy first,
+    // so a clash (409 TIMETABLE_CLASH) or an unmapped bell period (400) refuses
+    // the rollover before any class or enrollment is written.
+    if (!dryRun && dto.copyTimetable && this.rolloverExtras?.copyTimetable) {
+      await this.rolloverExtras.copyTimetable(
+        tenantId,
+        actorId,
+        sourcePeriodId,
+        dto.targetPeriodId,
+        {
+          dryRun: true,
+        },
+      );
+    }
     const institutionFilter = dto.institutionId ? { institutionId: dto.institutionId } : {};
 
     // ── Classes ──

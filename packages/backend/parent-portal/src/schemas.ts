@@ -11,6 +11,15 @@ const UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const ISO_DATE_TIME_PATTERN =
   '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?(Z|[+-]\\d{2}:\\d{2})$';
 
+/**
+ * PRC-L211: optional `?studentId=` narrowing for the parent list routes
+ * (threads, consents, invoices). Additive; omitting it keeps today's response.
+ */
+export const ChildListQuerySchema = Type.Object({
+  studentId: Type.Optional(Type.String({ pattern: UUID_PATTERN })),
+});
+export type ChildListQuery = Static<typeof ChildListQuerySchema>;
+
 export const LinkChildSchema = Type.Object({
   parentUserId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
   studentId: Type.String({ pattern: UUID_PATTERN }),

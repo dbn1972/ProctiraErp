@@ -95,7 +95,7 @@ export class InMemoryRegistrationRepository implements RegistrationRepository {
     if (existing) {
       return existing.submissionPayloadHash === entity.submissionPayloadHash
         ? { outcome: 'replayed', registration: structuredClone(existing) }
-        : { outcome: 'payload_conflict' };
+        : { outcome: 'payload_conflict', registration: structuredClone(existing) };
     }
 
     const institution = this.institutions.find(

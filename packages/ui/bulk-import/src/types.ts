@@ -58,6 +58,12 @@ export interface ImportResult {
 }
 export type ImportStep = 'upload' | 'mapping' | 'preview' | 'importing' | 'complete';
 
+/** PRC-L393: per-attempt context passed to `onImportConfirm`. */
+export interface ImportConfirmContext {
+  /** Idempotency key for this file + mapping; reused on retry. */
+  importId: string;
+}
+
 /**
  * User-facing strings for BulkImport. Every key has an English default; pass a
  * partial object (e.g. from the app's i18n catalogue) to translate.
@@ -138,10 +144,24 @@ export interface BulkImportProps {
   maxFileSize?: number;
   /** Target fields that data can be mapped to */
   targetFields: { name: string; label: string; required: boolean }[];
-  /** Callback when file is selected for validation */
-  onFileValidate: (file: File) => Promise<ImportValidationResult>;
-  /** Callback when import is confirmed */
-  onImportConfirm: (file: File, mappings: ImportColumnMapping[]) => Promise<ImportResult>;
+  /**
+   * Validates the file. Called without `mappings` when the file is selected
+   * (detect columns), and again with the user's `mappings` when they changed
+   * the column mapping, so the preview and valid-row count match what will be
+   * imported (PRC-M455).
+   */
+  onFileValidate: (file: File, mappings?: ImportColumnMapping[]) => Promise<ImportValidationResult>;
+  /**
+   * Callback when import is confirmed. `context.importId` is stable for one
+   * file + mapping: a retry after a failure sends the same id, so the server
+   * can treat it as an idempotency key and never import the rows twice
+   * (PRC-L393). A new file or a changed mapping gets a new id.
+   */
+  onImportConfirm: (
+    file: File,
+    mappings: ImportColumnMapping[],
+    context: ImportConfirmContext,
+  ) => Promise<ImportResult>;
   /**
    * Called with the complete error list when the user asks to download errors.
    * When omitted, the component downloads a CSV of all errors itself.

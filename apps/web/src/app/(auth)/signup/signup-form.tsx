@@ -32,6 +32,8 @@ import {
   type SignupRole,
 } from '@/lib/api/auth';
 import { OAUTH_PROVIDERS, getOAuthAuthorizeUrl, sanitizeReturnTo } from '@/lib/auth';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
+import { useOptionalBrand } from '@/providers/BrandConfigProvider';
 
 /**
  * `<SignUpForm>` — Next.js client component that renders the sign-up
@@ -122,6 +124,8 @@ function isLikelyEmail(value: string): boolean {
 export function SignUpForm(): JSX.Element {
   const t = useTranslations('auth');
   const tCommon = useTranslations('common');
+  // PRC-L300: the subtitle names the tenant's brand, not a hard-coded one.
+  const brandName = useOptionalBrand()?.brand.name ?? DEFAULT_BRAND.name;
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = sanitizeReturnTo(searchParams.get('returnTo'));
@@ -309,7 +313,7 @@ export function SignUpForm(): JSX.Element {
             {t('signUpHeading')}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {t('signUpSubtitle', { brand: 'ProctiraERP' })}
+            {t('signUpSubtitle', { brand: brandName })}
           </p>
         </header>
 

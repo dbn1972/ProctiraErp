@@ -41,6 +41,10 @@ function ciReporter(): PlaywrightTestConfig['reporter'] {
 export default defineConfig({
   testDir: './e2e',
   testMatch: /.*\.spec\.ts/,
+  // PRC-L253: the service-worker runtime spec turns service workers on
+  // (test.use) and is nightly-only, so lanes without E2E_BACKEND_READY
+  // (Integration Tests, visual regression) do not collect it.
+  testIgnore: process.env.E2E_BACKEND_READY ? [] : ['**/80-service-worker-runtime.spec.ts'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -66,9 +70,10 @@ export default defineConfig({
     // production and registers `/sw.js`. That worker re-fetches API GETs
     // from the service worker, which bypasses `page.route()`. The public
     // tracking success mock then never runs (the axe checkpoint gives the
-    // worker time to claim the page) and the UI shows "not found". No spec
-    // asserts service-worker behavior; block registration so network mocks
-    // stay deterministic under the production server.
+    // worker time to claim the page) and the UI shows "not found". Block
+    // registration so network mocks stay deterministic under the production
+    // server. e2e/80-service-worker-runtime.spec.ts (nightly) re-enables
+    // service workers for itself to test sw.js in a real browser (PRC-L253).
     serviceWorkers: 'block',
   },
   // `pnpm test:e2e` only installs Chromium. Keep the full matrix available

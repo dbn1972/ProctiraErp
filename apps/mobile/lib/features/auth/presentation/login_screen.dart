@@ -7,6 +7,7 @@ import '../../../core/auth/biometric_service.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/tenant/tenant_provider.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Login form wired to gateway `POST /api/v1/auth/login` via [AuthApi].
 /// Biometric unlock reuses tokens already stored in [SecureStorage].
@@ -77,8 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Unable to sign in. Check network and try again.'),
+          SnackBar(
+            content: Text(context.l10n.loginFailed),
           ),
         );
       }
@@ -100,8 +101,8 @@ class _LoginScreenState extends State<LoginScreen> {
         refresh.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sign in with password once before using biometrics.'),
+          SnackBar(
+            content: Text(context.l10n.loginBiometricNeedsPassword),
           ),
         );
       }
@@ -259,7 +260,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Sign in'),
+                          : Text(context.l10n.signIn),
                     ),
                     if (_biometricAvailable) ...<Widget>[
                       const SizedBox(height: 24),
@@ -284,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       OutlinedButton.icon(
                         onPressed: _submitting ? null : _onBiometric,
                         icon: const Icon(Icons.fingerprint),
-                        label: const Text('Unlock with fingerprint'),
+                        label: Text(context.l10n.unlockWithFingerprint),
                       ),
                       const SizedBox(height: 10),
                       Text(

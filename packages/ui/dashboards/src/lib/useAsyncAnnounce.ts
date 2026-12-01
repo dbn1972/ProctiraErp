@@ -16,8 +16,10 @@
  * (skeleton-loading).
  */
 
-import { useEffect, useRef } from 'react';
 import { useAnnounce } from '@proctira/ui-components';
+import { useEffect, useRef } from 'react';
+
+import { useDashboardLabels } from './labels';
 
 export interface UseAsyncAnnounceOptions {
   /**
@@ -47,13 +49,6 @@ export interface UseAsyncAnnounceOptions {
   errorMessage?: string;
 }
 
-function defaultErrorMessage(loaded: string): string {
-  if (loaded.endsWith(' loaded')) {
-    return `${loaded.slice(0, -' loaded'.length)} failed to load`;
-  }
-  return `${loaded} failed to load`;
-}
-
 export function useAsyncAnnounce({
   loading,
   loadedMessage,
@@ -61,17 +56,18 @@ export function useAsyncAnnounce({
   errorMessage,
 }: UseAsyncAnnounceOptions): void {
   const announce = useAnnounce();
+  const { loadFailed } = useDashboardLabels();
   const wasLoadingRef = useRef<boolean>(loading);
 
   useEffect(() => {
     const wasLoading = wasLoadingRef.current;
     if (wasLoading && !loading) {
       if (error) {
-        announce(errorMessage ?? defaultErrorMessage(loadedMessage), 'assertive');
+        announce(errorMessage ?? loadFailed(loadedMessage), 'assertive');
       } else {
         announce(loadedMessage, 'polite');
       }
     }
     wasLoadingRef.current = loading;
-  }, [loading, error, loadedMessage, errorMessage, announce]);
+  }, [loading, error, loadedMessage, errorMessage, announce, loadFailed]);
 }

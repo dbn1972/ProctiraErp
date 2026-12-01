@@ -36,6 +36,7 @@ import {
   type ExpectedRow,
 } from './expected/build-expected.js';
 import { loadGatewayModel, type GatewayModel } from './expected/gateway-model.js';
+import { loadManualErrata } from './expected/manual-errata.js';
 import type { ManualMatrix } from './expected/manual-matrix.js';
 import { evaluateWebGuards, type WebGuardMatrix } from './expected/web-guards.js';
 import { buildPrincipals, type MatrixPrincipal } from './principals.js';
@@ -140,6 +141,7 @@ describe('t01 permission matrix', () => {
     const findings = new FindingsWriter(outDir, '01');
     const manual = readJson<ManualMatrix>('expected/manual-role-matrix.json');
     const moduleRoutes = readJson<ModuleRoutes>('expected/module-routes.json');
+    const errata = loadManualErrata();
     const res = compareAll(
       {
         principals,
@@ -151,6 +153,7 @@ describe('t01 permission matrix', () => {
         web,
         manual,
         moduleRoutes,
+        errata,
       },
       recorder,
       findings,

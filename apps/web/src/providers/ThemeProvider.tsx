@@ -43,6 +43,7 @@ import React, {
   useState,
 } from 'react';
 import { useOptionalBrand } from './BrandConfigProvider';
+import { DEFAULT_BRAND_STORAGE_PREFIX } from '@/lib/branding/default-brand';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -78,7 +79,7 @@ export interface ThemeProviderProps {
 export const THEME_STORAGE_KEY_SUFFIX = '-theme';
 
 /** Used at boot before `useBrand()` is reachable (Task 47.1). */
-export const FALLBACK_STORAGE_KEY = `proctira${THEME_STORAGE_KEY_SUFFIX}`;
+export const FALLBACK_STORAGE_KEY = `${DEFAULT_BRAND_STORAGE_PREFIX}${THEME_STORAGE_KEY_SUFFIX}`;
 
 /**
  * Tiny script string injected by `app/layout.tsx` so the document is

@@ -14,6 +14,7 @@ import {
   isUnsafeMethod,
   verifyCsrf,
 } from './lib/auth/csrf';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 export { resolveTenantFromSubdomain };
 
@@ -121,7 +122,7 @@ export function _peekTenantConfigCache(slug: string): TenantCacheEntry | undefin
 export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   id: 'default',
   slug: 'default',
-  name: 'ProctiraERP',
+  name: DEFAULT_BRAND.name,
   primaryColor: 'hsl(222, 47%, 31%)',
   accentColor: 'hsl(174, 62%, 40%)',
   active: true,

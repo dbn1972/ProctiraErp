@@ -14,6 +14,7 @@ import '../../../core/student/selected_student_store.dart';
 import '../../../core/student/student_route.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../../students/presentation/student_picker.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Authenticated landing screen. A welcoming header is followed by quick
 /// actions and the services grid, each tile deep-linking into a feature area
@@ -47,7 +48,7 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const Text('Namaskar 👋'),
+                Text(context.l10n.homeGreeting),
                 if (tenant.displayName != null)
                   Text(
                     tenant.displayName!,
@@ -83,7 +84,7 @@ class HomeScreen extends StatelessWidget {
                     resolver: ConflictResolver(database: getIt<AppDatabase>()),
                   ),
                 ),
-              Text('Quick actions', style: theme.textTheme.titleMedium),
+              Text(context.l10n.homeQuickActions, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               Row(
                 children: <Widget>[
@@ -111,7 +112,7 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 28),
-              Text('Services', style: theme.textTheme.titleMedium),
+              Text(context.l10n.homeServices, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
               Card(
                 child: ListTile(

@@ -17,7 +17,9 @@
     "next": "அடுத்து",
     "previous": "முந்தைய",
     "language": "மொழி",
-    "selectLanguage": "மொழியைத் தேர்ந்தெடுக்கவும்"
+    "selectLanguage": "மொழியைத் தேர்ந்தெடுக்கவும்",
+    "languageChanged": "மொழி {language} ஆக மாற்றப்பட்டது",
+    "languageLoadFailed": "{language} ஏற்ற முடியவில்லை. மொழி மாற்றப்படவில்லை."
   },
   "nav": {
     "dashboard": "டாஷ்போர்டு",

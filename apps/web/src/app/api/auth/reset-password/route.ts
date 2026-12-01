@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAuthServiceUrl } from '@/lib/auth/cookies';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/reset-password
@@ -40,6 +41,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       body: JSON.stringify({ token, newPassword }),
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return NextResponse.json(

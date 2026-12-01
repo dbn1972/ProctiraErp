@@ -2,11 +2,13 @@
  * W1-SEC-10 — gateway mutation audit fail-closed / no production bypass /
  * same-txn markers for regulated routes.
  */
+import { ValidationError } from '@proctira/common';
 import { describe, it, expect, vi } from 'vitest';
 
 import {
   ATOMIC_MUTATION_AUDIT_PATH_PREFIXES,
   isAtomicMutationAuditPath,
+  isAuditRowRejection,
   isMutationAuditDegradeAllowed,
   isSecuritySensitiveMutationPath,
   markRegulatedMutationAuditCommitted,
@@ -129,9 +131,37 @@ describe('W1-SEC-10 mutation audit policy', () => {
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
       expect(outcome.failClosed).toBe(true);
+      expect(outcome.retryable).toBe(true);
       expect(outcome.error).toBeInstanceOf(Error);
     }
     expect(MUTATION_AUDIT_UNAVAILABLE_BODY.statusCode).toBe(503);
+  });
+
+  it('persistMutationAudit marks a row the store refuses as invalid as not retryable (UATENV-D40)', async () => {
+    const outcome = await persistMutationAudit({
+      path: '/api/v1/students/x',
+      env: { NODE_ENV: 'production' },
+      auditService: {
+        recordAudit: async () => {
+          throw new ValidationError('Invalid audit input');
+        },
+      },
+      input: {
+        tenantId: 't1',
+        entityType: 'student',
+        entityId: 'x',
+        operation: 'UPDATE',
+        userId: 'u1',
+        userName: 'u1',
+        ipAddress: '127.0.0.1',
+        beforeValues: null,
+        afterValues: { path: '/api/v1/students/x' },
+        metadata: {},
+      },
+    });
+    expect(outcome).toMatchObject({ ok: false, failClosed: true, retryable: false });
+    expect(isAuditRowRejection(new ValidationError('Invalid audit input'))).toBe(true);
+    expect(isAuditRowRejection(new Error('connection refused'))).toBe(false);
   });
 
   it('persistMutationAudit logs-only (failClosed=false) for non-sensitive when recorder missing', async () => {
@@ -204,7 +234,15 @@ describe('post-hoc audit values (PRC-M013)', () => {
       url: '/api/v1/students/1',
       body: { lastName: 'L' },
     } as never);
-    expect(values.beforeValues).toBeNull();
+    // UATENV-D40: an explicit "not captured" marker, never fabricated values.
+    expect(values.beforeValues).toEqual({
+      capture: 'not-captured',
+      source: 'gateway-post-hoc',
+      path: '/api/v1/students/1',
+    });
+    expect(
+      buildAuditValues('CREATE', { url: '/api/v1/students', body: {} } as never).beforeValues,
+    ).toBeNull();
     expect(values.afterValues).toMatchObject({ changedFields: ['lastName'] });
     expect(JSON.stringify(values)).not.toContain('pre-mutation');
   });

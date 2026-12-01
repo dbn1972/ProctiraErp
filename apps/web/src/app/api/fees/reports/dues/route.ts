@@ -11,6 +11,7 @@ import {
   labelDuesCsv,
   loadFeeClassLabels,
 } from '@/app/(dashboard)/fees/_components/load-fee-class-labels';
+import { readTextCapped } from '@/lib/api/upstream';
 
 export async function GET(): Promise<Response> {
   let upstream: Response;
@@ -24,7 +25,7 @@ export async function GET(): Promise<Response> {
   }
 
   if (!upstream.ok) {
-    const body = await upstream.text();
+    const body = await readTextCapped(upstream);
     return new NextResponse(body, {
       status: upstream.status,
       headers: { 'content-type': upstream.headers.get('content-type') ?? 'application/json' },

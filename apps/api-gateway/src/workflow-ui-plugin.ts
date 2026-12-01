@@ -73,6 +73,12 @@ function deny(
   return reply.status(statusCode).send({ code, message, statusCode });
 }
 
+/**
+ * Sends the denial and returns null when access fails. Callers must then
+ * `return reply`: with the gateway's async onSend hooks the first send is still
+ * in flight, and resolving `undefined` makes Fastify send a second time
+ * (E2E-N3: ERR_HTTP_HEADERS_SENT, logged and counted as a 500).
+ */
 function assertWorkflowAccess(
   request: FastifyRequest,
   reply: {
@@ -234,7 +240,7 @@ export const workflowUiPlugin = fp(
 
     fastify.get('/workflows/definitions', async (request, reply) => {
       const tenantId = assertWorkflowAccess(request, reply);
-      if (!tenantId) return;
+      if (!tenantId) return reply;
       // PRC-M022: paged with totals, like instances and approvals.
       const pagination = parsePagination(request.query);
       const page = store.listDefinitionsPage
@@ -247,7 +253,7 @@ export const workflowUiPlugin = fp(
       '/workflows/definitions/:id',
       async (request, reply) => {
         const tenantId = assertWorkflowAccess(request, reply);
-        if (!tenantId) return;
+        if (!tenantId) return reply;
         const definition = await store.getDefinition(tenantId, request.params.id);
         if (!definition) {
           return deny(reply, 'NOT_FOUND', 'Workflow definition not found', 404);
@@ -260,7 +266,7 @@ export const workflowUiPlugin = fp(
       Body: { name?: string; module?: string; steps?: unknown };
     }>('/workflows/definitions', async (request, reply) => {
       const tenantId = assertWorkflowAccess(request, reply);
-      if (!tenantId) return;
+      if (!tenantId) return reply;
 
       const name = String(request.body?.name ?? '').trim();
       const moduleName = String(request.body?.module ?? '').trim();
@@ -290,7 +296,7 @@ export const workflowUiPlugin = fp(
 
     fastify.get('/workflows/instances', async (request, reply) => {
       const tenantId = assertWorkflowAccess(request, reply);
-      if (!tenantId) return;
+      if (!tenantId) return reply;
       const pagination = parsePagination(request.query);
       const page = store.listInstancesPage
         ? await store.listInstancesPage(tenantId, pagination)
@@ -300,7 +306,7 @@ export const workflowUiPlugin = fp(
 
     fastify.get('/workflows/approvals/pending', async (request, reply) => {
       const tenantId = assertWorkflowAccess(request, reply);
-      if (!tenantId) return;
+      if (!tenantId) return reply;
       const pagination = parsePagination(request.query);
       const page = store.listPendingApprovalsPage
         ? await store.listPendingApprovalsPage(tenantId, pagination)
@@ -316,7 +322,7 @@ export const workflowUiPlugin = fp(
       decision: 'APPROVED' | 'REJECTED',
     ) {
       const tenantId = assertWorkflowAccess(request, reply);
-      if (!tenantId) return;
+      if (!tenantId) return reply;
 
       const user = (request as FastifyRequest & { user?: JwtUserLike }).user;
       const actorId = user?.sub ?? user?.userId;

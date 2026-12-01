@@ -51,6 +51,7 @@ import type { TranslationMap } from '@/providers/LanguageProvider';
 import { getThemeBootScript } from '@/lib/theme/boot-script';
 import { AppProviders } from '@/components/AppProviders';
 import '@/styles/globals.css';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 /**
  * Inter web font (Design §J / Requirement 39.4).
@@ -76,8 +77,8 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'ProctiraERP',
-  description: 'ProctiraERP Unified Education Management Platform',
+  title: DEFAULT_BRAND.name,
+  description: `${DEFAULT_BRAND.name} Unified Education Management Platform`,
 };
 
 /**

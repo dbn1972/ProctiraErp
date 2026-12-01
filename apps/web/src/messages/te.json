@@ -17,7 +17,9 @@
     "next": "తదుపరి",
     "previous": "మునుపటి",
     "language": "భాష",
-    "selectLanguage": "భాషను ఎంచుకోండి"
+    "selectLanguage": "భాషను ఎంచుకోండి",
+    "languageChanged": "భాష {language}కు మార్చబడింది",
+    "languageLoadFailed": "{language} లోడ్ చేయడం సాధ్యం కాలేదు. భాష మార్చబడలేదు."
   },
   "nav": {
     "dashboard": "డాష్‌బోర్డ్",

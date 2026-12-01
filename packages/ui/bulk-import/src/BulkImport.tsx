@@ -154,6 +154,26 @@ function downloadCsv(filename: string, csv: string): void {
   URL.revokeObjectURL(url);
 }
 
+/** PRC-M455: order-insensitive identity of a column mapping. */
+function mappingsKey(mappings: ImportColumnMapping[]): string {
+  return JSON.stringify(
+    mappings
+      .map((m) => [m.sourceColumn, m.valid ? m.targetField : ''])
+      .sort((a, b) => (a[0]! < b[0]! ? -1 : a[0]! > b[0]! ? 1 : 0)),
+  );
+}
+
+/** PRC-L393: random idempotency key for one file + mapping. */
+function newImportId(): string {
+  const cryptoApi = (globalThis as { crypto?: Crypto }).crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID();
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 /**
  * BulkImport component with validation preview and error display.
  * Supports multi-step workflow: Upload → Mapping → Preview → Import → Complete.
@@ -195,6 +215,10 @@ export function BulkImport({
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  // PRC-M455: mappings the current validationResult was computed for.
+  const [validatedMappingsKey, setValidatedMappingsKey] = useState<string | null>(null);
+  // PRC-L393: idempotency key for the current file + mapping (reused on retry).
+  const [importId, setImportId] = useState<string | null>(null);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;
@@ -235,6 +259,8 @@ export function BulkImport({
         const result = await onFileValidate(file);
         setValidationResult(result);
         setColumnMappings(result.columnMappings);
+        setValidatedMappingsKey(mappingsKey(result.columnMappings));
+        setImportId(newImportId());
         setStep('mapping');
       } catch (err) {
         setError(err instanceof Error ? err.message : t.validateFailed);
@@ -253,7 +279,7 @@ export function BulkImport({
     );
   }, []);
 
-  const handleConfirmMapping = useCallback(() => {
+  const handleConfirmMapping = useCallback(async () => {
     // Check all required fields are mapped
     const requiredFields = targetFields.filter((f) => f.required);
     const mappedTargets = columnMappings.filter((m) => m.valid).map((m) => m.targetField);
@@ -278,18 +304,37 @@ export function BulkImport({
     }
 
     setError(null);
+    // PRC-M455: the preview and counts came from the detected mapping; after a
+    // remap, validate again with the mapping that will be imported.
+    const key = mappingsKey(columnMappings);
+    if (selectedFile && key !== validatedMappingsKey) {
+      setIsProcessing(true);
+      try {
+        const result = await onFileValidate(selectedFile, columnMappings);
+        setValidationResult(result);
+        setValidatedMappingsKey(key);
+        setImportId(newImportId());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t.validateFailed);
+        return;
+      } finally {
+        setIsProcessing(false);
+      }
+    }
     setStep('preview');
-  }, [columnMappings, targetFields, t]);
+  }, [columnMappings, targetFields, t, selectedFile, validatedMappingsKey, onFileValidate]);
 
   const handleImport = useCallback(async () => {
     if (!selectedFile) return;
+    const id = importId ?? newImportId();
+    if (!importId) setImportId(id);
 
     setIsProcessing(true);
     setStep('importing');
     setError(null);
 
     try {
-      const result = await onImportConfirm(selectedFile, columnMappings);
+      const result = await onImportConfirm(selectedFile, columnMappings, { importId: id });
       setImportResult(result);
       setStep('complete');
     } catch (err) {
@@ -298,7 +343,7 @@ export function BulkImport({
     } finally {
       setIsProcessing(false);
     }
-  }, [selectedFile, columnMappings, onImportConfirm, t]);
+  }, [selectedFile, columnMappings, onImportConfirm, t, importId]);
 
   const handleDownloadErrors = useCallback(
     (errors: ImportRowError[], source: 'validation' | 'import') => {
@@ -321,6 +366,8 @@ export function BulkImport({
     setColumnMappings([]);
     setImportResult(null);
     setError(null);
+    setValidatedMappingsKey(null);
+    setImportId(null);
   }, []);
 
   const renderStepIndicator = () => {
@@ -476,8 +523,10 @@ export function BulkImport({
           </button>
           <button
             type="button"
-            onClick={handleConfirmMapping}
+            onClick={() => void handleConfirmMapping()}
             className="proctira-bulk-import__next-btn"
+            disabled={isProcessing}
+            aria-busy={isProcessing || undefined}
           >
             {t.continueToPreview}
           </button>

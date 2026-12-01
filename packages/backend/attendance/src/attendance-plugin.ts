@@ -84,6 +84,8 @@ export const attendancePlugin = fp(
     const attendanceService = new AttendanceService(repository, undefined, {
       timeZone: options.timeZone,
       classMembership: options.classMembership ?? null,
+      // AIT-T06-008: the same calendar lookup refuses attendance on holidays/breaks.
+      holidayLookup: options.holidayLookup,
     });
     const opsStore = options.opsStore ?? createAttendanceOpsStore();
     const opsService = new AttendanceOpsService(opsStore, repository, options.punchConfig ?? {}, {

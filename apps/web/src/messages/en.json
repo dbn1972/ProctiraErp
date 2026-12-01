@@ -17,7 +17,9 @@
     "next": "Next",
     "previous": "Previous",
     "language": "Language",
-    "selectLanguage": "Select language"
+    "selectLanguage": "Select language",
+    "languageChanged": "Language changed to {language}",
+    "languageLoadFailed": "Could not load {language}. The language was not changed."
   },
   "nav": {
     "dashboard": "Dashboard",

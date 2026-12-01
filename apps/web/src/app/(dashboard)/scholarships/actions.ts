@@ -15,6 +15,7 @@ import {
   updateScholarshipProgram,
   type CreateScholarshipProgramInput,
   type UpdateScholarshipProgramInput,
+  type UpdateScholarshipProgramOptions,
 } from '@/lib/api/scholarships';
 import { buildPaidUpdateBody } from '@/features/scholarships/disbursement-paid';
 import { genericActionErrorMessage } from '@/lib/api/action-error';
@@ -49,9 +50,10 @@ export async function createScholarshipProgramAction(
 export async function updateScholarshipProgramAction(
   id: string,
   input: UpdateScholarshipProgramInput,
+  options: UpdateScholarshipProgramOptions = {},
 ): Promise<ScholarshipActionState> {
   try {
-    await updateScholarshipProgram(id, input);
+    await updateScholarshipProgram(id, input, options);
     revalidatePath(`/scholarships/programs/${id}`);
     revalidatePath('/scholarships');
     return { status: 'success', message: 'Program updated.' };

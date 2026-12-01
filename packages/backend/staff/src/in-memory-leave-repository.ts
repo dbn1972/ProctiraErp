@@ -167,6 +167,7 @@ export class InMemoryStaffLeaveRepository implements StaffLeaveRepository {
       status: input.status,
       decidedBy: input.decidedBy,
       decidedAt: input.decidedAt,
+      decisionReason: input.decisionReason,
       updatedAt: new Date(),
     };
     if (nextBalance) {

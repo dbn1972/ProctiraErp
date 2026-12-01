@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthServiceUrl } from '@/lib/auth/cookies';
 import { AUTH_COOKIES } from '@/lib/auth/session';
 import { resolveTenantForRequest } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/mfa/setup
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       headers,
       body: '{}',
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return NextResponse.json(

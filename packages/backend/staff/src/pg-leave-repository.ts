@@ -68,6 +68,7 @@ function mapLeave(row: Record<string, unknown>): StaffLeaveEntity {
     status: String(row.status) as StaffLeaveStatus,
     decidedBy: row.decided_by == null ? null : String(row.decided_by),
     decidedAt: row.decided_at == null ? null : new Date(String(row.decided_at)),
+    decisionReason: row.decision_reason == null ? null : String(row.decision_reason),
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at)),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(String(row.updated_at)),
   };
@@ -340,10 +341,11 @@ export class PgStaffLeaveRepository implements StaffLeaveRepository {
       }
       const result = await client.query(
         `UPDATE staff_leave_requests
-         SET status = $3, decided_by = $4, decided_at = $5, updated_at = now()
+         SET status = $3, decided_by = $4, decided_at = $5, decision_reason = $6,
+             updated_at = now()
          WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
          RETURNING *`,
-        [leaveId, tenantId, input.status, input.decidedBy, input.decidedAt],
+        [leaveId, tenantId, input.status, input.decidedBy, input.decidedAt, input.decisionReason],
       );
       if (!result.rows[0]) throw new LeaveNotPendingError(leave.status);
       return mapLeave(result.rows[0] as Record<string, unknown>);

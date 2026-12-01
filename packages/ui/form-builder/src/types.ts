@@ -1,19 +1,12 @@
-export type FieldType =
-  | 'text'
-  | 'email'
-  | 'password'
-  | 'number'
-  | 'tel'
-  | 'url'
-  | 'textarea'
-  | 'select'
-  | 'multiselect'
-  | 'checkbox'
-  | 'radio'
-  | 'date'
-  | 'datetime'
-  | 'file'
-  | 'hidden';
+/**
+ * Field types FormBuilder renders (PRC-M637, owner topic 19 Option A). Each
+ * one has a renderer: the native `<input>` types below, plus textarea, select,
+ * radio and checkbox. `multiselect`, `datetime`, `file` and `hidden` were
+ * declared but fell through to a plain `<input>`, so they were removed.
+ */
+export type InputFieldType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'date';
+
+export type FieldType = InputFieldType | 'textarea' | 'select' | 'checkbox' | 'radio';
 
 export interface FieldOption {
   label: string;

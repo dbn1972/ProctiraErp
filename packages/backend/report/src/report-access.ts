@@ -103,6 +103,20 @@ export function hasPortalRole(roles: Parameters<typeof normalizeReportRoles>[0])
  * Whether the caller may generate/read a specific report. Admins: all. Others: must hold a role
  * in that report's entitlement set. Portal roles are always denied.
  */
+/**
+ * PRC-L143: the report keys a caller may list runs for, so the PRC-C009 entitlement
+ * filter can run in SQL before LIMIT/COUNT. `'all'` for managers; `[]` when nothing is
+ * entitled. Same rule as {@link canAccessReport}, key by key.
+ */
+export function entitledReportKeys(
+  roles: Parameters<typeof normalizeReportRoles>[0],
+): 'all' | CatalogueReportKey[] {
+  if (isReportManager(roles) && !(hasPortalRole(roles) && !isReportStaff(roles))) return 'all';
+  return (Object.keys(REPORT_ENTITLEMENTS) as CatalogueReportKey[]).filter((key) =>
+    canAccessReport(roles, key),
+  );
+}
+
 export function canAccessReport(
   roles: Parameters<typeof normalizeReportRoles>[0],
   reportKey: CatalogueReportKey,
