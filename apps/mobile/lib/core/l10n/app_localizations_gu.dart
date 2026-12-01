@@ -391,4 +391,10 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'રદ કરો અને બદલો';
+
+  @override
+  String get attendanceSummaryTitle => 'હાજરી સારાંશ';
+
+  @override
+  String get attendanceSummaryNoRecords => 'આ સમયગાળામાં કોઈ હાજરી નોંધાઈ નથી.';
 }

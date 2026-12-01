@@ -391,4 +391,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'Discard and switch';
+
+  @override
+  String get attendanceSummaryTitle => 'Attendance summary';
+
+  @override
+  String get attendanceSummaryNoRecords =>
+      'No attendance was recorded in this period.';
 }

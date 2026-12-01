@@ -93,5 +93,7 @@
   "captureDocument": "ஆவணத்தைப் படமெடு",
   "tenantUnsyncedTitle": "இந்தச் சாதனத்தில் ஒத்திசைக்கப்படாத பணி",
   "tenantStayAndKeep": "இருந்து அதை வைத்திரு",
-  "tenantDiscardAndSwitch": "நிராகரித்து மாற்று"
+  "tenantDiscardAndSwitch": "நிராகரித்து மாற்று",
+  "attendanceSummaryTitle": "வருகைச் சுருக்கம்",
+  "attendanceSummaryNoRecords": "இந்தக் காலத்தில் வருகை எதுவும் பதிவு செய்யப்படவில்லை."
 }

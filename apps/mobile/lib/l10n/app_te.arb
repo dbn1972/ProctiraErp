@@ -93,5 +93,7 @@
   "captureDocument": "పత్రాన్ని క్యాప్చర్ చేయండి",
   "tenantUnsyncedTitle": "ఈ పరికరంలో సింక్ కాని పని",
   "tenantStayAndKeep": "ఉండి దాన్ని ఉంచండి",
-  "tenantDiscardAndSwitch": "విస్మరించి మారండి"
+  "tenantDiscardAndSwitch": "విస్మరించి మారండి",
+  "attendanceSummaryTitle": "హాజరు సారాంశం",
+  "attendanceSummaryNoRecords": "ఈ కాలంలో హాజరు ఏదీ నమోదు కాలేదు."
 }

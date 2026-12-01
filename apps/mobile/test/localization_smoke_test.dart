@@ -125,6 +125,8 @@ void main() {
     l.tenantUnsyncedTitle,
     l.tenantStayAndKeep,
     l.tenantDiscardAndSwitch,
+    l.attendanceSummaryTitle,
+    l.attendanceSummaryNoRecords,
   ];
 
   test('migrated screen strings are translated in every locale (PRC-L007)', () {

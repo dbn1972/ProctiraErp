@@ -394,4 +394,10 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'విస్మరించి మారండి';
+
+  @override
+  String get attendanceSummaryTitle => 'హాజరు సారాంశం';
+
+  @override
+  String get attendanceSummaryNoRecords => 'ఈ కాలంలో హాజరు ఏదీ నమోదు కాలేదు.';
 }

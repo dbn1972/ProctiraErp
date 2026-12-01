@@ -391,4 +391,11 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'हटाएं और बदलें';
+
+  @override
+  String get attendanceSummaryTitle => 'उपस्थिति सारांश';
+
+  @override
+  String get attendanceSummaryNoRecords =>
+      'इस अवधि में कोई उपस्थिति दर्ज नहीं की गई।';
 }

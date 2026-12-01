@@ -93,5 +93,7 @@
   "captureDocument": "दस्तावेज़ कैप्चर करें",
   "tenantUnsyncedTitle": "इस डिवाइस पर बिना सिंक किया गया काम",
   "tenantStayAndKeep": "रुकें और इसे रखें",
-  "tenantDiscardAndSwitch": "हटाएं और बदलें"
+  "tenantDiscardAndSwitch": "हटाएं और बदलें",
+  "attendanceSummaryTitle": "उपस्थिति सारांश",
+  "attendanceSummaryNoRecords": "इस अवधि में कोई उपस्थिति दर्ज नहीं की गई।"
 }

@@ -93,5 +93,7 @@
   "captureDocument": "التقاط المستند",
   "tenantUnsyncedTitle": "عمل غير متزامن على هذا الجهاز",
   "tenantStayAndKeep": "البقاء والاحتفاظ به",
-  "tenantDiscardAndSwitch": "تجاهل والتبديل"
+  "tenantDiscardAndSwitch": "تجاهل والتبديل",
+  "attendanceSummaryTitle": "ملخص الحضور",
+  "attendanceSummaryNoRecords": "لم يُسجَّل أي حضور في هذه الفترة."
 }

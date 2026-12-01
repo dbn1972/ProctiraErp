@@ -837,6 +837,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Discard and switch'**
   String get tenantDiscardAndSwitch;
+
+  /// No description provided for @attendanceSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance summary'**
+  String get attendanceSummaryTitle;
+
+  /// No description provided for @attendanceSummaryNoRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No attendance was recorded in this period.'**
+  String get attendanceSummaryNoRecords;
 }
 
 class _AppLocalizationsDelegate

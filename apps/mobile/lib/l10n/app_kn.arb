@@ -93,5 +93,7 @@
   "captureDocument": "ದಾಖಲೆಯನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ",
   "tenantUnsyncedTitle": "ಈ ಸಾಧನದಲ್ಲಿ ಸಿಂಕ್ ಆಗದ ಕೆಲಸ",
   "tenantStayAndKeep": "ಇಲ್ಲೇ ಇದ್ದು ಅದನ್ನು ಉಳಿಸಿ",
-  "tenantDiscardAndSwitch": "ತ್ಯಜಿಸಿ ಬದಲಾಯಿಸಿ"
+  "tenantDiscardAndSwitch": "ತ್ಯಜಿಸಿ ಬದಲಾಯಿಸಿ",
+  "attendanceSummaryTitle": "ಹಾಜರಾತಿ ಸಾರಾಂಶ",
+  "attendanceSummaryNoRecords": "ಈ ಅವಧಿಯಲ್ಲಿ ಯಾವುದೇ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ."
 }

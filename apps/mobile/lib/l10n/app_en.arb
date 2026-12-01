@@ -168,5 +168,7 @@
   "captureDocument": "Capture document",
   "tenantUnsyncedTitle": "Unsynced work on this device",
   "tenantStayAndKeep": "Stay and keep it",
-  "tenantDiscardAndSwitch": "Discard and switch"
+  "tenantDiscardAndSwitch": "Discard and switch",
+  "attendanceSummaryTitle": "Attendance summary",
+  "attendanceSummaryNoRecords": "No attendance was recorded in this period."
 }

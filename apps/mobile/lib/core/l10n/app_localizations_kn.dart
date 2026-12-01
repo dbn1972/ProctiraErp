@@ -393,4 +393,11 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'ತ್ಯಜಿಸಿ ಬದಲಾಯಿಸಿ';
+
+  @override
+  String get attendanceSummaryTitle => 'ಹಾಜರಾತಿ ಸಾರಾಂಶ';
+
+  @override
+  String get attendanceSummaryNoRecords =>
+      'ಈ ಅವಧಿಯಲ್ಲಿ ಯಾವುದೇ ಹಾಜರಾತಿ ದಾಖಲಾಗಿಲ್ಲ.';
 }

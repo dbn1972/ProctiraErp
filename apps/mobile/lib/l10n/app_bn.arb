@@ -93,5 +93,7 @@
   "captureDocument": "নথির ছবি তুলুন",
   "tenantUnsyncedTitle": "এই ডিভাইসে সিঙ্ক না হওয়া কাজ",
   "tenantStayAndKeep": "থাকুন এবং এটি রাখুন",
-  "tenantDiscardAndSwitch": "বাতিল করে বদলান"
+  "tenantDiscardAndSwitch": "বাতিল করে বদলান",
+  "attendanceSummaryTitle": "উপস্থিতির সারাংশ",
+  "attendanceSummaryNoRecords": "এই সময়কালে কোনো উপস্থিতি নথিভুক্ত হয়নি।"
 }

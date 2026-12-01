@@ -391,4 +391,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'বাতিল করে বদলান';
+
+  @override
+  String get attendanceSummaryTitle => 'উপস্থিতির সারাংশ';
+
+  @override
+  String get attendanceSummaryNoRecords =>
+      'এই সময়কালে কোনো উপস্থিতি নথিভুক্ত হয়নি।';
 }

@@ -390,4 +390,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'تجاهل والتبديل';
+
+  @override
+  String get attendanceSummaryTitle => 'ملخص الحضور';
+
+  @override
+  String get attendanceSummaryNoRecords => 'لم يُسجَّل أي حضور في هذه الفترة.';
 }

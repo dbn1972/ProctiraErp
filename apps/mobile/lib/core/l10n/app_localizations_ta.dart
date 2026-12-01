@@ -397,4 +397,11 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get tenantDiscardAndSwitch => 'நிராகரித்து மாற்று';
+
+  @override
+  String get attendanceSummaryTitle => 'வருகைச் சுருக்கம்';
+
+  @override
+  String get attendanceSummaryNoRecords =>
+      'இந்தக் காலத்தில் வருகை எதுவும் பதிவு செய்யப்படவில்லை.';
 }
