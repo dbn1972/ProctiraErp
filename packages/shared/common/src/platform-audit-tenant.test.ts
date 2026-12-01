@@ -47,6 +47,7 @@ describe('D36 reserved platform audit tenant constants', () => {
 
   it.each([
     'db/sql/360_platform_audit_tenant.sql',
+    'db/sql/361_platform_tenant_rls_guard.sql',
     'tools/scripts/check-migration-tenant-inserts.mjs',
   ])('%s uses the same reserved id literal', (file) => {
     expect(readFileSync(path.join(repoRoot, file), 'utf8')).toContain(PLATFORM_AUDIT_TENANT_ID);
