@@ -61,6 +61,9 @@ export function hostOptions(env = process.env) {
   const defaultPort =
     (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80');
   const publicTls = env.UATENV_PUBLIC_TLS === '1';
+  // PR A T1.10: Keycloak mail (reset credentials) goes to the UAT SMTP sink only
+  // when the emulator generator set UATENV_SMTP_HOST (Mailpit on the compose network).
+  const smtpHost = (env.UATENV_SMTP_HOST || '').trim();
   const origin = (host) => `${scheme}://${host}${defaultPort ? '' : `:${port}`}`;
   return {
     tenantBase,
@@ -81,6 +84,13 @@ export function hostOptions(env = process.env) {
     // UATENV_PUBLIC_TLS from secrets/uatenv.env).
     tlsCert: publicTls && env.UATENV_TLS_CERT ? '/etc/nginx/tls/fullchain.pem' : '',
     tlsKey: publicTls && env.UATENV_TLS_KEY ? '/etc/nginx/tls/privkey.pem' : '',
+    smtp: smtpHost
+      ? {
+          host: smtpHost,
+          port: String(env.UATENV_SMTP_PORT || '1025'),
+          from: env.UATENV_SMTP_FROM || 'no-reply@proctira-uat.test',
+        }
+      : null,
   };
 }
 
@@ -285,6 +295,21 @@ export function renderRealm(realm, opts, clientSecret) {
   out.failureFactor = 10;
   out.passwordPolicy = 'length(14) and notUsername';
   out.registrationAllowed = false;
+  // PR A T1.10: the forgot-password link on the Keycloak login page (X3).
+  out.resetPasswordAllowed = true;
+  if (opts.smtp) {
+    out.smtpServer = {
+      host: opts.smtp.host,
+      port: opts.smtp.port,
+      from: opts.smtp.from,
+      fromDisplayName: 'Proctira UAT',
+      ssl: 'false',
+      starttls: 'false',
+      auth: 'false',
+    };
+  } else {
+    delete out.smtpServer;
+  }
   out.roles = out.roles ?? {};
   const realmRoles = Array.isArray(out.roles.realm) ? out.roles.realm : [];
   const names = new Set(realmRoles.map((r) => r.name));

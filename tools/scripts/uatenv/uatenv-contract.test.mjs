@@ -264,6 +264,9 @@ test('rendered realm drops committed users and the dev secret, adds the UAT role
   const out = renderRealm(realm, hostOptions({}), secret);
   assert.equal(out.users, undefined);
   assert.equal(out.bruteForceProtected, true);
+  // PR A T1.10: Keycloak forgot-password is on (X3); SMTP only with UATENV_SMTP_HOST.
+  assert.equal(out.resetPasswordAllowed, true);
+  assert.equal(out.smtpServer, undefined);
   const client = out.clients.find((c) => c.clientId === 'proctira-gateway');
   assert.equal(client.secret, secret);
   assert.deepEqual(client.redirectUris, [
