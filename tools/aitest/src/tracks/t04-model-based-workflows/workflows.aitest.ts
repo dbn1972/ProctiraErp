@@ -16,7 +16,7 @@ import { loadPendingFixes, loadStackContext, ResultsRecorder } from '../../found
 
 import { createWfEnv, type WfEnv } from './env.js';
 import { runExhaustive, type PairLog } from './exhaustive.js';
-import { selectedMachines } from './machines/index.js';
+import { ALL_MACHINES, selectedMachines } from './machines/index.js';
 import { runModel } from './model-run.js';
 import { allPairs, runCaseIdFor, seqCaseIdFor, validateMachine } from './model.js';
 import { runSequence } from './runner.js';
@@ -38,11 +38,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await env?.close();
-  const pairs = machines.reduce((n, m) => n + allPairs(m).length, 0);
+  // Totals come from every machine, not only the ones that ran, so a run that
+  // drops a machine (or filters with AITEST_T04_MACHINES) shows below 100%.
+  const pairs = ALL_MACHINES.reduce((n, m) => n + allPairs(m).length, 0);
   const fired = log.filter((l) => l.expectation !== 'deny-role' && l.status !== '').length;
-  const roles = machines.reduce((n, m) => n + m.transitions.filter((t) => t.deniedRole).length, 0);
-  const transitions = machines.reduce((n, m) => n + m.transitions.length, 0);
-  const untested = machines.reduce((n, m) => n + (m.untested?.length ?? 0), 0);
+  const roles = ALL_MACHINES.reduce(
+    (n, m) => n + m.transitions.filter((t) => t.deniedRole).length,
+    0,
+  );
+  const transitions = ALL_MACHINES.reduce((n, m) => n + m.transitions.length, 0);
+  const untested = ALL_MACHINES.reduce((n, m) => n + (m.untested?.length ?? 0), 0);
   recorder.coverage('state × transition pairs fired through the API', fired, pairs);
   recorder.coverage(
     'denied-role checks fired',
@@ -107,6 +112,13 @@ describe('t04 model-based workflows', () => {
       });
     });
   }
+
+  it('every expected machine recorded its model run', () => {
+    // Unfiltered runs must cover every machine; a filtered run, the ones asked for.
+    const expected = process.env['AITEST_T04_MACHINES']?.trim() ? machines : ALL_MACHINES;
+    const recorded = new Set(recorder.summary().cases.map((c) => c.caseId));
+    expect(expected.map((m) => runCaseIdFor(m.id)).filter((id) => !recorded.has(id))).toEqual([]);
+  });
 
   it('no case failed (pending-fix cases excepted)', () => {
     expect(recorder.failures().map((f) => `${f.caseId}: ${f.detail ?? ''}`)).toEqual([]);

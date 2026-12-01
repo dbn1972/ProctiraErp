@@ -74,7 +74,7 @@ subject). Domain roles are used elsewhere (`examinations_officer`, `librarian`,
 
 ## Outputs (in `AITEST_OUT_DIR`)
 
-- `results.json`, `results.md`: case counts and coverage.
+- `results.json`, `results.md`: case counts and coverage. Coverage totals count every machine in `ALL_MACHINES`, so a filtered run or a run that drops a machine shows below 100%, and the suite fails unless every expected machine (all of them when `AITEST_T04_MACHINES` is unset) recorded its `wf-run:<machine>` case.
 - `transitions.csv`: one row per fired pair: expectation, status, state read after, outcome, rule source.
 - `table-vs-api.md`: API disagreements with the model, code-vs-manual notes (`SOURCE_NOTES` in `table-vs-api.ts`), refusal status codes per machine, untested transitions, and a state × transition coverage table per machine.
 - `model-runs/<machine>.json`: runs, steps, seed and the shrunk counterexample.
