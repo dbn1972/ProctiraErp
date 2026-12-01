@@ -26,24 +26,30 @@
  * loading→loaded.
  */
 
+import { Card, CardContent, Skeleton } from '@proctira/ui-components';
 import type { ReactNode } from 'react';
 
-import { Card, CardContent, Skeleton } from '@proctira/ui-components';
-
-import { cn } from './lib/utils';
+import { DEFAULT_DASHBOARD_LABELS, useDashboardLabels, type DashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
+import { cn } from './lib/utils';
 
 /**
  * Resolve a greeting based on a 24-hour clock value. Pure so tests can
  * pin the result regardless of the runtime clock.
  */
-export function greetingForHour(hour: number): string {
-  if (!Number.isFinite(hour)) return 'Hello';
+export function greetingForHour(
+  hour: number,
+  labels: Pick<
+    DashboardLabels,
+    'greetingHello' | 'greetingMorning' | 'greetingAfternoon' | 'greetingEvening'
+  > = DEFAULT_DASHBOARD_LABELS,
+): string {
+  if (!Number.isFinite(hour)) return labels.greetingHello;
   const h = ((Math.trunc(hour) % 24) + 24) % 24;
-  if (h < 5) return 'Good evening';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 5) return labels.greetingEvening;
+  if (h < 12) return labels.greetingMorning;
+  if (h < 17) return labels.greetingAfternoon;
+  return labels.greetingEvening;
 }
 
 export interface WelcomeBannerProps {
@@ -88,13 +94,14 @@ export function WelcomeBanner({
   className,
   'data-testid': dataTestId,
 }: WelcomeBannerProps) {
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? 'Dashboard ready',
+    loadedMessage: loadedMessage ?? t.dashboardReady,
   });
 
   const clock = now ?? new Date();
-  const greeting = greetingForHour(clock.getHours());
+  const greeting = greetingForHour(clock.getHours(), t);
 
   if (loading) {
     return (
@@ -137,7 +144,7 @@ export function WelcomeBanner({
               className="text-sm text-[hsl(var(--muted-foreground))]"
               data-testid="welcome-banner-subtitle"
             >
-              Welcome back to {brandName}.
+              {t.welcomeBack(brandName)}
             </p>
           ) : null}
           <p

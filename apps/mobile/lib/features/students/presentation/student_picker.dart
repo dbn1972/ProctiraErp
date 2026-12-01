@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/student/selected_student_store.dart';
 import '../data/student_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Full-screen or sheet body that searches the student roster.
 class StudentPickerBody extends StatefulWidget {
@@ -170,7 +171,7 @@ class _PickerMessage extends StatelessWidget {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: onRetry,
-                child: const Text('Try again'),
+                child: Text(context.l10n.tryAgain),
               ),
             ],
           ],

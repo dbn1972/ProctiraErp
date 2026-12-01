@@ -39,6 +39,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import { cn } from './lib/utils';
 
@@ -127,7 +128,7 @@ export function RadarComparison({
   height = 320,
   loading = false,
   error,
-  emptyMessage = 'No comparison data available',
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
@@ -135,9 +136,10 @@ export function RadarComparison({
   const colors = useSeriesColors();
   const palette = useChartPalette();
 
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? `${title} radar loaded`,
+    loadedMessage: loadedMessage ?? t.radarLoaded(title),
     error,
   });
 
@@ -165,7 +167,7 @@ export function RadarComparison({
             className="text-sm text-[hsl(var(--destructive))]"
             data-testid="radar-comparison-error"
           >
-            Unable to load the comparison radar.
+            {t.radarError}
           </p>
         ) : loading ? (
           <Skeleton
@@ -178,7 +180,7 @@ export function RadarComparison({
             className="py-8 text-center text-sm text-[hsl(var(--muted-foreground))]"
             data-testid="radar-comparison-empty"
           >
-            {emptyMessage}
+            {emptyMessage ?? t.radarEmpty}
           </p>
         ) : (
           <div style={{ height }} data-testid="radar-comparison-chart">

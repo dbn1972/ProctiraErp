@@ -294,6 +294,72 @@ describe('scholarship document routes', () => {
     expect(stale.json().message).toMatch(/expired/);
   });
 
+  it('serves a preview inline only when asked, and a download as an attachment (PRC-L270)', async () => {
+    app = await buildApp({
+      tenantId: TENANT_A,
+      roles: ['bursar'],
+      documents,
+      blobs,
+      repository,
+    });
+    const programId = await openProgram(app);
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/scholarships/applications',
+      payload: {
+        programId,
+        applicantId: STUDENT_A,
+        institutionId: INSTITUTION,
+        academicRecords: [{ institutionName: 'Sunrise', educationLevel: 'secondary' }],
+        financialInfo: {},
+        documents: [],
+        asDraft: true,
+      },
+    });
+    const applicationId = draft.json().id as string;
+    const file = multipart('income_certificate', 'income.pdf', 'application/pdf', PLACEHOLDER_PDF);
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: `/scholarships/applications/${applicationId}/documents`,
+      payload: file.payload,
+      headers: { 'content-type': file.contentType },
+    });
+    expect(uploaded.statusCode).toBe(201);
+    const docId = uploaded.json().id as string;
+
+    async function freshToken() {
+      const link = await app.inject({
+        method: 'GET',
+        url: `/scholarships/applications/${applicationId}/documents/${docId}/download`,
+      });
+      expect(link.statusCode).toBe(200);
+      return new URL(String(link.json().url), 'http://localhost').searchParams.get('token')!;
+    }
+
+    const preview = await app.inject({
+      method: 'GET',
+      url: `/scholarships/document-downloads?token=${encodeURIComponent(await freshToken())}&disposition=inline`,
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.headers['content-disposition']).toBe('inline; filename="income.pdf"');
+    expect(preview.headers['content-type']).toBe('application/pdf');
+    expect(preview.headers['x-content-type-options']).toBe('nosniff');
+    expect(preview.body.startsWith('%PDF')).toBe(true);
+
+    const download = await app.inject({
+      method: 'GET',
+      url: `/scholarships/document-downloads?token=${encodeURIComponent(await freshToken())}`,
+    });
+    expect(download.statusCode).toBe(200);
+    expect(download.headers['content-disposition']).toBe('attachment; filename="income.pdf"');
+
+    const bogus = await app.inject({
+      method: 'GET',
+      url: `/scholarships/document-downloads?token=${encodeURIComponent(await freshToken())}&disposition=script`,
+    });
+    expect(bogus.statusCode).toBe(400);
+  });
+
   it('returns 403 when another parent uploads to a student they do not link', async () => {
     app = await buildApp({
       tenantId: TENANT_A,

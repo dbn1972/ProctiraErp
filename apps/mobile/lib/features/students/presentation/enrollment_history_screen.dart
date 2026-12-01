@@ -7,6 +7,7 @@ import '../../../core/storage/database.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../data/enrollment_repository.dart';
 import '../../../core/errors/user_error_message.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Lists the student's enrollments as a vertical timeline, grouped by
 /// academic period. Refreshes from the API when reachable (PRC-M041) and
@@ -55,7 +56,7 @@ class _EnrollmentHistoryScreenState extends State<EnrollmentHistoryScreen> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Enrollment history')),
+      appBar: AppBar(title: Text(context.l10n.enrollmentHistory)),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _reload,

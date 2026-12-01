@@ -17,6 +17,8 @@ import {
 import { useInstitutionScope } from '@/lib/institutions/institution-scope';
 import { useOptionalBrand } from '@/providers/BrandConfigProvider';
 import { useDirectoryContext } from '@/lib/institutions/use-directory-context';
+import { BrandWordmark } from '@/components/brand/BrandWordmark';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 /** Navigation items for the sidebar (W2-UX-03: permission + role gated). */
 export const navItems = [
@@ -252,11 +254,10 @@ export function Sidebar() {
         </span>
         <Link
           href="/"
-          aria-label="ProctiraERP home"
+          aria-label={`${brand?.brand.name ?? DEFAULT_BRAND.name} home`}
           className="inline-flex min-h-12 items-center text-[15px] font-bold tracking-tight text-white"
         >
-          Proctira
-          <span className="text-[var(--color-primary-400)]">ERP</span>
+          <BrandWordmark accentClassName="text-[var(--color-primary-400)]" />
         </Link>
       </div>
 

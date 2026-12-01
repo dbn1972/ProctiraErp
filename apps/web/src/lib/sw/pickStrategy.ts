@@ -6,8 +6,9 @@
  * The service worker (`apps/web/public/sw.js`) must pick one of four
  * fetch strategies for every request. To keep that decision auditable
  * and unit-testable, the rule set lives here as a pure TypeScript
- * function and is mirrored verbatim inside `sw.js` (which cannot
- * import TypeScript modules at runtime).
+ * function. `sw.js` cannot import TypeScript at runtime, so
+ * `scripts/gen-sw-classifier.mjs` transpiles this file into the
+ * generated block of `sw.js` (PRC-L253).
  *
  * Strategies:
  *
@@ -45,8 +46,8 @@
  * the request body. That keeps it cheap to call on every fetch event
  * and trivially testable.
  *
- * Mirror checklist when editing this file:
- *   1. Update `apps/web/public/sw.js` `pickStrategy()` to match.
+ * Checklist when editing this file:
+ *   1. Run `pnpm --filter @proctira/web gen:sw` to regenerate `sw.js`.
  *   2. Run `pnpm --filter @proctira/web test src/lib/sw` to confirm
  *      the test matrix still classifies every named branch correctly.
  */
@@ -138,8 +139,8 @@ interface HeaderReader {
   get(name: string): string | null;
 }
 /**
- * True when a response may be written to Cache Storage. Mirrors
- * `isCacheableResponse` in `sw.js`. Refuses responses that are marked
+ * True when a response may be written to Cache Storage. Generated
+ * into `sw.js` with the classifier. Refuses responses that are marked
  * `no-store` / `private`, set cookies, or vary on credentials, and
  * responses to requests that carried an Authorization header.
  */

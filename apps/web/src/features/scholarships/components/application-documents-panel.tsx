@@ -70,7 +70,7 @@ export function ApplicationDocumentsPanel({
     void load();
   }, [load]);
 
-  const download = async (id: string) => {
+  const download = async (id: string, preview = false) => {
     setError(null);
     try {
       const result = await scholarshipBrowserFetch<{ url: string }>(
@@ -78,7 +78,13 @@ export function ApplicationDocumentsPanel({
         { apiRoot },
       );
       const gateway = process.env['NEXT_PUBLIC_GATEWAY_URL'] ?? '';
-      const target = result.url.startsWith('http') ? result.url : `${gateway}${result.url}`;
+      let target = result.url.startsWith('http') ? result.url : `${gateway}${result.url}`;
+      // PRC-L270: Preview asks the gateway to serve the file inline so the
+      // browser shows it; Download keeps the attachment response. Only the
+      // gateway token route understands the flag (not provider-signed URLs).
+      if (preview && result.url.includes('/scholarships/document-downloads?')) {
+        target = `${target}&disposition=inline`;
+      }
       window.open(target, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(err instanceof BrowserGatewayError ? err.message : 'Download failed');
@@ -163,7 +169,7 @@ export function ApplicationDocumentsPanel({
                 <button
                   type="button"
                   className="rounded-md border px-2 py-1 text-xs"
-                  onClick={() => void download(row.id)}
+                  onClick={() => void download(row.id, true)}
                 >
                   Preview
                 </button>

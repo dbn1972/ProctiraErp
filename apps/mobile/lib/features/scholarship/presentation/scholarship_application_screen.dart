@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/student/student_route.dart';
 import '../../students/presentation/student_picker.dart';
 import '../bloc/scholarship_bloc.dart';
@@ -13,6 +12,7 @@ import '../data/scholarship_file_picker.dart';
 import '../data/scholarship_repository.dart';
 import 'scholarship_document_slots.dart';
 import '../../../core/errors/user_error_message.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen for submitting a scholarship application.
 class ScholarshipApplicationScreen extends StatelessWidget {
@@ -238,7 +238,7 @@ class _ScholarshipApplicationFormState
   void _submit(BuildContext context) {
     if (widget.studentId.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose a student before submitting.')),
+        SnackBar(content: Text(context.l10n.scholarshipChooseStudent)),
       );
       return;
     }
@@ -256,8 +256,8 @@ class _ScholarshipApplicationFormState
     if (!_formKey.currentState!.validate()) return;
     if (!_agreedToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please agree to the terms and conditions'),
+        SnackBar(
+          content: Text(context.l10n.scholarshipAgreeTerms),
         ),
       );
       return;
@@ -330,15 +330,15 @@ class _ScholarshipApplicationFormState
       appBar: AppBar(
         title: Semantics(
           header: true,
-          child: Text('${l10n.apply} for Scholarship'),
+          child: Text(l10n.applyForScholarship),
         ),
       ),
       body: BlocConsumer<ScholarshipBloc, ScholarshipState>(
         listener: (BuildContext context, ScholarshipState state) {
           if (state.status == ScholarshipStatus.submitted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Application submitted successfully!'),
+              SnackBar(
+                content: Text(context.l10n.scholarshipSubmitted),
               ),
             );
             context.pop();
@@ -434,7 +434,7 @@ class _ScholarshipApplicationFormState
                                       onPressed: _loadingProgram
                                           ? null
                                           : _loadProgram,
-                                      child: const Text('Retry'),
+                                      child: Text(context.l10n.retry),
                                     ),
                                   ],
                                 ),
@@ -462,7 +462,7 @@ class _ScholarshipApplicationFormState
                                 child: OutlinedButton.icon(
                                   onPressed: null,
                                   icon: Icon(Icons.upload_file_outlined),
-                                  label: Text('Upload Documents'),
+                                  label: Text(context.l10n.uploadDocuments),
                                 ),
                               ),
                             ],
@@ -534,7 +534,7 @@ class _BlockedApplication extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Scholarship application')),
+      appBar: AppBar(title: Text(context.l10n.scholarshipApplication)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

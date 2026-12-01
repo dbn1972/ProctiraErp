@@ -49,6 +49,7 @@ import { DocumentTitle } from '@/components/DocumentTitle';
 import { useLanguage } from '@/providers/LanguageProvider';
 import { useBrand } from '@/providers/BrandConfigProvider';
 import { setupMfa, type MfaSetupSuccess } from '@/lib/api/auth';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ import { setupMfa, type MfaSetupSuccess } from '@/lib/api/auth';
 export function formatBackupCodesDocument(
   codes: readonly string[],
   options: { brandName: string; generatedAt?: Date } = {
-    brandName: 'ProctiraERP',
+    brandName: DEFAULT_BRAND.name,
   },
 ): string {
   const generated = options.generatedAt ?? new Date();

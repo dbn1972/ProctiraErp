@@ -1,17 +1,53 @@
 'use client';
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 
 import { contentMatchesDeclaredType } from './content-sniff';
-import type { FileScanResult, FileScanStatus, FileUploadProps, FileValidationError } from './types';
+import type {
+  FileScanResult,
+  FileScanStatus,
+  FileUploadLabels,
+  FileUploadProps,
+  FileValidationError,
+} from './types';
 
-/** PRC-L201: default text for each server scan status. */
-const SCAN_STATUS_TEXT: Record<FileScanStatus, string> = {
-  pending: 'Scanning…',
-  clean: 'Scan passed',
-  infected: 'Blocked: malware detected',
-  error: 'Scan failed; the file was not accepted',
+/** English defaults for every FileUpload string (PRC-L195). */
+export const DEFAULT_FILE_UPLOAD_LABELS: FileUploadLabels = {
+  // PRC-L201: default text for each server scan status.
+  scanPending: 'Scanning…',
+  scanClean: 'Scan passed',
+  scanInfected: 'Blocked: malware detected',
+  scanError: 'Scan failed; the file was not accepted',
+  tooManyFiles: (limit) => `Maximum ${limit} ${limit === 1 ? 'file' : 'files'} allowed`,
+  typeNotAccepted: (type, allowed) => `File type "${type}" is not accepted. Allowed: ${allowed}`,
+  unknownType: 'unknown',
+  tooLarge: (size, max) => `File size (${size}) exceeds maximum (${max})`,
+  contentMismatch: 'File content does not match its declared type',
+  dropZoneAria: (accepted, maxSize) =>
+    `Drop files here or click to browse. ${accepted ? `Accepted types: ${accepted}` : ''} ${maxSize ? `Maximum size: ${maxSize}` : ''}`,
+  dropZoneText: 'Drag and drop files here, or click to browse',
+  accepted: (types) => `Accepted: ${types}`,
+  maxSize: (size) => ` • Max size: ${size}`,
+  maxFiles: (count) => ` • Max files: ${count}`,
+  fileList: 'Uploaded files',
+  uploading: (name, progress) => `Uploading ${name}: ${progress}%`,
+  uploadComplete: 'Upload complete',
+  uploadFailed: 'Upload failed',
+  remove: (name) => `Remove ${name}`,
 };
+
+function scanStatusText(t: FileUploadLabels, status: FileScanStatus): string {
+  switch (status) {
+    case 'pending':
+      return t.scanPending;
+    case 'clean':
+      return t.scanClean;
+    case 'infected':
+      return t.scanInfected;
+    case 'error':
+      return t.scanError;
+  }
+}
 
 function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return (
@@ -59,8 +95,10 @@ export function FileUpload({
   disabled = false,
   dropZoneLabel,
   ariaLabel,
+  labels: labelOverrides,
   className = '',
 }: FileUploadProps) {
+  const t = useMemo(() => ({ ...DEFAULT_FILE_UPLOAD_LABELS, ...labelOverrides }), [labelOverrides]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [validationErrors, setValidationErrors] = useState<FileValidationError[]>([]);
   const [scanResults, setScanResults] = useState<FileScanResult[]>([]);
@@ -91,7 +129,7 @@ export function FileUpload({
           errors.push({
             file,
             error: 'count',
-            message: `Maximum ${limit} ${limit === 1 ? 'file' : 'files'} allowed`,
+            message: t.tooManyFiles(limit),
           });
           continue;
         }
@@ -113,7 +151,7 @@ export function FileUpload({
             errors.push({
               file,
               error: 'type',
-              message: `File type "${file.type || 'unknown'}" is not accepted. Allowed: ${accept.join(', ')}`,
+              message: t.typeNotAccepted(file.type || t.unknownType, accept.join(', ')),
             });
             continue;
           }
@@ -124,7 +162,7 @@ export function FileUpload({
           errors.push({
             file,
             error: 'size',
-            message: `File size (${formatFileSize(file.size)}) exceeds maximum (${formatFileSize(maxSize)})`,
+            message: t.tooLarge(formatFileSize(file.size), formatFileSize(maxSize)),
           });
           continue;
         }
@@ -135,7 +173,7 @@ export function FileUpload({
 
       return { valid, errors };
     },
-    [accept, maxSize, maxFiles, multiple, files.length],
+    [accept, maxSize, maxFiles, multiple, files.length, t],
   );
 
   const handleFiles = useCallback(
@@ -161,7 +199,7 @@ export function FileUpload({
           .map((s) => ({
             file: s.file,
             error: 'content' as const,
-            message: 'File content does not match its declared type',
+            message: t.contentMismatch,
           })),
       ];
       // Replace (not append) so the alert reflects the latest attempt only.
@@ -191,7 +229,7 @@ export function FileUpload({
         );
       }
     },
-    [validateFiles, onFilesSelected, onValidationError],
+    [validateFiles, onFilesSelected, onValidationError, t],
   );
 
   const handleDragEnter = useCallback(
@@ -286,20 +324,21 @@ export function FileUpload({
         className={`proctira-file-upload__dropzone ${isDragOver ? 'proctira-file-upload__dropzone--active' : ''} ${disabled ? 'proctira-file-upload__dropzone--disabled' : ''}`}
         aria-label={
           dropZoneLabel ??
-          `Drop files here or click to browse. ${accept ? `Accepted types: ${accept.join(', ')}` : ''} ${maxSize ? `Maximum size: ${formatFileSize(maxSize)}` : ''}`
+          t.dropZoneAria(
+            accept ? accept.join(', ') : null,
+            maxSize ? formatFileSize(maxSize) : null,
+          )
         }
         aria-disabled={disabled}
       >
         <div className="proctira-file-upload__icon" aria-hidden="true">
           📁
         </div>
-        <p className="proctira-file-upload__text">
-          {dropZoneLabel ?? 'Drag and drop files here, or click to browse'}
-        </p>
+        <p className="proctira-file-upload__text">{dropZoneLabel ?? t.dropZoneText}</p>
         <p className="proctira-file-upload__constraints">
-          {accept && <span>Accepted: {accept.join(', ')}</span>}
-          {maxSize && <span> • Max size: {formatFileSize(maxSize)}</span>}
-          {multiple && <span> • Max files: {maxFiles}</span>}
+          {accept && <span>{t.accepted(accept.join(', '))}</span>}
+          {maxSize && <span>{t.maxSize(formatFileSize(maxSize))}</span>}
+          {multiple && <span>{t.maxFiles(maxFiles)}</span>}
         </p>
       </div>
 
@@ -327,7 +366,7 @@ export function FileUpload({
         >
           {scanResults.map((result, index) => (
             <li key={`${result.file.name}-${index}`} data-scan-status={result.scanStatus}>
-              {result.file.name}: {result.message ?? SCAN_STATUS_TEXT[result.scanStatus]}
+              {result.file.name}: {result.message ?? scanStatusText(t, result.scanStatus)}
             </li>
           ))}
         </ul>
@@ -335,7 +374,7 @@ export function FileUpload({
 
       {/* File list */}
       {files.length > 0 && (
-        <ul className="proctira-file-upload__file-list" aria-label="Uploaded files">
+        <ul className="proctira-file-upload__file-list" aria-label={t.fileList}>
           {files.map((uploadedFile) => (
             <li key={uploadedFile.id} className="proctira-file-upload__file-item">
               <div className="proctira-file-upload__file-info">
@@ -352,7 +391,7 @@ export function FileUpload({
                     aria-valuenow={uploadedFile.progress}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-label={`Uploading ${uploadedFile.file.name}: ${uploadedFile.progress}%`}
+                    aria-label={t.uploading(uploadedFile.file.name, uploadedFile.progress)}
                   >
                     <div
                       className="proctira-file-upload__progress-bar"
@@ -363,7 +402,7 @@ export function FileUpload({
                 {uploadedFile.status === 'complete' && (
                   <span
                     className="proctira-file-upload__status--complete"
-                    aria-label="Upload complete"
+                    aria-label={t.uploadComplete}
                   >
                     ✓
                   </span>
@@ -373,12 +412,12 @@ export function FileUpload({
                     className={`proctira-file-upload__scan proctira-file-upload__scan--${uploadedFile.scanStatus}`}
                     data-testid={`file-upload-file-scan-${uploadedFile.id}`}
                   >
-                    {SCAN_STATUS_TEXT[uploadedFile.scanStatus]}
+                    {scanStatusText(t, uploadedFile.scanStatus)}
                   </span>
                 )}
                 {uploadedFile.status === 'error' && (
                   <span className="proctira-file-upload__status--error" role="alert">
-                    {uploadedFile.errorMessage ?? 'Upload failed'}
+                    {uploadedFile.errorMessage ?? t.uploadFailed}
                   </span>
                 )}
               </div>
@@ -387,7 +426,7 @@ export function FileUpload({
                   type="button"
                   onClick={() => onFileRemove(uploadedFile.id)}
                   className="proctira-file-upload__remove-btn"
-                  aria-label={`Remove ${uploadedFile.file.name}`}
+                  aria-label={t.remove(uploadedFile.file.name)}
                   disabled={disabled}
                 >
                   ✕

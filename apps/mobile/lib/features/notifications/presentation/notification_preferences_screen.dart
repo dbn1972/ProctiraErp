@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../data/local_notification_preferences.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// `/notifications/preferences` route — allows users to configure which
 /// notification channels and categories they want to receive push
@@ -46,7 +47,7 @@ class _NotificationPreferencesScreenState
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Notification Preferences')),
+      appBar: AppBar(title: Text(context.l10n.notificationPreferences)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: <Widget>[
@@ -145,7 +146,7 @@ class _NotificationPreferencesScreenState
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _savePreferences,
-            child: const Text('Save Preferences'),
+            child: Text(context.l10n.savePreferences),
           ),
         ],
       ),
@@ -166,8 +167,8 @@ class _NotificationPreferencesScreenState
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save preferences on this device.'),
+        SnackBar(
+          content: Text(context.l10n.preferencesSaveFailed),
         ),
       );
       return;

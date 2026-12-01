@@ -6,6 +6,7 @@ import '../../../core/errors/user_error_message.dart';
 import '../../../core/sync/connectivity_monitor.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../data/institution_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// `/institutions` route — lists institutions cached locally. When the
 /// device is online and a tenant is selected the whole institutions list is
@@ -105,7 +106,7 @@ class _InstitutionsScreenState extends State<InstitutionsScreen> {
               TextButton(
                 onPressed: () => _refresh(),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: const Text('Retry'),
+                child: Text(context.l10n.retry),
               ),
             ],
           ),
@@ -118,7 +119,7 @@ class _InstitutionsScreenState extends State<InstitutionsScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Institutions')),
+      appBar: AppBar(title: Text(context.l10n.institutions)),
       body: RefreshIndicator(
         onRefresh: () => _refresh(),
         child: FutureBuilder<List<CachedInstitution>>(
@@ -144,16 +145,16 @@ class _InstitutionsScreenState extends State<InstitutionsScreen> {
                 }
                 if (items.isEmpty) {
                   return ListView(
-                    children: const <Widget>[
-                      SizedBox(height: 120),
+                    children: <Widget>[
+                      const SizedBox(height: 120),
                       Center(
                         child: Column(
                           children: <Widget>[
-                            Icon(Icons.school_outlined, size: 56),
-                            SizedBox(height: 12),
-                            Text('No institutions cached.'),
-                            SizedBox(height: 4),
-                            Text('Pull down to fetch the latest data.'),
+                            const Icon(Icons.school_outlined, size: 56),
+                            const SizedBox(height: 12),
+                            Text(context.l10n.institutionsNoneCached),
+                            const SizedBox(height: 4),
+                            Text(context.l10n.pullToFetchLatest),
                           ],
                         ),
                       ),

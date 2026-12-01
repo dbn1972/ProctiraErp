@@ -19,6 +19,32 @@ export interface FileScanResult {
   message?: string;
 }
 
+/**
+ * Every user-facing FileUpload string (PRC-L195). Pass a partial `labels`
+ * prop to translate; unset keys fall back to the English defaults.
+ */
+export interface FileUploadLabels {
+  scanPending: string;
+  scanClean: string;
+  scanInfected: string;
+  scanError: string;
+  tooManyFiles: (limit: number) => string;
+  typeNotAccepted: (type: string, allowed: string) => string;
+  unknownType: string;
+  tooLarge: (size: string, max: string) => string;
+  contentMismatch: string;
+  dropZoneAria: (accepted: string | null, maxSize: string | null) => string;
+  dropZoneText: string;
+  accepted: (types: string) => string;
+  maxSize: (size: string) => string;
+  maxFiles: (count: number) => string;
+  fileList: string;
+  uploading: (name: string, progress: number) => string;
+  uploadComplete: string;
+  uploadFailed: string;
+  remove: (name: string) => string;
+}
+
 export interface UploadedFile {
   /** Original file object */
   file: File;
@@ -76,6 +102,8 @@ export interface FileUploadProps {
   dropZoneLabel?: string;
   /** Accessible label */
   ariaLabel: string;
+  /** Translated UI strings; unset keys use the English defaults (PRC-L195). */
+  labels?: Partial<FileUploadLabels>;
   /** Additional CSS class name */
   className?: string;
 }

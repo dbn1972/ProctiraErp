@@ -19,13 +19,13 @@
  * polite `${title} loaded` announcement is dispatched.
  */
 
+import { Skeleton } from '@proctira/ui-components';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-import { Skeleton } from '@proctira/ui-components';
-
-import { cn } from './lib/utils';
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
+import { cn } from './lib/utils';
 
 export interface DashboardSectionProps {
   /** Section heading text (renders inside an `<h2>`). */
@@ -79,9 +79,10 @@ export function DashboardSection({
   const headingId = useId();
   const bodyId = useId();
 
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? `${title} loaded`,
+    loadedMessage: loadedMessage ?? t.loaded(title),
   });
 
   const heading = collapsible ? (

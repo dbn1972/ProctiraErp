@@ -34,6 +34,7 @@ import {
 import { CheckCircle2, ListChecks } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import { cn } from './lib/utils';
 
@@ -87,23 +88,20 @@ export function TaskChecklist({
   loading = false,
   loadingRowCount = 4,
   error,
-  emptyMessage = 'No pending tasks',
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
 }: TaskChecklistProps) {
   const announce = useAnnounce();
+  const t = useDashboardLabels();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const pendingCount = tasks.filter((t) => !t.completed).length;
 
   useAsyncAnnounce({
     loading,
-    loadedMessage:
-      loadedMessage ??
-      (pendingCount === 1
-        ? `${title} loaded: 1 pending task`
-        : `${title} loaded: ${pendingCount} pending tasks`),
+    loadedMessage: loadedMessage ?? t.tasksLoaded(title, pendingCount),
     error,
   });
 
@@ -128,7 +126,7 @@ export function TaskChecklist({
             className="text-sm text-[hsl(var(--destructive))]"
             data-testid="task-checklist-error"
           >
-            Unable to load tasks.
+            {t.tasksError}
           </p>
         ) : loading ? (
           <ul className="space-y-3" data-testid="task-checklist-skeleton">
@@ -145,7 +143,9 @@ export function TaskChecklist({
             data-testid="task-checklist-empty"
           >
             <CheckCircle2 className="h-8 w-8 text-[hsl(var(--success))]" aria-hidden="true" />
-            <p className="text-sm text-[hsl(var(--muted-foreground))]">{emptyMessage}</p>
+            <p className="text-sm text-[hsl(var(--muted-foreground))]">
+              {emptyMessage ?? t.tasksEmpty}
+            </p>
           </div>
         ) : (
           <ul className="space-y-3" aria-label={title}>
@@ -159,12 +159,10 @@ export function TaskChecklist({
                 setFailedIds((prev) => without(prev, task.id));
                 try {
                   await onToggle(task);
-                  announce(
-                    task.completed ? `Task reopened: ${titleText}` : `Task completed: ${titleText}`,
-                  );
+                  announce(task.completed ? t.taskReopened(titleText) : t.taskCompleted(titleText));
                 } catch {
                   setFailedIds((prev) => new Set(prev).add(task.id));
-                  announce(`Could not update task: ${titleText}`, 'assertive');
+                  announce(t.taskUpdateFailedAnnouncement(titleText), 'assertive');
                 } finally {
                   setPendingIds((prev) => without(prev, task.id));
                 }
@@ -182,7 +180,7 @@ export function TaskChecklist({
                     checked={task.completed}
                     disabled={!onToggle || isPending}
                     onCheckedChange={() => void handleToggle()}
-                    aria-label={typeof task.title === 'string' ? task.title : 'Toggle task'}
+                    aria-label={typeof task.title === 'string' ? task.title : t.taskToggle}
                     className="mt-0.5"
                   />
                   <div className="flex-1 space-y-0.5">
@@ -203,14 +201,14 @@ export function TaskChecklist({
                       <p className="text-xs text-[hsl(var(--muted-foreground))]">{task.meta}</p>
                     ) : null}
                     {isPending ? (
-                      <p className="text-xs text-[hsl(var(--muted-foreground))]">Saving…</p>
+                      <p className="text-xs text-[hsl(var(--muted-foreground))]">{t.taskSaving}</p>
                     ) : null}
                     {hasFailed ? (
                       <p
                         className="text-xs text-[hsl(var(--destructive))]"
                         data-testid="task-checklist-toggle-error"
                       >
-                        Could not update task. Try again.
+                        {t.taskUpdateFailed}
                       </p>
                     ) : null}
                   </div>

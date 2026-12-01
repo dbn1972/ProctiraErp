@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/di/injector.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 import '../data/attendance_summary_repository.dart';
 
 /// PRC-L006: destination of the `ATTENDANCE_THRESHOLD` push deep link.
@@ -49,7 +50,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance summary')),
+      appBar: AppBar(title: Text(context.l10n.attendanceSummaryTitle)),
       body: _future == null
           ? _NoStudent(onOpenAttendance: () => context.go('/attendance'))
           : FutureBuilder<AttendanceSummary>(
@@ -100,7 +101,7 @@ class _SummaryView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (summary.totalRecords == 0)
-          const Text('No attendance was recorded in this period.')
+          Text(context.l10n.attendanceSummaryNoRecords)
         else ...<Widget>[
           Text(
             'Attendance: $percent%',
@@ -131,7 +132,7 @@ class _CountRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[Text(label), Text('$value')],
+        children: <Widget>[Text(label), Text(value.toString())],
       ),
     );
   }

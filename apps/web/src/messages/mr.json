@@ -17,7 +17,9 @@
     "next": "पुढील",
     "previous": "मागील",
     "language": "भाषा",
-    "selectLanguage": "भाषा निवडा"
+    "selectLanguage": "भाषा निवडा",
+    "languageChanged": "भाषा {language} मध्ये बदलली",
+    "languageLoadFailed": "{language} लोड करता आली नाही. भाषा बदलली नाही."
   },
   "nav": {
     "dashboard": "डॅशबोर्ड",

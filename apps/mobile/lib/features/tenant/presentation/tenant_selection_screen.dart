@@ -11,6 +11,7 @@ import '../../../core/student/selected_student_store.dart';
 import '../../../core/sync/unsynced_work.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../../../core/tenant/tenant_switch.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Stub tenant selection screen. The full tenant directory + onboarding flow
 /// is built later; this scaffold lets a developer or QA configure a tenant id
@@ -193,7 +194,7 @@ class _TenantSelectionScreenState extends State<TenantSelectionScreen> {
       builder: (BuildContext dialogContext) {
         final ColorScheme colors = Theme.of(dialogContext).colorScheme;
         return AlertDialog(
-          title: const Text('Unsynced work on this device'),
+          title: Text(dialogContext.l10n.tenantUnsyncedTitle),
           content: Text(
             signedIn
                 ? '${work.describe()}\n\n'
@@ -208,13 +209,13 @@ class _TenantSelectionScreenState extends State<TenantSelectionScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Stay and keep it'),
+              child: Text(dialogContext.l10n.tenantStayAndKeep),
             ),
             TextButton(
               key: const Key('discard-and-switch'),
               style: TextButton.styleFrom(foregroundColor: colors.error),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Discard and switch'),
+              child: Text(dialogContext.l10n.tenantDiscardAndSwitch),
             ),
           ],
         );

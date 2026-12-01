@@ -8,6 +8,7 @@ import '../../../core/sync/connectivity_monitor.dart';
 import '../data/report_file_store.dart';
 import 'reports_screen.dart';
 import '../../../core/errors/user_error_message.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 // v2.0 status palette.
 const Color _green = Color(0xFF10B981);
@@ -90,7 +91,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       if (!mounted) return;
       setState(() => _downloading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Report saved to this device.')),
+        SnackBar(content: Text(context.l10n.reportSavedOnDevice)),
       );
     } catch (error) {
       if (!mounted) return;
@@ -110,7 +111,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
       // Placeholder tables only in preview builds (PRC-M045).
       if (!ReportsScreen.showPreviewReports) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Report')),
+          appBar: AppBar(title: Text(context.l10n.report)),
           body: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -140,7 +141,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Report')),
+      appBar: AppBar(title: Text(context.l10n.report)),
       body: report == null
           ? Center(
               child: Text(
@@ -174,7 +175,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
 
   Widget _buildServerReport(ThemeData theme) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Report')),
+      appBar: AppBar(title: Text(context.l10n.report)),
       body: _statusFuture == null
           ? _buildOfflineState(theme)
           : FutureBuilder<ReportSummary>(
@@ -210,7 +211,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                               FilledButton.icon(
                                 onPressed: _loadStatus,
                                 icon: const Icon(Icons.refresh),
-                                label: const Text('Retry'),
+                                label: Text(context.l10n.retry),
                               ),
                             ],
                           ),
@@ -242,7 +243,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             FilledButton.icon(
               onPressed: _loadStatus,
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: Text(context.l10n.retry),
             ),
           ],
         ),
@@ -323,7 +324,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
           OutlinedButton.icon(
             onPressed: _loadStatus,
             icon: const Icon(Icons.refresh),
-            label: const Text('Refresh Status'),
+            label: Text(context.l10n.refreshStatus),
           ),
         if (report.status == 'failed')
           Card(
@@ -559,7 +560,7 @@ class _AttendanceSummaryPlaceholder extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Today', style: theme.textTheme.titleMedium),
+        Text(context.l10n.reportToday, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         Table(
           border: TableBorder.all(
@@ -604,7 +605,7 @@ class _EnrollmentSummaryPlaceholder extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('By grade', style: theme.textTheme.titleMedium),
+        Text(context.l10n.reportByGrade, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         Table(
           border: TableBorder.all(
