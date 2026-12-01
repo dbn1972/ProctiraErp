@@ -10,6 +10,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { Button, Card, CardContent, FormField, Input, Textarea } from '@proctira/ui/components';
 
 import { createWorkflowDefinitionAction } from '../actions';
+import { useSubmitIdempotencyKey } from '@/lib/sync/submit-idempotency-key';
 
 function parseSteps(raw: string): Array<{ name: string; approverRole: string }> {
   return raw
@@ -27,6 +28,9 @@ export function NewDefinitionForm() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // PRC-L251: stays disabled after a successful create while the page navigates away.
+  const [created, setCreated] = useState(false);
+  const submitKey = useSubmitIdempotencyKey();
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -45,17 +49,18 @@ export function NewDefinitionForm() {
       return;
     }
 
+    const input = { name, module: moduleName, steps };
     startTransition(async () => {
       setError(null);
-      const result = await createWorkflowDefinitionAction({
-        name,
-        module: moduleName,
-        steps,
+      const result = await createWorkflowDefinitionAction(input, {
+        idempotencyKey: submitKey.keyFor(input),
       });
       if (result.status === 'error') {
         setError(result.message ?? 'Failed to create definition');
         return;
       }
+      submitKey.rotate();
+      setCreated(true);
       router.push(
         result.definitionId ? `/workflows/definitions/${result.definitionId}` : '/workflows',
       );
@@ -114,7 +119,7 @@ export function NewDefinitionForm() {
             <Button asChild variant="outline" type="button">
               <Link href="/workflows">Cancel</Link>
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || created}>
               {pending ? 'Creating…' : 'Create definition'}
             </Button>
           </div>

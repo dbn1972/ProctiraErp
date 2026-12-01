@@ -81,10 +81,13 @@ export async function getWorkflowDefinition(id: string): Promise<WorkflowDefinit
 
 export async function createWorkflowDefinition(
   input: CreateWorkflowDefinitionInput,
+  options?: { idempotencyKey?: string },
 ): Promise<WorkflowDefinition> {
   const result = await gatewayFetch<WorkflowDefinition>('/workflows/definitions', {
     method: 'POST',
     json: input,
+    // PRC-L251: gateway Redis idempotency replays a re-submitted create.
+    headers: options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined,
   });
   if (!result.data) {
     throw new GatewayError({

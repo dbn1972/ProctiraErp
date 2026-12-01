@@ -16,11 +16,13 @@ import {
 } from '@proctira/ui/components';
 
 import { createTransportVehicleAction } from '../actions';
+import { useSubmitIdempotencyKey } from '@/lib/sync/submit-idempotency-key';
 
 export function NewVehicleForm() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const submitKey = useSubmitIdempotencyKey();
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -49,19 +51,24 @@ export function NewVehicleForm() {
       return;
     }
 
+    const input = {
+      registrationNumber,
+      make: make || undefined,
+      model: model || undefined,
+      year,
+      capacity,
+    };
     startTransition(async () => {
       setError(null);
-      const result = await createTransportVehicleAction({
-        registrationNumber,
-        make: make || undefined,
-        model: model || undefined,
-        year,
-        capacity,
+      // PRC-L251: a re-submit of the same vehicle replays the first create.
+      const result = await createTransportVehicleAction(input, {
+        idempotencyKey: submitKey.keyFor(input),
       });
       if (result.status === 'error') {
         setError(result.message ?? 'Failed to create vehicle');
         return;
       }
+      submitKey.rotate();
       (event.target as HTMLFormElement).reset();
       router.refresh();
     });
