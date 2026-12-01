@@ -1,0 +1,20 @@
+# Attendance, calendar and timezone rules
+
+Owner decision: topic 12, Option A, approved 2026-10-27 (`docs/audits/remediation/OWNER_DECISIONS_2026-10-26.md` section 12). This page records the rules the code applies. Change the code and this page together.
+
+## Attendance rate
+
+Implemented once in `packages/shared/common/src/attendance-rate.ts` (TypeScript and SQL forms). Used by: the board rollup, the institution directory and the institution overview.
+
+- Day level. A student-day counts once, however many marks (periods, subjects, classes) it has.
+- Mark credit. PRESENT and LATE count as attended (1). EARLY_DEPARTURE counts 0.5 (present-partial, G-919). ABSENT and any other status count 0.
+- EXCUSED is left out of the denominator. A day whose marks are all EXCUSED is not counted.
+- A day's credit is the mean credit of its non-excused marks.
+- Rate = sum of day credits ÷ counted days × 100, rounded to two decimals. There is no rate (null) when no day counts. Directory and overview cards round it to a whole percent.
+
+Record counts in API responses (`totalRecords`, `presentCount`, ...) stay counts of marks. Only the percentage is day level.
+
+## Tenant timezone and "today"
+
+- The tenant's IANA timezone comes from the admin settings, then the tenant row (`apps/api-gateway/src/tenant-timezone.ts`). "Today" is the calendar date in that zone, never the database `CURRENT_DATE` or the server clock's UTC date.
+- Dashboard attendance rates (board rollup, institution overview) cover the 30 calendar days ending on the tenant's today, inclusive. The institution directory shows today's rate.

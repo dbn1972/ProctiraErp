@@ -9,7 +9,14 @@
  *
  * Without Postgres (or in forceMemory tests), uses a seedable in-memory map.
  */
+import { attendanceDayRollupSql, attendanceRatePercent } from '@proctira/common';
 import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/database';
+
+import {
+  sharedTenantTimeZoneResolver,
+  tenantAttendanceWindow,
+  type TenantTimeZoneResolver,
+} from './tenant-timezone.js';
 
 export interface BoardSchoolBreakdown {
   institutionId: string;
@@ -113,7 +120,11 @@ async function safeNumber(
   return Number.isFinite(n) ? n : 0;
 }
 
-async function loadFromPostgres(tenantId: string, boardId: string): Promise<BoardSummary> {
+async function loadFromPostgres(
+  tenantId: string,
+  boardId: string,
+  attendanceWindow: { today: string; windowStart: string },
+): Promise<BoardSummary> {
   const pool = getSharedPgPool();
   if (!pool) throw new BoardSummaryUnavailableError(new Error('Postgres pool unavailable'));
   try {
@@ -221,20 +232,24 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
 
       if (await relationExists(client, 'student_attendance')) {
         try {
+          // PRC-M008: the topic 12 formula (day level, EXCUSED out of the denominator) over
+          // the 30 days ending on the tenant's today, not every row ever recorded.
           const result = await client.query(
-            `SELECT
-               COUNT(*) FILTER (WHERE status IN ('PRESENT', 'LATE', 'EARLY_DEPARTURE'))::float AS present_like,
-               COUNT(*)::float AS total
-             FROM student_attendance
-             WHERE institution_id::text = ANY($1::text[])`,
-            [institutionIds],
+            attendanceDayRollupSql(
+              `SELECT student_id, date, status
+                 FROM student_attendance
+                WHERE institution_id::text = ANY($1::text[])
+                  AND date >= $2::date
+                  AND date <= $3::date`,
+            ),
+            [institutionIds, attendanceWindow.windowStart, attendanceWindow.today],
           );
-          const row = result.rows[0] as { present_like?: number; total?: number } | undefined;
-          const total = Number(row?.total ?? 0);
-          if (total > 0) {
-            const presentLike = Number(row?.present_like ?? 0);
-            summary.attendancePercent = Math.round((presentLike / total) * 10000) / 100;
-          }
+          const row = result.rows[0] as
+            { attended_days?: unknown; counted_days?: unknown } | undefined;
+          summary.attendancePercent = attendanceRatePercent({
+            attendedDays: Number(row?.attended_days ?? 0),
+            countedDays: Number(row?.counted_days ?? 0),
+          });
         } catch (error) {
           throw new BoardSummaryUnavailableError(error);
         }
@@ -347,6 +362,10 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
 export interface GetBoardSummaryOptions {
   /** Force in-memory path (unit tests), even when DATABASE_URL is set. */
   forceMemory?: boolean;
+  /** Tenant timezone for the attendance window (defaults to the shared Postgres resolver). */
+  timeZone?: TenantTimeZoneResolver;
+  /** Clock override (tests). */
+  now?: () => Date;
 }
 
 /**
@@ -363,7 +382,18 @@ export async function getBoardSummary(
   }
 
   if (isPgEnabled(options.forceMemory)) {
-    return loadFromPostgres(tenantId || 'default', id);
+    const tenant = tenantId || 'default';
+    let attendanceWindow: { today: string; windowStart: string };
+    try {
+      attendanceWindow = await tenantAttendanceWindow(
+        options.timeZone ?? sharedTenantTimeZoneResolver(),
+        tenant,
+        options.now?.() ?? new Date(),
+      );
+    } catch (error) {
+      throw new BoardSummaryUnavailableError(error);
+    }
+    return loadFromPostgres(tenant, id, attendanceWindow);
   }
 
   const seeded = memorySummaries.get(id);

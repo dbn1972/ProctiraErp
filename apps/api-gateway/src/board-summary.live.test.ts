@@ -33,6 +33,17 @@ const EXPECTED_A = 30_000;
 const EXPECTED_B = 70_000;
 const TENANT_WIDE = 100_000;
 
+/** PRC-M008: attendance dates are tenant-calendar days in this zone. */
+const ZONE = 'Asia/Kolkata';
+const NOW = new Date();
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(NOW);
+const day = (offset: number) => {
+  const d = new Date(`${TODAY}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
+const summaryOptions = { timeZone: async () => ZONE, now: () => NOW };
+
 describeLive('G-809 board summary fee scope (live Postgres)', () => {
   beforeAll(async () => {
     const pool = getSharedPgPool();
@@ -75,6 +86,17 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
         [BOARD_A, BOARD_B, TENANT, `BA-${TENANT.slice(0, 6)}`, `BB-${TENANT.slice(0, 6)}`],
       );
 
+      const recorder = randomUUID();
+      const extraClass = randomUUID();
+      const mark = (student: string, school: string, klass: string, date: string, status: string) =>
+        tx.query(
+          `INSERT INTO student_attendance
+             (id, tenant_id, student_id, institution_id, class_id, academic_period_id, date,
+              status, recorded_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9)`,
+          [randomUUID(), TENANT, student, school, klass, period, date, status, recorder],
+        );
+
       for (let i = 0; i < 3; i += 1) {
         const board = i < 2 ? BOARD_A : BOARD_B;
         await tx.query(
@@ -113,6 +135,23 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
           [randomUUID(), TENANT, invoices[i], `payer-${i}`, amounts[i]],
         );
       }
+
+      // PRC-M008 fixture. Board A, student 0: yesterday PRESENT in one class and ABSENT in
+      // another (one day, credit 0.5), two days ago EXCUSED (not counted), three days ago
+      // ABSENT, four days ago LATE (attended), forty days ago ABSENT (outside the 30-day
+      // window). Board B, student 2: yesterday PRESENT.
+      await tx.query(
+        `INSERT INTO classes (id, tenant_id, institution_id, grade_id, academic_period_id, name, capacity)
+         VALUES ($1, $2, $3, $4, $5, 'C0-extra', 40)`,
+        [extraClass, TENANT, SCHOOL_A1, grade, period],
+      );
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-1), 'PRESENT');
+      await mark(students[0]!, SCHOOL_A1, extraClass, day(-1), 'ABSENT');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-2), 'EXCUSED');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-3), 'ABSENT');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-4), 'LATE');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-40), 'ABSENT');
+      await mark(students[2]!, SCHOOL_B1, classes[2]!, day(-1), 'PRESENT');
     });
   });
 
@@ -137,6 +176,7 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
           // append-only or FK-protected; see note above
         }
       };
+      await attempt(`DELETE FROM student_attendance WHERE tenant_id = $1`, [TENANT]);
       await attempt(
         `DELETE FROM parent_fee_payments WHERE invoice_id IN
            (SELECT id FROM parent_fee_invoices WHERE tenant_id = $1)`,
@@ -187,5 +227,14 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
     expect(summary.schools).toBe(0);
     expect(summary.feesCollectedCents).toBe(0);
     expect(summary.feesCollectedCents).not.toBe(TENANT_WIDE);
+  });
+
+  it('PRC-M008: rates attendance by day, without excused days, over the tenant 30-day window', async () => {
+    const a = await getBoardSummary(BOARD_A, TENANT, summaryOptions);
+    const b = await getBoardSummary(BOARD_B, TENANT, summaryOptions);
+    // 0.5 (split day) + 0 (absent) + 1 (late) over 3 counted days. The old all-time,
+    // per-row rule gave 2 present-like of 6 rows = 33.33.
+    expect(a.attendancePercent).toBe(50);
+    expect(b.attendancePercent).toBe(100);
   });
 });
