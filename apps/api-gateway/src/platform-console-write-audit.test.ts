@@ -13,7 +13,12 @@
  * refused at tenant resolution (as before UATENV-D38) and only the console's
  * reads pass. The recorder below enforces uuid tenant ids the way pg does; the
  * in-memory store used elsewhere accepts any string, which hid the defect.
+ *
+ * D36 (owner decision 2026-11-30): the reserved platform audit tenant now
+ * exists; each refused write attempt records one `platform_console` row under
+ * it (never under `platform`) and still no domain mutation row.
  */
+import { PLATFORM_AUDIT_TENANT_ID } from '@proctira/common';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authHeaders, createTestConfig, TEST_TENANT_ID } from './__tests__/gateway-test-kit.js';
@@ -105,6 +110,7 @@ describe('UATENV-D38 G1: platform-operator writes and the production audit gate'
     expect(next.statusCode).toBe(201);
     expect(next.headers['x-audit-status']).toBeUndefined();
     expect(recorded).toEqual([
+      { tenantId: PLATFORM_AUDIT_TENANT_ID, entityType: 'platform_console', operation: 'CREATE' },
       { tenantId: TEST_TENANT_ID, entityType: expect.any(String), operation: 'CREATE' },
     ]);
   });
@@ -124,6 +130,8 @@ describe('UATENV-D38 G1: platform-operator writes and the production audit gate'
     });
     expect(response.statusCode).toBe(401);
     expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
-    expect(recorded).toEqual([]);
+    expect(recorded).toEqual([
+      { tenantId: PLATFORM_AUDIT_TENANT_ID, entityType: 'platform_console', operation: 'CREATE' },
+    ]);
   });
 });
