@@ -165,6 +165,42 @@ export interface NotificationServiceConfig {
   smsMaxRetries: number;
   /** PRC-L576: a delivery claim older than this is abandoned and may be re-claimed (default: 5 min) */
   deliveryClaimLeaseMs: number;
+  /**
+   * PRC-M529: a send resolving to more recipients than this is rejected before any row is
+   * written. `null` (default) enforces no cap, which is today's behaviour; the owner sets the
+   * value (NOTIFICATION_MAX_RECIPIENTS_PER_SEND).
+   */
+  maxRecipientsPerSend: number | null;
+  /**
+   * PRC-M529: how many recipients of one send are delivered in parallel. Only throttles,
+   * never drops. Default 1 (sequential, today's behaviour); NOTIFICATION_SEND_CONCURRENCY.
+   */
+  sendConcurrency: number;
+}
+
+/** PRC-M529: one rule/channel send that failed inside {@link NotificationService.processEvent}. */
+export interface RuleSendFailure {
+  ruleId: string;
+  channel: DeliveryChannel;
+  error: string;
+}
+
+export interface ProcessEventReport {
+  notifications: NotificationEntity[];
+  failures: RuleSendFailure[];
+}
+
+/** PRC-M529: env-derived send limits; unset or invalid values keep the defaults. */
+export function sendLimitsFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): Partial<Pick<NotificationServiceConfig, 'maxRecipientsPerSend' | 'sendConcurrency'>> {
+  const out: Partial<Pick<NotificationServiceConfig, 'maxRecipientsPerSend' | 'sendConcurrency'>> =
+    {};
+  const cap = Number(env['NOTIFICATION_MAX_RECIPIENTS_PER_SEND'] ?? '');
+  if (Number.isInteger(cap) && cap > 0) out.maxRecipientsPerSend = cap;
+  const concurrency = Number(env['NOTIFICATION_SEND_CONCURRENCY'] ?? '');
+  if (Number.isInteger(concurrency) && concurrency > 0) out.sendConcurrency = concurrency;
+  return out;
 }
 
 const DEFAULT_CONFIG: NotificationServiceConfig = {
@@ -174,6 +210,8 @@ const DEFAULT_CONFIG: NotificationServiceConfig = {
   webhookMaxRetries: 2,
   smsMaxRetries: 3,
   deliveryClaimLeaseMs: 5 * 60_000,
+  maxRecipientsPerSend: null,
+  sendConcurrency: 1,
 };
 
 // ─── Service ─────────────────────────────────────────────────────────────────
@@ -229,13 +267,17 @@ export class NotificationService {
     if (recipientIds.length === 0) {
       throw new BusinessRuleError('No recipients found matching the specified criteria');
     }
+    // PRC-M529: an over-cap send is refused before any notification row exists.
+    const cap = this.config.maxRecipientsPerSend;
+    if (cap !== null && recipientIds.length > cap) {
+      throw new BusinessRuleError(
+        `Send resolves to ${recipientIds.length} recipients; the limit per send is ${cap}`,
+      );
+    }
 
     // Determine max retries based on channel
     const maxRetries = this.getMaxRetriesForChannel(input.channel);
     const priority = input.priority ?? 'normal';
-
-    // Create notification records for each recipient
-    const notifications: NotificationEntity[] = [];
 
     // g7_platform-004: never persist sensitive variable values (reset links, OTPs, tokens) in
     // plaintext. The redacted copy is stored and returned by inbox/status APIs; the ORIGINAL
@@ -243,7 +285,7 @@ export class NotificationService {
     // this first attempt and are never written to the repository.
     const redactedVariables = redactSensitiveVariables(input.variables, template);
 
-    for (const recipientUserId of recipientIds) {
+    const deliverTo = async (recipientUserId: string): Promise<NotificationEntity> => {
       const notification: NotificationEntity = {
         id: uuidv4(),
         tenantId,
@@ -273,9 +315,21 @@ export class NotificationService {
 
       // Fetch the updated notification (status may have changed after delivery)
       const updated = await this.repository.getNotificationById(tenantId, created.id);
-      notifications.push(updated ?? created);
-    }
+      return updated ?? created;
+    };
 
+    // PRC-M529: bounded parallelism; results keep the recipient order.
+    const notifications = new Array<NotificationEntity>(recipientIds.length);
+    const workers = Math.max(1, Math.min(this.config.sendConcurrency, recipientIds.length));
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (next < recipientIds.length) {
+          const index = next++;
+          notifications[index] = await deliverTo(recipientIds[index]!);
+        }
+      }),
+    );
     return notifications;
   }
 
@@ -708,10 +762,24 @@ export class NotificationService {
     event: 'create' | 'update' | 'delete' | 'threshold',
     payload: Record<string, unknown>,
   ): Promise<NotificationEntity[]> {
+    return (await this.processEventWithReport(tenantId, entityType, event, payload)).notifications;
+  }
+
+  /**
+   * PRC-M529: like {@link processEvent}, but a failed rule/channel send is reported instead of
+   * being swallowed. Other channels and rules still run.
+   */
+  async processEventWithReport(
+    tenantId: string,
+    entityType: string,
+    event: 'create' | 'update' | 'delete' | 'threshold',
+    payload: Record<string, unknown>,
+  ): Promise<ProcessEventReport> {
     // Find matching active rules
     const rules = await this.repository.getActiveRulesForEvent(tenantId, entityType, event);
 
     const allNotifications: NotificationEntity[] = [];
+    const failures: RuleSendFailure[] = [];
 
     for (const rule of rules) {
       // Check if conditions match
@@ -737,13 +805,18 @@ export class NotificationService {
             variables,
           });
           allNotifications.push(...notifications);
-        } catch {
-          // Log error but continue processing other channels/rules
+        } catch (error: unknown) {
+          // Continue with the other channels/rules, but report the failure.
+          failures.push({
+            ruleId: rule.id,
+            channel,
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
       }
     }
 
-    return allNotifications;
+    return { notifications: allNotifications, failures };
   }
 
   /**

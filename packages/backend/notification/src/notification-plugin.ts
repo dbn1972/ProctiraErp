@@ -34,6 +34,7 @@ import {
   type SmsSender,
   type NotificationQueuePublisher,
   type NotificationServiceConfig,
+  sendLimitsFromEnv,
 } from './notification-service.js';
 import type { NotificationPrefsStore } from './prefs-store.js';
 import { registerNotificationRoutes } from './routes.js';
@@ -108,6 +109,7 @@ export const notificationPlugin = fp(
     } = options;
 
     // Create notification service instance
+    // PRC-M529: recipient cap / send concurrency from env; explicit config wins.
     const notificationService = new NotificationService(
       repository,
       emailSender,
@@ -115,7 +117,7 @@ export const notificationPlugin = fp(
       webhookSender,
       smsSender,
       queuePublisher,
-      config,
+      { ...sendLimitsFromEnv(process.env), ...config },
     );
 
     // Decorate fastify with the notification service
