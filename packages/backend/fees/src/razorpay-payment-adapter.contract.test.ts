@@ -11,6 +11,8 @@ import { FeesService } from './fees-service.js';
 import { InMemoryFeesRepository } from './in-memory-repository.js';
 import { createPaymentAdapterFromEnv, UnimplementedLivePaymentAdapter } from './payment-adapter.js';
 import {
+  loadRazorpayConfigFromEnv,
+  RAZORPAY_DEFAULT_API_BASE_URL,
   RazorpayPaymentAdapter,
   RazorpayWebhookSignatureError,
   verifyRazorpayWebhookSignature,
@@ -280,5 +282,36 @@ describe('PRC-M512 Razorpay webhook settlement', () => {
       settleRazorpayWebhook({ repository, rawBody, signature, webhookSecret: WEBHOOK_SECRET }),
     ).rejects.toThrow(/exceeds remaining balance/);
     expect(await repository.listPaymentsForInvoice(TENANT, invoiceId)).toHaveLength(0);
+  });
+});
+
+describe('PR A T1.2 RAZORPAY_API_BASE_URL guard', () => {
+  const secrets = {
+    RAZORPAY_KEY_ID: KEY_ID,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+  };
+  it('unset keeps the real Razorpay endpoint', () => {
+    const config = loadRazorpayConfigFromEnv({ ...secrets, NODE_ENV: 'production' });
+    expect(config?.apiBaseUrl).toBeUndefined();
+    expect(RAZORPAY_DEFAULT_API_BASE_URL).toBe('https://api.razorpay.com/v1');
+  });
+  it('production + override without ALLOW_PROVIDER_EMULATORS throws', () => {
+    expect(() =>
+      loadRazorpayConfigFromEnv({
+        ...secrets,
+        NODE_ENV: 'production',
+        RAZORPAY_API_BASE_URL: 'http://razorpay-emulator:4000/v1',
+      }),
+    ).toThrow(/RAZORPAY_API_BASE_URL.*ALLOW_PROVIDER_EMULATORS/);
+  });
+  it('production + override + ALLOW_PROVIDER_EMULATORS=1 uses the override', () => {
+    const config = loadRazorpayConfigFromEnv({
+      ...secrets,
+      NODE_ENV: 'production',
+      ALLOW_PROVIDER_EMULATORS: '1',
+      RAZORPAY_API_BASE_URL: 'http://razorpay-emulator:4000/v1/',
+    });
+    expect(config?.apiBaseUrl).toBe('http://razorpay-emulator:4000/v1');
   });
 });

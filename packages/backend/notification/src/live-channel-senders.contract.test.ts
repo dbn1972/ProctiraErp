@@ -17,6 +17,9 @@ import {
   createFcmPushSender,
   createMsg91SmsSender,
   createSesEmailSender,
+  loadFcmConfigFromEnv,
+  loadMsg91ConfigFromEnv,
+  loadSesConfigFromEnv,
   signAwsV4,
 } from './live-channel-senders.js';
 
@@ -216,6 +219,7 @@ describe('PRC-M326 FCM push sender', () => {
 describe('PRC-M326 env factories pick the live senders only with full credentials', () => {
   it('live + full credentials -> real provider calls; partial -> fail closed', async () => {
     const env = {
+      NODE_ENV: 'test',
       PROVIDER_MODE: 'live',
       MSG91_AUTH_KEY: 'stub-auth-key',
       MSG91_TEMPLATE_ID: 'tmpl-1',
@@ -263,5 +267,48 @@ describe('PRC-M326 env factories pick the live senders only with full credential
       tenantId: 't',
     });
     expect(partial).toMatchObject({ success: false, mode: 'live' });
+  });
+});
+
+describe('PR A T1.2 provider base-URL overrides fail closed in production', () => {
+  const credentials = {
+    MSG91_AUTH_KEY: 'stub-auth-key',
+    MSG91_TEMPLATE_ID: 'tmpl-1',
+    SES_REGION: 'ap-south-1',
+    SES_FROM_ADDRESS: 'no-reply@school.example',
+    AWS_ACCESS_KEY_ID: 'AKIDSTUB',
+    AWS_SECRET_ACCESS_KEY: 'stub-secret',
+    FCM_PROJECT_ID: 'demo-project',
+    FCM_CLIENT_EMAIL: 'svc@demo-project.iam.gserviceaccount.com',
+    FCM_PRIVATE_KEY: 'pem',
+  };
+  const overrides: Array<[string, (env: Record<string, string>) => unknown]> = [
+    ['MSG91_API_BASE_URL', (env) => loadMsg91ConfigFromEnv(env)],
+    ['SES_API_BASE_URL', (env) => loadSesConfigFromEnv(env)],
+    ['FCM_API_BASE_URL', (env) => loadFcmConfigFromEnv(env)],
+    ['FCM_TOKEN_URL', (env) => loadFcmConfigFromEnv(env)],
+  ];
+  it.each(overrides)('%s: production + override without the flag throws', (name, load) => {
+    expect(() =>
+      load({ ...credentials, NODE_ENV: 'production', [name]: 'http://emulator:4000' }),
+    ).toThrow(new RegExp(`${name}.*ALLOW_PROVIDER_EMULATORS`));
+  });
+  it.each(overrides)('%s: production + override + flag uses the override', (name, load) => {
+    const config = load({
+      ...credentials,
+      NODE_ENV: 'production',
+      ALLOW_PROVIDER_EMULATORS: '1',
+      [name]: 'http://emulator:4000/',
+    }) as Record<string, unknown>;
+    const field = name === 'FCM_TOKEN_URL' ? 'tokenUrl' : 'apiBaseUrl';
+    expect(config[field]).toBe('http://emulator:4000');
+  });
+  it('unset keeps the real provider defaults (no override fields)', () => {
+    const env = { ...credentials, NODE_ENV: 'production' };
+    expect(loadMsg91ConfigFromEnv(env)?.apiBaseUrl).toBeUndefined();
+    expect(loadSesConfigFromEnv(env)?.apiBaseUrl).toBeUndefined();
+    const fcm = loadFcmConfigFromEnv(env);
+    expect(fcm?.apiBaseUrl).toBeUndefined();
+    expect(fcm?.tokenUrl).toBeUndefined();
   });
 });

@@ -16,11 +16,13 @@
  *     replays instead of double-recording.
  *
  * Env var names (values live in the secret manager): RAZORPAY_KEY_ID,
- * RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, optional RAZORPAY_API_BASE_URL.
+ * RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, optional RAZORPAY_API_BASE_URL
+ * (UAT emulator only: refused on a production-like NODE_ENV unless
+ * ALLOW_PROVIDER_EMULATORS=1, see `resolveProviderApiBaseUrl`).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { BusinessRuleError } from '@proctira/common';
+import { BusinessRuleError, resolveProviderApiBaseUrl } from '@proctira/common';
 
 import type { PaymentMethod } from './fees-repository.js';
 import type { ChargeInput, ChargeResult, PaymentAdapter } from './payment-adapter.js';
@@ -36,7 +38,11 @@ export interface RazorpayConfig {
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
-/** Razorpay credentials from env; null unless all three secrets are set. */
+/**
+ * Razorpay credentials from env; null unless all three secrets are set. A set
+ * RAZORPAY_API_BASE_URL goes through the fail-closed override guard (throws in
+ * production without ALLOW_PROVIDER_EMULATORS); unset keeps the real endpoint.
+ */
 export function loadRazorpayConfigFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): RazorpayConfig | null {
@@ -44,7 +50,9 @@ export function loadRazorpayConfigFromEnv(
   const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
   const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!keyId || !keySecret || !webhookSecret) return null;
-  const apiBaseUrl = env.RAZORPAY_API_BASE_URL?.trim();
+  const apiBaseUrl = env.RAZORPAY_API_BASE_URL?.trim()
+    ? resolveProviderApiBaseUrl(env, 'RAZORPAY_API_BASE_URL', RAZORPAY_DEFAULT_API_BASE_URL)
+    : undefined;
   return { keyId, keySecret, webhookSecret, ...(apiBaseUrl ? { apiBaseUrl } : {}) };
 }
 
