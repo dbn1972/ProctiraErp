@@ -9,6 +9,7 @@
  * Requires DATABASE_URL as proctira_app against a DB migrated through 319.
  */
 import { randomUUID } from 'node:crypto';
+import { PLATFORM_AUDIT_TENANT_ID } from '@proctira/common';
 import { withPgTenant } from '@proctira/database';
 import { ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import pg from 'pg';
@@ -85,7 +86,10 @@ describe.skipIf(!live)('PRC-M215 scholarship document retention sweep (live)', (
       scholarshipService: {} as ScholarshipService,
     });
 
-    expect(await documents.listTenantIdsForRetention()).toContain(fx.tenantId);
+    const sweepTenants = await documents.listTenantIdsForRetention();
+    expect(sweepTenants).toContain(fx.tenantId);
+    // D36: the reserved platform audit tenant holds no school data; never swept.
+    expect(sweepTenants).not.toContain(PLATFORM_AUDIT_TENANT_ID);
     const result = await service.purgeExpiredDocuments(fx.tenantId);
     expect(result).toEqual({ purged: 1, failures: [] });
     expect(await blobs.get(keyOf(fx.expiredId))).toBeNull();

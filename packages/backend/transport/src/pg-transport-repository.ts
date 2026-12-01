@@ -1263,8 +1263,9 @@ export class PgTransportRepository implements TransportRepository {
   async listTenantIdsForGpsRetention(): Promise<string[]> {
     // tenants RLS admits every row under app.platform_admin (db/sql/021); each
     // per-tenant DELETE then runs with the tenant GUC bound.
+    // D36: the reserved platform audit tenant (is_platform) holds no school data.
     const result = (await withPlatformScope(this.pool, (client) =>
-      client.query(`SELECT id::text AS id FROM tenants ORDER BY id`),
+      client.query(`SELECT id::text AS id FROM tenants WHERE NOT is_platform ORDER BY id`),
     )) as { rows: Array<{ id: string }> };
     return result.rows.map((row) => row.id);
   }
