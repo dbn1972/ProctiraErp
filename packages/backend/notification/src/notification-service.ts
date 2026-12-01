@@ -59,6 +59,29 @@ function wantsLiveDelivery(env: Record<string, string | undefined>): boolean {
   }
 }
 
+/**
+ * PRC-L257: a template renders for exactly one channel and `send` rejects any other
+ * channel, so a rule whose channels differ from its template's channel could never
+ * deliver on them. Reject it when the rule is saved instead.
+ */
+function assertRuleChannelsMatchTemplate(
+  channels: readonly DeliveryChannel[],
+  template: NotificationTemplateEntity,
+): void {
+  const mismatched = channels.filter((channel) => channel !== template.channel);
+  if (mismatched.length === 0) return;
+  throw new ValidationError(
+    `Template channel '${template.channel}' does not match rule channel(s) '${mismatched.join("', '")}'`,
+    [
+      {
+        field: 'channels',
+        rule: 'template_channel_mismatch',
+        message: `The template delivers on '${template.channel}' only`,
+      },
+    ],
+  );
+}
+
 // ─── Channel Delivery Interfaces ─────────────────────────────────────────────
 
 /**
@@ -582,6 +605,7 @@ export class NotificationService {
     if (!template) {
       throw new NotFoundError(`Notification template '${input.templateId}' not found`);
     }
+    assertRuleChannelsMatchTemplate(input.channels, template);
 
     const rule: NotificationRuleEntity = {
       id: uuidv4(),
@@ -621,6 +645,15 @@ export class NotificationService {
       if (!template) {
         throw new NotFoundError(`Notification template '${input.templateId}' not found`);
       }
+    }
+    // PRC-L257: a changed template or channel list must stay consistent with each other.
+    if (input.templateId || input.channels) {
+      const templateId = input.templateId ?? existing.templateId;
+      const template = await this.repository.getTemplateById(tenantId, templateId);
+      if (!template) {
+        throw new NotFoundError(`Notification template '${templateId}' not found`);
+      }
+      assertRuleChannelsMatchTemplate(input.channels ?? existing.channels, template);
     }
 
     const updated = await this.repository.updateRule(ruleId, tenantId, {
