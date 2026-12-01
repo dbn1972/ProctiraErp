@@ -58,6 +58,10 @@ values_files() {
   local f="${REPO_ROOT}/tools/scripts/prod-rehearsal/values-rehearsal.yaml"
   f+=":${REHEARSAL_DIR}/values-rehearsal-network.yaml"
   [[ "$1" == api-gateway ]] && f+=":${SECRETS_DIR}/values-gateway-extra.yaml"
+  # N-1 web predates /api/ready (added with the chart probe in #832), so its
+  # readiness stays on /api/health; see values-rehearsal-n1-web.yaml.
+  [[ "$1" == web && "${2:-}" == "$N1_TAG" ]] \
+    && f+=":${REPO_ROOT}/tools/scripts/prod-rehearsal/values-rehearsal-n1-web.yaml"
   printf '%s' "$f"
 }
 # deploy-service-helm.sh with the rehearsal coordinates (images loaded into kind).
@@ -65,7 +69,7 @@ deploy_svc() {
   local mode="$1" svc="$2" tag="${3:-}"
   HELM_KUBECONTEXT="kind-${PR_CLUSTER}" ENVIRONMENT=production NAMESPACE="$PR_NAMESPACE" \
     IMAGE_REPOSITORY="proctira/${svc}" IMAGE_TAG="$tag" EXTERNAL_SECRET_STORE="$STORE_NAME" \
-    EXTRA_VALUES_FILES="$(values_files "$svc")" REVISION="${REVISION:-0}" HELM_TIMEOUT=600s \
+    EXTRA_VALUES_FILES="$(values_files "$svc" "$tag")" REVISION="${REVISION:-0}" HELM_TIMEOUT=600s \
     bash "${REPO_ROOT}/tools/scripts/deploy-service-helm.sh" "$mode" "$svc"
 }
 rollout() {
