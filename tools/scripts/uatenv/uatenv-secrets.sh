@@ -123,7 +123,14 @@ if [[ "$(get "$U" TRUSTED_PROXY_CIDRS || true)" == "$(get "$U" UATENV_SUBNET)" ]
   sed -i '/^TRUSTED_PROXY_CIDRS=/d' "$U"
 fi
 ensure "$U" TRUSTED_PROXY_CIDRS "$(get "$U" UATENV_PROXY_IP)/32"
-ensure "$U" RATE_LIMIT_MAX_REQUESTS 600
+# UAT only (production default stays 100): per `<tenant>:<sub>` per minute. 600 throttled the
+# 1-worker nightly (E3C-N4a, UATENV-D48: 1,929 requests in its busiest minute, 723 429s);
+# 3000 = MIN_GATEWAY_RATE_LIMIT in uatenv-e2e-nightly.mjs. The old default is upgraded in
+# place; any other operator-set value is kept.
+if [[ "$(get "$U" RATE_LIMIT_MAX_REQUESTS || true)" == 600 ]]; then
+  sed -i '/^RATE_LIMIT_MAX_REQUESTS=600$/d' "$U"
+fi
+ensure "$U" RATE_LIMIT_MAX_REQUESTS 3000
 ensure "$U" TENANT_BASE_DOMAIN "$TENANT_BASE"
 ensure "$U" TENANT_FALLBACK_SLUG sunrise-public-school
 ensure "$U" ALLOW_SANDBOX_PROVIDERS 1

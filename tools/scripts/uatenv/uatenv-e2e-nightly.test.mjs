@@ -6,18 +6,23 @@
  * Run: node --test tools/scripts/uatenv/uatenv-e2e-nightly.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   ALLOWLIST_PATH,
+  MIN_GATEWAY_RATE_LIMIT,
   NA_CLASSES,
   childEnv,
   grepInvertPattern,
   loadAllowlist,
   nightlySpecs,
   planRun,
+  rateLimitProblem,
   validateAllowlist,
 } from './uatenv-e2e-nightly.mjs';
 
@@ -239,4 +244,85 @@ test('harness users exist for every tenant and role the nightly signs in as', ()
   );
   // Applied and verified like the role users; ROLE_USERS (the AI-test roster) is unchanged.
   assert.match(sh, /for spec in "\$\{ROLE_USERS\[@\]\}" "\$\{E2E_HARNESS_USERS\[@\]\}"; do/);
+});
+
+// E3C-N4a (UATENV-D48): the 1-worker nightly drove up to 1,929 gateway requests in one minute
+// against a per-user limit of 600, and 723 requests answered 429. UAT raises its own limit;
+// the runner refuses to start against a gateway whose limit is below what the run needs.
+const runSecrets = (home) =>
+  spawnSync('bash', [join(ROOT, 'tools/scripts/uatenv/uatenv-secrets.sh')], {
+    env: { PATH: process.env.PATH, HOME: home, UATENV_HOME: home },
+    encoding: 'utf8',
+  });
+const rateLimitLines = (home) =>
+  readFileSync(join(home, 'secrets/uatenv.env'), 'utf8')
+    .split('\n')
+    .filter((l) => l.startsWith('RATE_LIMIT_MAX_REQUESTS='));
+
+test('UAT sizes its own gateway rate limit for the nightly; production defaults stay 100', () => {
+  assert.ok(MIN_GATEWAY_RATE_LIMIT >= 1929 * 1.5, 'headroom over the measured 1,929/min peak');
+  for (const [seed, want] of [
+    [null, MIN_GATEWAY_RATE_LIMIT],
+    ['600', MIN_GATEWAY_RATE_LIMIT], // the earlier UAT default is upgraded in place
+    ['5000', 5000], // an operator-chosen value is kept
+  ]) {
+    const home = mkdtempSync(join(tmpdir(), 'uatenv-rl-'));
+    try {
+      if (seed) {
+        mkdirSync(join(home, 'secrets'), { recursive: true, mode: 0o700 });
+        appendFileSync(join(home, 'secrets/uatenv.env'), `RATE_LIMIT_MAX_REQUESTS=${seed}\n`, {
+          mode: 0o600,
+        });
+      }
+      for (let i = 0; i < 2; i++) assert.equal(runSecrets(home).status, 0);
+      assert.deepEqual(rateLimitLines(home), [`RATE_LIMIT_MAX_REQUESTS=${want}`], `seed ${seed}`);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const config = readFileSync(join(ROOT, 'apps/api-gateway/src/config.ts'), 'utf8');
+  assert.match(config, /process\.env\['RATE_LIMIT_MAX_REQUESTS'\] \|\| '100'/);
+  const compose = readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8');
+  assert.match(compose, /RATE_LIMIT_MAX_REQUESTS: \$\{RATE_LIMIT_MAX_REQUESTS:-100\}/);
+});
+
+test('rateLimitProblem accepts a sized gateway and names the fix otherwise', () => {
+  assert.equal(rateLimitProblem(String(MIN_GATEWAY_RATE_LIMIT)), null);
+  assert.equal(rateLimitProblem('10000'), null);
+  assert.match(rateLimitProblem('600'), /600 .*RATE_LIMIT_MAX_REQUESTS.*uatenv-secrets\.sh/);
+  assert.match(rateLimitProblem(null), /x-ratelimit-limit/);
+  assert.match(rateLimitProblem('abc'), /x-ratelimit-limit/);
+  assert.equal(rateLimitProblem('600', 500), null, 'UATENV_E2E_MIN_RATE_LIMIT lowers the floor');
+});
+
+test('the runner stops before Playwright when the gateway limit is too low', async () => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'x-ratelimit-limit': '600', 'content-type': 'application/json' });
+    res.end('{"status":"ok"}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const out = mkdtempSync(join(tmpdir(), 'uatenv-rl-run-'));
+  try {
+    const child = spawn(
+      process.execPath,
+      [join(ROOT, 'tools/scripts/uatenv/uatenv-e2e-nightly.mjs')],
+      {
+        env: {
+          PATH: process.env.PATH,
+          E2E_GATEWAY_URL: `http://127.0.0.1:${server.address().port}`,
+          UATENV_E2E_OUTPUT: join(out, 'run'),
+          UATENV_HOME: out,
+        },
+      },
+    );
+    let stderr = '';
+    child.stderr.on('data', (d) => (stderr += d));
+    const code = await new Promise((r) => child.on('close', r));
+    assert.equal(code, 2, stderr);
+    assert.match(stderr, /rate limit 600/);
+    assert.ok(!existsSync(join(out, 'run')), 'no Playwright output folder was created');
+  } finally {
+    server.close();
+    rmSync(out, { recursive: true, force: true });
+  }
 });

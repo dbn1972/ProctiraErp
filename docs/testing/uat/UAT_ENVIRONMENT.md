@@ -256,7 +256,7 @@ Payments cannot be exercised: with `NODE_ENV=production` the web refuses the san
 
 ## Known limitations and deviations
 
-- `RATE_LIMIT_MAX_REQUESTS=600` (production default 100): every server-side web call reaches the gateway from the web container's address through the proxy, so 100 per minute would throttle a render pass.
+- `RATE_LIMIT_MAX_REQUESTS=3000` (UAT only; production default 100), per `<tenant>:<sub>` per minute. Every server-side web call reaches the gateway through the proxy, so 100 per minute would throttle a render pass, and the earlier UAT value 600 throttled the 1-worker nightly (E3C-N4a, UATENV-D48: 1,929 requests in its busiest minute, 723 429s). `uatenv-secrets.sh` upgrades an existing 600 in place and keeps any other value; the nightly runner reads the gateway's `x-ratelimit-limit` from `/health/live` and stops (exit 2) below 3000 (`UATENV_E2E_MIN_RATE_LIMIT`).
 - Client IPs: every browser request through the SSH tunnel reaches nginx from the Docker bridge address (`172.29.90.1`), so the gateway sees that one address for all tunnel users. The web's sign-up route forwards `X-Forwarded-For` straight to the gateway (not through the proxy), so the gateway records the web container's address there.
 - Kafka keeps `KAFKA_AUTO_CREATE_TOPICS=true`; the repository has no topic-provisioning script.
 - `TENANT_FALLBACK_SLUG=sunrise-public-school`, so bare `localhost:29080` serves tenant A (needed by Playwright specs that use a `localhost` cookie domain).
