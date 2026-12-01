@@ -44,5 +44,8 @@ describe('t10 static design checks match code, not comments or docs', () => {
     expect(deletesByAge(`// ${sql}`, 'job.ts', 'notifications')).toBe(false);
     expect(deletesByAge(`-- ${sql}`, 'job.sql', 'notifications')).toBe(false);
     expect(deletesByAge(`# ${sql}`, 'job.sh', 'notifications')).toBe(false);
+    // The audit archival routine (db/sql/291) compares occurred_at with a cutoff parameter.
+    const archival = `EXECUTE format('WITH moved AS (\n  DELETE FROM audit_log_entries\n   WHERE tenant_id = $1 AND occurred_at < $2')`;
+    expect(deletesByAge(archival, '291.sql', 'audit_log_entries')).toBe(true);
   });
 });

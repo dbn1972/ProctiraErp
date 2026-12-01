@@ -420,7 +420,7 @@ export function readsConsent(text: string, file: string): boolean {
 /** True when `text` (from `file`) has an age-based DELETE of `table` outside comments. */
 export function deletesByAge(text: string, file: string, table: string): boolean {
   const re = new RegExp(
-    `DELETE\\s+FROM\\s+"?${table}"?\\b[\\s\\S]{0,600}?(interval|cutoff|retention|older|created_at\\s*<|expires_at\\s*<)`,
+    `DELETE\\s+FROM\\s+"?${table}"?\\b[\\s\\S]{0,600}?(interval|cutoff|retention|older|\\w+_at\\s*<)`,
     'i',
   );
   return re.test(stripComments(text, file));
