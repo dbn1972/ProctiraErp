@@ -38,6 +38,9 @@ export const NA_CLASSES = Object.freeze([
   'NA_CI_SEED_ROWS',
   'NA_SPEC_IDENTITY',
   'NA_PLATFORM_IN_SCHOOL_TENANT',
+  'NA_PERSONA_SCOPE',
+  'NA_MULTI_ROLE',
+  'NA_NO_REALM_USER',
 ]);
 /** UAT tenants the harness signs in to (ids are fixed by the UAT seed; not secrets). */
 const UAT_TENANT_IDS = [
@@ -70,16 +73,18 @@ export function loadAllowlist(path = ALLOWLIST_PATH) {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-/** True when `title` is a literal test title in `src`, or an instance of a `${x} …` template. */
+/** True when `title` is a literal test title in `src`, or an instance of a `… ${x} …` template. */
 function titleInSource(title, src) {
   if (src.includes(`'${title}'`) || src.includes(`"${title}"`) || src.includes(`\`${title}\``)) {
     return true;
   }
-  // Generated titles such as `${path} is WCAG 2.1 AA clean` over a literal list of paths.
-  for (const m of src.matchAll(/test\(\s*`\$\{(\w+)\}([^`$]*)`/g)) {
-    const suffix = m[2];
-    if (suffix && title.endsWith(suffix)) {
-      const value = title.slice(0, -suffix.length);
+  // Generated titles such as `${path} is WCAG 2.1 AA clean` or `a ${roleId} is denied …`
+  // over a literal list of values.
+  for (const m of src.matchAll(/test\(\s*`([^`$]*)\$\{(\w+)\}([^`$]*)`/g)) {
+    const [, prefix, , suffix] = m;
+    if (!(prefix || suffix) || title.length <= prefix.length + suffix.length) continue;
+    if (title.startsWith(prefix) && title.endsWith(suffix)) {
+      const value = title.slice(prefix.length, title.length - suffix.length);
       if (src.includes(`'${value}'`) || src.includes(`"${value}"`)) return true;
     }
   }

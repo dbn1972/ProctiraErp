@@ -2,20 +2,29 @@
   "$comment": [
     "Nightly tests that cannot run against a deployed UAT stack (UAT E3 item 9). Read by uatenv-e2e-nightly.mjs, checked by uatenv-e2e-nightly.test.mjs.",
     "Only environment reasons belong here. A test that fails because of a product or UAT-environment defect stays in the run and is fixed.",
-    "Source: the c8e2bb27 nightly against UAT (2026-11-29) and its classification, ProctiraErp-uat-e3-close-2026-11-29/lanes/e2e.md. The CI skip lists and path filters are not affected."
+    "Sources: the c8e2bb27 nightly against UAT (2026-11-29), ProctiraErp-uat-e3-close-2026-11-29/lanes/e2e.md, and the 6ede559a nightly and throttled re-run (2026-11-30), ProctiraErp-uat-e3-close-2026-11-29/evidence/e2e-nightly.md (classification.json classes NA_GAP_*). The CI skip lists and path filters are not affected."
   ],
   "classes": {
     "NA_DIRECT_DB": {
-      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). The UAT host can reach the UAT database with the ops credentials, but UAT policy is that test tooling changes UAT data only through the product API, so the runner gets no database credentials. Coverage lost on UAT: 31 tests, including the parent and student portal privacy and tenancy checks (specs 59 and 61) and the gradebook cross-tenant check in spec 114. The CI nightly still runs them against its own stack. Follow-up: a read-only UAT database mode for the tests that only read, and a seed path through the API for the tests that write."
+      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). The UAT host can reach the UAT database with the ops credentials, but UAT policy is that test tooling changes UAT data only through the product API, so the runner gets no database credentials. Coverage lost on UAT: 41 tests, including the parent and student portal privacy and tenancy checks (specs 59 and 61) the gradebook cross-tenant checks in specs 114 and 115, and the fees tenancy checks in spec 92. The CI nightly still runs them against its own stack. Follow-up: a read-only UAT database mode for the tests that only read, and a seed path through the API for the tests that write."
     },
     "NA_CI_SEED_ROWS": {
       "reason": "The test addresses fixed-id rows (b1000000-... hostel and bed, d1000000-... library item and loan) from the demo seeds db/sql/008b_hostel_seed.sql and db/sql/009b_library_seed.sql. The UAT data set (Sunrise demo plus tools/e2e/seed-e2e-tenants.sql) does not contain them; they answered 404 on UAT."
     },
     "NA_SPEC_IDENTITY": {
-      "reason": "The test needs a session for an identity the spec creates or chooses: sub = a spec-created student or guardian, a custom role the spec creates, a second distinct user for a two-person or self-approval rule, or spec-chosen institutions. Keycloak session mode (UATENV-D28) signs in as one fixed realm account per tenant and role, so it cannot present that identity."
+      "reason": "The test needs a session for an identity the spec creates or chooses: sub = a spec-created student or guardian, a custom role the spec creates, a second distinct user for a two-person or self-approval rule, or spec-chosen institutions. Keycloak session mode (UATENV-D28) signs in as one fixed realm account per tenant and role, so it cannot present that identity. The same applies when the test expects its own persona identity on the record (the HS256 persona name e2e-user, or the persona sub as the recorded actor): on UAT the row correctly records the real realm user."
     },
     "NA_PLATFORM_IN_SCHOOL_TENANT": {
       "reason": "The test signs in as platform_admin inside school tenant ...0001. The UAT realm gives platform_admin only to the platform operator, whose tenant is `platform` (UATENV-D23), and the harness does not substitute a different role. The platform console surfaces are checked on UAT by the admin-console pass (E3 item 4)."
+    },
+    "NA_PERSONA_SCOPE": {
+      "reason": "The CI token for the spec's persona carries a broader role than the persona name: the HEALTH_ADMIN persona has roleId admin, so in CI it creates its own student with POST /students, and the 17b health persona writes for a student outside a school scope. Keycloak session mode signs in the real UAT realm user for that role, and the gateway correctly refuses it (403: no role assignment grants create on student within the requested area scope). Coverage lost on UAT: 19 tests in specs 17b, 63, 64, 65 and 74, including the PHI privacy checks in spec 65. The CI nightly still runs them. Follow-up: create the health fixtures through an admin session and read them as the health_admin realm user."
+    },
+    "NA_MULTI_ROLE": {
+      "reason": "The default CI persona holds SUPER_ADMIN and HEALTH_OFFICER at once (apps/web/e2e/fixtures/fake-session.ts). Keycloak session mode signs in one realm user per tenant and role (super-admin), who correctly gets Access denied on the health PHI screens, so the page has no h1 to audit. Coverage lost on UAT: 11 tests (axe checks of /health screens in a11y-axe and 17c). The CI nightly still runs them. Follow-up: run these checks as the health_admin realm user."
+    },
+    "NA_NO_REALM_USER": {
+      "reason": "The test signs in as a role with no UAT realm user in that tenant: the custom roles the spec creates (cs_warden, cs_registrar, cs_teacher, cs_parent, cs_student), a registrar or counsellor in e2e-tenant-a, or a student in e2e-tenant-bb. The harness refuses rather than borrow another role's session, because a pass under a borrowed role would not prove that role's scope. Coverage lost on UAT: 8 tests in specs 61, 68, 72 and 74. Follow-up: add realm users for these roles to E2E_HARNESS_USERS in uatenv-keycloak.sh."
     }
   },
   "entries": [
@@ -217,6 +226,183 @@
         "/audit-logs is WCAG 2.1 AA clean",
         "/billing is WCAG 2.1 AA clean",
         "/tenant-lifecycle is WCAG 2.1 AA clean"
+      ]
+    },
+    {
+      "spec": "112-assessments-gradebook-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "S2 /assessments/items preloads the seeded items and scheme for the subject and period"
+      ]
+    },
+    {
+      "spec": "113-assessments-gradebook-screens-write.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["W2 S6 /assessments/schemes/[id]/edit renames the scheme and moves its bands"]
+    },
+    {
+      "spec": "114-assessments-gradebook-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "N1 student and parent get access denied and no seeded data on all nine screens; staff on S1–S7"
+      ]
+    },
+    {
+      "spec": "115-assessments-gradebook-defect-fixes.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["P2 tenant B cannot queue a report card for a tenant-A student or institution"]
+    },
+    {
+      "spec": "17b-health-counselling-write-smoke.spec.ts",
+      "class": "NA_PERSONA_SCOPE",
+      "tests": [
+        "G-912: an allergy written through the domain API surfaces on /health (records aggregate)"
+      ]
+    },
+    {
+      "spec": "17c-module-a11y-smoke.spec.ts",
+      "class": "NA_MULTI_ROLE",
+      "tests": ["/health is WCAG 2.1 AA clean", "/health/counselling is WCAG 2.1 AA clean"]
+    },
+    {
+      "spec": "37-scholarship-decision-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["approve from the UI persists reviewer + note and queues the first instalment"]
+    },
+    {
+      "spec": "39-fees-structures-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["structure → bulk invoice → concession → pay → refund → report"]
+    },
+    {
+      "spec": "41-admissions-crm-write-smoke.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["A5 tip: enquiry → merit → seat → offer → parent pay → enrol"]
+    },
+    {
+      "spec": "48-library-ops-write-smoke.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["hold → return → ready → barcode checkout → overdue fine paid"]
+    },
+    {
+      "spec": "49-hostel-ops-write-smoke.spec.ts",
+      "class": "NA_CI_SEED_ROWS",
+      "tests": ["gate pass request → approve → out → in"]
+    },
+    {
+      "spec": "61-student-portal-privacy-tenancy.spec.ts",
+      "class": "NA_NO_REALM_USER",
+      "tests": ["another tenant’s student and data never appear on screen or via API"]
+    },
+    {
+      "spec": "63-health-screens-read.spec.ts",
+      "class": "NA_PERSONA_SCOPE",
+      "tests": [
+        "/health lists the student with allergy and chronic condition counts",
+        "/health/[studentId] shows the allergy, the vaccination and the student name",
+        "/health/allergies lists the allergy under the student name",
+        "/health/vaccinations lists the dose under the student name",
+        "/health/incidents lists the visit with the student and the reporting user",
+        "/health/counselling lists the session with names and keeps the reason sealed",
+        "/health/special-needs lists the need, accommodation and plan under the student name"
+      ]
+    },
+    {
+      "spec": "64-health-screens-write.spec.ts",
+      "class": "NA_PERSONA_SCOPE",
+      "tests": [
+        "/health/allergies/new saves an allergy shown on the register and the record",
+        "/health/vaccinations/new saves a dose shown on the register and the record",
+        "/health/incidents/new logs a visit for the chosen school under the session user",
+        "/health/counselling/new schedules a session listed with names and a sealed reason"
+      ]
+    },
+    {
+      "spec": "65-health-privacy-phi.spec.ts",
+      "class": "NA_PERSONA_SCOPE",
+      "tests": [
+        "non-health staff see no PHI on any health screen",
+        "non-health staff are refused by the health API",
+        "school-bound nurse and counsellor without scope see no PHI and cannot read the PHI log",
+        "another tenant's health records never appear on screen or via the API",
+        "a PHI read made through the record screen is recorded in the PHI access log"
+      ]
+    },
+    {
+      "spec": "68-transport-privacy-tenancy.spec.ts",
+      "class": "NA_NO_REALM_USER",
+      "tests": ["T-D3 a denied vehicle save shows safe copy, not the gateway reason"]
+    },
+    {
+      "spec": "70-hostel-screens-write.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["/hostel/gate-passes: the request form saves a pass that is approved, out and in"]
+    },
+    {
+      "spec": "72-campus-staff-roles.spec.ts",
+      "class": "NA_NO_REALM_USER",
+      "tests": [
+        "a warden reads hostel leaves on screen and through the API, and is denied transport",
+        "T-D3 a registrar opens /transport/vehicles, the save is refused with safe copy and nothing is stored",
+        "a teacher is denied hostel and transport on screen and at the gateway",
+        "a parent is denied hostel and transport on screen and at the gateway",
+        "a student is denied hostel and transport on screen and at the gateway"
+      ]
+    },
+    {
+      "spec": "74-health-defect-fixes.spec.ts",
+      "class": "NA_NO_REALM_USER",
+      "tests": ["HL-O1: a refused register shows the access panel, not an empty register"]
+    },
+    {
+      "spec": "74-health-defect-fixes.spec.ts",
+      "class": "NA_PERSONA_SCOPE",
+      "tests": [
+        "HL-O4: a student beyond the first 20 is selectable in the incident form",
+        "HL-O3: register reads add PHI access log rows for the students returned"
+      ]
+    },
+    {
+      "spec": "90-fees-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": ["/fees shows the plan count from the API and opens the plan register"]
+    },
+    {
+      "spec": "91-fees-screens-write.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "/fees/scholarship-netting: the netting form credits a paid disbursement to an invoice"
+      ]
+    },
+    {
+      "spec": "92-fees-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "the administrator sees the seeded rows (positive control)",
+        "roles without fees access are refused by every fees API the screens use",
+        "each tenant's fee data never reaches the other tenant on screen or via the API"
+      ]
+    },
+    {
+      "spec": "94-staff-screens-write.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": [
+        "/staff/attendance: the mark grid saves a mark shown after reload and in the summary"
+      ]
+    },
+    {
+      "spec": "a11y-axe.spec.ts",
+      "class": "NA_MULTI_ROLE",
+      "tests": [
+        "/health is WCAG 2.1 AA clean",
+        "/health/allergies is WCAG 2.1 AA clean",
+        "/health/vaccinations is WCAG 2.1 AA clean",
+        "/health/incidents is WCAG 2.1 AA clean",
+        "/health/phi-access is WCAG 2.1 AA clean",
+        "/health/screenings is WCAG 2.1 AA clean",
+        "/health/counselling is WCAG 2.1 AA clean",
+        "/health/counselling/new is WCAG 2.1 AA clean",
+        "/health/special-needs is WCAG 2.1 AA clean"
       ]
     }
   ]
