@@ -10,10 +10,12 @@ export type { FeesPluginOptions, ParentFeeBinding } from './fees-plugin.js';
 
 export {
   FeesService,
+  OnlinePaymentUnavailableError,
   parseReconciliationCsv,
   FEES_REMINDER_SANDBOX_HONESTY_NOTE,
 } from './fees-service.js';
 export type {
+  OnlinePaymentOrder,
   CreateFeePlanInput,
   CreateInvoiceInput,
   RecordPaymentInput,

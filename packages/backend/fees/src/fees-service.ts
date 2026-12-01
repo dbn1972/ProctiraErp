@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  AppError,
   BusinessRuleError,
   ConflictError,
   NotFoundError,
@@ -398,6 +399,28 @@ function daysBetween(from: string, to: string): number {
   );
 }
 
+/** PR A T1.4: the configured payment adapter cannot open an online checkout. */
+export class OnlinePaymentUnavailableError extends AppError {
+  constructor(
+    message = 'Online payment is not available: no online payment provider is configured',
+  ) {
+    super(message, 'ONLINE_PAYMENT_UNAVAILABLE', 409);
+  }
+}
+
+/** PR A T1.4: public checkout data for an online PSP order (no secrets). */
+export interface OnlinePaymentOrder {
+  provider: 'razorpay';
+  orderId: string;
+  keyId: string;
+  amountCents: number;
+  currency: string;
+  invoiceId: string;
+}
+
+/** Idempotency-key prefix of payments settled from a verified Razorpay webhook. */
+const RAZORPAY_PAYMENT_KEY_PREFIX = 'razorpay:';
+
 export class FeesService {
   private readonly paymentAdapter: PaymentAdapter;
   private readonly reminderDelivery: ReminderDeliveryPort | null;
@@ -768,6 +791,51 @@ export class FeesService {
       .filter((refund) => refund.status === 'posted')
       .reduce((sum, refund) => sum + refund.amountCents, 0);
     return Math.max(0, payments - refunds);
+  }
+
+  /**
+   * PR A T1.4: open a PSP order for the invoice's remaining balance so the payer can
+   * complete checkout. Moves no money: the invoice is settled only by the signed
+   * `payment.captured` webhook. Refused for invoices that are not open/overdue, for a
+   * zero balance, and (409 ONLINE_PAYMENT_UNAVAILABLE) when no online PSP is configured.
+   */
+  async createOnlinePaymentOrder(
+    tenantId: string,
+    payerUserId: string,
+    invoiceId: string,
+  ): Promise<OnlinePaymentOrder> {
+    const checkout = this.paymentAdapter.onlineCheckout;
+    if (!checkout) throw new OnlinePaymentUnavailableError();
+    const invoice = await this.getInvoice(tenantId, invoiceId);
+    if (invoice.status !== 'open' && invoice.status !== 'overdue') {
+      throw new BusinessRuleError(`Cannot pay a ${invoice.status} invoice online`);
+    }
+    const remaining = invoice.amountCents - (await this.getNetCollectedCents(tenantId, invoiceId));
+    if (!Number.isSafeInteger(remaining) || remaining <= 0) {
+      throw new BusinessRuleError('Invoice has no remaining balance to pay online');
+    }
+    const order = await this.paymentAdapter.charge({
+      tenantId,
+      invoiceId: invoice.id,
+      payerUserId,
+      amountCents: remaining,
+      currency: invoice.currency,
+    });
+    if (
+      order.status !== 'pending' ||
+      order.amountCents !== remaining ||
+      !/^order_[A-Za-z0-9]+$/.test(order.reference)
+    ) {
+      throw new BusinessRuleError('The payment provider refused to open an order');
+    }
+    return {
+      provider: checkout.provider,
+      orderId: order.reference,
+      keyId: checkout.keyId,
+      amountCents: remaining,
+      currency: invoice.currency,
+      invoiceId: invoice.id,
+    };
   }
 
   /**
@@ -1711,8 +1779,24 @@ export class FeesService {
       }
       const paymentId = target.id;
       const journalId = uuidv4();
+      const refundRowId = uuidv4();
+      // PR A T1.4 (D6): a payment settled from a verified Razorpay webhook is refunded
+      // at the provider first, inside the invoice lock and before the ledger row. A
+      // provider refusal throws, so no refund row or journal is written. A Razorpay
+      // payment is never refunded ledger-only. If the commit fails after the provider
+      // accepted, reconcile by the refund notes (invoiceId, refundRowId).
+      if (target.idempotencyKey?.startsWith(RAZORPAY_PAYMENT_KEY_PREFIX)) {
+        if (!this.paymentAdapter.refundProviderPayment) {
+          throw new ConflictError('Provider refund is not configured for this Razorpay payment');
+        }
+        await this.paymentAdapter.refundProviderPayment(
+          target.idempotencyKey.slice(RAZORPAY_PAYMENT_KEY_PREFIX.length),
+          input.amountCents,
+          { invoiceId: invoice.id, refundRowId },
+        );
+      }
       const refund = await tx.createRefund({
-        id: uuidv4(),
+        id: refundRowId,
         tenantId,
         invoiceId: invoice.id,
         paymentId,
