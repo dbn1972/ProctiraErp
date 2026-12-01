@@ -148,6 +148,16 @@ function resolveReportBlobEncryption(env: NodeJS.ProcessEnv = process.env): {
  * S3/MinIO-backed report blob store. Exposed for unit testing with a fake
  * adapter (PRC-L342). Objects are written with server-side encryption and the
  * artifact's real content-type; reads fail closed on any non-not-found fault.
+ *
+ * E3C-N1 (UATENV-D43): tenant namespacing is owned by the storage adapter.
+ * `adapter.upload(relativeKey, …, { tenantId })` writes `tenants/<tid>/<rest>`;
+ * `adapter.download` takes that full key and checks the caller owns it. This
+ * store therefore passes the relative part on write and builds the full key
+ * (with the same `buildTenantKey`) on read. It used to namespace on write as
+ * well, so objects landed at `tenants/<tid>/tenants/<tid>/<rest>` and every
+ * download was a 404. Objects written that way are still read through a
+ * read-only fallback to the doubled key (same tenant namespace); nothing is
+ * moved or deleted.
  */
 export function createS3ReportBlobStore(
   adapter: S3BlobStoreAdapter,
@@ -167,16 +177,25 @@ export function createS3ReportBlobStore(
   const env = deps?.env ?? process.env;
   const buildTenantKey =
     deps?.buildTenantKey ?? ((tenantId: string, rest: string) => `${tenantId}/${rest}`);
-  const splitKey = (key: string): { tenantId: string; objectKey: string } => {
+  const splitKey = (key: string): { tenantId: string; rest: string } => {
     const tenantId = key.split('/')[0] ?? 'unknown';
     const rest = key.split('/').slice(1).join('/') || key;
-    return { tenantId, objectKey: buildTenantKey(tenantId, rest) };
+    return { tenantId, rest };
+  };
+  const download = async (objectKey: string, tenantId: string): Promise<Buffer | null> => {
+    try {
+      return await collectStream(await adapter.download(objectKey, tenantId));
+    } catch (error) {
+      if (isGenuineNotFound(error)) return null;
+      throw error;
+    }
   };
   return {
     async put(key: string, bytes: Buffer, contentType?: string) {
-      const { tenantId, objectKey } = splitKey(key);
+      const { tenantId, rest } = splitKey(key);
       const { encryption, kmsKeyId } = resolveReportBlobEncryption(env);
-      await adapter.upload(objectKey, bytes, {
+      // The adapter applies the tenant namespace (E3C-N1): pass the relative key.
+      await adapter.upload(rest, bytes, {
         tenantId,
         contentType: contentType?.trim() || DEFAULT_REPORT_CONTENT_TYPE,
         encryption,
@@ -185,11 +204,15 @@ export function createS3ReportBlobStore(
       });
     },
     async get(key: string) {
-      const { tenantId, objectKey } = splitKey(key);
+      const { tenantId, rest } = splitKey(key);
       try {
-        return await collectStream(await adapter.download(objectKey, tenantId));
+        const objectKey = buildTenantKey(tenantId, rest);
+        const found = await download(objectKey, tenantId);
+        if (found) return found;
+        // E3C-N1 backward-compatible read: artifacts written before the fix sit
+        // at the doubled key, which is still inside this tenant's namespace.
+        return await download(buildTenantKey(tenantId, objectKey), tenantId);
       } catch (error) {
-        if (isGenuineNotFound(error)) return null;
         // Fail closed: never mask a decrypt/permission/network fault as a 404.
         throw new ReportBlobReadError(key, error);
       }
