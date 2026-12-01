@@ -82,14 +82,22 @@ export {
 export {
   SandboxPaymentAdapter,
   UnimplementedLivePaymentAdapter,
+  OfflineTenderPaymentAdapter,
   createPaymentAdapterFromEnv,
 } from './payment-adapter.js';
-export type { PaymentAdapter, ChargeInput, ChargeResult } from './payment-adapter.js';
+export type {
+  PaymentAdapter,
+  ChargeInput,
+  ChargeResult,
+  OnlineCheckoutInfo,
+  ProviderRefundResult,
+} from './payment-adapter.js';
 export {
   RazorpayPaymentAdapter,
   RazorpayApiError,
   RazorpayWebhookSignatureError,
   loadRazorpayConfigFromEnv,
+  resolveRazorpayWebhookConfig,
   parseRazorpayWebhook,
   verifyRazorpayWebhookSignature,
 } from './razorpay-payment-adapter.js';

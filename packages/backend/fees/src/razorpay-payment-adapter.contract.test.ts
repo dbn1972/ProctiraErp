@@ -9,7 +9,11 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FeesService } from './fees-service.js';
 import { InMemoryFeesRepository } from './in-memory-repository.js';
-import { createPaymentAdapterFromEnv, UnimplementedLivePaymentAdapter } from './payment-adapter.js';
+import {
+  createPaymentAdapterFromEnv,
+  OfflineTenderPaymentAdapter,
+  UnimplementedLivePaymentAdapter,
+} from './payment-adapter.js';
 import {
   loadRazorpayConfigFromEnv,
   RAZORPAY_DEFAULT_API_BASE_URL,
@@ -202,7 +206,10 @@ describe('PRC-M512 Razorpay adapter (stubbed provider)', () => {
       RAZORPAY_KEY_SECRET: KEY_SECRET,
       RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
     };
-    expect(createPaymentAdapterFromEnv(live)).toBeInstanceOf(RazorpayPaymentAdapter);
+    // PR A T1.3: Razorpay is wrapped so staff cash tenders stay offline.
+    const picked = createPaymentAdapterFromEnv(live);
+    expect(picked).toBeInstanceOf(OfflineTenderPaymentAdapter);
+    expect(picked.onlineCheckout).toEqual({ provider: 'razorpay', keyId: KEY_ID });
     expect(createPaymentAdapterFromEnv({ ...live, RAZORPAY_WEBHOOK_SECRET: '' })).toBeInstanceOf(
       UnimplementedLivePaymentAdapter,
     );

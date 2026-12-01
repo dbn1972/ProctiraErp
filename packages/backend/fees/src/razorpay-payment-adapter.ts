@@ -22,10 +22,20 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { BusinessRuleError, resolveProviderApiBaseUrl } from '@proctira/common';
+import {
+  BusinessRuleError,
+  resolveProviderApiBaseUrl,
+  resolveProviderDeliveryMode,
+} from '@proctira/common';
 
 import type { PaymentMethod } from './fees-repository.js';
-import type { ChargeInput, ChargeResult, PaymentAdapter } from './payment-adapter.js';
+import type {
+  ChargeInput,
+  ChargeResult,
+  OnlineCheckoutInfo,
+  PaymentAdapter,
+  ProviderRefundResult,
+} from './payment-adapter.js';
 
 export const RAZORPAY_DEFAULT_API_BASE_URL = 'https://api.razorpay.com/v1';
 
@@ -56,6 +66,25 @@ export function loadRazorpayConfigFromEnv(
   return { keyId, keySecret, webhookSecret, ...(apiBaseUrl ? { apiBaseUrl } : {}) };
 }
 
+/**
+ * PR A T1.3/T1.5: the webhook secret when the signed Razorpay webhook should be
+ * mounted, i.e. fees run live (PROVIDER_MODE_FEES or PROVIDER_MODE) and all three
+ * Razorpay secrets are set. Null otherwise (sandbox, partial config).
+ */
+export function resolveRazorpayWebhookConfig(
+  env: Record<string, string | undefined> = process.env,
+): { webhookSecret: string } | null {
+  let mode: 'sandbox' | 'live';
+  try {
+    mode = resolveProviderDeliveryMode('fees', env);
+  } catch {
+    return null;
+  }
+  if (mode !== 'live') return null;
+  const config = loadRazorpayConfigFromEnv(env);
+  return config ? { webhookSecret: config.webhookSecret } : null;
+}
+
 export class RazorpayApiError extends Error {
   constructor(
     readonly status: number,
@@ -69,6 +98,8 @@ export class RazorpayApiError extends Error {
 export class RazorpayPaymentAdapter implements PaymentAdapter {
   private readonly baseUrl: string;
   private readonly fetchImpl: FetchLike;
+  /** Public checkout key (key id only; the key secret never leaves the server). */
+  readonly onlineCheckout: OnlineCheckoutInfo;
 
   constructor(
     private readonly config: RazorpayConfig,
@@ -76,6 +107,16 @@ export class RazorpayPaymentAdapter implements PaymentAdapter {
   ) {
     this.baseUrl = (config.apiBaseUrl ?? RAZORPAY_DEFAULT_API_BASE_URL).replace(/\/+$/, '');
     this.fetchImpl = fetchImpl ?? ((input, init) => fetch(input, init));
+    this.onlineCheckout = { provider: 'razorpay', keyId: config.keyId };
+  }
+
+  /** PaymentAdapter refund hook (PR A T1.3): wraps {@link refund}. */
+  async refundProviderPayment(
+    providerPaymentId: string,
+    amountCents: number,
+    notes: Record<string, string>,
+  ): Promise<ProviderRefundResult> {
+    return this.refund(providerPaymentId, amountCents, notes);
   }
 
   private async request<T>(path: string, body: Record<string, unknown>): Promise<T> {
