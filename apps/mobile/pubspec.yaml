@@ -19,7 +19,7 @@ dependencies:
   get_it: ^9.3.0
 
   # State management
-  flutter_bloc: ^9.1.1
+  flutter_bloc: ^9.1.2
   equatable: ^3.0.0
 
   # Secure storage / biometrics
@@ -47,7 +47,7 @@ dependencies:
   # Device capabilities for mobile features
   geolocator: ^14.1.2 # GPS for attendance geofence validation
   image_picker: ^1.2.4 # Camera + gallery for document capture
-  file_picker: ^13.1.0 # PDF, JPEG, and PNG files for scholarship documents
+  file_picker: ^13.4.1 # PDF, JPEG, and PNG files for scholarship documents
   permission_handler: ^13.0.2 # Runtime permissions (location, camera)
 
   # Workspace packages
