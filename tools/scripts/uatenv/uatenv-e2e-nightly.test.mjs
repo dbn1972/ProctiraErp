@@ -65,13 +65,54 @@ test('the direct-DB reason states the policy, the coverage it drops and the foll
   assert.match(reason, /follow-up: a read-only UAT database mode/i);
 });
 
+test('every class reason states its real coverage loss and a follow-up', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  for (const name of ['NA_DIRECT_DB', 'NA_PERSONA_SCOPE', 'NA_MULTI_ROLE', 'NA_NO_REALM_USER']) {
+    const { reason } = allowlist.classes[name];
+    const listed = allowlist.entries
+      .filter((e) => e.class === name)
+      .reduce((n, e) => n + e.tests.length, 0);
+    assert.ok(listed > 0, `${name} has no entries`);
+    assert.match(reason, new RegExp(`Coverage lost on UAT: ${listed} tests\\b`), name);
+    assert.match(reason, /Follow-up:/, name);
+  }
+  // A correct UAT refusal is the reason, never a product defect.
+  for (const name of ['NA_PERSONA_SCOPE', 'NA_MULTI_ROLE']) {
+    assert.match(allowlist.classes[name].reason, /correctly/, name);
+  }
+});
+
+test('the 6ede559a nightly gaps are listed: health persona, multi-role and missing realm users', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const listed = (spec, cls) =>
+    allowlist.entries.filter((e) => e.spec === spec && e.class === cls).flatMap((e) => e.tests);
+  assert.equal(listed('63-health-screens-read.spec.ts', 'NA_PERSONA_SCOPE').length, 7);
+  assert.equal(listed('a11y-axe.spec.ts', 'NA_MULTI_ROLE').length, 9);
+  assert.deepEqual(listed('72-campus-staff-roles.spec.ts', 'NA_NO_REALM_USER'), [
+    'a warden reads hostel leaves on screen and through the API, and is denied transport',
+    'T-D3 a registrar opens /transport/vehicles, the save is refused with safe copy and nothing is stored',
+    'a teacher is denied hostel and transport on screen and at the gateway',
+    'a parent is denied hostel and transport on screen and at the gateway',
+    'a student is denied hostel and transport on screen and at the gateway',
+  ]);
+  // Persistent-data collisions and open failures stay in the run.
+  assert.ok(!allowlist.entries.some((e) => e.spec === '38-academic-calendar-write-smoke.spec.ts'));
+});
+
 test('validateAllowlist refuses unknown specs, classes, titles and short reasons', () => {
   const specs = ['e2e/a.spec.ts'];
   const src =
-    "test('real title', () => {}); for (const p of ['/x'] as const) test(`${p} is clean`, f);";
+    "test('real title', () => {}); for (const p of ['/x'] as const) test(`${p} is clean`, f);" +
+    " for (const [r] of [['teacher']] as const) test(`a ${r} is denied`, f);";
   const good = {
     classes: { NA_DIRECT_DB: { reason: 'r'.repeat(130) } },
-    entries: [{ spec: 'a.spec.ts', class: 'NA_DIRECT_DB', tests: ['real title', '/x is clean'] }],
+    entries: [
+      {
+        spec: 'a.spec.ts',
+        class: 'NA_DIRECT_DB',
+        tests: ['real title', '/x is clean', 'a teacher is denied'],
+      },
+    ],
   };
   assert.deepEqual(
     validateAllowlist(good, specs, () => src),
@@ -82,6 +123,11 @@ test('validateAllowlist refuses unknown specs, classes, titles and short reasons
   assert.notDeepEqual(bad({ entries: [{ ...good.entries[0], class: 'PRODUCT' }] }), []);
   assert.notDeepEqual(bad({ entries: [{ ...good.entries[0], tests: ['made up'] }] }), []);
   assert.notDeepEqual(bad({ entries: [{ ...good.entries[0], tests: ['/y is clean'] }] }), []);
+  assert.notDeepEqual(
+    bad({ entries: [{ ...good.entries[0], tests: ['a parent is denied'] }] }),
+    [],
+  );
+  assert.notDeepEqual(bad({ entries: [{ ...good.entries[0], tests: ['a  is denied'] }] }), []);
   assert.notDeepEqual(bad({ entries: [{ ...good.entries[0], tests: [] }] }), []);
   assert.notDeepEqual(bad({ classes: { NA_DIRECT_DB: { reason: 'short' } } }), []);
 });
