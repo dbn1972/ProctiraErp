@@ -37,6 +37,8 @@ import {
   type ScholarshipDisbursementLookup,
 } from './fees-service.js';
 import type { PaymentAdapter } from './payment-adapter.js';
+import { RazorpayWebhookSignatureError } from './razorpay-payment-adapter.js';
+import { RAZORPAY_PSP_ACTOR, settleRazorpayWebhook } from './razorpay-webhook.js';
 import { FEES_REMINDER_SANDBOX_HONESTY_NOTE } from './reminder-sandbox.js';
 
 const UUID_PATTERN =
@@ -318,6 +320,12 @@ export interface FeesPluginOptions {
    * feed, `asOf` dates). Defaults to UTC when not wired.
    */
   timeZone?: (tenantId: string) => Promise<string>;
+  /**
+   * PR A T1.5: mount `POST <prefix>/webhooks/razorpay` (signed Razorpay webhook).
+   * Pass only when fees run live with full Razorpay config
+   * (`resolveRazorpayWebhookConfig(env)`); absent -> the route does not exist.
+   */
+  razorpayWebhook?: { webhookSecret: string };
 }
 
 declare module 'fastify' {
@@ -400,6 +408,117 @@ function buildPaymentAuditBinder(request: FastifyRequest, tenantId: string) {
       markRegulatedMutationAuditCommitted(request);
     },
   };
+}
+
+/**
+ * PR A T1.5: same-transaction audit for a webhook settlement. The actor is the PSP
+ * (`psp:razorpay`); the tenant comes from the verified payment, not from the request.
+ */
+function buildRazorpayWebhookAuditBinder(request: FastifyRequest) {
+  if (!isPgFeesEnabled()) return undefined;
+  return async (
+    client: PgQueryable,
+    settled: {
+      payment: {
+        id: string;
+        tenantId: string;
+        invoiceId: string;
+        amountCents: number;
+        method: string;
+      };
+      invoice: { status: string };
+    },
+  ) => {
+    await appendAuditEntryOnClient(
+      client,
+      toCreateAuditLogInput({
+        tenantId: settled.payment.tenantId,
+        entityType: 'fees',
+        entityId: settled.payment.id,
+        operation: 'CREATE',
+        userId: RAZORPAY_PSP_ACTOR,
+        userName: RAZORPAY_PSP_ACTOR,
+        ipAddress: request.ip,
+        beforeValues: null,
+        afterValues: {
+          path: '/api/v1/fees/webhooks/razorpay',
+          paymentId: settled.payment.id,
+          invoiceId: settled.payment.invoiceId,
+          amountCents: settled.payment.amountCents,
+          method: settled.payment.method,
+          invoiceStatusAfter: settled.invoice.status,
+        },
+        metadata: {
+          method: request.method,
+          path: request.url.split('?')[0] ?? request.url,
+          regulated: 'fees.payment.psp',
+          atomic: true,
+        },
+      }),
+    );
+    markRegulatedMutationAuditCommitted(request);
+  };
+}
+
+/** PR A T1.5: Razorpay webhook body limit (events are a few KiB). */
+const RAZORPAY_WEBHOOK_BODY_LIMIT = 256 * 1024;
+
+/**
+ * PR A T1.5: `POST <prefix>/webhooks/razorpay`. Anonymous: the signature over the raw
+ * body is the credential, verified before anything is parsed or written. Runs in an
+ * encapsulated child so only this route gets the raw-buffer JSON parser.
+ */
+async function registerRazorpayWebhookRoute(
+  fastify: FastifyInstance,
+  prefix: string,
+  repository: FeesRepository,
+  webhookSecret: string,
+): Promise<void> {
+  await fastify.register(async (child) => {
+    child.removeContentTypeParser('application/json');
+    child.addContentTypeParser(
+      'application/json',
+      { parseAs: 'buffer', bodyLimit: RAZORPAY_WEBHOOK_BODY_LIMIT },
+      (_request, body, done) => done(null, body),
+    );
+    child.post(
+      `${prefix}/webhooks/razorpay`,
+      { bodyLimit: RAZORPAY_WEBHOOK_BODY_LIMIT },
+      async function razorpayWebhook(request, reply) {
+        const rawBody = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+        const header = request.headers['x-razorpay-signature'];
+        const signature = typeof header === 'string' ? header : undefined;
+        try {
+          const appendAuditInTxn = buildRazorpayWebhookAuditBinder(request);
+          const outcome = await settleRazorpayWebhook({
+            repository,
+            rawBody,
+            signature,
+            webhookSecret,
+            ...(appendAuditInTxn ? { appendAuditInTxn } : {}),
+          });
+          return reply.status(200).send({
+            received: true,
+            settled: outcome.settled,
+            idempotent: outcome.settled ? outcome.idempotent : false,
+          });
+        } catch (error: unknown) {
+          if (error instanceof RazorpayWebhookSignatureError) {
+            return reply.status(401).send({
+              code: 'INVALID_SIGNATURE',
+              message: 'Webhook signature does not verify',
+              statusCode: 401,
+            });
+          }
+          if (error instanceof SyntaxError) {
+            return validationFailed(reply, undefined, 'Webhook body is not valid JSON');
+          }
+          // Never echo the body: it can carry payer details.
+          return sendFeesError(reply, error);
+        }
+      },
+    );
+  });
 }
 
 /**
@@ -698,9 +817,18 @@ export const feesPlugin = fp(
       parentBinding,
       scholarshipDisbursements,
       timeZone,
+      razorpayWebhook,
     } = options;
     const feesService = new FeesService(repository, paymentAdapter, timeZone ? { timeZone } : {});
     fastify.decorate('feesService', feesService);
+    if (razorpayWebhook) {
+      await registerRazorpayWebhookRoute(
+        fastify,
+        prefix,
+        repository,
+        razorpayWebhook.webhookSecret,
+      );
+    }
 
     fastify.get(`${prefix}/plans`, async function listPlans(request, reply) {
       const tenantId = getTenantId(request);
