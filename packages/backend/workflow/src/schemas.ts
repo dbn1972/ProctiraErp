@@ -101,7 +101,10 @@ export const EscalationRuleSchema = Type.Object({
     maxLength: 100,
     description: 'State to monitor for escalation',
   }),
-  durationMinutes: Type.Number({ minimum: 1, description: 'Minutes before escalation triggers' }),
+  // DR39 / PRC-M638: omitted → 48 hours (stored on the definition).
+  durationMinutes: Type.Optional(
+    Type.Number({ minimum: 1, description: 'Minutes before escalation triggers (default 2880)' }),
+  ),
   escalateToStateId: Type.String({
     minLength: 1,
     maxLength: 100,

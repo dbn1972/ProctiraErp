@@ -21,7 +21,7 @@ import {
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { EscalationService } from './escalation-service.js';
+import { DEFAULT_ESCALATION_MINUTES, type EscalationService } from './escalation-service.js';
 import {
   filterVisibleInstances,
   isAssignee,
@@ -30,6 +30,7 @@ import {
 } from './instance-visibility.js';
 import type {
   CreateWorkflowDefinitionInput,
+  EscalationRuleInput,
   UpdateWorkflowDefinitionInput,
   CreateWorkflowInstanceInput,
   TransitionRequestInput,
@@ -48,6 +49,16 @@ import type {
 } from './workflow-repository.js';
 
 export { isAssignee, type TransitionActor } from './instance-visibility.js';
+
+/** DR39 / PRC-M638: store every escalation rule with its duration (48 hours when omitted). */
+function withEscalationDefaults(
+  rules: EscalationRuleInput[] | undefined,
+): EscalationRuleInput[] | undefined {
+  return rules?.map((rule) => ({
+    ...rule,
+    durationMinutes: rule.durationMinutes ?? DEFAULT_ESCALATION_MINUTES,
+  }));
+}
 
 /**
  * Service handling workflow engine business logic.
@@ -115,7 +126,7 @@ export class WorkflowService {
       description: input.description ?? null,
       states: input.states,
       transitions: input.transitions,
-      escalationRules: input.escalationRules ?? null,
+      escalationRules: withEscalationDefaults(input.escalationRules) ?? null,
     };
 
     return this.repository.createDefinition(definition);
@@ -165,7 +176,8 @@ export class WorkflowService {
     if (input.states !== undefined) updateData.states = input.states;
     if (input.transitions !== undefined) updateData.transitions = input.transitions;
     this.assertEscalationsProcessable(input.escalationRules);
-    if (input.escalationRules !== undefined) updateData.escalationRules = input.escalationRules;
+    if (input.escalationRules !== undefined)
+      updateData.escalationRules = withEscalationDefaults(input.escalationRules) ?? null;
 
     const updated = await this.repository.updateDefinition(id, tenantId, updateData);
     if (!updated) {
@@ -526,7 +538,7 @@ export class WorkflowService {
     escalationRules: {
       stateId: string;
       escalateToStateId: string;
-      durationMinutes: number;
+      durationMinutes?: number;
       notifyRoleId?: string;
     }[],
   ): void {
