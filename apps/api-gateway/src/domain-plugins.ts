@@ -1843,6 +1843,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         // g7_platform-003: dedicated consumer adapter so the plugin starts the retry/delivery
         // worker (onReady/onClose). Without this, published retries are never consumed.
         deliveryWorkerQueue: deliveryHandle?.createConsumerAdapter(),
+        // PRC-M310: quiet-hours HH:MM are the school's wall-clock times.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/notifications',
       });
     },

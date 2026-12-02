@@ -36,6 +36,12 @@ import type {
   NotificationTemplateEntity,
   PaginatedNotifications,
 } from './notification-repository.js';
+import {
+  isMandatoryChannel,
+  type NotificationCategory,
+  type NotificationPrefsStore,
+} from './prefs-store.js';
+import { msUntilQuietHoursEnd } from './quiet-hours.js';
 import type {
   SendNotificationInput,
   CreateNotificationRuleInput,
@@ -176,7 +182,28 @@ export interface NotificationServiceConfig {
    * never drops. Default 1 (sequential, today's behaviour); NOTIFICATION_SEND_CONCURRENCY.
    */
   sendConcurrency: number;
+  /**
+   * PRC-M310: recipient preferences consulted on every send. A recipient who switched off
+   * the send's category on its channel is skipped (no row), unless the channel is mandatory
+   * for that category (PRC-L269). Quiet hours defer email/push/SMS until the window ends.
+   * Without a store, sends behave as before.
+   */
+  preferences?: NotificationPrefsStore | null;
+  /**
+   * PRC-M310: categories that are delivered during quiet hours. Empty by default; the
+   * owner supplies the safety classes (topic 14).
+   */
+  quietHoursBypassCategories: readonly NotificationCategory[];
+  /** PRC-M310: tenant IANA timezone for quiet-hours HH:MM (default UTC). */
+  timeZone?: (tenantId: string) => Promise<string>;
+  /** Clock (tests). */
+  now?: () => Date;
 }
+
+/** PRC-M310: channels that wake a person and therefore honour quiet hours. */
+const QUIET_HOURS_CHANNELS: ReadonlySet<DeliveryChannel> = new Set(['email', 'push', 'sms']);
+
+type PreferenceGate = { kind: 'deliver' } | { kind: 'skip' } | { kind: 'defer'; delayMs: number };
 
 /** PRC-M529: one rule/channel send that failed inside {@link NotificationService.processEvent}. */
 export interface RuleSendFailure {
@@ -212,6 +239,7 @@ const DEFAULT_CONFIG: NotificationServiceConfig = {
   deliveryClaimLeaseMs: 5 * 60_000,
   maxRecipientsPerSend: null,
   sendConcurrency: 1,
+  quietHoursBypassCategories: [],
 };
 
 // ─── Service ─────────────────────────────────────────────────────────────────
@@ -285,7 +313,10 @@ export class NotificationService {
     // this first attempt and are never written to the repository.
     const redactedVariables = redactSensitiveVariables(input.variables, template);
 
-    const deliverTo = async (recipientUserId: string): Promise<NotificationEntity> => {
+    const deliverTo = async (recipientUserId: string): Promise<NotificationEntity | null> => {
+      const gate = await this.preferenceGate(tenantId, recipientUserId, input);
+      // PRC-M310: an opted-out recipient gets no notification on this channel.
+      if (gate.kind === 'skip') return null;
       const notification: NotificationEntity = {
         id: uuidv4(),
         tenantId,
@@ -309,6 +340,13 @@ export class NotificationService {
 
       const created = await this.repository.createNotification(notification);
 
+      // PRC-M310: inside the recipient's quiet hours the row is kept and delivery is queued
+      // for the end of the window (the delivery worker attempts it then).
+      if (gate.kind === 'defer' && this.queuePublisher) {
+        await this.queuePublisher.queueForDelivery(created, gate.delayMs);
+        return created;
+      }
+
       // Attempt delivery using the ORIGINAL variables (so the recipient receives the real reset
       // link/OTP), while the persisted record keeps only the redacted copy.
       await this.attemptDelivery({ ...created, variables: input.variables }, template);
@@ -319,7 +357,7 @@ export class NotificationService {
     };
 
     // PRC-M529: bounded parallelism; results keep the recipient order.
-    const notifications = new Array<NotificationEntity>(recipientIds.length);
+    const notifications = new Array<NotificationEntity | null>(recipientIds.length);
     const workers = Math.max(1, Math.min(this.config.sendConcurrency, recipientIds.length));
     let next = 0;
     await Promise.all(
@@ -330,7 +368,38 @@ export class NotificationService {
         }
       }),
     );
-    return notifications;
+    return notifications.filter((n): n is NotificationEntity => n !== null);
+  }
+
+  /**
+   * PRC-M310: decide, from the recipient's stored preferences, whether this send is
+   * delivered now, skipped (category/channel opt-out) or deferred (quiet hours).
+   */
+  private async preferenceGate(
+    tenantId: string,
+    userId: string,
+    input: SendNotificationInput,
+  ): Promise<PreferenceGate> {
+    const store = this.config.preferences;
+    if (!store) return { kind: 'deliver' };
+    const prefs = await store.getPreferences(tenantId, userId);
+    const category = input.category;
+    if (category) {
+      const optedOut =
+        prefs.categories.find((c) => c.category === category)?.channels[input.channel] === false;
+      if (optedOut && !isMandatoryChannel(category, input.channel)) return { kind: 'skip' };
+    }
+    if (
+      !QUIET_HOURS_CHANNELS.has(input.channel) ||
+      (category !== undefined && this.config.quietHoursBypassCategories.includes(category)) ||
+      !this.queuePublisher
+    ) {
+      return { kind: 'deliver' };
+    }
+    const timeZone = this.config.timeZone ? await this.config.timeZone(tenantId) : 'UTC';
+    const now = this.config.now?.() ?? new Date();
+    const delayMs = msUntilQuietHoursEnd(now, prefs.quietHours, timeZone);
+    return delayMs > 0 ? { kind: 'defer', delayMs } : { kind: 'deliver' };
   }
 
   // ─── Delivery Attempt ──────────────────────────────────────────────────

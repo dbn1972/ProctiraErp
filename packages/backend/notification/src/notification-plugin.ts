@@ -67,6 +67,8 @@ export interface NotificationPluginOptions {
   deliveryWorkerQueue?: QueueAdapter;
   /** Service configuration overrides */
   config?: Partial<NotificationServiceConfig>;
+  /** PRC-M310: tenant IANA timezone for quiet hours (injected by api-gateway; default UTC). */
+  timeZone?: (tenantId: string) => Promise<string>;
   /** Route prefix for notifications (default: '/notifications') */
   prefix?: string;
 }
@@ -105,6 +107,7 @@ export const notificationPlugin = fp(
       queuePublisher,
       deliveryWorkerQueue,
       config,
+      timeZone,
       prefix = '/notifications',
     } = options;
 
@@ -117,7 +120,13 @@ export const notificationPlugin = fp(
       webhookSender,
       smsSender,
       queuePublisher,
-      { ...sendLimitsFromEnv(process.env), ...config },
+      // PRC-M310: the same prefs store the routes edit is consulted on every send.
+      {
+        ...sendLimitsFromEnv(process.env),
+        preferences: prefsStore ?? null,
+        ...(timeZone ? { timeZone } : {}),
+        ...config,
+      },
     );
 
     // Decorate fastify with the notification service
