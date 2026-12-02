@@ -86,6 +86,9 @@ export {
   defaultPreferences,
   InMemoryNotificationPrefsStore,
   isPgNotificationPrefsEnabled,
+  MANDATORY_CATEGORY_CHANNELS,
+  isMandatoryChannel,
+  applyMandatoryChannels,
 } from './prefs-store.js';
 export type {
   CategoryPreference,
