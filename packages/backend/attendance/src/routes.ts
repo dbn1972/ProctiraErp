@@ -409,6 +409,9 @@ export async function registerAttendanceRoutes(
           result.data.classId,
           result.data.academicPeriodId,
           result.data.date,
+          result.data.subjectId !== undefined || result.data.periodId !== undefined
+            ? { subjectId: result.data.subjectId ?? null, periodId: result.data.periodId ?? null }
+            : undefined,
         );
         return reply.status(200).send({ data: roster });
       } catch (error: unknown) {

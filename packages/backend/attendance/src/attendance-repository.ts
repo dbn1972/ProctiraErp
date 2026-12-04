@@ -157,9 +157,14 @@ export interface AttendancePercentageQuery {
   excludeDates?: string[];
 }
 
-/** One GROUP BY (student, status) bucket (PRC-M174). */
+/**
+ * One GROUP BY (student, date, status) bucket (PRC-M174). PRC-L275: the date lets the service
+ * rate attendance per student-day (topic 12) without loading raw rows.
+ */
 export interface AttendanceStatusCount {
   studentId: string;
+  /** Calendar date `YYYY-MM-DD`. */
+  date: string;
   status: AttendanceStatus;
   count: number;
 }
@@ -302,8 +307,8 @@ export interface AttendanceRepository {
   ): Promise<StudentAttendanceEntity[]>;
 
   /**
-   * PRC-M174: per-student, per-status counts aggregated in the database
-   * (GROUP BY student_id, status) so percentage reports never load raw rows.
+   * PRC-M174: per-student, per-day, per-status counts aggregated in the database
+   * (GROUP BY student_id, date, status) so percentage reports never load raw rows.
    */
   countStudentAttendanceByStatus(
     tenantId: string,

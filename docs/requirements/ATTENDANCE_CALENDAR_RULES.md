@@ -4,7 +4,7 @@ Owner decision: topic 12, Option A, approved 2026-10-27 (`docs/audits/remediatio
 
 ## Attendance rate
 
-Implemented once in `packages/shared/common/src/attendance-rate.ts` (TypeScript and SQL forms). Used by: the board rollup, the institution directory and the institution overview.
+Implemented once in `packages/shared/common/src/attendance-rate.ts` (TypeScript and SQL forms). Used by: the board rollup, the institution directory, the institution overview and the attendance percentage report (`GET /attendance/percentage`).
 
 - Day level. A student-day counts once, however many marks (periods, subjects, classes) it has.
 - Mark credit. PRESENT and LATE count as attended (1). EARLY_DEPARTURE counts 0.5 (present-partial, G-919). ABSENT and any other status count 0.

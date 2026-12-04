@@ -198,6 +198,13 @@ export const ClassRosterQuerySchema = Type.Object({
     pattern: DatePattern,
     description: 'Date for roster (YYYY-MM-DD)',
   }),
+  // PRC-L275: subject/period-level rosters merge only that slot's marks.
+  subjectId: Type.Optional(
+    Type.String({ pattern: UuidPattern, description: 'Subject UUID (subject-level roster)' }),
+  ),
+  periodId: Type.Optional(
+    Type.String({ pattern: UuidPattern, description: 'Period UUID (period-level roster)' }),
+  ),
 });
 
 export type ClassRosterQuery = Static<typeof ClassRosterQuerySchema>;

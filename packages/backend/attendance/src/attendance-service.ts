@@ -21,9 +21,11 @@ import {
   NotFoundError,
   ValidationError,
   AttendanceStatus,
+  attendanceMarkCredit,
+  attendanceRatePercent,
   isProductionLike,
 } from '@proctira/common';
-import type { FieldError } from '@proctira/common';
+import type { AttendanceDayTotals, FieldError } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import { hasInstitutionWideAttendanceWriteRole } from './attendance-access.js';
@@ -601,18 +603,28 @@ export class AttendanceService {
    * Requirement 9.3: Pre-populate student list from current enrollment for
    * the active academic period, excluding students whose enrollment ended
    * before the attendance date.
+   *
+   * PRC-L275: with `slot` (subject/period-level recording) only that slot's marks are merged,
+   * so another period's mark never pre-fills this one. Without `slot` the behaviour is unchanged.
    */
   async getClassRoster(
     tenantId: string,
     classId: string,
     academicPeriodId: string,
     date: string,
+    slot?: { subjectId: string | null; periodId: string | null },
   ): Promise<RosterWithAttendance[]> {
     // Get enrolled students for the class
     const roster = await this.repository.getClassRoster(tenantId, classId, academicPeriodId, date);
 
-    // Get existing attendance records for the date
-    const existingRecords = await this.repository.listStudentAttendance(tenantId, classId, date);
+    // Get existing attendance records for the date (only the requested slot's, when given)
+    const existingRecords = (
+      await this.repository.listStudentAttendance(tenantId, classId, date)
+    ).filter(
+      (r) =>
+        !slot ||
+        ((r.subjectId ?? null) === slot.subjectId && (r.periodId ?? null) === slot.periodId),
+    );
 
     // Merge roster with existing attendance (indexed by studentId — PRC-M174)
     const byStudentId = new Map(existingRecords.map((r) => [r.studentId, r] as const));
@@ -830,10 +842,29 @@ export class AttendanceService {
       excludeDates,
     });
 
-    type Tally = { p: number; a: number; e: number; l: number; ed: number; total: number };
-    const empty = (): Tally => ({ p: 0, a: 0, e: 0, l: 0, ed: 0, total: 0 });
+    type Tally = {
+      p: number;
+      a: number;
+      e: number;
+      l: number;
+      ed: number;
+      total: number;
+      /** PRC-L275 / topic 12: day credits and counted student-days. */
+      days: AttendanceDayTotals;
+    };
+    const empty = (): Tally => ({
+      p: 0,
+      a: 0,
+      e: 0,
+      l: 0,
+      ed: 0,
+      total: 0,
+      days: { attendedDays: 0, countedDays: 0 },
+    });
     const overall = empty();
     const byStudent = new Map<string, Tally>();
+    // Per student-day: credit sum and count of non-excused marks.
+    const dayMarks = new Map<string, { studentId: string; credit: number; marks: number }>();
     for (const b of buckets) {
       const t = byStudent.get(b.studentId) ?? empty();
       for (const target of [t, overall]) {
@@ -845,6 +876,21 @@ export class AttendanceService {
         else if (b.status === AttendanceStatus.EARLY_DEPARTURE) target.ed += b.count;
       }
       byStudent.set(b.studentId, t);
+      const credit = attendanceMarkCredit(b.status);
+      if (credit === null) continue;
+      const key = `${b.studentId}\u0000${b.date}`;
+      const day = dayMarks.get(key) ?? { studentId: b.studentId, credit: 0, marks: 0 };
+      day.credit += credit * b.count;
+      day.marks += b.count;
+      dayMarks.set(key, day);
+    }
+    for (const day of dayMarks.values()) {
+      if (day.marks === 0) continue;
+      const dayCredit = day.credit / day.marks;
+      for (const target of [byStudent.get(day.studentId)!, overall]) {
+        target.days.attendedDays += dayCredit;
+        target.days.countedDays += 1;
+      }
     }
 
     const totalRecords = overall.total;
@@ -870,10 +916,10 @@ export class AttendanceService {
     const lateCount = overall.l;
     const earlyDepartureCount = overall.ed;
 
-    // Present-partial: EARLY_DEPARTURE counts as 0.5 in the numerator (G-919).
-    const attendancePercentage =
-      Math.round(((presentCount + lateCount + 0.5 * earlyDepartureCount) / totalRecords) * 10000) /
-      100;
+    // PRC-L275: the topic 12 rate (day level, EXCUSED out of the denominator, EARLY_DEPARTURE
+    // 0.5 per G-919); 0 when no day counts. The counts above stay counts of marks, and the
+    // absence percentage stays the share of ABSENT marks.
+    const attendancePercentage = attendanceRatePercent(overall.days) ?? 0;
     const absencePercentage = Math.round((absentCount / totalRecords) * 10000) / 100;
 
     const studentRows = [...byStudent.entries()].map(([studentId, t]) => ({
@@ -884,8 +930,7 @@ export class AttendanceService {
       lateCount: t.l,
       excusedCount: t.e,
       earlyDepartureCount: t.ed,
-      attendancePercentage:
-        t.total === 0 ? 0 : Math.round(((t.p + t.l + 0.5 * t.ed) / t.total) * 10000) / 100,
+      attendancePercentage: attendanceRatePercent(t.days) ?? 0,
     }));
 
     return {

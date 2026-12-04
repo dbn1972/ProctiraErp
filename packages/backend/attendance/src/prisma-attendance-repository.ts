@@ -427,13 +427,15 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
       } else {
         where.institutionId = query.institutionId;
       }
+      // PRC-L275: grouped per day too, so the service rates student-days (topic 12).
       const groups = await tx.studentAttendance.groupBy({
-        by: ['studentId', 'status'],
+        by: ['studentId', 'date', 'status'],
         where,
         _count: { _all: true },
       });
       return groups.map((g) => ({
         studentId: g.studentId,
+        date: fromDateOnly(g.date),
         status: g.status as AttendanceStatus,
         count: g._count._all,
       }));
