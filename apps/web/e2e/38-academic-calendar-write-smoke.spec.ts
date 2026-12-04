@@ -11,7 +11,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
-import { uniqueGradeOrder } from './fixtures/test-data';
+import { uniqueFarFutureStartYear, uniqueGradeOrder } from './fixtures/test-data';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -147,10 +147,11 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     page,
     request,
   }) => {
+    const y = uniqueFarFutureStartYear();
     const year = await createYear(request, {
       label: 'H',
-      startDate: '2030-04-01',
-      endDate: '2031-03-31',
+      startDate: `${y}-04-01`,
+      endDate: `${y + 1}-03-31`,
     });
 
     const orphan = await request.post(`${GATEWAY_URL}/api/v1/academic-periods`, {
@@ -159,8 +160,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
         name: 'Orphan term',
         code: `ORPHAN-${stamp()}`,
         kind: 'term',
-        startDate: '2030-04-01',
-        endDate: '2030-09-30',
+        startDate: `${y}-04-01`,
+        endDate: `${y}-09-30`,
       },
     });
     expect(orphan.status()).toBe(400);
@@ -172,8 +173,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
         code: `SPILL-${stamp()}`,
         kind: 'term',
         parentId: year.id,
-        startDate: '2031-01-01',
-        endDate: '2031-06-30',
+        startDate: `${y + 1}-01-01`,
+        endDate: `${y + 1}-06-30`,
       },
     });
     expect(spill.status()).toBe(400);
@@ -186,8 +187,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
         code: termCode,
         kind: 'term',
         parentId: year.id,
-        startDate: '2030-04-01',
-        endDate: '2030-09-30',
+        startDate: `${y}-04-01`,
+        endDate: `${y}-09-30`,
       },
     });
     expect(term.status(), await term.text()).toBe(201);
@@ -220,10 +221,11 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
   });
 
   test('calendar page adds a holiday from the UI and lists it', async ({ page, request }) => {
+    const y = uniqueFarFutureStartYear();
     const year = await createYear(request, {
       label: 'C',
-      startDate: '2032-04-01',
-      endDate: '2033-03-31',
+      startDate: `${y}-04-01`,
+      endDate: `${y + 1}-03-31`,
     });
 
     await page.goto(`/academic-periods/${year.id}/calendar`, { waitUntil: 'domcontentloaded' });
@@ -233,8 +235,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     await hydrated(page, 'calendar-event-form');
     const holidayName = `Founders Day ${stamp()}`;
     await page.locator('#ce-name').fill(holidayName);
-    await page.locator('#ce-start').fill('2032-11-10');
-    await page.locator('#ce-end').fill('2032-11-11');
+    await page.locator('#ce-start').fill(`${y}-11-10`);
+    await page.locator('#ce-end').fill(`${y}-11-11`);
     await page.locator('#ce-notes').fill('School closed');
     await page.getByTestId('add-calendar-event').click();
 
@@ -254,8 +256,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     // Outside the period → the date inputs are clamped to the period in the
     // UI (min/max), and the API rejects it outright; nothing is added.
     await page.locator('#ce-name').fill('Too early');
-    await page.locator('#ce-start').fill('2032-01-01');
-    await page.locator('#ce-end').fill('2032-01-02');
+    await page.locator('#ce-start').fill(`${y}-01-01`);
+    await page.locator('#ce-end').fill(`${y}-01-02`);
     await page.getByTestId('add-calendar-event').click();
     await expect(page.getByTestId('calendar-event-row')).toHaveCount(1);
     const outside = await request.post(
@@ -265,8 +267,8 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
         data: {
           kind: 'holiday',
           name: 'Too early',
-          startDate: '2032-01-01',
-          endDate: '2032-01-02',
+          startDate: `${y}-01-01`,
+          endDate: `${y}-01-02`,
         },
       },
     );
@@ -281,15 +283,16 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     page,
     request,
   }) => {
+    const y = uniqueFarFutureStartYear(2);
     const source = await createYear(request, {
       label: 'S',
-      startDate: '2034-04-01',
-      endDate: '2035-03-31',
+      startDate: `${y}-04-01`,
+      endDate: `${y + 1}-03-31`,
     });
     const target = await createYear(request, {
       label: 'T',
-      startDate: '2035-04-01',
-      endDate: '2036-03-31',
+      startDate: `${y + 1}-04-01`,
+      endDate: `${y + 2}-03-31`,
     });
 
     const gradeCode = `RG${stamp()}`;
@@ -372,14 +375,20 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
   });
 
   test('cross-tenant: tenant B cannot read or write tenant A calendar', async ({ request }) => {
+    const y = uniqueFarFutureStartYear();
     const year = await createYear(request, {
       label: 'X',
-      startDate: '2036-04-01',
-      endDate: '2037-03-31',
+      startDate: `${y}-04-01`,
+      endDate: `${y + 1}-03-31`,
     });
     const added = await request.post(`${GATEWAY_URL}/api/v1/academic-periods/${year.id}/calendar`, {
       headers: headers(),
-      data: { kind: 'break', name: 'Winter break', startDate: '2036-12-24', endDate: '2037-01-02' },
+      data: {
+        kind: 'break',
+        name: 'Winter break',
+        startDate: `${y}-12-24`,
+        endDate: `${y + 1}-01-02`,
+      },
     });
     expect(added.status(), await added.text()).toBe(201);
 
@@ -393,7 +402,7 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
       `${GATEWAY_URL}/api/v1/academic-periods/${year.id}/calendar`,
       {
         headers: headers(TENANT_B),
-        data: { kind: 'holiday', name: 'Nope', startDate: '2036-05-01', endDate: '2036-05-01' },
+        data: { kind: 'holiday', name: 'Nope', startDate: `${y}-05-01`, endDate: `${y}-05-01` },
       },
     );
     expect(foreignAdd.status()).toBe(404);
