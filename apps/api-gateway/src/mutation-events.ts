@@ -10,6 +10,7 @@
  * or response bodies, which may hold PII/PHI.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+
 import { entityTypeForPath, resolveAuditEntityId, shouldAuditMutation } from './mutation-audit.js';
 
 export interface MutationEvent {
@@ -95,6 +96,9 @@ export function registerMutationEventHook(app: FastifyInstance, bus: MutationEve
   });
   app.addHook('onResponse', async (request: FastifyRequest, reply) => {
     if (bus.size === 0) return;
+    // An idempotency replay (plugins/idempotency.ts) returns the cached response without
+    // running the handler, so nothing was committed and no event is emitted.
+    if (reply.getHeader('x-idempotency-replay') !== undefined) return;
     const user = (request as FastifyRequest & { user?: { tenantId?: string } }).user;
     const event = mutationEventFor(
       request.method,

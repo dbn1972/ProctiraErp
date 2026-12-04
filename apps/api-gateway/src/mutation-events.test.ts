@@ -31,6 +31,10 @@ async function appWith(bus: MutationEventBus, user: typeof USER | undefined = US
   app.post('/api/v1/students', async () => ({ id: STUDENT_ID }));
   app.patch('/api/v1/students/:id', async () => ({ id: STUDENT_ID }));
   app.post('/api/v1/students/fail', async (_request, reply) => reply.status(422).send({}));
+  // Shape of an idempotency-plugin replay: the cached 201 with the replay header.
+  app.post('/api/v1/students/replayed', async (_request, reply) =>
+    reply.header('x-idempotency-replay', 'true').status(201).send({ id: STUDENT_ID }),
+  );
   app.get('/api/v1/students', async () => []);
   await app.ready();
   return app;
@@ -81,6 +85,19 @@ describe('registerMutationEventHook (PRC-M600)', () => {
     await app.close();
   });
 
+  it('an idempotency replay (x-idempotency-replay) emits no event', async () => {
+    const bus = new MutationEventBus();
+    const seen: MutationEvent[] = [];
+    bus.subscribe(async (event) => {
+      seen.push(event);
+    });
+    const app = await appWith(bus);
+    const res = await app.inject({ method: 'POST', url: '/api/v1/students/replayed' });
+    await settle();
+    expect(res.statusCode).toBe(201);
+    expect(seen).toEqual([]);
+    await app.close();
+  });
   it('a failing subscriber does not change the response', async () => {
     const bus = new MutationEventBus();
     bus.subscribe(async () => {
