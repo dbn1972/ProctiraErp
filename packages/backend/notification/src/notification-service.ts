@@ -312,6 +312,11 @@ export class NotificationService {
     // (unredacted) values are used only transiently to render + deliver the outbound message on
     // this first attempt and are never written to the repository.
     const redactedVariables = redactSensitiveVariables(input.variables, template);
+    // PRC-M310: a deferred delivery renders from the stored (redacted) row, so a send that
+    // carries sensitive values is never deferred; it goes out now with the original values.
+    const carriesSensitiveValues = Object.keys(input.variables).some(
+      (key) => redactedVariables[key] !== input.variables[key],
+    );
 
     const deliverTo = async (recipientUserId: string): Promise<NotificationEntity | null> => {
       const gate = await this.preferenceGate(tenantId, recipientUserId, input);
@@ -342,7 +347,7 @@ export class NotificationService {
 
       // PRC-M310: inside the recipient's quiet hours the row is kept and delivery is queued
       // for the end of the window (the delivery worker attempts it then).
-      if (gate.kind === 'defer' && this.queuePublisher) {
+      if (gate.kind === 'defer' && this.queuePublisher && !carriesSensitiveValues) {
         await this.queuePublisher.queueForDelivery(created, gate.delayMs);
         return created;
       }

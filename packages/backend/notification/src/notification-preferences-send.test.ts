@@ -133,6 +133,33 @@ describe('quiet hours (PRC-M310)', () => {
     ]);
   });
 
+  it('a send carrying a sensitive variable is not deferred and renders the real value', async () => {
+    const pinTemplateId = '22222222-2222-4222-8222-222222222224';
+    await repository.createTemplate({
+      id: pinTemplateId,
+      tenantId,
+      name: 'pin',
+      channel: 'email',
+      subject: 'Notice',
+      body: 'Your pin {{pinCode}} for {{studentName}}',
+      variables: ['pinCode', 'studentName'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const sent = await service().send(tenantId, {
+      channel: 'email',
+      templateId: pinTemplateId,
+      recipients: { userIds: [userId] },
+      variables: { pinCode: '4821', studentName: 'Asha' },
+    });
+    expect(queued).toEqual([]);
+    expect(emailSend).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(emailSend.mock.calls[0])).toContain('Your pin 4821 for Asha');
+    expect(JSON.stringify(emailSend.mock.calls[0])).not.toContain('[REDACTED]');
+    // The stored row still holds only the redacted copy.
+    expect(sent[0]?.variables).toEqual({ pinCode: '[REDACTED]', studentName: 'Asha' });
+  });
+
   it('in-app is never deferred', async () => {
     const sent = await service().send(tenantId, {
       channel: 'in_app',
