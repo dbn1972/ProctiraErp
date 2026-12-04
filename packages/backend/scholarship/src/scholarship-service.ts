@@ -810,11 +810,19 @@ export class ScholarshipService {
       );
     }
 
+    // PRC-L436 (DR49): a rationale is mandatory when rejecting (optional when approving).
+    const reviewNotes = normaliseNotes(decision.notes);
+    if (!reviewNotes) {
+      throw new ValidationError('A reason is required to reject an application', [
+        { field: 'comment', rule: 'required', message: 'Give the reason for the rejection' },
+      ]);
+    }
+
     const updated = await this.repository.updateApplication(id, tenantId, {
       status: 'rejected' as ApplicationStatus,
       reviewedAt: new Date(),
       reviewerId: decision.reviewerId ?? null,
-      reviewNotes: normaliseNotes(decision.notes),
+      reviewNotes,
     });
 
     return updated!;

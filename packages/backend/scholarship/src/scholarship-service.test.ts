@@ -436,7 +436,10 @@ describe('ScholarshipService', () => {
           TENANT_ID,
           makeApplicationInput(program.id),
         );
-        const rejected = await service.rejectApplication(TENANT_ID, application.id);
+        // PRC-L436: a rejection needs a reason.
+        const rejected = await service.rejectApplication(TENANT_ID, application.id, {
+          notes: 'Incomplete documents',
+        });
 
         expect(rejected.status).toBe('rejected');
         expect(rejected.reviewedAt).toBeDefined();
@@ -463,14 +466,14 @@ describe('ScholarshipService', () => {
 
         expect(rejected.reviewerId).toBe('reviewer-1');
         expect(rejected.reviewNotes).toBe('Income certificate expired');
-        // A blank note must not be persisted as an empty string.
+        // PRC-L436: a blank note is not a reason, so the rejection is refused.
         const other = await service.submitApplication(TENANT_ID, {
           ...makeApplicationInput(program.id),
           applicantId: '00000000-0000-4000-8000-0000000000a1',
         });
-        const blank = await service.rejectApplication(TENANT_ID, other.id, { notes: '   ' });
-        expect(blank.reviewNotes).toBeNull();
-        expect(blank.reviewerId).toBeNull();
+        await expect(
+          service.rejectApplication(TENANT_ID, other.id, { notes: '   ' }),
+        ).rejects.toThrow(ValidationError);
       } finally {
         vi.useRealTimers();
       }
