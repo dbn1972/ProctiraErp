@@ -111,7 +111,11 @@ import {
   type RolloverExtras,
   type RolloverSummary,
 } from '@proctira/backend-institution';
-import { createLibraryRepository, libraryPlugin } from '@proctira/backend-library';
+import {
+  createLibraryRepository,
+  isPgLibraryEnabled,
+  libraryPlugin,
+} from '@proctira/backend-library';
 import {
   createLmsRepository,
   LmsService,
@@ -2002,6 +2006,14 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             });
             return { invoiceId: invoice.id, status: invoice.status, alreadySettled: idempotent };
           },
+        },
+        // PRC-L129 (DR39): 3 / 10 item loan limits (DEFAULT_LOAN_LIMITS); with Postgres the
+        // borrowing student must be a student of the tenant before a copy is claimed.
+        serviceOptions: {
+          studentExists: isPgLibraryEnabled()
+            ? async (tenantId: string, studentId: string) =>
+                (await createStudentRepository().findById(studentId, tenantId)) !== null
+            : undefined,
         },
       });
     },

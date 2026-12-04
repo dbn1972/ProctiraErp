@@ -194,6 +194,20 @@ export class InMemoryLibraryRepository implements LibraryRepository {
     );
   }
 
+  async countOpenLoans(
+    tenantId: string,
+    borrower: { studentId: string } | { patronUserId: string },
+  ): Promise<number> {
+    return this.loans.filter(
+      (l) =>
+        l.tenantId === tenantId &&
+        l.status !== 'returned' &&
+        ('studentId' in borrower
+          ? l.studentId === borrower.studentId
+          : l.studentId === null && l.patronUserId === borrower.patronUserId),
+    ).length;
+  }
+
   async createCopy(data: NewCopy): Promise<LibraryCopyEntity> {
     const now = new Date();
     const entity: LibraryCopyEntity = { ...data, createdAt: now, updatedAt: now };
