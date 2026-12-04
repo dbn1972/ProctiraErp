@@ -164,6 +164,7 @@ import {
   resolveScimTokenPepper,
   type ScimTokenStore,
 } from './scim-token-store.js';
+import { registerBaselineSecurityHeaders } from './security-headers.js';
 import { createTenantDefaultsSeederFromEnv } from './tenant-admin-plugin.js';
 import { getTenantCustomRoleProvider } from './tenant-custom-roles.js';
 import {
@@ -269,6 +270,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         : false,
     requestIdHeader: 'x-request-id',
     genReqId: () => crypto.randomUUID(),
+  });
+
+  // AIT-T09-001: nosniff on every response, HSTS in production. Registered
+  // before any plugin so every encapsulated context inherits the hook.
+  registerBaselineSecurityHeaders(app, {
+    production: isProductionNodeEnv(process.env['NODE_ENV']) || config.env === 'production',
   });
 
   // W1-SEC-02: track mutating route registration for inventory coverage tests.

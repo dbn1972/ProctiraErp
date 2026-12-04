@@ -161,6 +161,14 @@ describe('API Gateway', () => {
       expect(Object.values(body.dependencies)).not.toContain('unknown');
     });
 
+    it('every response carries X-Content-Type-Options: nosniff (AIT-T09-001)', async () => {
+      for (const url of ['/health', '/api/v1/services', '/no-such-route']) {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.headers['x-content-type-options'], url).toBe('nosniff');
+        expect(response.headers, url).not.toHaveProperty('x-powered-by');
+      }
+    });
+
     it('health endpoints do not require authentication', async () => {
       const response = await app.inject({
         method: 'GET',
