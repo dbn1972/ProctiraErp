@@ -1,0 +1,13 @@
+# =============================================================================
+# Rehearsal overlay for the N-1 web image only (run.sh values_files).
+# The chart's web readiness probe is /api/ready (PRC-L335), and that route was
+# added to apps/web in the same change (#832, 324e6a06c). A web image built
+# before it answers 404 there, never becomes ready, and `helm upgrade --atomic`
+# uninstalls the release. N-1 (5e6d9713c9b5) predates #832, so its readiness
+# stays on /api/health. N and later use the chart default.
+# The same limit applies to a production image-tag rollback of web to a
+# pre-#832 tag: docs/runbooks/deploy-rollback.md §2.
+# =============================================================================
+serviceProfiles:
+  web:
+    readinessPath: /api/health
