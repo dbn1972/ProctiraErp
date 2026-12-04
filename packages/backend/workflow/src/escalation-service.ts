@@ -208,10 +208,16 @@ export class EscalationService {
 
     // PRC-M638: a timer from an earlier visit to this state is stale. The instance
     // re-entered the state after this timer was scheduled, so a newer timer owns it.
+    // Only rows that enter the state from another state count: a partial approval or a
+    // self-loop writes a same-state row (from === to) and keeps this timer live.
     const enteredAt = Date.parse(payload.stateEnteredAt);
     if (Number.isNaN(enteredAt)) return false;
     const history = await this.repository.getAuditHistory(instanceId, tenantId);
-    if (history.some((a) => a.toStateId === stateId && a.timestamp.getTime() > enteredAt)) {
+    const reentered = history.some(
+      (a) =>
+        a.fromStateId !== stateId && a.toStateId === stateId && a.timestamp.getTime() > enteredAt,
+    );
+    if (reentered) {
       return false;
     }
 

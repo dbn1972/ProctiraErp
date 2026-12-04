@@ -2,6 +2,7 @@
  * PRC-M638: escalation follows the definition and is safe.
  *
  * - A timer from an earlier visit to the same state is stale and is skipped.
+ * - A partial approval in a multi-approver state is not a re-entry, so the timer still fires.
  * - A rule removed from the definition after scheduling no longer escalates.
  * - The escalation update is guarded, so a concurrent transition wins and the
  *   escalation is skipped (no clobbered state, no orphan audit row).
@@ -108,6 +109,28 @@ describe('PRC-M638 escalation safety', () => {
 
     const freshTimer = lastTaskFor('pending').payload;
     await expect(escalation.processEscalation(freshTimer)).resolves.toBe(true);
+  });
+
+  it('still fires after a partial approval in a state that needs two approvals', async () => {
+    const input = definition();
+    input.transitions = input.transitions.map((t) =>
+      t.id === 't3' ? { ...t, requiredApprovals: 2 } : t,
+    );
+    const def = await workflow.createDefinition(TENANT_ID, input);
+    const instance = await workflow.createInstance(TENANT_ID, {
+      workflowDefinitionId: def.id,
+      entityType: 'leave_request',
+      entityId: 'leave-3',
+    });
+    await workflow.transition(TENANT_ID, instance.id, { action: 'submit', actorId: 'staff-1' });
+    const timer = lastTaskFor('pending').payload;
+    // One of two approvals: the instance stays in 'pending' and writes a same-state audit row.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await workflow.transition(TENANT_ID, instance.id, { action: 'approve', actorId: 'mgr-1' });
+    expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('pending');
+
+    await expect(escalation.processEscalation(timer)).resolves.toBe(true);
+    expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('level2');
   });
 
   it('skips a timer whose rule was removed from the definition', async () => {
