@@ -327,7 +327,8 @@ jobs:
           psql "${DATABASE_URL%/*}/proctira_migrator_drill" -X -v ON_ERROR_STOP=1 -q \
             -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto;' \
             -c 'GRANT USAGE ON SCHEMA public TO proctira_app;'
-          dump="$(ls -1t /tmp/restore-drill/dumps/proctira-*.dump | head -n 1)"
+          dump="$(find /tmp/restore-drill/dumps -maxdepth 1 -name 'proctira-*.dump' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)"
+          test -n "$dump"
           MIGRATOR_URL="postgresql://drill_migrator:drill_migrator@localhost:5432/proctira_migrator_drill"
           DATABASE_URL="$MIGRATOR_URL" RESTORE_AS_ROLE=drill_migrator \
             RESTORE_CONFIRM_DB=proctira_migrator_drill \
@@ -573,6 +574,8 @@ jobs:
         run: |
           set -euo pipefail
           touch "$VOLUME_DIR/timings.env"
+          # The single-quoted script is JavaScript; its ${...} are JS template literals.
+          # shellcheck disable=SC2016
           node -e '
             const fs = require("node:fs");
             const dir = process.env.VOLUME_DIR;
