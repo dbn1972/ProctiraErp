@@ -1,0 +1,111 @@
+{
+  "$comment": "t14 mutation targets. One target = one package (Stryker runs with the package dir as cwd). `area` groups targets for the per-area score. `mutate` uses Stryker globs, `file:start-end` keeps a range (rbac.ts keeps the evaluator and skips the DEFAULT_ROLES data table, which the t01 permission matrix pins end-to-end). `minScore` is the ratchet floor checked by the weekly run: a score below it fails the case. Raise it when killer tests land; never lower it to make a run pass.",
+  "targets": [
+    {
+      "id": "auth-shared",
+      "area": "auth-rbac",
+      "packageDir": "packages/shared/auth",
+      "mutate": [
+        "src/rbac.ts:1-314",
+        "src/role-catalogue.ts",
+        "src/jwks-verifier.ts",
+        "src/campus-domain-roles.ts:115-148"
+      ],
+      "minScore": 0
+    },
+    {
+      "id": "auth-keycloak",
+      "area": "auth-rbac",
+      "packageDir": "packages/backend/auth",
+      "mutate": [
+        "src/keycloak/roles.ts",
+        "src/keycloak/verify.ts",
+        "src/keycloak/password-throttle.ts"
+      ],
+      "minScore": 0
+    },
+    {
+      "id": "tenant-permission-ceiling",
+      "area": "auth-rbac",
+      "packageDir": "packages/backend/tenant",
+      "mutate": ["src/permission-ceiling.ts"],
+      "minScore": 0
+    },
+    {
+      "id": "tenancy-resolution",
+      "area": "tenancy",
+      "packageDir": "packages/shared/tenant",
+      "mutate": ["src/tenant-resolution.ts", "src/fastify-plugin.ts"],
+      "minScore": 0
+    },
+    {
+      "id": "tenancy-database",
+      "area": "tenancy",
+      "packageDir": "packages/shared/database",
+      "mutate": ["src/pg-tenant.ts", "src/tenant-guc.ts", "src/tenant-transaction.ts"],
+      "minScore": 0
+    },
+    {
+      "id": "fees-money",
+      "area": "fees",
+      "packageDir": "packages/shared/common",
+      "mutate": ["src/money/cents.ts", "src/money/currency.ts"],
+      "minScore": 0
+    },
+    {
+      "id": "fees",
+      "area": "fees",
+      "packageDir": "packages/backend/fees",
+      "mutate": [
+        "src/fees-service.ts",
+        "src/fees-access.ts",
+        "src/instalment-schedule.ts",
+        "src/razorpay-webhook.ts"
+      ],
+      "minScore": 0
+    },
+    {
+      "id": "payroll",
+      "area": "payroll",
+      "packageDir": "packages/backend/staff",
+      "mutate": [
+        "src/payroll-compute.ts",
+        "src/hr-service.ts:180-212",
+        "src/hr-service.ts:769-1052"
+      ],
+      "minScore": 0
+    },
+    {
+      "id": "grading-gradebook",
+      "area": "grading",
+      "packageDir": "packages/backend/gradebook",
+      "mutate": [
+        "src/grade-workflow.ts",
+        "src/gpa-engine.ts",
+        "src/decimal-round.ts",
+        "src/gradebook-access.ts",
+        "src/gradebook-service.ts"
+      ],
+      "minScore": 0
+    },
+    {
+      "id": "grading-assessment",
+      "area": "grading",
+      "packageDir": "packages/backend/assessment",
+      "mutate": ["src/result-service.ts", "src/assessment-service.ts:618-670"],
+      "minScore": 0
+    },
+    {
+      "id": "privacy",
+      "area": "privacy",
+      "packageDir": "packages/backend/privacy",
+      "mutate": [
+        "src/privacy-service.ts",
+        "src/subject-anonymizer.ts",
+        "src/domain-anonymizers.ts",
+        "src/correction-applier.ts"
+      ],
+      "minScore": 0
+    }
+  ]
+}
