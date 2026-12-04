@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../storage/database.dart';
 import 'sync_models.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Resolution choice made by the user in the conflict dialog.
 enum ConflictResolution {
@@ -178,7 +179,7 @@ class _ConflictDialog extends StatelessWidget {
             onPressed: () =>
                 Navigator.of(context).pop(ConflictResolution.keepServer),
             icon: const Icon(Icons.cloud_outlined),
-            label: const Text('Keep server'),
+            label: Text(context.l10n.keepServer),
             style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
           ),
         ),
@@ -189,7 +190,7 @@ class _ConflictDialog extends StatelessWidget {
             onPressed: () =>
                 Navigator.of(context).pop(ConflictResolution.keepLocal),
             icon: const Icon(Icons.phone_android_outlined),
-            label: const Text('Keep local'),
+            label: Text(context.l10n.keepLocal),
             style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
           ),
         ),
@@ -242,7 +243,7 @@ class _ConflictFieldRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Local', style: theme.textTheme.labelSmall),
+                        Text(context.l10n.conflictLocal, style: theme.textTheme.labelSmall),
                         const SizedBox(height: 2),
                         Text(
                           localValue,
@@ -270,7 +271,7 @@ class _ConflictFieldRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Server', style: theme.textTheme.labelSmall),
+                        Text(context.l10n.conflictServer, style: theme.textTheme.labelSmall),
                         const SizedBox(height: 2),
                         Text(
                           serverValue,

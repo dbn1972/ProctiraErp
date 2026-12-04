@@ -1,0 +1,11 @@
+# PRC-L007: Flutter gen_l10n configuration. Strings live in lib/l10n/app_<locale>.arb
+# (app_en.arb is the template); `flutter pub get` / `flutter gen-l10n` regenerate
+# lib/core/l10n/app_localizations*.dart, which are committed.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-dir: lib/core/l10n
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+preferred-supported-locales: [en, hi, ta, te, mr, bn, gu, kn, ar]
+untranslated-messages-file: build/l10n_untranslated.json

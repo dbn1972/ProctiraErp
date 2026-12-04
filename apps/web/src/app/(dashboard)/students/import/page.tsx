@@ -26,6 +26,7 @@ import { DownloadTemplateButton } from './_components/download-template-button';
 import { IMPORT_TEMPLATE_COLUMNS } from './template/columns';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
+import { BrandName } from '@/components/brand/BrandWordmark';
 
 export const dynamic = 'force-dynamic';
 
@@ -131,7 +132,7 @@ export default async function StudentBulkImportPage() {
             Bulk import students
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Map your spreadsheet columns to ProctiraERP fields. On import, every row is validated;
+            Map your spreadsheet columns to <BrandName /> fields. On import, every row is validated;
             valid rows are created and invalid rows are reported and skipped. You confirm before
             anything is written.
           </p>

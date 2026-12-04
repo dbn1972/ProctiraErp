@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/student/student_route.dart';
 import '../../students/presentation/student_picker.dart';
 import '../bloc/examination_bloc.dart';
 import '../data/examination_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen showing upcoming examinations with countdown timers.
 class ExaminationListScreen extends StatelessWidget {
@@ -340,7 +340,10 @@ class _ExamList extends StatelessWidget {
                 if (exam.instructions != null &&
                     exam.instructions!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 16),
-                  Text('Instructions', style: theme.textTheme.titleSmall),
+                  Text(
+                    context.l10n.examInstructions,
+                    style: theme.textTheme.titleSmall,
+                  ),
                   const SizedBox(height: 8),
                   Text(exam.instructions!, style: theme.textTheme.bodyMedium),
                 ],

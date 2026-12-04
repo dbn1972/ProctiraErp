@@ -37,6 +37,7 @@ import { ChevronRight, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import { cn } from './lib/utils';
 
@@ -137,18 +138,6 @@ function priorityVariant(
   }
 }
 
-function priorityLabel(p: ActionItemPriority | undefined): string {
-  switch (p) {
-    case 'high':
-      return 'High priority';
-    case 'low':
-      return 'Low priority';
-    case 'medium':
-    default:
-      return 'Medium priority';
-  }
-}
-
 export function ActionItemList({
   title,
   description,
@@ -157,22 +146,19 @@ export function ActionItemList({
   loading = false,
   loadingRowCount = 3,
   error,
-  emptyMessage = "You're all caught up",
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
 }: ActionItemListProps) {
   const announce = useAnnounce();
+  const t = useDashboardLabels();
   const highCount = items.filter((i) => i.priority === 'high').length;
   const wasLoadingRef = useRef<boolean>(loading);
 
   useAsyncAnnounce({
     loading,
-    loadedMessage:
-      loadedMessage ??
-      (items.length === 1
-        ? `${title} loaded: 1 action item`
-        : `${title} loaded: ${items.length} action items`),
+    loadedMessage: loadedMessage ?? t.actionsLoaded(title, items.length),
     error,
   });
 
@@ -182,15 +168,10 @@ export function ActionItemList({
   useEffect(() => {
     const wasLoading = wasLoadingRef.current;
     if (wasLoading && !loading && !error && highCount > 0) {
-      announce(
-        highCount === 1
-          ? `1 high-priority action item requires attention`
-          : `${highCount} high-priority action items require attention`,
-        'assertive',
-      );
+      announce(t.actionsHighPriority(highCount), 'assertive');
     }
     wasLoadingRef.current = loading;
-  }, [loading, error, highCount, announce]);
+  }, [loading, error, highCount, announce, t]);
 
   return (
     <Card
@@ -213,7 +194,7 @@ export function ActionItemList({
             className="text-sm text-[hsl(var(--destructive))]"
             data-testid="action-item-list-error"
           >
-            Unable to load action items.
+            {t.actionsError}
           </p>
         ) : loading ? (
           <ul className="space-y-3" data-testid="action-item-list-skeleton">
@@ -230,14 +211,17 @@ export function ActionItemList({
             data-testid="action-item-list-empty"
           >
             <CheckCircle2 className="h-8 w-8 text-[hsl(var(--success))]" aria-hidden="true" />
-            <p className="text-sm text-[hsl(var(--muted-foreground))]">{emptyMessage}</p>
+            <p className="text-sm text-[hsl(var(--muted-foreground))]">
+              {emptyMessage ?? t.actionsEmpty}
+            </p>
           </div>
         ) : (
           <ul className="space-y-2" aria-label={title}>
             {items.map((item) => {
               const variant = priorityVariant(item.priority);
-              const ariaLabel = `${priorityLabel(item.priority)}: ${
-                typeof item.title === 'string' ? item.title : 'action item'
+              const priority = item.priority ?? 'medium';
+              const ariaLabel = `${t.priority(priority)}: ${
+                typeof item.title === 'string' ? item.title : t.actionItemFallback
               }`;
               const inner = (
                 <span className="flex flex-1 items-center justify-between gap-3">
@@ -256,8 +240,8 @@ export function ActionItemList({
                       </span>
                     ) : null}
                   </span>
-                  <Badge variant={variant} aria-label={priorityLabel(item.priority)}>
-                    {item.priority ?? 'medium'}
+                  <Badge variant={variant} aria-label={t.priority(priority)}>
+                    {t.priorityBadge(priority)}
                   </Badge>
                   <ChevronRight
                     className="h-4 w-4 text-[hsl(var(--muted-foreground))]"

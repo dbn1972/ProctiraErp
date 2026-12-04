@@ -17,6 +17,7 @@ import '../data/attendance_repository.dart';
 import 'attendance_academic_period_picker.dart';
 import 'attendance_class_picker.dart';
 import 'attendance_geofence_widget.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Offline-first attendance marking screen.
 ///
@@ -285,8 +286,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }) async {
     if (!_canMark) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Select a class and enter the academic period first.'),
+        SnackBar(
+          content: Text(context.l10n.attendanceSelectClassFirst),
         ),
       );
       return;
@@ -324,7 +325,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 2),
-          content: Text('Marked ${entry.studentName} as ${status.toWire()}'),
+          content: Text(
+            context.l10n.attendanceMarked(entry.studentName, status.toWire()),
+          ),
         ),
       );
     } catch (error) {
@@ -347,7 +350,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final String? value = await showDialog<String>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
-        title: Text('Comment for ${entry.studentName}'),
+        title: Text(context.l10n.attendanceCommentFor(entry.studentName)),
         content: TextField(
           controller: ctrl,
           maxLines: 3,
@@ -356,11 +359,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Save'),
+            child: Text(context.l10n.save),
           ),
         ],
       ),
@@ -394,18 +397,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Mark all present?'),
+        title: Text(context.l10n.attendanceMarkAllPresentTitle),
         content: Text(
           'Mark all $count student${count == 1 ? '' : 's'} present?',
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm'),
+            child: Text(context.l10n.confirm),
           ),
         ],
       ),
@@ -438,7 +441,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final int left = total - present - absent - late;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance')),
+      appBar: AppBar(title: Text(context.l10n.attendance)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -550,7 +553,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                         Expanded(child: Text(_staleNotice!)),
                         TextButton(
                           onPressed: _loading ? null : _loadRoster,
-                          child: const Text('Retry'),
+                          child: Text(context.l10n.retry),
                         ),
                       ],
                     ),
@@ -738,7 +741,7 @@ class _SummaryHeader extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 textStyle: theme.textTheme.labelLarge,
               ),
-              child: const Text('All present'),
+              child: Text(context.l10n.attendanceAllPresent),
             ),
           ],
         ),

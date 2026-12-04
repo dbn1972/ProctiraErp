@@ -1,0 +1,78 @@
+{
+  "$comment": "Reviewed corrections to the tagger heuristics (t10 agent review 2026-11-30 of the untagged person-table columns and the tagged reference-data tables). classes [] removes a heuristic tag. Not legal advice.",
+  "columns": {
+    "admission_applications.tracking_number": {
+      "classes": ["child", "identifier"],
+      "note": "applicant tracking number identifies a child applicant"
+    },
+    "admission_applications.preferred_language": {
+      "classes": ["personal", "child"],
+      "note": "language preference of a child applicant"
+    },
+    "admission_offers.offer_document": {
+      "classes": ["personal", "child"],
+      "note": "offer letter names the child"
+    },
+    "guardian_custody_restrictions.restriction_kind": {
+      "classes": ["personal", "child"],
+      "note": "custody restriction (safeguarding)"
+    },
+    "guardian_student_custody.custody_type": {
+      "classes": ["personal", "child"],
+      "note": "custody arrangement (safeguarding)"
+    },
+    "parent_consents.consent_type": {
+      "classes": ["personal", "child"],
+      "note": "consent record (DPDP s.6/s.9 evidence)"
+    },
+    "student_consents.kind": {
+      "classes": ["personal", "child"],
+      "note": "consent record (DPDP s.6/s.9 evidence)"
+    },
+    "student_discipline_incidents.incident_type": {
+      "classes": ["personal", "child"],
+      "note": "behavioural record of a child"
+    },
+    "student_discipline_incidents.severity": {
+      "classes": ["personal", "child"],
+      "note": "behavioural record of a child"
+    },
+    "student_discipline_incidents.action_taken": {
+      "classes": ["personal", "child"],
+      "note": "behavioural record of a child"
+    },
+    "student_lifecycle_certificates.serial_number": {
+      "classes": ["child", "identifier"],
+      "note": "TC/bonafide certificate number identifies the child"
+    },
+    "staff_qualifications.degree": { "classes": ["personal"], "note": "employee education record" },
+    "staff_qualifications.institution": {
+      "classes": ["personal"],
+      "note": "employee education record"
+    },
+    "staff.offboard_status": {
+      "classes": ["personal"],
+      "note": "employment status of a named person"
+    },
+    "staff_payroll_runs.csv_artifact": {
+      "classes": ["personal", "financial"],
+      "note": "payroll CSV lists named staff and pay"
+    },
+    "staff_payroll_ledger_entries.memo": {
+      "classes": ["financial"],
+      "note": "payroll ledger memo"
+    },
+    "health_screening_programs.name": {
+      "classes": [],
+      "note": "programme reference data, not a person"
+    },
+    "health_screening_programs.description": {
+      "classes": [],
+      "note": "programme reference data, not a person"
+    },
+    "health_screening_programs.grade_level": {
+      "classes": [],
+      "note": "programme reference data, not a person"
+    }
+  }
+}

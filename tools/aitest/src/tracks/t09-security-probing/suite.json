@@ -1,0 +1,31 @@
+[
+  {
+    "id": "t09-security-probing",
+    "title": "Security probing: JWT/session tampering, open redirect, injection (SQL/NoSQL/header/template/CSV-formula/traversal), file uploads, rate limit and lockout, CORS/CSRF and security headers",
+    "cadence": ["weekly"],
+    "reason": "Active probing is long and noisy (variants x sampled routes, bursts for rate limiting) and needs the full stack with Keycloak and the web app; weekly keeps live-behaviour probes without spending PR or nightly capacity. Static scanners run as the separate t09-security-scanners suite.",
+    "unit": "t09-security-probing",
+    "profile": "full",
+    "keycloak": true,
+    "webApps": ["web"],
+    "runner": "vitest",
+    "include": ["src/tracks/t09-security-probing/security.aitest.ts"],
+    "timeoutMinutes": 150,
+    "stack": {
+      "serviceEnv": {
+        "gateway": { "RATE_LIMIT_MAX_REQUESTS": "1000" }
+      }
+    }
+  },
+  {
+    "id": "t09-security-scanners",
+    "title": "Security scanners: gitleaks secret scan (file + rule only) and the pnpm dependency CVE audit via the repo audit-gate policy",
+    "cadence": ["weekly"],
+    "reason": "No stack needed; wraps gitleaks and pnpm audit so the program findings register captures secrets and runtime-dependency CVEs. CI already runs gitleaks/semgrep/trivy weekly (security-scans.yml); this records them into the t09 findings alongside the live probes.",
+    "unit": "t09-security-probing",
+    "profile": "none",
+    "runner": "node",
+    "entry": "src/tracks/t09-security-probing/scanners.ts",
+    "timeoutMinutes": 30
+  }
+]

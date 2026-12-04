@@ -1,16 +1,78 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
 
-/// Localization delegate for the Indian Language Set.
+import 'app_localizations_ar.dart';
+import 'app_localizations_bn.dart';
+import 'app_localizations_en.dart';
+import 'app_localizations_gu.dart';
+import 'app_localizations_hi.dart';
+import 'app_localizations_kn.dart';
+import 'app_localizations_mr.dart';
+import 'app_localizations_ta.dart';
+import 'app_localizations_te.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
 ///
-/// Supported locales: en, hi, ta, te, mr, bn, gu, kn, ar.
-/// Strings are loaded from the [_localizedValues] map. In production these
-/// would come from ARB files; this implementation provides the delegate
-/// infrastructure and a representative set of keys.
-class AppLocalizations {
-  AppLocalizations(this.locale);
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
-  final Locale locale;
+  final String localeName;
 
   static AppLocalizations of(BuildContext context) {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
@@ -19,7 +81,25 @@ class AppLocalizations {
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 
-  /// All supported locales.
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
     Locale('hi'),
@@ -32,531 +112,743 @@ class AppLocalizations {
     Locale('ar'),
   ];
 
-  static final Map<String, Map<String, String>> _localizedValues =
-      <String, Map<String, String>>{
-        'en': _en,
-        'hi': _hi,
-        'ta': _ta,
-        'te': _te,
-        'mr': _mr,
-        'bn': _bn,
-        'gu': _gu,
-        'kn': _kn,
-        'ar': _ar,
-      };
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'ProctiraERP'**
+  String get appTitle;
 
-  String get appTitle => _t('appTitle');
-  String get home => _t('home');
-  String get attendance => _t('attendance');
-  String get students => _t('students');
-  String get institutions => _t('institutions');
-  String get notifications => _t('notifications');
-  String get reports => _t('reports');
-  String get assessments => _t('assessments');
-  String get examinations => _t('examinations');
-  String get scholarships => _t('scholarships');
-  String get healthRecords => _t('healthRecords');
-  String get profile => _t('profile');
-  String get settings => _t('settings');
-  String get login => _t('login');
-  String get logout => _t('logout');
-  String get loading => _t('loading');
-  String get retry => _t('retry');
-  String get error => _t('error');
-  String get noData => _t('noData');
-  String get save => _t('save');
-  String get cancel => _t('cancel');
-  String get submit => _t('submit');
-  String get language => _t('language');
-  String get theme => _t('theme');
-  String get lightTheme => _t('lightTheme');
-  String get darkTheme => _t('darkTheme');
-  String get systemTheme => _t('systemTheme');
-  String get notificationPreferences => _t('notificationPreferences');
-  String get offline => _t('offline');
-  String get syncing => _t('syncing');
-  String get syncComplete => _t('syncComplete');
-  String get conflictDetected => _t('conflictDetected');
-  String get keepLocal => _t('keepLocal');
-  String get keepServer => _t('keepServer');
-  String get upcoming => _t('upcoming');
-  String get results => _t('results');
-  String get apply => _t('apply');
-  String get status => _t('status');
-  String get pending => _t('pending');
-  String get approved => _t('approved');
-  String get rejected => _t('rejected');
+  /// No description provided for @home.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get home;
 
-  // Offline sync status (PRC-H011 / PRC-H016). {count} is substituted.
-  String syncPendingCount(int count) =>
-      _t('syncPendingCount').replaceAll('{count}', '$count');
-  String syncFailedCount(int count) =>
-      _t('syncFailedCount').replaceAll('{count}', '$count');
-  String syncConflictCount(int count) =>
-      _t('syncConflictCount').replaceAll('{count}', '$count');
-  String get syncFailedHelp => _t('syncFailedHelp');
-  String get syncConflictHelp => _t('syncConflictHelp');
-  String get retrySync => _t('retrySync');
-  String get reviewConflicts => _t('reviewConflicts');
-  String get syncStatusSynced => _t('syncStatusSynced');
-  String get syncStatusSavedOnDevice => _t('syncStatusSavedOnDevice');
-  String get syncStatusFailed => _t('syncStatusFailed');
-  String get syncStatusConflict => _t('syncStatusConflict');
-  String get notMarked => _t('notMarked');
+  /// No description provided for @attendance.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance'**
+  String get attendance;
 
-  // Student document capture (PRC-H016).
-  String get documentType => _t('documentType');
-  String documentCategory(String category) => _t('documentCategory_$category');
-  String get documentSaveAndUpload => _t('documentSaveAndUpload');
-  String get documentSaving => _t('documentSaving');
-  String get documentUploadHelp => _t('documentUploadHelp');
-  String get documentSavedSnack => _t('documentSavedSnack');
-  String get documentStudentMissing => _t('documentStudentMissing');
-  String get documentSaveFailed => _t('documentSaveFailed');
+  /// No description provided for @students.
+  ///
+  /// In en, this message translates to:
+  /// **'Students'**
+  String get students;
 
-  String _t(String key) {
-    final Map<String, String>? values = _localizedValues[locale.languageCode];
-    return values?[key] ?? _en[key] ?? key;
-  }
+  /// No description provided for @institutions.
+  ///
+  /// In en, this message translates to:
+  /// **'Institutions'**
+  String get institutions;
 
-  // --- English ---
-  static const Map<String, String> _en = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'Home',
-    'attendance': 'Attendance',
-    'students': 'Students',
-    'institutions': 'Institutions',
-    'notifications': 'Notifications',
-    'reports': 'Reports',
-    'assessments': 'Assessments',
-    'examinations': 'Examinations',
-    'scholarships': 'Scholarships',
-    'healthRecords': 'Health Records',
-    'profile': 'Profile',
-    'settings': 'Settings',
-    'login': 'Login',
-    'logout': 'Logout',
-    'loading': 'Loading…',
-    'retry': 'Retry',
-    'error': 'Something went wrong',
-    'noData': 'No data available',
-    'save': 'Save',
-    'cancel': 'Cancel',
-    'submit': 'Submit',
-    'language': 'Language',
-    'theme': 'Theme',
-    'lightTheme': 'Light',
-    'darkTheme': 'Dark',
-    'systemTheme': 'System',
-    'notificationPreferences': 'Notification Preferences',
-    'offline': 'Offline',
-    'syncing': 'Syncing…',
-    'syncComplete': 'Sync complete',
-    'conflictDetected': 'Conflict detected',
-    'keepLocal': 'Keep local',
-    'keepServer': 'Keep server',
-    'upcoming': 'Upcoming',
-    'results': 'Results',
-    'apply': 'Apply',
-    'status': 'Status',
-    'pending': 'Pending',
-    'approved': 'Approved',
-    'rejected': 'Rejected',
-    'syncPendingCount': '{count} change(s) waiting to sync',
-    'syncFailedCount': '{count} change(s) not sent to the server',
-    'syncConflictCount': '{count} change(s) conflict with the server',
-    'syncFailedHelp':
-        'These changes are saved on this device only. Retry to send them.',
-    'syncConflictHelp':
-        'Someone else changed these records. Choose which version to keep.',
-    'retrySync': 'Retry sync',
-    'reviewConflicts': 'Review conflicts',
-    'syncStatusSynced': 'Synced',
-    'syncStatusSavedOnDevice': 'Saved on device, waiting to sync',
-    'syncStatusFailed': 'Not sent: sync failed',
-    'syncStatusConflict': 'Conflict with server',
-    'notMarked': 'Not marked',
-    'documentType': 'Document type',
-    'documentCategory_birth_certificate': 'Birth certificate',
-    'documentCategory_transfer_certificate': 'Transfer certificate',
-    'documentCategory_passport': 'Passport',
-    'documentCategory_national_id': 'National ID',
-    'documentCategory_medical': 'Medical record',
-    'documentCategory_address_proof': 'Address proof',
-    'documentCategory_previous_marksheet': 'Previous marksheet',
-    'documentCategory_other': 'Other',
-    'documentSaveAndUpload': 'Save and upload',
-    'documentSaving': 'Saving…',
-    'documentUploadHelp':
-        'The scan is saved on this device and uploads to the student record '
-        'when you are online. If an upload fails it is listed under sync '
-        'status with a Retry option.',
-    'documentSavedSnack':
-        'Document saved on this device. It will upload when you are online.',
-    'documentStudentMissing':
-        'This student is not available offline, so the document was not saved.',
-    'documentSaveFailed': 'Could not save the document',
-  };
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
 
-  // --- Hindi ---
-  static const Map<String, String> _hi = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'होम',
-    'attendance': 'उपस्थिति',
-    'students': 'छात्र',
-    'institutions': 'संस्थान',
-    'notifications': 'सूचनाएं',
-    'reports': 'रिपोर्ट',
-    'assessments': 'मूल्यांकन',
-    'examinations': 'परीक्षा',
-    'scholarships': 'छात्रवृत्ति',
-    'healthRecords': 'स्वास्थ्य रिकॉर्ड',
-    'profile': 'प्रोफ़ाइल',
-    'settings': 'सेटिंग्स',
-    'login': 'लॉगिन',
-    'logout': 'लॉगआउट',
-    'loading': 'लोड हो रहा है…',
-    'retry': 'पुनः प्रयास',
-    'error': 'कुछ गलत हो गया',
-    'noData': 'कोई डेटा उपलब्ध नहीं',
-    'save': 'सहेजें',
-    'cancel': 'रद्द करें',
-    'submit': 'जमा करें',
-    'language': 'भाषा',
-    'theme': 'थीम',
-    'lightTheme': 'लाइट',
-    'darkTheme': 'डार्क',
-    'systemTheme': 'सिस्टम',
-    'notificationPreferences': 'सूचना प्राथमिकताएं',
-    'offline': 'ऑफ़लाइन',
-    'syncing': 'सिंक हो रहा है…',
-    'syncComplete': 'सिंक पूर्ण',
-    'conflictDetected': 'विरोध पाया गया',
-    'keepLocal': 'स्थानीय रखें',
-    'keepServer': 'सर्वर रखें',
-    'upcoming': 'आगामी',
-    'results': 'परिणाम',
-    'apply': 'आवेदन करें',
-    'status': 'स्थिति',
-    'pending': 'लंबित',
-    'approved': 'स्वीकृत',
-    'rejected': 'अस्वीकृत',
-  };
+  /// No description provided for @reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reports;
 
-  // --- Tamil ---
-  static const Map<String, String> _ta = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'முகப்பு',
-    'attendance': 'வருகை',
-    'students': 'மாணவர்கள்',
-    'institutions': 'நிறுவனங்கள்',
-    'notifications': 'அறிவிப்புகள்',
-    'reports': 'அறிக்கைகள்',
-    'assessments': 'மதிப்பீடுகள்',
-    'examinations': 'தேர்வுகள்',
-    'scholarships': 'உதவித்தொகை',
-    'healthRecords': 'சுகாதார பதிவுகள்',
-    'profile': 'சுயவிவரம்',
-    'settings': 'அமைப்புகள்',
-    'login': 'உள்நுழைவு',
-    'logout': 'வெளியேறு',
-    'loading': 'ஏற்றுகிறது…',
-    'retry': 'மீண்டும் முயற்சி',
-    'error': 'ஏதோ தவறு நடந்தது',
-    'noData': 'தரவு இல்லை',
-    'save': 'சேமி',
-    'cancel': 'ரத்து',
-    'submit': 'சமர்ப்பி',
-    'language': 'மொழி',
-    'theme': 'தீம்',
-    'lightTheme': 'ஒளி',
-    'darkTheme': 'இருள்',
-    'systemTheme': 'கணினி',
-    'notificationPreferences': 'அறிவிப்பு விருப்பங்கள்',
-    'offline': 'ஆஃப்லைன்',
-    'syncing': 'ஒத்திசைக்கிறது…',
-    'syncComplete': 'ஒத்திசைவு முடிந்தது',
-    'conflictDetected': 'முரண்பாடு கண்டறியப்பட்டது',
-    'keepLocal': 'உள்ளூர் வைத்திரு',
-    'keepServer': 'சர்வர் வைத்திரு',
-    'upcoming': 'வரவிருக்கும்',
-    'results': 'முடிவுகள்',
-    'apply': 'விண்ணப்பி',
-    'status': 'நிலை',
-    'pending': 'நிலுவையில்',
-    'approved': 'ஒப்புதல்',
-    'rejected': 'நிராகரிக்கப்பட்டது',
-  };
+  /// No description provided for @assessments.
+  ///
+  /// In en, this message translates to:
+  /// **'Assessments'**
+  String get assessments;
 
-  // --- Telugu ---
-  static const Map<String, String> _te = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'హోమ్',
-    'attendance': 'హాజరు',
-    'students': 'విద్యార్థులు',
-    'institutions': 'సంస్థలు',
-    'notifications': 'నోటిఫికేషన్లు',
-    'reports': 'నివేదికలు',
-    'assessments': 'అంచనాలు',
-    'examinations': 'పరీక్షలు',
-    'scholarships': 'స్కాలర్‌షిప్‌లు',
-    'healthRecords': 'ఆరోగ్య రికార్డులు',
-    'profile': 'ప్రొఫైల్',
-    'settings': 'సెట్టింగ్‌లు',
-    'login': 'లాగిన్',
-    'logout': 'లాగౌట్',
-    'loading': 'లోడ్ అవుతోంది…',
-    'retry': 'మళ్ళీ ప్రయత్నించు',
-    'error': 'ఏదో తప్పు జరిగింది',
-    'noData': 'డేటా అందుబాటులో లేదు',
-    'save': 'సేవ్',
-    'cancel': 'రద్దు',
-    'submit': 'సమర్పించు',
-    'language': 'భాష',
-    'theme': 'థీమ్',
-    'lightTheme': 'లైట్',
-    'darkTheme': 'డార్క్',
-    'systemTheme': 'సిస్టమ్',
-    'notificationPreferences': 'నోటిఫికేషన్ ప్రాధాన్యతలు',
-    'offline': 'ఆఫ్‌లైన్',
-    'syncing': 'సింక్ అవుతోంది…',
-    'syncComplete': 'సింక్ పూర్తయింది',
-    'conflictDetected': 'వైరుధ్యం గుర్తించబడింది',
-    'keepLocal': 'స్థానికం ఉంచు',
-    'keepServer': 'సర్వర్ ఉంచు',
-    'upcoming': 'రాబోయే',
-    'results': 'ఫలితాలు',
-    'apply': 'దరఖాస్తు',
-    'status': 'స్థితి',
-    'pending': 'పెండింగ్',
-    'approved': 'ఆమోదించబడింది',
-    'rejected': 'తిరస్కరించబడింది',
-  };
+  /// No description provided for @examinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Examinations'**
+  String get examinations;
 
-  // --- Marathi ---
-  static const Map<String, String> _mr = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'मुख्यपृष्ठ',
-    'attendance': 'उपस्थिती',
-    'students': 'विद्यार्थी',
-    'institutions': 'संस्था',
-    'notifications': 'सूचना',
-    'reports': 'अहवाल',
-    'assessments': 'मूल्यमापन',
-    'examinations': 'परीक्षा',
-    'scholarships': 'शिष्यवृत्ती',
-    'healthRecords': 'आरोग्य नोंदी',
-    'profile': 'प्रोफाइल',
-    'settings': 'सेटिंग्ज',
-    'login': 'लॉगिन',
-    'logout': 'लॉगआउट',
-    'loading': 'लोड होत आहे…',
-    'retry': 'पुन्हा प्रयत्न करा',
-    'error': 'काहीतरी चूक झाली',
-    'noData': 'डेटा उपलब्ध नाही',
-    'save': 'जतन करा',
-    'cancel': 'रद्द करा',
-    'submit': 'सबमिट करा',
-    'language': 'भाषा',
-    'theme': 'थीम',
-    'lightTheme': 'लाइट',
-    'darkTheme': 'डार्क',
-    'systemTheme': 'सिस्टम',
-    'notificationPreferences': 'सूचना प्राधान्ये',
-    'offline': 'ऑफलाइन',
-    'syncing': 'सिंक होत आहे…',
-    'syncComplete': 'सिंक पूर्ण',
-    'conflictDetected': 'विरोध आढळला',
-    'keepLocal': 'स्थानिक ठेवा',
-    'keepServer': 'सर्व्हर ठेवा',
-    'upcoming': 'आगामी',
-    'results': 'निकाल',
-    'apply': 'अर्ज करा',
-    'status': 'स्थिती',
-    'pending': 'प्रलंबित',
-    'approved': 'मंजूर',
-    'rejected': 'नाकारले',
-  };
+  /// No description provided for @scholarships.
+  ///
+  /// In en, this message translates to:
+  /// **'Scholarships'**
+  String get scholarships;
 
-  // --- Bengali ---
-  static const Map<String, String> _bn = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'হোম',
-    'attendance': 'উপস্থিতি',
-    'students': 'শিক্ষার্থী',
-    'institutions': 'প্রতিষ্ঠান',
-    'notifications': 'বিজ্ঞপ্তি',
-    'reports': 'প্রতিবেদন',
-    'assessments': 'মূল্যায়ন',
-    'examinations': 'পরীক্ষা',
-    'scholarships': 'বৃত্তি',
-    'healthRecords': 'স্বাস্থ্য রেকর্ড',
-    'profile': 'প্রোফাইল',
-    'settings': 'সেটিংস',
-    'login': 'লগইন',
-    'logout': 'লগআউট',
-    'loading': 'লোড হচ্ছে…',
-    'retry': 'পুনরায় চেষ্টা',
-    'error': 'কিছু ভুল হয়েছে',
-    'noData': 'কোনো তথ্য নেই',
-    'save': 'সংরক্ষণ',
-    'cancel': 'বাতিল',
-    'submit': 'জমা দিন',
-    'language': 'ভাষা',
-    'theme': 'থিম',
-    'lightTheme': 'লাইট',
-    'darkTheme': 'ডার্ক',
-    'systemTheme': 'সিস্টেম',
-    'notificationPreferences': 'বিজ্ঞপ্তি পছন্দ',
-    'offline': 'অফলাইন',
-    'syncing': 'সিঙ্ক হচ্ছে…',
-    'syncComplete': 'সিঙ্ক সম্পন্ন',
-    'conflictDetected': 'দ্বন্দ্ব সনাক্ত',
-    'keepLocal': 'স্থানীয় রাখুন',
-    'keepServer': 'সার্ভার রাখুন',
-    'upcoming': 'আসন্ন',
-    'results': 'ফলাফল',
-    'apply': 'আবেদন',
-    'status': 'অবস্থা',
-    'pending': 'মুলতুবি',
-    'approved': 'অনুমোদিত',
-    'rejected': 'প্রত্যাখ্যাত',
-  };
+  /// No description provided for @healthRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Health Records'**
+  String get healthRecords;
 
-  // --- Gujarati ---
-  static const Map<String, String> _gu = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'હોમ',
-    'attendance': 'હાજરી',
-    'students': 'વિદ્યાર્થીઓ',
-    'institutions': 'સંસ્થાઓ',
-    'notifications': 'સૂચનાઓ',
-    'reports': 'અહેવાલ',
-    'assessments': 'મૂલ્યાંકન',
-    'examinations': 'પરીક્ષા',
-    'scholarships': 'શિષ્યવૃત્તિ',
-    'healthRecords': 'આરોગ્ય રેકોર્ડ',
-    'profile': 'પ્રોફાઇલ',
-    'settings': 'સેટિંગ્સ',
-    'login': 'લૉગિન',
-    'logout': 'લૉગઆઉટ',
-    'loading': 'લોડ થઈ રહ્યું છે…',
-    'retry': 'ફરી પ્રયાસ',
-    'error': 'કંઈક ખોટું થયું',
-    'noData': 'કોઈ ડેટા ઉપલબ્ધ નથી',
-    'save': 'સાચવો',
-    'cancel': 'રદ કરો',
-    'submit': 'સબમિટ',
-    'language': 'ભાષા',
-    'theme': 'થીમ',
-    'lightTheme': 'લાઇટ',
-    'darkTheme': 'ડાર્ક',
-    'systemTheme': 'સિસ્ટમ',
-    'notificationPreferences': 'સૂચના પસંદગીઓ',
-    'offline': 'ઑફલાઇન',
-    'syncing': 'સિંક થઈ રહ્યું છે…',
-    'syncComplete': 'સિંક પૂર્ણ',
-    'conflictDetected': 'વિરોધ મળ્યો',
-    'keepLocal': 'સ્થાનિક રાખો',
-    'keepServer': 'સર્વર રાખો',
-    'upcoming': 'આગામી',
-    'results': 'પરિણામ',
-    'apply': 'અરજી',
-    'status': 'સ્થિતિ',
-    'pending': 'બાકી',
-    'approved': 'મંજૂર',
-    'rejected': 'નકારેલ',
-  };
+  /// No description provided for @profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get profile;
 
-  // --- Kannada ---
-  static const Map<String, String> _kn = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'ಮುಖಪುಟ',
-    'attendance': 'ಹಾಜರಾತಿ',
-    'students': 'ವಿದ್ಯಾರ್ಥಿಗಳು',
-    'institutions': 'ಸಂಸ್ಥೆಗಳು',
-    'notifications': 'ಅಧಿಸೂಚನೆಗಳು',
-    'reports': 'ವರದಿಗಳು',
-    'assessments': 'ಮೌಲ್ಯಮಾಪನ',
-    'examinations': 'ಪರೀಕ್ಷೆಗಳು',
-    'scholarships': 'ವಿದ್ಯಾರ್ಥಿವೇತನ',
-    'healthRecords': 'ಆರೋಗ್ಯ ದಾಖಲೆಗಳು',
-    'profile': 'ಪ್ರೊಫೈಲ್',
-    'settings': 'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',
-    'login': 'ಲಾಗಿನ್',
-    'logout': 'ಲಾಗೌಟ್',
-    'loading': 'ಲೋಡ್ ಆಗುತ್ತಿದೆ…',
-    'retry': 'ಮರುಪ್ರಯತ್ನ',
-    'error': 'ಏನೋ ತಪ್ಪಾಗಿದೆ',
-    'noData': 'ಡೇಟಾ ಲಭ್ಯವಿಲ್ಲ',
-    'save': 'ಉಳಿಸಿ',
-    'cancel': 'ರದ್ದು',
-    'submit': 'ಸಲ್ಲಿಸಿ',
-    'language': 'ಭಾಷೆ',
-    'theme': 'ಥೀಮ್',
-    'lightTheme': 'ಲೈಟ್',
-    'darkTheme': 'ಡಾರ್ಕ್',
-    'systemTheme': 'ಸಿಸ್ಟಮ್',
-    'notificationPreferences': 'ಅಧಿಸೂಚನೆ ಆದ್ಯತೆಗಳು',
-    'offline': 'ಆಫ್‌ಲೈನ್',
-    'syncing': 'ಸಿಂಕ್ ಆಗುತ್ತಿದೆ…',
-    'syncComplete': 'ಸಿಂಕ್ ಪೂರ್ಣ',
-    'conflictDetected': 'ಸಂಘರ್ಷ ಪತ್ತೆಯಾಗಿದೆ',
-    'keepLocal': 'ಸ್ಥಳೀಯ ಇಡಿ',
-    'keepServer': 'ಸರ್ವರ್ ಇಡಿ',
-    'upcoming': 'ಮುಂಬರುವ',
-    'results': 'ಫಲಿತಾಂಶ',
-    'apply': 'ಅರ್ಜಿ',
-    'status': 'ಸ್ಥಿತಿ',
-    'pending': 'ಬಾಕಿ',
-    'approved': 'ಅನುಮೋದಿಸಲಾಗಿದೆ',
-    'rejected': 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
-  };
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
 
-  // --- Arabic ---
-  static const Map<String, String> _ar = <String, String>{
-    'appTitle': 'ProctiraERP',
-    'home': 'الرئيسية',
-    'attendance': 'الحضور',
-    'students': 'الطلاب',
-    'institutions': 'المؤسسات',
-    'notifications': 'الإشعارات',
-    'reports': 'التقارير',
-    'assessments': 'التقييمات',
-    'examinations': 'الامتحانات',
-    'scholarships': 'المنح الدراسية',
-    'healthRecords': 'السجلات الصحية',
-    'profile': 'الملف الشخصي',
-    'settings': 'الإعدادات',
-    'login': 'تسجيل الدخول',
-    'logout': 'تسجيل الخروج',
-    'loading': 'جاري التحميل…',
-    'retry': 'إعادة المحاولة',
-    'error': 'حدث خطأ ما',
-    'noData': 'لا توجد بيانات',
-    'save': 'حفظ',
-    'cancel': 'إلغاء',
-    'submit': 'إرسال',
-    'language': 'اللغة',
-    'theme': 'المظهر',
-    'lightTheme': 'فاتح',
-    'darkTheme': 'داكن',
-    'systemTheme': 'النظام',
-    'notificationPreferences': 'تفضيلات الإشعارات',
-    'offline': 'غير متصل',
-    'syncing': 'جاري المزامنة…',
-    'syncComplete': 'اكتملت المزامنة',
-    'conflictDetected': 'تم اكتشاف تعارض',
-    'keepLocal': 'الاحتفاظ بالمحلي',
-    'keepServer': 'الاحتفاظ بالخادم',
-    'upcoming': 'القادمة',
-    'results': 'النتائج',
-    'apply': 'تقديم',
-    'status': 'الحالة',
-    'pending': 'قيد الانتظار',
-    'approved': 'مقبول',
-    'rejected': 'مرفوض',
-  };
+  /// No description provided for @login.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get login;
+
+  /// No description provided for @logout.
+  ///
+  /// In en, this message translates to:
+  /// **'Logout'**
+  String get logout;
+
+  /// No description provided for @loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get loading;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @error.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong'**
+  String get error;
+
+  /// No description provided for @noData.
+  ///
+  /// In en, this message translates to:
+  /// **'No data available'**
+  String get noData;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @submit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get submit;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get theme;
+
+  /// No description provided for @lightTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get lightTheme;
+
+  /// No description provided for @darkTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get darkTheme;
+
+  /// No description provided for @systemTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get systemTheme;
+
+  /// No description provided for @notificationPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification Preferences'**
+  String get notificationPreferences;
+
+  /// No description provided for @offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get offline;
+
+  /// No description provided for @syncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncing;
+
+  /// No description provided for @syncComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync complete'**
+  String get syncComplete;
+
+  /// No description provided for @conflictDetected.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflict detected'**
+  String get conflictDetected;
+
+  /// No description provided for @keepLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep local'**
+  String get keepLocal;
+
+  /// No description provided for @keepServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep server'**
+  String get keepServer;
+
+  /// No description provided for @upcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get upcoming;
+
+  /// No description provided for @results.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get results;
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
+
+  /// No description provided for @status.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get status;
+
+  /// No description provided for @pending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get pending;
+
+  /// No description provided for @approved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get approved;
+
+  /// No description provided for @rejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get rejected;
+
+  /// Offline sync banner: number of queued changes (PRC-H011).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} change(s) waiting to sync'**
+  String syncPendingCount(int count);
+
+  /// Offline sync banner: number of changes the server rejected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} change(s) not sent to the server'**
+  String syncFailedCount(int count);
+
+  /// Offline sync banner: number of changes in conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} change(s) conflict with the server'**
+  String syncConflictCount(int count);
+
+  /// No description provided for @syncFailedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'These changes are saved on this device only. Retry to send them.'**
+  String get syncFailedHelp;
+
+  /// No description provided for @syncConflictHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed these records. Choose which version to keep.'**
+  String get syncConflictHelp;
+
+  /// No description provided for @retrySync.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry sync'**
+  String get retrySync;
+
+  /// No description provided for @reviewConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Review conflicts'**
+  String get reviewConflicts;
+
+  /// No description provided for @syncStatusSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get syncStatusSynced;
+
+  /// No description provided for @syncStatusSavedOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on device, waiting to sync'**
+  String get syncStatusSavedOnDevice;
+
+  /// No description provided for @syncStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: sync failed'**
+  String get syncStatusFailed;
+
+  /// No description provided for @syncStatusConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflict with server'**
+  String get syncStatusConflict;
+
+  /// No description provided for @notMarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not marked'**
+  String get notMarked;
+
+  /// No description provided for @documentType.
+  ///
+  /// In en, this message translates to:
+  /// **'Document type'**
+  String get documentType;
+
+  /// No description provided for @documentCategoryBirthCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'Birth certificate'**
+  String get documentCategoryBirthCertificate;
+
+  /// No description provided for @documentCategoryTransferCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer certificate'**
+  String get documentCategoryTransferCertificate;
+
+  /// No description provided for @documentCategoryPassport.
+  ///
+  /// In en, this message translates to:
+  /// **'Passport'**
+  String get documentCategoryPassport;
+
+  /// No description provided for @documentCategoryNationalId.
+  ///
+  /// In en, this message translates to:
+  /// **'National ID'**
+  String get documentCategoryNationalId;
+
+  /// No description provided for @documentCategoryMedical.
+  ///
+  /// In en, this message translates to:
+  /// **'Medical record'**
+  String get documentCategoryMedical;
+
+  /// No description provided for @documentCategoryAddressProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Address proof'**
+  String get documentCategoryAddressProof;
+
+  /// No description provided for @documentCategoryPreviousMarksheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous marksheet'**
+  String get documentCategoryPreviousMarksheet;
+
+  /// No description provided for @documentCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get documentCategoryOther;
+
+  /// No description provided for @documentSaveAndUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and upload'**
+  String get documentSaveAndUpload;
+
+  /// No description provided for @documentSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get documentSaving;
+
+  /// No description provided for @documentUploadHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The scan is saved on this device and uploads to the student record when you are online. If an upload fails it is listed under sync status with a Retry option.'**
+  String get documentUploadHelp;
+
+  /// No description provided for @documentSavedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'Document saved on this device. It will upload when you are online.'**
+  String get documentSavedSnack;
+
+  /// No description provided for @documentStudentMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This student is not available offline, so the document was not saved.'**
+  String get documentStudentMissing;
+
+  /// No description provided for @documentSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the document'**
+  String get documentSaveFailed;
+
+  /// No description provided for @confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// No description provided for @conflictLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get conflictLocal;
+
+  /// No description provided for @conflictServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get conflictServer;
+
+  /// No description provided for @filterAllOf.
+  ///
+  /// In en, this message translates to:
+  /// **'All {label}s'**
+  String filterAllOf(String label);
+
+  /// No description provided for @attendanceSelectClassFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a class and enter the academic period first.'**
+  String get attendanceSelectClassFirst;
+
+  /// No description provided for @attendanceMarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked {name} as {status}'**
+  String attendanceMarked(String name, String status);
+
+  /// No description provided for @attendanceCommentFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment for {name}'**
+  String attendanceCommentFor(String name);
+
+  /// No description provided for @attendanceMarkAllPresentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all present?'**
+  String get attendanceMarkAllPresentTitle;
+
+  /// No description provided for @attendanceAllPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'All present'**
+  String get attendanceAllPresent;
+
+  /// No description provided for @unlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get unlock;
+
+  /// No description provided for @signOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get signOut;
+
+  /// No description provided for @signIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signIn;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to sign in. Check network and try again.'**
+  String get loginFailed;
+
+  /// No description provided for @loginBiometricNeedsPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with password once before using biometrics.'**
+  String get loginBiometricNeedsPassword;
+
+  /// No description provided for @unlockWithFingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock with fingerprint'**
+  String get unlockWithFingerprint;
+
+  /// No description provided for @examInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions'**
+  String get examInstructions;
+
+  /// No description provided for @examinationResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Examination results'**
+  String get examinationResultsTitle;
+
+  /// No description provided for @homeGreeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Namaskar 👋'**
+  String get homeGreeting;
+
+  /// No description provided for @homeQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get homeQuickActions;
+
+  /// No description provided for @homeServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Services'**
+  String get homeServices;
+
+  /// No description provided for @institution.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution'**
+  String get institution;
+
+  /// No description provided for @statusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get statusActive;
+
+  /// No description provided for @institutionsNoneCached.
+  ///
+  /// In en, this message translates to:
+  /// **'No institutions cached.'**
+  String get institutionsNoneCached;
+
+  /// No description provided for @pullToFetchLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull down to fetch the latest data.'**
+  String get pullToFetchLatest;
+
+  /// No description provided for @savePreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Preferences'**
+  String get savePreferences;
+
+  /// No description provided for @preferencesSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save preferences on this device.'**
+  String get preferencesSaveFailed;
+
+  /// No description provided for @parentSelectChildFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a linked child first'**
+  String get parentSelectChildFirst;
+
+  /// No description provided for @parentPortal.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent portal'**
+  String get parentPortal;
+
+  /// No description provided for @parentSchoolConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Your school connection'**
+  String get parentSchoolConnection;
+
+  /// No description provided for @parentChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Child'**
+  String get parentChild;
+
+  /// No description provided for @parentNoChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'No children linked yet'**
+  String get parentNoChildren;
+
+  /// No description provided for @deviceDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Device default'**
+  String get deviceDefault;
+
+  /// No description provided for @report.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get report;
+
+  /// No description provided for @reportSavedOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Report saved to this device.'**
+  String get reportSavedOnDevice;
+
+  /// No description provided for @refreshStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Status'**
+  String get refreshStatus;
+
+  /// No description provided for @reportToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get reportToday;
+
+  /// No description provided for @reportByGrade.
+  ///
+  /// In en, this message translates to:
+  /// **'By grade'**
+  String get reportByGrade;
+
+  /// No description provided for @scholarshipChooseStudent.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a student before submitting.'**
+  String get scholarshipChooseStudent;
+
+  /// No description provided for @scholarshipAgreeTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Please agree to the terms and conditions'**
+  String get scholarshipAgreeTerms;
+
+  /// No description provided for @applyForScholarship.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply for Scholarship'**
+  String get applyForScholarship;
+
+  /// No description provided for @scholarshipSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Application submitted successfully!'**
+  String get scholarshipSubmitted;
+
+  /// No description provided for @uploadDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Documents'**
+  String get uploadDocuments;
+
+  /// No description provided for @scholarshipApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Scholarship application'**
+  String get scholarshipApplication;
+
+  /// No description provided for @scholarshipStatusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scholarship status'**
+  String get scholarshipStatusTitle;
+
+  /// No description provided for @scanDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan document'**
+  String get scanDocument;
+
+  /// No description provided for @enrollmentHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Enrollment history'**
+  String get enrollmentHistory;
+
+  /// No description provided for @studentProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Student profile'**
+  String get studentProfile;
+
+  /// No description provided for @viewEnrollmentHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'View enrollment history'**
+  String get viewEnrollmentHistory;
+
+  /// No description provided for @captureDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture document'**
+  String get captureDocument;
+
+  /// No description provided for @tenantUnsyncedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsynced work on this device'**
+  String get tenantUnsyncedTitle;
+
+  /// No description provided for @tenantStayAndKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay and keep it'**
+  String get tenantStayAndKeep;
+
+  /// No description provided for @tenantDiscardAndSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard and switch'**
+  String get tenantDiscardAndSwitch;
+
+  /// No description provided for @attendanceSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance summary'**
+  String get attendanceSummaryTitle;
+
+  /// No description provided for @attendanceSummaryNoRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No attendance was recorded in this period.'**
+  String get attendanceSummaryNoRecords;
 }
 
 class _AppLocalizationsDelegate
@@ -564,17 +856,54 @@ class _AppLocalizationsDelegate
   const _AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) {
-    return AppLocalizations.supportedLocales.any(
-      (Locale l) => l.languageCode == locale.languageCode,
-    );
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
   }
 
   @override
-  Future<AppLocalizations> load(Locale locale) {
-    return SynchronousFuture<AppLocalizations>(AppLocalizations(locale));
-  }
+  bool isSupported(Locale locale) => <String>[
+    'ar',
+    'bn',
+    'en',
+    'gu',
+    'hi',
+    'kn',
+    'mr',
+    'ta',
+    'te',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'ar':
+      return AppLocalizationsAr();
+    case 'bn':
+      return AppLocalizationsBn();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'gu':
+      return AppLocalizationsGu();
+    case 'hi':
+      return AppLocalizationsHi();
+    case 'kn':
+      return AppLocalizationsKn();
+    case 'mr':
+      return AppLocalizationsMr();
+    case 'ta':
+      return AppLocalizationsTa();
+    case 'te':
+      return AppLocalizationsTe();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

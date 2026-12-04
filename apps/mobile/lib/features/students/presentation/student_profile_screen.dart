@@ -8,6 +8,7 @@ import '../../../core/storage/database.dart';
 import '../../../core/sync/sync_engine.dart';
 import '../../../core/tenant/tenant_provider.dart';
 import '../data/student_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Static profile view backed by `students_cache`.
 class StudentProfileScreen extends StatefulWidget {
@@ -46,7 +47,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Student profile')),
+      appBar: AppBar(title: Text(context.l10n.studentProfile)),
       body: SafeArea(
         child: FutureBuilder<CachedStudent?>(
           future: _future,
@@ -110,7 +111,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   onPressed: () =>
                       context.push('/students/${student.id}/enrollments'),
                   icon: const Icon(Icons.history),
-                  label: const Text('View enrollment history'),
+                  label: Text(context.l10n.viewEnrollmentHistory),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -120,7 +121,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     _refresh();
                   },
                   icon: const Icon(Icons.camera_alt_outlined),
-                  label: const Text('Capture document'),
+                  label: Text(context.l10n.captureDocument),
                 ),
               ],
             );

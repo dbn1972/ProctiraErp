@@ -15,6 +15,25 @@ export interface AreaNode {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Every user-facing AreaPicker string (PRC-L195). Pass a partial `labels`
+ * prop to translate; unset keys fall back to the English defaults.
+ */
+export interface AreaPickerLabels {
+  placeholder: string;
+  selectedCount: (count: number) => string;
+  expand: (name: string) => string;
+  collapse: (name: string) => string;
+  select: (name: string) => string;
+  deselect: (name: string) => string;
+  loadFailed: (name: string) => string;
+  retryAria: (name: string) => string;
+  retry: string;
+  search: string;
+  searchPlaceholder: string;
+  loading: string;
+}
+
 export interface AreaPickerProps {
   /** Flat or nested area data */
   areas: AreaNode[];
@@ -26,8 +45,10 @@ export interface AreaPickerProps {
   multiple?: boolean;
   /** Maximum depth to display */
   maxDepth?: number;
-  /** Placeholder text when nothing is selected */
+  /** Placeholder text when nothing is selected (overrides `labels.placeholder`) */
   placeholder?: string;
+  /** Translated UI strings; unset keys use the English defaults (PRC-L195). */
+  labels?: Partial<AreaPickerLabels>;
   /** Whether the picker is disabled */
   disabled?: boolean;
   /** Loading state */

@@ -91,6 +91,32 @@ describe('ApplicationDocumentsPanel reject (PRC-L270)', () => {
     ]);
   });
 
+  it('Preview opens the file inline; Download keeps the attachment link (PRC-L270)', async () => {
+    const url = '/api/v1/scholarships/document-downloads?token=t0k3n';
+    scholarshipBrowserFetch.mockImplementation(async (path: string) =>
+      path.endsWith('/documents') ? { data: [ROW] } : { url },
+    );
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      render(<ApplicationDocumentsPanel applicationId="app-1" />);
+      const row = await screen.findByTestId('scholarship-document-doc-1');
+      await act(async () => {
+        fireEvent.click(within(row).getByRole('button', { name: 'Preview' }));
+      });
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+      expect(String(open.mock.calls[0]![0])).toMatch(
+        /document-downloads\?token=t0k3n&disposition=inline$/,
+      );
+      await act(async () => {
+        fireEvent.click(within(row).getByRole('button', { name: 'Download' }));
+      });
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+      expect(String(open.mock.calls[1]![0])).toMatch(/document-downloads\?token=t0k3n$/);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('clears the reason when the dialog is reopened', async () => {
     const dialog = await openReject();
     fireEvent.change(within(dialog).getByLabelText(/Rejection reason/), {

@@ -27,6 +27,7 @@
  */
 
 import { withCsrfHeader } from '@/lib/auth/csrf';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 // ─── Endpoints ──────────────────────────────────────────────────────────────
 
@@ -351,7 +352,7 @@ const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
  */
 export function buildMockSetupPayload(): MfaSetupSuccess {
   const secret = randomBase32(32);
-  const issuer = 'ProctiraERP';
+  const issuer = DEFAULT_BRAND.name;
   const account = 'user@proctira';
   const otpauthUri = `otpauth://totp/${encodeURIComponent(
     `${issuer}:${account}`,

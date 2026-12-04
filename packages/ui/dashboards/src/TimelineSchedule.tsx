@@ -24,6 +24,7 @@
 import { Skeleton } from '@proctira/ui-components';
 import type { ReactNode } from 'react';
 
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import { cn } from './lib/utils';
 
@@ -79,29 +80,24 @@ export interface TimelineScheduleProps {
 
 function statusToTone(status: TimelineItemStatus | undefined): {
   dot: string;
-  label: string;
 } {
   switch (status) {
     case 'completed':
       return {
         dot: 'bg-[hsl(var(--success))]',
-        label: 'completed',
       };
     case 'active':
       return {
         dot: 'bg-[hsl(var(--primary))]',
-        label: 'in progress',
       };
     case 'cancelled':
       return {
         dot: 'bg-[hsl(var(--destructive))]',
-        label: 'cancelled',
       };
     case 'upcoming':
     default:
       return {
         dot: 'bg-[hsl(var(--muted-foreground))]',
-        label: 'upcoming',
       };
   }
 }
@@ -114,16 +110,15 @@ export function TimelineSchedule({
   loading = false,
   loadingRowCount = 4,
   error,
-  emptyMessage = 'No scheduled events',
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
 }: TimelineScheduleProps) {
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage:
-      loadedMessage ??
-      `${title ?? 'Schedule'} loaded: ${items.length} ${items.length === 1 ? 'event' : 'events'}`,
+    loadedMessage: loadedMessage ?? t.scheduleLoaded(title ?? t.scheduleTitle, items.length),
     error,
   });
 
@@ -138,7 +133,7 @@ export function TimelineSchedule({
         {title ? (
           <h2 className="text-lg font-semibold text-[hsl(var(--foreground))]">{title}</h2>
         ) : null}
-        <p className="text-sm text-[hsl(var(--destructive))]">Unable to load schedule.</p>
+        <p className="text-sm text-[hsl(var(--destructive))]">{t.scheduleError}</p>
       </div>
     );
   }
@@ -183,10 +178,10 @@ export function TimelineSchedule({
           className="py-8 text-center text-sm text-[hsl(var(--muted-foreground))]"
           data-testid="timeline-schedule-empty"
         >
-          {emptyMessage}
+          {emptyMessage ?? t.scheduleEmpty}
         </p>
       ) : (
-        <ol className="space-y-4" aria-label={title ?? 'Schedule'}>
+        <ol className="space-y-4" aria-label={title ?? t.scheduleTitle}>
           {Array.from(groups.entries()).map(([date, dateItems]) => (
             <li key={date} className="space-y-2">
               {date !== '__no_date__' ? (
@@ -219,9 +214,9 @@ export function TimelineSchedule({
                         <span
                           data-testid="timeline-now-marker"
                           className="absolute -start-[34px] top-1 text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--primary))]"
-                          aria-label="Current time"
+                          aria-label={t.scheduleNowAria}
                         >
-                          Now
+                          {t.scheduleNow}
                         </span>
                       ) : null}
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-4">
@@ -242,8 +237,10 @@ export function TimelineSchedule({
                             className="text-xs text-[hsl(var(--muted-foreground))]"
                             data-testid="timeline-item-status"
                           >
-                            <span className="sr-only">Status: </span>
-                            <span className="capitalize">{tone.label}</span>
+                            <span className="sr-only">{t.scheduleStatusPrefix}</span>
+                            <span className="capitalize">
+                              {t.scheduleStatus(item.status ?? 'upcoming')}
+                            </span>
                           </p>
                         </div>
                       </div>

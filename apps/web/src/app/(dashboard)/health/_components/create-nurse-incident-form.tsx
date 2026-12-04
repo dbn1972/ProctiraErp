@@ -37,6 +37,9 @@ export function CreateNurseIncidentForm({
   ) as EntityLabelOption[];
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'studentId' | 'institutionId' | 'incidentAt' | 'category', string>>
+  >({});
   const [pending, startTransition] = useTransition();
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -49,24 +52,24 @@ export function CreateNurseIncidentForm({
     const severity = String(fd.get('severity') ?? 'low').trim();
     const notes = String(fd.get('notes') ?? '').trim();
 
+    // PRC-L240: each validation failure is reported on its own field.
+    const nextErrors: typeof fieldErrors = {};
     if (!UUID_RE.test(studentId)) {
-      setError(
+      nextErrors.studentId =
         studentOptions.length === 0
           ? 'Student directory is empty — add students before logging a visit.'
-          : 'Select a student.',
-      );
-      return;
+          : 'Select a student.';
     }
     const institutionError = nurseIncidentInstitutionError(
       institutionId,
       institutionOptions.length,
     );
-    if (institutionError) {
-      setError(institutionError);
-      return;
-    }
-    if (!incidentAt || !category) {
-      setError('Incident time and category are required.');
+    if (institutionError) nextErrors.institutionId = institutionError;
+    if (!incidentAt) nextErrors.incidentAt = 'Incident time is required.';
+    if (!category) nextErrors.category = 'Category is required.';
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError(null);
       return;
     }
 
@@ -96,9 +99,9 @@ export function CreateNurseIncidentForm({
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={onSubmit} data-testid="create-incident-form">
-          <HealthStudentSelect options={studentOptions} />
-          <HealthSchoolSelect options={institutionOptions} />
-          <FormField label="Incident time" htmlFor="incidentAt">
+          <HealthStudentSelect options={studentOptions} error={fieldErrors.studentId} />
+          <HealthSchoolSelect options={institutionOptions} error={fieldErrors.institutionId} />
+          <FormField label="Incident time" htmlFor="incidentAt" error={fieldErrors.incidentAt}>
             <Input
               id="incidentAt"
               name="incidentAt"
@@ -107,7 +110,7 @@ export function CreateNurseIncidentForm({
               className="min-h-11"
             />
           </FormField>
-          <FormField label="Category" htmlFor="category">
+          <FormField label="Category" htmlFor="category" error={fieldErrors.category}>
             <Input
               id="category"
               name="category"

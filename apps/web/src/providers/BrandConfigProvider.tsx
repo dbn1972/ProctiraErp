@@ -52,6 +52,7 @@ import {
   extractPublishedTokens,
   tenantTokensToBrandFields,
 } from '@/lib/branding/tenant-token-fields';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -129,17 +130,8 @@ export type BrandFetcher = () => Promise<Brand>;
  * Canonical ProctiraERP default. Used when the `/api/v1/tenant/branding`
  * endpoint is unreachable or returns a malformed payload (Requirement 43.4).
  */
-export const DEFAULT_BRAND: Brand = {
-  name: 'ProctiraERP',
-  shortName: 'proctira',
-  slug: 'proctira',
-  logo: { url: '/logo.svg', alt: 'ProctiraERP' },
-  favicon: '/favicon.ico',
-  primary_color: 'hsl(222, 47%, 31%)',
-  accent_color: 'hsl(174, 62%, 40%)',
-  login_background: 'linear-gradient(135deg, hsl(222, 47%, 22%), hsl(222, 47%, 40%))',
-  document_title_template: '{page} | {brand}',
-};
+// PRC-L300: the default brand is defined once, in a plain (non-client) module.
+export { DEFAULT_BRAND };
 
 /** TTL for the module-level brand cache, in milliseconds. (5 minutes.) */
 export const BRAND_CACHE_TTL_MS = 5 * 60 * 1000;

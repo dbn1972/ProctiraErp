@@ -14,7 +14,33 @@ import {
 } from '@tanstack/react-table';
 import React, { useState, useMemo, useCallback, useId } from 'react';
 
-import type { DataGridProps } from './types';
+import type { DataGridLabels, DataGridProps } from './types';
+
+/** English defaults for every DataGrid string (PRC-L195). */
+export const DEFAULT_DATA_GRID_LABELS: DataGridLabels = {
+  toolbar: 'Data grid controls',
+  filterPlaceholder: (header) => `Filter ${header}...`,
+  filterAria: (header) => `Filter by ${header}`,
+  exportAria: 'Export data to Excel',
+  exportButton: 'Export to Excel',
+  scrollableSuffix: '(scrollable)',
+  sortBy: (header) => `Sort by ${header}`,
+  sortedAscending: (header) => `${header}, sorted ascending. Click to sort descending.`,
+  sortedDescending: (header) => `${header}, sorted descending. Click to clear sort.`,
+  loading: 'Loading data...',
+  error: 'Could not load data.',
+  retry: 'Retry',
+  empty: 'No data available',
+  pagination: 'Table pagination',
+  pageOf: (page, pageCount) => `Page ${page} of ${pageCount}`,
+  totalRows: (count) => ` (${count} total rows)`,
+  firstPage: 'Go to first page',
+  previousPage: 'Go to previous page',
+  nextPage: 'Go to next page',
+  lastPage: 'Go to last page',
+  rowsPerPage: 'Rows per page:',
+  rowsPerPageAria: 'Select number of rows per page',
+};
 
 /**
  * DataGrid component with sorting, filtering, pagination, and Excel export.
@@ -48,11 +74,13 @@ export function DataGrid<TData>({
   totalRows,
   loading = false,
   error,
-  errorMessage = 'Could not load data.',
+  errorMessage,
   onRetry,
   ariaLabel,
+  labels: labelOverrides,
   className = '',
 }: DataGridProps<TData>) {
+  const t = useMemo(() => ({ ...DEFAULT_DATA_GRID_LABELS, ...labelOverrides }), [labelOverrides]);
   // Unique per instance so two grids on a page never share ids (label/for).
   const idPrefix = useId();
   const pageSizeSelectId = `${idPrefix}-page-size`;
@@ -159,18 +187,16 @@ export function DataGrid<TData>({
   }, [data, exportOptions, onExport, table, totalRows]);
 
   const getSortAriaLabel = (columnId: string, isSorted: false | 'asc' | 'desc') => {
-    if (!isSorted) return `Sort by ${columnId}`;
+    if (!isSorted) return t.sortBy(columnId);
     // Keep the column name so the control is identifiable once sorted.
-    return isSorted === 'asc'
-      ? `${columnId}, sorted ascending. Click to sort descending.`
-      : `${columnId}, sorted descending. Click to clear sort.`;
+    return isSorted === 'asc' ? t.sortedAscending(columnId) : t.sortedDescending(columnId);
   };
 
   return (
     <div className={`proctira-data-grid ${className}`} role="region" aria-label={ariaLabel}>
       {/* Toolbar */}
       {(enableExport || enableFiltering) && (
-        <div className="proctira-data-grid__toolbar" role="toolbar" aria-label="Data grid controls">
+        <div className="proctira-data-grid__toolbar" role="toolbar" aria-label={t.toolbar}>
           {enableFiltering && (
             <div className="proctira-data-grid__filters">
               {table
@@ -189,9 +215,9 @@ export function DataGrid<TData>({
                       type="text"
                       value={(column.getFilterValue() as string) ?? ''}
                       onChange={(e) => column.setFilterValue(e.target.value || undefined)}
-                      placeholder={`Filter ${String(column.columnDef.header)}...`}
+                      placeholder={t.filterPlaceholder(String(column.columnDef.header))}
                       className="proctira-data-grid__filter-input"
-                      aria-label={`Filter by ${String(column.columnDef.header)}`}
+                      aria-label={t.filterAria(String(column.columnDef.header))}
                     />
                   </div>
                 ))}
@@ -202,9 +228,9 @@ export function DataGrid<TData>({
               type="button"
               onClick={handleExport}
               className="proctira-data-grid__export-btn"
-              aria-label="Export data to Excel"
+              aria-label={t.exportAria}
             >
-              Export to Excel
+              {t.exportButton}
             </button>
           )}
         </div>
@@ -215,7 +241,7 @@ export function DataGrid<TData>({
       <div
         className="proctira-data-grid__table-container"
         role="group"
-        aria-label={`${ariaLabel} (scrollable)`}
+        aria-label={`${ariaLabel} ${t.scrollableSuffix}`}
         tabIndex={0}
       >
         <table
@@ -275,14 +301,14 @@ export function DataGrid<TData>({
                   className="proctira-data-grid__loading"
                   aria-live="polite"
                 >
-                  Loading data...
+                  {t.loading}
                 </td>
               </tr>
             ) : error ? (
               <tr>
                 <td colSpan={columns.length} className="proctira-data-grid__error">
                   <div role="alert" data-testid="data-grid-error">
-                    <span>{errorMessage}</span>
+                    <span>{errorMessage ?? t.error}</span>
                     {onRetry && (
                       <>
                         {' '}
@@ -291,7 +317,7 @@ export function DataGrid<TData>({
                           onClick={onRetry}
                           className="proctira-data-grid__retry-btn"
                         >
-                          Retry
+                          {t.retry}
                         </button>
                       </>
                     )}
@@ -305,7 +331,7 @@ export function DataGrid<TData>({
                   className="proctira-data-grid__empty"
                   aria-live="polite"
                 >
-                  No data available
+                  {t.empty}
                 </td>
               </tr>
             ) : (
@@ -325,21 +351,17 @@ export function DataGrid<TData>({
 
       {/* Pagination */}
       {enablePagination && (
-        <nav
-          className="proctira-data-grid__pagination"
-          aria-label="Table pagination"
-          role="navigation"
-        >
+        <nav className="proctira-data-grid__pagination" aria-label={t.pagination} role="navigation">
           <div className="proctira-data-grid__pagination-info" aria-live="polite">
-            Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
-            {totalRows !== undefined && ` (${totalRows} total rows)`}
+            {t.pageOf(table.getState().pagination.pageIndex + 1, table.getPageCount())}
+            {totalRows !== undefined && t.totalRows(totalRows)}
           </div>
           <div className="proctira-data-grid__pagination-controls">
             <button
               type="button"
               onClick={() => table.setPageIndex(0)}
               disabled={!table.getCanPreviousPage()}
-              aria-label="Go to first page"
+              aria-label={t.firstPage}
               className="proctira-data-grid__page-btn"
             >
               ⟨⟨
@@ -348,7 +370,7 @@ export function DataGrid<TData>({
               type="button"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
-              aria-label="Go to previous page"
+              aria-label={t.previousPage}
               className="proctira-data-grid__page-btn"
             >
               ⟨
@@ -357,7 +379,7 @@ export function DataGrid<TData>({
               type="button"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
-              aria-label="Go to next page"
+              aria-label={t.nextPage}
               className="proctira-data-grid__page-btn"
             >
               ⟩
@@ -366,19 +388,19 @@ export function DataGrid<TData>({
               type="button"
               onClick={() => table.setPageIndex(table.getPageCount() - 1)}
               disabled={!table.getCanNextPage()}
-              aria-label="Go to last page"
+              aria-label={t.lastPage}
               className="proctira-data-grid__page-btn"
             >
               ⟩⟩
             </button>
           </div>
           <div className="proctira-data-grid__page-size">
-            <label htmlFor={pageSizeSelectId}>Rows per page:</label>
+            <label htmlFor={pageSizeSelectId}>{t.rowsPerPage}</label>
             <select
               id={pageSizeSelectId}
               value={pagination.pageSize}
               onChange={(e) => table.setPageSize(Number(e.target.value))}
-              aria-label="Select number of rows per page"
+              aria-label={t.rowsPerPageAria}
               className="proctira-data-grid__page-size-select"
             >
               {pageSizeOptions.map((size) => (

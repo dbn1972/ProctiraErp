@@ -42,3 +42,10 @@ export {
   type ActionItemPriority,
 } from './ActionItemList';
 export { WelcomeBanner, type WelcomeBannerProps, greetingForHour } from './WelcomeBanner';
+export {
+  DashboardLabelsProvider,
+  DEFAULT_DASHBOARD_LABELS,
+  useDashboardLabels,
+  type DashboardLabels,
+  type DashboardLabelsProviderProps,
+} from './lib/labels';

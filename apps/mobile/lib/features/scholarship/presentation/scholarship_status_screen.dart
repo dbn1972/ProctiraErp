@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/errors/offline_data_banner.dart';
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/student/student_route.dart';
 import '../../students/presentation/student_picker.dart';
 import '../bloc/scholarship_bloc.dart';
 import '../data/scholarship_repository.dart';
 import 'scholarship_date_format.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen to track scholarship application status.
 class ScholarshipStatusScreen extends StatelessWidget {
@@ -48,7 +48,7 @@ class _StatusView extends StatelessWidget {
       appBar: AppBar(
         title: Semantics(
           header: true,
-          child: Text('${l10n.scholarships} ${l10n.status}'),
+          child: Text(l10n.scholarshipStatusTitle),
         ),
       ),
       body: BlocBuilder<ScholarshipBloc, ScholarshipState>(
