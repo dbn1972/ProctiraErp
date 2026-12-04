@@ -1574,6 +1574,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         serviceOptions: {
           // PRC-H084: status + outbox row in one txn; hooks delivered/retried from the outbox.
           feeOutbox: createScholarshipFeeOutbox(),
+          // PRC-M349: application windows open and close on the school's (tenant) calendar day.
+          timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
           onDisbursementPaid: async (input) => {
             // W2-FIN-08: prefer reconciled amountCents from scholarship domain.
             const amountCents = input.amountCents ?? majorUnitsToCents(input.amount);

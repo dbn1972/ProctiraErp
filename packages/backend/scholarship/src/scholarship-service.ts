@@ -210,6 +210,25 @@ export interface ScholarshipServiceOptions {
   feeOutbox?: ScholarshipFeeOutbox;
   /** Attempts before an outbox row is dead-lettered (`failed`). Default 8. */
   feeOutboxMaxAttempts?: number;
+  /**
+   * PRC-M349 (topic 12): the tenant's IANA timezone, so "today" for application windows and
+   * approval-scheduled disbursements is the school's calendar day. Default 'UTC' (unchanged).
+   */
+  timeZone?: string | ((tenantId: string) => string | Promise<string>);
+  /** Injectable clock (tests). */
+  now?: () => Date;
+}
+
+/** Calendar date (YYYY-MM-DD) of `instant` in an IANA timezone. */
+export function scholarshipCalendarDate(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 export interface FeeOutboxDrainResult {
@@ -241,6 +260,18 @@ export class ScholarshipService {
     this.onDisbursementReversed = options?.onDisbursementReversed;
     this.feeOutbox = options?.feeOutbox;
     this.feeOutboxMaxAttempts = Math.max(1, options?.feeOutboxMaxAttempts ?? 8);
+    this.timeZone = options?.timeZone ?? 'UTC';
+    this.now = options?.now ?? (() => new Date());
+  }
+
+  private readonly timeZone: NonNullable<ScholarshipServiceOptions['timeZone']>;
+  private readonly now: () => Date;
+
+  /** PRC-M349: the tenant's calendar date today. */
+  private async tenantToday(tenantId: string): Promise<string> {
+    const zone =
+      typeof this.timeZone === 'function' ? await this.timeZone(tenantId) : this.timeZone;
+    return scholarshipCalendarDate(this.now(), zone);
   }
 
   // ─── Program Operations ──────────────────────────────────────────────────
@@ -454,7 +485,7 @@ export class ScholarshipService {
     }
 
     // Check application period
-    const today = new Date().toISOString().split('T')[0]!;
+    const today = await this.tenantToday(tenantId);
     if (today < program.applicationStartDate || today > program.applicationEndDate) {
       throw new BusinessRuleError('Application period is not currently active');
     }
@@ -558,7 +589,7 @@ export class ScholarshipService {
     if (program.status !== 'open') {
       throw new BusinessRuleError('Scholarship program is not currently accepting applications');
     }
-    const today = new Date().toISOString().split('T')[0]!;
+    const today = await this.tenantToday(tenantId);
     if (today < program.applicationStartDate || today > program.applicationEndDate) {
       throw new BusinessRuleError('Application period is not currently active');
     }
@@ -695,7 +726,7 @@ export class ScholarshipService {
       firstDisbursement: decision.scheduleFirstDisbursement
         ? {
             id: uuidv4(),
-            scheduledDate: new Date().toISOString().slice(0, 10),
+            scheduledDate: await this.tenantToday(tenantId),
             notes: 'Scheduled on approval',
           }
         : null,
