@@ -242,8 +242,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/sections`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const query = request.query as {
         institutionId?: string;
@@ -261,11 +261,11 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/entries`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006: staff read all; portal readers are bound to their own students and see only
     // published grades. Non-staff, non-portal callers are denied.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     const paging = resolveOptInPagination(request.query as Record<string, unknown>);
     if (paging.paged === 'invalid') {
       return reply.status(400).send({
@@ -303,10 +303,10 @@ export async function registerGradebookRoutes(
   /** Parent-portal read: only PUBLISHED grades (G-907). */
   fastify.get(`${prefix}/published`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006: portal readers bound to their linked students; staff read all.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     try {
       const query = request.query as { sectionId?: string; studentId?: string };
       if (scope.kind === 'self') {
@@ -326,8 +326,8 @@ export async function registerGradebookRoutes(
 
   fastify.put(`${prefix}/entries`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'grade.entry')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'grade.entry')) return reply;
     const validated = validate(UpsertGradeEntrySchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -348,7 +348,7 @@ export async function registerGradebookRoutes(
   /** G-303 — submit / approve / reject / lock / reopen */
   fastify.post(`${prefix}/entries/:id/transition`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     const { id } = request.params as { id: string };
     const validated = validate(TransitionGradeEntrySchema, request.body);
     if (!validated.success) {
@@ -369,7 +369,7 @@ export async function registerGradebookRoutes(
     }
     // Teachers may submit; moderation/lock/reopen require registrar-class.
     const needed: GradebookAction = action === 'submit' ? 'grade.entry' : 'grade.moderate';
-    if (!requireAction(request, reply, needed)) return;
+    if (!requireAction(request, reply, needed)) return reply;
     try {
       const row = await service.transitionGradeEntry(
         tenantId,
@@ -386,7 +386,7 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/entries/bulk-transition`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     const validated = validate(BulkTransitionGradeEntriesSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -405,7 +405,7 @@ export async function registerGradebookRoutes(
       });
     }
     const needed: GradebookAction = action === 'submit' ? 'grade.entry' : 'grade.moderate';
-    if (!requireAction(request, reply, needed)) return;
+    if (!requireAction(request, reply, needed)) return reply;
     try {
       const rows = await service.bulkTransitionGradeEntries(
         tenantId,
@@ -421,8 +421,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/comments-bank`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const query = request.query as {
         subjectId?: string;
@@ -438,8 +438,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/comments-bank`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'grade.entry')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'grade.entry')) return reply;
     const validated = validate(UpsertCommentsBankSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -459,8 +459,8 @@ export async function registerGradebookRoutes(
 
   fastify.put(`${prefix}/comments-bank/:id`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'grade.entry')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'grade.entry')) return reply;
     const { id } = request.params as { id: string };
     const validated = validate(UpsertCommentsBankSchema, request.body);
     if (!validated.success) {
@@ -481,8 +481,8 @@ export async function registerGradebookRoutes(
 
   fastify.delete(`${prefix}/comments-bank/:id`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'grade.moderate')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'grade.moderate')) return reply;
     try {
       const { id } = request.params as { id: string };
       await service.deleteCommentsBank(tenantId, id);
@@ -494,8 +494,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/rank/compute`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'gpa.compute')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'gpa.compute')) return reply;
     const validated = validate(ComputeClassRankSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -515,8 +515,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/rank`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: class rank is a staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: class rank is a staff surface
     try {
       const query = request.query as { sectionId?: string };
       if (!query.sectionId) {
@@ -535,8 +535,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/audits`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: audit trail is staff-only
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: audit trail is staff-only
     try {
       const query = request.query as { gradeEntryId?: string };
       const rows = await service.listGradeChangeAudits(tenantId, query.gradeEntryId);
@@ -548,8 +548,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/credit-rules`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const query = request.query as { boardId?: string };
       const rows = await service.listCreditRules(tenantId, query.boardId);
@@ -561,8 +561,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/credit-rules`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'credit_rule.write')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'credit_rule.write')) return reply;
     const validated = validate(CreateCreditRuleSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -582,8 +582,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/grading-scales`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const query = request.query as { boardId?: string };
       const rows = await service.listGradingScales(tenantId, query.boardId);
@@ -595,8 +595,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/gpa/compute`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'gpa.compute')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'gpa.compute')) return reply;
     const validated = validate(ComputeGpaSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -619,10 +619,10 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/gpa`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006: portal readers may only read a linked student's GPA; staff read any.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     try {
       const query = request.query as { studentId?: string };
       if (!query.studentId) {
@@ -644,8 +644,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/report-cards`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'report_card.create')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'report_card.create')) return reply;
     const validated = validate(CreateReportCardJobSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -665,8 +665,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/report-cards`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: report-card jobs are staff-only
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: report-card jobs are staff-only
     // PRC-M129: opt-in paging (topic 11); unpaged keeps the frozen { data } shape.
     const paging = resolveOptInPagination(request.query as Record<string, unknown>);
     if (paging.paged === 'invalid') {
@@ -688,8 +688,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/report-cards/:id`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const { id } = request.params as { id: string };
       const job = await service.getReportCardJob(tenantId, id);
@@ -709,8 +709,8 @@ export async function registerGradebookRoutes(
   /** PRC-M265: download the persisted report-card artifact (staff only, tenant-scoped). */
   fastify.get(`${prefix}/report-cards/:id/download`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return;
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply;
     try {
       const { id } = request.params as { id: string };
       const file = await service.downloadReportCard(tenantId, id);
@@ -727,10 +727,10 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/transcripts`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006: portal readers scoped to linked students; staff read all.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     // PRC-M129: opt-in paging (topic 11); unpaged keeps the frozen { data } shape.
     const paging = resolveOptInPagination(request.query as Record<string, unknown>);
     if (paging.paged === 'invalid') {
@@ -760,10 +760,10 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/transcripts/:id`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006: portal readers may only read their linked students' transcripts.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     try {
       const { id } = request.params as { id: string };
       const row = await service.getTranscript(tenantId, id);
@@ -790,11 +790,11 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/transcripts/:id/download`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C006/C007: transcript download requires a real read scope. Portal readers may only
     // download their linked students' transcripts; the download is never anonymous.
     const scope = await resolveReadScope(request, reply, tenantId, studentBinding);
-    if (scope.kind === 'denied') return;
+    if (scope.kind === 'denied') return reply;
     try {
       const { id } = request.params as { id: string };
       if (scope.kind === 'self') {
@@ -825,8 +825,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/transcripts/issue`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'transcript.issue')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'transcript.issue')) return reply;
     const validated = validate(IssueTranscriptSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -850,8 +850,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/boards`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const rows = await service.listBoards(tenantId);
       return reply.send({ data: rows });
@@ -862,8 +862,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/board-exports`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: board export jobs are staff-only
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: board export jobs are staff-only
     try {
       const rows = await service.listBoardExportJobs(tenantId);
       return reply.send({ data: rows });
@@ -874,8 +874,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/board-exports`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'board_export.create')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'board_export.create')) return reply;
     const validated = validate(CreateBoardExportJobSchema, request.body);
     if (!validated.success) {
       return reply.status(400).send({
@@ -899,8 +899,8 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/board-exports/:id`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireStaffRead(request, reply)) return; // PRC-C006: staff surface
+    if (!tenantId) return reply;
+    if (!requireStaffRead(request, reply)) return reply; // PRC-C006: staff surface
     try {
       const { id } = request.params as { id: string };
       const job = await service.getBoardExportJob(tenantId, id);
@@ -919,11 +919,11 @@ export async function registerGradebookRoutes(
 
   fastify.get(`${prefix}/board-exports/:id/download`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
+    if (!tenantId) return reply;
     // PRC-C007: board-export downloads carry PII (national IDs, names, marks). Require a real
     // staff read role — the previous handler had NO role check and only verified the token when
     // one happened to be supplied, so the signed token was decorative and downloads were open.
-    if (!requireStaffRead(request, reply)) return;
+    if (!requireStaffRead(request, reply)) return reply;
     try {
       const { id } = request.params as { id: string };
       const query = request.query as { format?: string; token?: string };
@@ -949,8 +949,8 @@ export async function registerGradebookRoutes(
   /** G-305 — mint a short-lived signed download token for a SUCCEEDED job. */
   fastify.post(`${prefix}/board-exports/:id/signed-download`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'board_export.create')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'board_export.create')) return reply;
     try {
       const { id } = request.params as { id: string };
       const job = await service.getBoardExportJob(tenantId, id);
@@ -974,8 +974,8 @@ export async function registerGradebookRoutes(
 
   fastify.post(`${prefix}/board-exports/:id/process`, async (request, reply) => {
     const tenantId = tenantIdOf(request, reply);
-    if (!tenantId) return;
-    if (!requireAction(request, reply, 'board_export.create')) return;
+    if (!tenantId) return reply;
+    if (!requireAction(request, reply, 'board_export.create')) return reply;
     try {
       const { id } = request.params as { id: string };
       const job = await service.processBoardExportJob(tenantId, id);
