@@ -210,6 +210,20 @@ export const ClassRosterQuerySchema = Type.Object({
 export type ClassRosterQuery = Static<typeof ClassRosterQuerySchema>;
 
 /**
+ * PRC-M496: tenant attendance settings update. `backdatingWindowDays` null clears the window.
+ */
+export const UpdateAttendanceSettingsSchema = Type.Object(
+  {
+    backdatingWindowDays: Type.Union([Type.Integer({ minimum: 0, maximum: 366 }), Type.Null()], {
+      description: 'Days before today that attendance may still be recorded; null = no window',
+    }),
+  },
+  { additionalProperties: false },
+);
+
+export type UpdateAttendanceSettingsInput = Static<typeof UpdateAttendanceSettingsSchema>;
+
+/**
  * Schema for attendance ID path parameter.
  */
 export const AttendanceParamsSchema = Type.Object({

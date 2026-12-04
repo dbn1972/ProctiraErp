@@ -44,6 +44,14 @@ export type {
   ThresholdCheckResult,
 } from './attendance-repository.js';
 export { DEFAULT_ATTENDANCE_RECORDING_MODE } from './attendance-repository.js';
+export {
+  InMemoryAttendanceSettingsStore,
+  MAX_BACKDATING_WINDOW_DAYS,
+  PgAttendanceSettingsStore,
+  createAttendanceSettingsStore,
+  effectiveAttendanceSettings,
+} from './attendance-settings.js';
+export type { AttendanceSettingsRecord, AttendanceSettingsStore } from './attendance-settings.js';
 
 // In-memory repository (for testing)
 export { InMemoryAttendanceRepository } from './in-memory-repository.js';

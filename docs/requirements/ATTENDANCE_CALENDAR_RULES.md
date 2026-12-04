@@ -18,3 +18,14 @@ Record counts in API responses (`totalRecords`, `presentCount`, ...) stay counts
 
 - The tenant's IANA timezone comes from the admin settings, then the tenant row (`apps/api-gateway/src/tenant-timezone.ts`). "Today" is the calendar date in that zone, never the database `CURRENT_DATE` or the server clock's UTC date.
 - Dashboard attendance rates (board rollup, institution overview) cover the 30 calendar days ending on the tenant's today, inclusive. The institution directory shows today's rate.
+
+## Back-dating window
+
+- Tenant setting `backdatingWindowDays` (`GET`/`PUT /api/v1/attendance/settings`), stored in the `attendance.settings` document collection. `PUT` needs `{attendance: manage}` (admin, principal, attendance officer); teachers get 403.
+- With a window of N days, a mark dated before (tenant today − N days) is refused with 422. N = 0 allows only today.
+- Default: no window (`null`). Old dates inside the academic period are accepted, as before.
+
+## Unconfigured institutions
+
+- No stored attendance config: recording mode `class` (the `db/sql/231` column default) and no leave types. `GET /attendance/config/:institutionId` returns these with `configured: false`.
+- No absence threshold: nothing is evaluated and no alert is sent. `GET /attendance/threshold-check` returns `configured: false`. There is no default threshold value.

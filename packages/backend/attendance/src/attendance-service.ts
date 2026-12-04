@@ -45,6 +45,10 @@ import type {
   AttendancePercentageResult,
   ThresholdCheckResult,
 } from './attendance-repository.js';
+import {
+  effectiveAttendanceSettings,
+  type AttendanceSettingsStore,
+} from './attendance-settings.js';
 import type { AttendanceHolidayLookup } from './ops-service.js';
 import type {
   RecordStudentAttendanceInput,
@@ -174,6 +178,11 @@ export interface AttendanceServiceOptions {
    * rows on those days out. Omitted: every date is a school day (unchanged).
    */
   holidayLookup?: AttendanceHolidayLookup;
+  /**
+   * PRC-M496 (topic 12): tenant attendance settings (back-dating window). Omitted: no window
+   * (unchanged behaviour).
+   */
+  settingsStore?: AttendanceSettingsStore;
 }
 
 /**
@@ -673,6 +682,32 @@ export class AttendanceService {
     return { ...config, configured: true };
   }
 
+  /** PRC-M496: the tenant's attendance settings, or the explicit defaults (no window). */
+  async getAttendanceSettings(tenantId: string) {
+    const stored = this.options.settingsStore
+      ? await this.options.settingsStore.get(tenantId)
+      : null;
+    return effectiveAttendanceSettings(tenantId, stored);
+  }
+
+  /** PRC-M496: set (or clear with null) the tenant's back-dating window. */
+  async updateAttendanceSettings(
+    tenantId: string,
+    input: { backdatingWindowDays: number | null },
+    actorId: string | null,
+  ) {
+    if (!this.options.settingsStore) {
+      throw new AppError('Attendance settings are not available', 'SERVICE_UNAVAILABLE', 503);
+    }
+    const saved = await this.options.settingsStore.put({
+      tenantId,
+      backdatingWindowDays: input.backdatingWindowDays,
+      updatedAt: (this.options.now?.() ?? new Date()).toISOString(),
+      updatedBy: actorId,
+    });
+    return effectiveAttendanceSettings(tenantId, saved);
+  }
+
   /**
    * Validate that the attendance date is current or past within the active academic period.
    *
@@ -705,6 +740,23 @@ export class AttendanceService {
       throw new BusinessRuleError(
         'Future attendance cannot be recorded. Please select the current date or a past date.',
       );
+    }
+
+    // PRC-M496 (topic 12): the tenant's back-dating window, counted back from its today.
+    if (tenantId && this.options.settingsStore) {
+      const settings = await this.options.settingsStore.get(tenantId);
+      const window = settings?.backdatingWindowDays;
+      if (typeof window === 'number') {
+        const earliest = new Date(`${today}T00:00:00Z`);
+        earliest.setUTCDate(earliest.getUTCDate() - window);
+        const earliestDate = earliest.toISOString().slice(0, 10);
+        if (date < earliestDate) {
+          throw new BusinessRuleError(
+            `Attendance older than ${window} day(s) cannot be recorded. ` +
+              `The earliest date allowed today is ${earliestDate}.`,
+          );
+        }
+      }
     }
 
     // Validate date is within academic period bounds
