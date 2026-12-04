@@ -13,13 +13,26 @@
  *             and not taken from a repository that cannot be pulled anonymously.
  *   UAT-ENV-009: every published port binds to a loopback host IP
  *             (`${BIND_ADDRESS:-127.0.0.1}:...` or `host_ip:`), never all interfaces.
+ *   PRC-M311 / PRC-M530 (infrastructure/docker/docker-compose.production.yml,
+ *             the single-node production overlay):
+ *             - ALLOW_SANDBOX_PROVIDERS is '0' on api-gateway
+ *             - Keycloak runs `start` (production mode) with KEYCLOAK_ADMIN and
+ *               KEYCLOAK_ADMIN_PASSWORD required via ${VAR:?}
+ *             - Kafka KAFKA_AUTO_CREATE_TOPICS_ENABLE is 'false' and a
+ *               kafka-topics-init service exists
+ *             - every base service that publishes ports is re-declared with
+ *               `!reset` / `!override` (compose otherwise merges the base
+ *               ${BIND_ADDRESS:-...} entries back in), and every remaining port
+ *               binds the literal 127.0.0.1
+ *             - the gateway's secrets are required via ${VAR:?}
+ *             - no image uses :latest or omits a tag/digest
  *
  * Usage: node tools/scripts/check-compose-contract.mjs [--root <dir>]
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
+import { parse, parseDocument } from 'yaml';
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -187,6 +200,148 @@ export function checkMinioImagePin(compose) {
   return errors;
 }
 
+export const PRODUCTION_OVERLAY_REL = 'infrastructure/docker/docker-compose.production.yml';
+/** Gateway variables that must be required (`${VAR:?...}`) in the production overlay. */
+export const PRODUCTION_REQUIRED_GATEWAY_VARS = [
+  'DATABASE_URL',
+  'REDIS_URL',
+  'RABBITMQ_URL',
+  'JWT_SECRET',
+  'COOKIE_SECRET',
+  'CORS_ORIGINS',
+  'TRUSTED_PROXY_CIDRS',
+  'S3_ACCESS_KEY',
+  'S3_SECRET_KEY',
+  'KEYCLOAK_CLIENT_SECRET',
+];
+const isRequiredVar = (value) => /^\$\{[A-Za-z_][A-Za-z0-9_]*:\?/.test(String(value ?? ''));
+
+/**
+ * Parses the production overlay keeping the compose merge tags
+ * (`!reset` / `!override`) that plain `parse` drops.
+ * @param {string} text
+ * @returns {{ compose: any, portTags: Record<string, string|undefined> }}
+ */
+export function parseProductionOverlay(text) {
+  const doc = parseDocument(text, {
+    customTags: [
+      { tag: '!reset', collection: 'seq', resolve: (seq) => seq },
+      { tag: '!override', collection: 'seq', resolve: (seq) => seq },
+    ],
+  });
+  if (doc.errors.length > 0) throw new Error(`invalid YAML: ${doc.errors[0].message}`);
+  const compose = doc.toJS();
+  const portTags = {};
+  const volumeTags = {};
+  for (const name of Object.keys(compose?.services ?? {})) {
+    portTags[name] = doc.getIn(['services', name, 'ports'], true)?.tag;
+    volumeTags[name] = doc.getIn(['services', name, 'volumes'], true)?.tag;
+  }
+  return { compose, portTags, volumeTags };
+}
+
+/** Repo realm export: development client secret and the `india-admin` user. */
+const DEV_REALM_FILE = 'infra/keycloak/proctira-realm.json';
+
+/**
+ * PRC-M311 / PRC-M530: the single-node production overlay posture.
+ * @param {{ base: any, overlay: any, portTags: Record<string, string|undefined> }} input
+ */
+export function checkProductionOverlay({ base, overlay, portTags = {}, volumeTags = {} }) {
+  const errors = [];
+  const where = PRODUCTION_OVERLAY_REL;
+  const svc = (name) => overlay?.services?.[name] ?? {};
+  const gw = svc('api-gateway').environment ?? {};
+  if (String(gw.ALLOW_SANDBOX_PROVIDERS) !== '0') {
+    errors.push(`${where}: api-gateway ALLOW_SANDBOX_PROVIDERS must be '0' (PRC-M530)`);
+  }
+  const kc = svc('keycloak');
+  const kcCommand = Array.isArray(kc.command) ? kc.command : String(kc.command ?? '').split(/\s+/);
+  if (kcCommand[0] !== 'start') {
+    errors.push(
+      `${where}: keycloak must run 'start' (production mode), not '${kcCommand[0] ?? ''}' (PRC-M530)`,
+    );
+  }
+  for (const key of ['KEYCLOAK_ADMIN', 'KEYCLOAK_ADMIN_PASSWORD']) {
+    if (!isRequiredVar(kc.environment?.[key])) {
+      errors.push(`${where}: keycloak ${key} must be required via \${${key}:?...} (PRC-M530)`);
+    }
+  }
+  // Production Keycloak imports an operator-rendered realm, never the repo
+  // export (it ships a development client secret and a user with a committed
+  // password). The base mounts that export, so the overlay must !override it.
+  const kcVolumes = (kc.volumes ?? []).map((v) =>
+    v !== null && typeof v === 'object' ? String(v.source ?? '') : String(v),
+  );
+  if (volumeTags.keycloak !== '!override') {
+    errors.push(
+      `${where}: keycloak must re-declare volumes with !override; a plain list merges the base mount of ${DEV_REALM_FILE} back in (PRC-M530)`,
+    );
+  }
+  if (kcVolumes.some((v) => v.includes(DEV_REALM_FILE))) {
+    errors.push(`${where}: keycloak must not import ${DEV_REALM_FILE} in production (PRC-M530)`);
+  }
+  if (
+    !kcVolumes.some((v) =>
+      /^\$\{KEYCLOAK_REALM_FILE:\?[^}]*\}:\/opt\/keycloak\/data\/import\//.test(v),
+    )
+  ) {
+    errors.push(
+      `${where}: keycloak realm import must come from \${KEYCLOAK_REALM_FILE:?...} (operator-rendered realm) (PRC-M530)`,
+    );
+  }
+  if (String(svc('kafka').environment?.KAFKA_AUTO_CREATE_TOPICS_ENABLE) !== 'false') {
+    errors.push(`${where}: kafka KAFKA_AUTO_CREATE_TOPICS_ENABLE must be 'false' (PRC-M311)`);
+  }
+  if (!overlay?.services?.['kafka-topics-init']) {
+    errors.push(`${where}: missing kafka-topics-init one-shot service (PRC-M311)`);
+  }
+  for (const [name, baseSvc] of Object.entries(base?.services ?? {})) {
+    if (!Array.isArray(baseSvc?.ports) || baseSvc.ports.length === 0) continue;
+    const tag = portTags[name];
+    if (tag !== '!reset' && tag !== '!override') {
+      errors.push(
+        `${where}: service ${name} must re-declare ports with !reset or !override; a plain list merges the base ports back in (PRC-M311)`,
+      );
+    }
+  }
+  for (const [name, s] of Object.entries(overlay?.services ?? {})) {
+    for (const port of s?.ports ?? []) {
+      const hostIp =
+        port !== null && typeof port === 'object'
+          ? port.host_ip
+          : splitPortSpec(port).length === 3
+            ? splitPortSpec(port)[0]
+            : undefined;
+      if (hostIp !== '127.0.0.1' && hostIp !== '::1') {
+        errors.push(
+          `${where}: service ${name} port ${typeof port === 'object' ? JSON.stringify(port) : port} must bind the literal 127.0.0.1 (PRC-M311)`,
+        );
+      }
+    }
+    if (s?.image !== undefined) {
+      const image = String(s.image);
+      const { digest } = parseImageRef(image);
+      const name0 = image.split('@')[0];
+      const tag =
+        name0.lastIndexOf(':') > name0.lastIndexOf('/')
+          ? name0.slice(name0.lastIndexOf(':') + 1)
+          : '';
+      if (tag === 'latest' || (!tag && !digest)) {
+        errors.push(
+          `${where}: service ${name} image '${image}' must be pinned (no :latest, tag or digest required)`,
+        );
+      }
+    }
+  }
+  for (const key of PRODUCTION_REQUIRED_GATEWAY_VARS) {
+    if (!isRequiredVar(gw[key])) {
+      errors.push(`${where}: api-gateway ${key} must be required via \${${key}:?...} (PRC-M311)`);
+    }
+  }
+  return errors;
+}
+
 /** Runs every contract over the parsed files. */
 export function checkComposeContract({ compose, dockerInit = {} }) {
   return [
@@ -213,6 +368,21 @@ function main(argv) {
   const root = rootIdx >= 0 ? resolve(argv[rootIdx + 1]) : DEFAULT_ROOT;
   const compose = parse(readFileSync(join(root, 'docker-compose.yml'), 'utf8'));
   const errors = checkComposeContract({ compose, dockerInit: readDockerInit(root) });
+  const overlayPath = join(root, PRODUCTION_OVERLAY_REL);
+  if (!existsSync(overlayPath)) {
+    errors.push(`${PRODUCTION_OVERLAY_REL}: missing (PRC-M311 / PRC-M530 production overlay)`);
+  } else {
+    try {
+      const {
+        compose: overlay,
+        portTags,
+        volumeTags,
+      } = parseProductionOverlay(readFileSync(overlayPath, 'utf8'));
+      errors.push(...checkProductionOverlay({ base: compose, overlay, portTags, volumeTags }));
+    } catch (err) {
+      errors.push(`${PRODUCTION_OVERLAY_REL}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   if (errors.length > 0) {
     console.error('check-compose-contract: FAIL');
     for (const e of errors) console.error(`  ${e}`);

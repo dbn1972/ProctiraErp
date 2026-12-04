@@ -706,6 +706,77 @@ export function evaluateDdlHazards(root, paths = defaultPaths(root), waiver, now
 }
 
 /**
+ * Prod-readiness c3 (PRC-M258): expand -> deploy -> contract. A destructive
+ * "contract" statement may ship only after the release that stopped using the
+ * old shape is live everywhere (docs/operations/migration-deploy-procedure.md),
+ * otherwise the still-serving N-1 pods break during the rolling upgrade.
+ * Every numbered db/sql file after this baseline that drops or renames a table
+ * or column, or changes a column type, on a table it did not create must carry
+ *   -- proctira:contract-phase released-in=<sha-or-tag>
+ * naming the release whose code no longer reads the old shape.
+ */
+export const CONTRACT_PHASE_BASELINE = '331_fee_reconciliation_uidx.sql';
+export const CONTRACT_PHASE_MARKER_RE =
+  /^--\s*proctira:contract-phase\s+released-in=([0-9a-f]{7,40}|v?\d[\w.-]*)\s*$/m;
+
+/**
+ * Contract-phase statements on tables the file does not create.
+ * @param {string} sql
+ * @returns {{ kind: string, table: string }[]}
+ */
+export function findContractPhaseStatements(sql) {
+  const cleaned = stripSqlComments(sql);
+  const created = extractCreatedTables(cleaned);
+  const table = String.raw`(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:"?public"?\.)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?`;
+  const rules = [
+    ['drop_column', new RegExp(String.raw`ALTER\s+TABLE\s+${table}[^;]*?\bDROP\s+COLUMN\b`, 'gi')],
+    ['drop_table', new RegExp(String.raw`\bDROP\s+TABLE\s+${table}`, 'gi')],
+    [
+      'rename_column',
+      new RegExp(String.raw`ALTER\s+TABLE\s+${table}[^;]*?\bRENAME\s+COLUMN\b`, 'gi'),
+    ],
+    ['rename_table', new RegExp(String.raw`ALTER\s+TABLE\s+${table}\s+RENAME\s+TO\b`, 'gi')],
+    [
+      'alter_column_type',
+      new RegExp(
+        String.raw`ALTER\s+TABLE\s+${table}[^;]*?\bALTER\s+(?:COLUMN\s+)?"?[a-zA-Z_][a-zA-Z0-9_]*"?\s+(?:SET\s+DATA\s+)?TYPE\b`,
+        'gi',
+      ),
+    ],
+  ];
+  const out = [];
+  for (const [kind, re] of rules) {
+    let m;
+    while ((m = re.exec(cleaned)) !== null) {
+      const name = m[1].toLowerCase();
+      if (!created.has(name)) out.push({ kind, table: name });
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {string} sqlDir absolute db/sql directory
+ * @param {string} [baseline] files at or before this name are exempt
+ * @returns {string[]} issues
+ */
+export function contractPhaseIssues(sqlDir, baseline = CONTRACT_PHASE_BASELINE) {
+  const issues = [];
+  for (const name of listNumberedSql(sqlDir)) {
+    if (isAtOrBeforeBaseline(name, baseline)) continue;
+    const sql = readFileSync(join(sqlDir, name), 'utf8');
+    const found = findContractPhaseStatements(sql);
+    if (found.length === 0 || CONTRACT_PHASE_MARKER_RE.test(sql)) continue;
+    const kinds = [...new Set(found.map((f) => `${f.kind} on "${f.table}"`))].join(', ');
+    issues.push(
+      `${SQL_DIR_REL}/${name}: contract-phase change (${kinds}) without "-- proctira:contract-phase released-in=<sha-or-tag>" ` +
+        '(expand -> deploy -> contract; docs/operations/migration-deploy-procedure.md)',
+    );
+  }
+  return issues;
+}
+
+/**
  * Fail closed when package.json declares the same scripts key twice.
  * JSON.parse silently keeps the last value, which dropped the lock-recovery
  * drill from check:migration-timeouts:test on main @ 29fcc1be (W1-DATA-17).
@@ -776,6 +847,7 @@ export function evaluateMigrationTimeouts(root, paths = defaultPaths(root)) {
 
   const ddl = evaluateDdlHazards(root, paths);
   issues.push(...ddl.issues);
+  issues.push(...contractPhaseIssues(paths.sqlDir));
 
   return {
     ok: issues.length === 0,
