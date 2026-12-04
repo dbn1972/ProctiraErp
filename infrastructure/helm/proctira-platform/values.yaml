@@ -274,6 +274,8 @@ etlWorker:
   podDisruptionBudget:
     enabled: false
     minAvailable: 1
+  # Graceful drain before SIGTERM (terminationGracePeriodSeconds is 60). 0 = off.
+  preStopSleepSeconds: 10
 
 # -- Exam Document Worker (durable exam document queue consumer, PRC-H051)
 # NEW-g3_infra_tools-001 / PRC-M279: least-privilege secrets. Only DATABASE_URL
@@ -331,6 +333,8 @@ examDocumentWorker:
   podDisruptionBudget:
     enabled: true
     minAvailable: 1
+  # Graceful drain before SIGTERM (terminationGracePeriodSeconds is 60). 0 = off.
+  preStopSleepSeconds: 10
 
 # -- Registration Portal service
 registrationPortal:
@@ -865,6 +869,56 @@ secrets:
   s3SecretKey: ''
   # -- Use existing secret instead of creating one
   existingSecret: ''
+  # -- Track 2: materialise secrets.existingSecret from the external secrets
+  # manager (External Secrets Operator) instead of a chart-managed Secret.
+  # Requires secrets.existingSecret (the target Secret name the workloads and
+  # DR CronJobs read). Only the keys the enabled templates read are copied,
+  # one property per key, from `remoteKey` (see proctira.platformSecretKeys);
+  # a property missing in the provider fails ESO sync, so the pod never starts
+  # with a partial bundle.
+  externalSecret:
+    enabled: false
+    apiVersion: external-secrets.io/v1
+    refreshInterval: 1h
+    # Provider object holding the properties, e.g. proctira/production/platform.
+    remoteKey: ''
+    # Store to read from. Empty = the store this chart renders (secretStore).
+    secretStoreRef:
+      name: ''
+      kind: ClusterSecretStore
+    # Owner = ESO creates and owns the Secret. Merge adopts a Secret that
+    # already exists (for example a hand-made proctira-prod-secrets).
+    creationPolicy: Owner
+    # Extra keys for a full-platform install whose api-gateway envFroms this
+    # Secret (JWT_SECRET, COOKIE_SECRET, KEYCLOAK_CLIENT_SECRET, ...). The
+    # CI workers-only release needs none.
+    extraKeys: []
+
+# -- Track 2: ClusterSecretStore for External Secrets Operator (ESO >= 0.16
+# for external-secrets.io/v1). Off by default. Renders a namespace-restricted
+# ClusterSecretStore plus a dedicated token-less ServiceAccount that ESO uses
+# to authenticate (AWS IRSA web identity, or Vault Kubernetes auth).
+secretStore:
+  enabled: false
+  apiVersion: external-secrets.io/v1
+  # Empty = proctira-<global.environment>. deploy.yml's thin chart reads the
+  # same name from the GitHub environment variable EXTERNAL_SECRET_STORE.
+  name: ''
+  provider: aws # aws | vault
+  serviceAccount:
+    name: proctira-secrets-reader
+  aws:
+    # AWS Secrets Manager region (owner input).
+    region: ''
+    # IAM role ESO assumes through IRSA: read-only on proctira/<env>/* (owner input).
+    roleArn: ''
+  vault:
+    server: '' # e.g. https://vault.example:8200 (owner input)
+    path: secret
+    version: v2
+    auth:
+      mountPath: kubernetes
+      role: '' # Vault Kubernetes-auth role bound to the reader ServiceAccount
 
 # -- Service account configuration
 serviceAccount:

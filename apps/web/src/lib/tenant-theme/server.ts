@@ -48,25 +48,14 @@ import {
   tenantTokensToBrandFields,
 } from '@/lib/branding/tenant-token-fields';
 import type { Brand } from '@/providers/BrandConfigProvider';
+import { DEFAULT_BRAND } from '@/lib/branding/default-brand';
 
 // NOTE: `BrandConfigProvider` is a `'use client'` module, so its *runtime*
-// exports (DEFAULT_BRAND, normalizeBrandResponse) become client-reference
-// proxies when imported into this server module — accessing their fields from a
-// Server Component throws ("cannot dot into a client module"). We therefore keep
+// exports (normalizeBrandResponse) become client-reference proxies when
+// imported into this server module — accessing their fields from a Server
+// Component throws ("cannot dot into a client module"). We therefore keep
 // server-local copies here and import only the erasable `Brand` *type* above.
-
-/** Canonical fallback brand (server-side copy of the client DEFAULT_BRAND). */
-const DEFAULT_BRAND: Brand = {
-  name: 'ProctiraERP',
-  shortName: 'proctira',
-  slug: 'proctira',
-  logo: { url: '/logo.svg', alt: 'ProctiraERP' },
-  favicon: '/favicon.ico',
-  primary_color: 'hsl(222, 47%, 31%)',
-  accent_color: 'hsl(174, 62%, 40%)',
-  login_background: 'linear-gradient(135deg, hsl(222, 47%, 22%), hsl(222, 47%, 40%))',
-  document_title_template: '{page} | {brand}',
-};
+// The default brand comes from the plain `default-brand` module (PRC-L300).
 
 function pickString(obj: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {

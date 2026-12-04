@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { ConnectivityProvider } from '@/providers/ConnectivityProvider';
 import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
+import { LocaleUserSync } from '@/providers/LocaleUserSync';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -21,6 +22,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <ThemeProvider>
       <ConnectivityProvider>
         <AuthProvider>
+          {/* PRC-L273: restore and save the signed-in user's locale. */}
+          <LocaleUserSync />
           <FeatureFlagsProvider>{children}</FeatureFlagsProvider>
         </AuthProvider>
       </ConnectivityProvider>

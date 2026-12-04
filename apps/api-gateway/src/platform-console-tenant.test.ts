@@ -56,7 +56,10 @@ function payload(overrides: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-/** The five reads behind the console's overview, tenants, plugins, break-glass, health and audit screens. */
+/**
+ * The five reads behind the console's overview, tenants, plugins, break-glass, health and
+ * audit screens: the only families where a platform token skips tenant resolution.
+ */
 const CONSOLE_READS = [
   '/api/v1/tenants',
   '/api/v1/plugins',
@@ -124,6 +127,44 @@ describe('UATENV-D38 admin-console platform reads', () => {
     expect(response.statusCode).toBe(401);
     expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
   });
+
+  // Review G2: only the five console families above skip tenant resolution. The other
+  // `platform`-resource families keep refusing a tenantless platform token at the
+  // gateway until the owner approves them with their own tests.
+  it.each([
+    ['GET', '/api/v1/billing/invoices'],
+    ['POST', '/api/v1/billing/invoices'],
+    ['GET', '/api/v1/tenant-lifecycle'],
+    ['POST', '/api/v1/tenant-lifecycle/550e8400-e29b-41d4-a716-446655440000/suspend'],
+    ['GET', '/api/v1/privacy/legal-holds'],
+    ['POST', '/api/v1/privacy/erasure-requests'],
+    ['GET', '/api/v1/providers'],
+    ['GET', '/api/v1/admin/users'],
+    ['POST', '/api/v1/developer/submissions/sub-1/review'],
+    ['POST', '/api/v1/developer/docs'],
+    ['GET', '/api/v1/plans'],
+    ['GET', '/api/v1/themes'],
+    ['GET', '/api/v1/platform/health'],
+    ['GET', '/api/v1/platform/audit'],
+    ['GET', '/api/v1/health/system/details'],
+  ] as const)(
+    'the platform operator token is refused outside the console families: %s %s',
+    async (method, url) => {
+      const response = await app.inject({
+        method,
+        url,
+        headers: {
+          authorization: `Bearer ${app.jwt.sign(payload({}))}`,
+          'x-tenant-id': 'platform',
+          'x-platform-admin': 'true',
+          'content-type': 'application/json',
+        },
+        ...(method === 'GET' ? {} : { payload: {} }),
+      });
+      expect(response.statusCode).toBe(401);
+      expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
+    },
+  );
 
   it('a token with no tenant claim gains nothing from X-Tenant-ID: platform (W1-SEC-01)', async () => {
     const { tenantId: _omit, ...noTenant } = payload({});

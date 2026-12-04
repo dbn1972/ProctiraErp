@@ -9,7 +9,7 @@
  *   POST   /scholarships/applications/:id/documents/:documentId/verify
  *   POST   /scholarships/applications/:id/documents/:documentId/reject
  *   POST   /scholarships/applications/:id/submit
- *   GET    /scholarships/document-downloads?token=
+ *   GET    /scholarships/document-downloads?token=[&disposition=inline]
  */
 import { AppError, ValidationError } from '@proctira/common';
 import { validate } from '@proctira/validation';
@@ -49,7 +49,15 @@ const DocParams = Type.Object({
 });
 const TokenQuery = Type.Object({
   token: Type.String({ minLength: 10, maxLength: 4000 }),
+  // PRC-L270: `inline` lets the browser preview the file instead of saving it.
+  disposition: Type.Optional(Type.Union([Type.Literal('inline'), Type.Literal('attachment')])),
 });
+
+/**
+ * PRC-L270: types the browser may render inline. Uploads are already limited
+ * to PDF/JPEG/PNG with a content check; anything else is always an attachment.
+ */
+const INLINE_PREVIEW_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const RejectBody = Type.Object({
   reason: Type.String({ minLength: 1, maxLength: 1000 }),
 });
@@ -516,12 +524,15 @@ export async function registerScholarshipDocumentRoutes(
           },
           'scholarship document downloaded',
         );
+        const inline =
+          params.data.disposition === 'inline' && INLINE_PREVIEW_MIME.has(file.mimeType);
         return reply
           .header('content-type', file.mimeType)
           .header('cache-control', 'private, max-age=0')
+          .header('x-content-type-options', 'nosniff')
           .header(
             'content-disposition',
-            `attachment; filename="${file.originalFilename.replace(/"/g, '')}"`,
+            `${inline ? 'inline' : 'attachment'}; filename="${file.originalFilename.replace(/"/g, '')}"`,
           )
           .send(file.bytes);
       } catch (error) {

@@ -18,6 +18,7 @@ import {
 } from '@proctira/backend-examination';
 import { registerGracefulShutdown } from '@proctira/common';
 import { closeDatabaseResources } from '@proctira/database';
+import { redactLogFields } from '@proctira/logging/pii-redaction';
 import { createQueueAdapterFromEnv } from '@proctira/queue-abstraction';
 
 import { startHealthServer } from './health-server.js';
@@ -67,6 +68,20 @@ export function buildDocumentGenerationService(
   );
 }
 
+/**
+ * JSON-lines console logger for the worker and its shutdown hooks. Fields go
+ * through redactLogFields so personal data and credentials never reach stdout
+ * (same key list as the pino loggers in @proctira/logging). Exported for tests.
+ */
+export const consoleJsonLogger = {
+  info: (obj: Record<string, unknown>, msg: string) =>
+    console.info(JSON.stringify({ level: 'info', msg, ...redactLogFields(obj) })),
+  warn: (obj: Record<string, unknown>, msg: string) =>
+    console.warn(JSON.stringify({ level: 'warn', msg, ...redactLogFields(obj) })),
+  error: (obj: Record<string, unknown>, msg: string) =>
+    console.error(JSON.stringify({ level: 'error', msg, ...redactLogFields(obj) })),
+};
+
 async function main(): Promise<void> {
   if (!process.env['QUEUE_BACKEND'] && !process.env['RABBITMQ_URL']) {
     throw new Error(
@@ -89,10 +104,7 @@ async function main(): Promise<void> {
   const worker = createExamDocumentWorker({
     queue,
     processor: service,
-    logger: {
-      info: (obj, msg) => console.info(JSON.stringify({ level: 'info', msg, ...obj })),
-      error: (obj, msg) => console.error(JSON.stringify({ level: 'error', msg, ...obj })),
-    },
+    logger: consoleJsonLogger,
   });
 
   // PRC-H051: liveness/readiness probe for compose/k8s. Readiness tracks the
@@ -108,11 +120,7 @@ async function main(): Promise<void> {
 
   // W1-ARCH-07: drain queue consumer → close DB pools → exit (timeout + second-signal force).
   registerGracefulShutdown({
-    logger: {
-      info: (obj, msg) => console.info(JSON.stringify({ level: 'info', msg, ...obj })),
-      warn: (obj, msg) => console.warn(JSON.stringify({ level: 'warn', msg, ...obj })),
-      error: (obj, msg) => console.error(JSON.stringify({ level: 'error', msg, ...obj })),
-    },
+    logger: consoleJsonLogger,
     steps: [
       {
         name: 'health-server',

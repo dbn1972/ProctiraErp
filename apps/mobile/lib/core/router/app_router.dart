@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../features/assessment/presentation/assessment_results_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/lock_screen.dart';
+import '../notifications/notification_router.dart';
 import '../../features/attendance/presentation/attendance_screen.dart';
+import '../../features/attendance/presentation/attendance_summary_screen.dart';
 import '../../features/examination/presentation/examination_list_screen.dart';
 import '../../features/examination/presentation/examination_results_screen.dart';
 import '../../features/health/presentation/health_records_screen.dart';
@@ -108,13 +110,18 @@ class AppRouter {
           builder: (BuildContext context, GoRouterState state) =>
               const AttendanceScreen(),
           routes: <RouteBase>[
-            // Push notifications about attendance thresholds deep-link here;
-            // the screen reuses the reports detail placeholder for now.
+            // PRC-L006: attendance-threshold pushes deep-link here with the
+            // student (`?studentId=`); the screen reads the attendance
+            // percentage API instead of the old reports placeholder.
             GoRoute(
               path: 'reports',
               name: 'attendance-reports',
               builder: (BuildContext context, GoRouterState state) =>
-                  const ReportDetailScreen(id: 'attendance-summary'),
+                  AttendanceSummaryScreen(
+                    studentId: NotificationRouter.safeStudentId(
+                      state.uri.queryParameters['studentId'],
+                    ),
+                  ),
             ),
           ],
         ),

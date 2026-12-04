@@ -150,6 +150,11 @@ export interface AttendancePercentageQuery {
   startDate: string;
   /** End date of the range (inclusive, YYYY-MM-DD) */
   endDate: string;
+  /**
+   * AIT-T06-008: dates (YYYY-MM-DD) left out of the aggregate — the academic
+   * calendar's holiday/break days. Set by the service, never by the client.
+   */
+  excludeDates?: string[];
 }
 
 /** One GROUP BY (student, status) bucket (PRC-M174). */
@@ -305,6 +310,8 @@ export interface AttendanceRepository {
     query: AttendancePercentageQuery,
   ): Promise<AttendanceStatusCount[]>;
 
+  /** AIT-T06-008: institution owning a class (null when unknown), for its holiday calendar. */
+  findClassInstitutionId(tenantId: string, classId: string): Promise<string | null>;
   /** All of a student's attendance rows in a date range (heatmap; no class filter). */
   listStudentAttendanceByStudentDateRange(
     tenantId: string,

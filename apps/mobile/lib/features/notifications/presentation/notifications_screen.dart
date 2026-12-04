@@ -9,6 +9,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/notifications/notification_router.dart';
 import '../../../core/sync/connectivity_monitor.dart';
 import '../data/notification_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// `/notifications` route — lists cached notifications with read/unread
 /// state. Tapping an item marks it read and deep-links to the relevant
@@ -75,7 +76,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(context.l10n.notifications),
         actions: <Widget>[
           IconButton(
             tooltip: 'Notification preferences',

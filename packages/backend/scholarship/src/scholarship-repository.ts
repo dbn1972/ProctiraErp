@@ -25,6 +25,8 @@ export interface ScholarshipProgramEntity {
   id: string;
   tenantId: string;
   name: string;
+  /** PRC-M482: programme code (db/sql/332), upper-case, unique per tenant; null when unset. */
+  code: string | null;
   description: string | null;
   applicationStartDate: string;
   applicationEndDate: string;
@@ -42,6 +44,14 @@ export interface ScholarshipProgramEntity {
   fundingSourceId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** PRC-M482: another programme of the tenant already uses this code (unique index, db/sql/333). */
+export class ProgramCodeConflictError extends Error {
+  constructor(readonly code: string) {
+    super(`Scholarship program code '${code}' is already in use`);
+    this.name = 'ProgramCodeConflictError';
+  }
 }
 
 export interface ProgramFilter {

@@ -625,15 +625,27 @@ export async function allocateExamInvigilator(
   return result.data;
 }
 
-export async function listExamInvigilators(
+/**
+ * PRC-L236: one read of every invigilator allocation of the examination
+ * (`GET /examinations/:id/invigilators`), grouped by session. Each listed
+ * session gets an entry (empty when nobody is allocated).
+ */
+export async function listExamInvigilatorsBySession(
   examinationId: string,
-  sessionId: string,
-): Promise<ExamOpsInvigilator[]> {
+  sessionIds: readonly string[],
+): Promise<Record<string, ExamOpsInvigilator[]>> {
+  const grouped: Record<string, ExamOpsInvigilator[]> = Object.fromEntries(
+    sessionIds.map((id) => [id, [] as ExamOpsInvigilator[]]),
+  );
+  if (sessionIds.length === 0) return grouped;
   const result = await gatewayFetch<{ data: ExamOpsInvigilator[] }>(
-    `/examinations/${encodeURIComponent(examinationId)}/sessions/${encodeURIComponent(sessionId)}/invigilators`,
+    `/examinations/${encodeURIComponent(examinationId)}/invigilators`,
     { throwOnError: false, next: { revalidate: 0 } },
   );
-  return result.data?.data ?? [];
+  for (const row of result.data?.data ?? []) {
+    grouped[row.sessionId]?.push(row);
+  }
+  return grouped;
 }
 
 export async function listExamSeating(examinationId: string): Promise<ExamOpsSeat[]> {

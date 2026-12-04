@@ -54,6 +54,11 @@ export function NewProgramForm() {
       setError('Program code is required.');
       return;
     }
+    // PRC-M482: same rule as the code column (db/sql/332), stored upper-case.
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/.test(code)) {
+      setError('Program code may use letters, digits and hyphens (up to 32 characters).');
+      return;
+    }
     if (!Number.isFinite(totalSlots) || totalSlots < 1) {
       setError('Total slots must be at least 1.');
       return;

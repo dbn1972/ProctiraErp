@@ -366,6 +366,8 @@ export interface StaffLeave {
   status: string;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** PRC-L056: the decider's reason (HR deciders only; null otherwise). */
+  decisionReason?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -403,13 +405,31 @@ export async function createStaffLeave(input: CreateStaffLeaveInput): Promise<St
 export async function decideStaffLeave(
   id: string,
   status: 'approved' | 'rejected',
+  decisionReason?: string,
 ): Promise<StaffLeave> {
+  const reason = decisionReason?.trim();
   const result = await gatewayFetch<StaffLeave>(`/staff/leaves/${encodeURIComponent(id)}/decide`, {
     method: 'POST',
-    json: { status },
+    json: reason ? { status, decisionReason: reason } : { status },
   });
   if (!result.data) throw new Error('Empty response from staff-service');
   return result.data;
+}
+
+/** PRC-L056: a staff member's tracked leave balance per type (`GET /staff/:id/leave-balances`). */
+export interface StaffLeaveBalance {
+  staffId: string;
+  leaveType: string;
+  balanceDays: number;
+}
+
+/** Keeps 401/403/5xx distinct from "no balance configured". */
+export async function listStaffLeaveBalancesResult(
+  staffId: string,
+): Promise<ListResult<StaffLeaveBalance>> {
+  return fetchList<StaffLeaveBalance>(`/staff/${encodeURIComponent(staffId)}/leave-balances`, {
+    next: { revalidate: 0 },
+  });
 }
 
 /* ------------------------------------------------------------- G-918 HR */

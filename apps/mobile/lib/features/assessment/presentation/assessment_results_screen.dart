@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/errors/offline_data_banner.dart';
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/student/student_route.dart';
 import '../../students/presentation/student_picker.dart';
 import '../bloc/assessment_bloc.dart';
 import '../data/assessment_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen displaying assessment results per subject and period.
 ///
@@ -172,7 +172,7 @@ class _FilterChip extends StatelessWidget {
           PopupMenuItem<String?>(
             value: null,
             height: 48,
-            child: Text('All ${label}s'),
+            child: Text(context.l10n.filterAllOf(label)),
           ),
           ...options.map(
             (String option) => PopupMenuItem<String?>(

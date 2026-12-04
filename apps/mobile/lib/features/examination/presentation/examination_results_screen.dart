@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/l10n/app_localizations.dart';
 import '../../../core/student/student_route.dart';
 import '../../students/presentation/student_picker.dart';
 import '../bloc/examination_bloc.dart';
 import '../data/examination_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Screen displaying published examination results.
 class ExaminationResultsScreen extends StatelessWidget {
@@ -46,7 +46,7 @@ class _ExaminationResultsView extends StatelessWidget {
       appBar: AppBar(
         title: Semantics(
           header: true,
-          child: Text('${l10n.examinations} ${l10n.results}'),
+          child: Text(l10n.examinationResultsTitle),
         ),
       ),
       body: BlocBuilder<ExaminationBloc, ExaminationState>(

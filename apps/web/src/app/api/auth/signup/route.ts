@@ -3,6 +3,7 @@ import { scorePassword } from '@proctira/auth';
 import { DEFAULT_PRIVACY_VERSION, DEFAULT_TERMS_VERSION } from '@/lib/api/auth';
 import { getAuthServiceUrl } from '@/lib/auth/cookies';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/signup
@@ -174,6 +175,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         },
       }),
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return NextResponse.json(

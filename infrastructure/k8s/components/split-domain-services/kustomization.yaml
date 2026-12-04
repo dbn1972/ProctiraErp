@@ -14,15 +14,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 
 resources:
-  - ../../base/student/deployment.yaml
-  - ../../base/student/service.yaml
-  - ../../base/student/hpa.yaml
-  - ../../base/assessment/deployment.yaml
-  - ../../base/assessment/service.yaml
-  - ../../base/assessment/hpa.yaml
-  - ../../base/examination/deployment.yaml
-  - ../../base/examination/service.yaml
-  - ../../base/examination/hpa.yaml
-  - ../../base/report/deployment.yaml
-  - ../../base/report/service.yaml
-  - ../../base/report/hpa.yaml
+  - ../../base/student
+  - ../../base/assessment
+  - ../../base/examination
+  - ../../base/report

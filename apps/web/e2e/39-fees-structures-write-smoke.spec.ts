@@ -109,6 +109,16 @@ test.describe('Fee structures — pages render (ungated)', () => {
 
   test('/fees/reconciliation renders import and audit empty state', async ({ page }) => {
     await page.goto('/fees/reconciliation', { waitUntil: 'domcontentloaded' });
+    if (!BACKEND_READY) {
+      // PRC-M146: with no gateway the batch read fails, and the page says so
+      // instead of rendering an empty workspace.
+      await expect(page.getByTestId('list-load-failure')).toHaveAttribute(
+        'data-failure-kind',
+        'unavailable',
+        { timeout: 20_000 },
+      );
+      return;
+    }
     await expect(page.getByRole('heading', { name: /reconciliation/i })).toBeVisible();
     const reconImportForm = page.getByTestId('recon-import-form');
     await expect(async () => {
@@ -133,6 +143,16 @@ test.describe('Fee structures — pages render (ungated)', () => {
 
   test('/fees/dunning renders the reminder console', async ({ page }) => {
     await page.goto('/fees/dunning', { waitUntil: 'domcontentloaded' });
+    if (!BACKEND_READY) {
+      // PRC-M146: with no gateway the reminder reads fail, and the page says so
+      // instead of rendering an empty console.
+      await expect(page.getByTestId('list-load-failure')).toHaveAttribute(
+        'data-failure-kind',
+        'unavailable',
+        { timeout: 20_000 },
+      );
+      return;
+    }
     await expect(page.getByRole('heading', { name: /dunning \/ reminders/i })).toBeVisible();
     const dunningConsole = page.getByTestId('dunning-console');
     await expect(async () => {

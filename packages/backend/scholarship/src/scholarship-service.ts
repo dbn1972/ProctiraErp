@@ -60,6 +60,23 @@ import type {
   DisbursementFrequency,
   PaymentStatus,
 } from './scholarship-repository.js';
+import { ProgramCodeConflictError } from './scholarship-repository.js';
+
+/** PRC-M482: programme codes are stored upper-case; blank means "no code". */
+function normalizeProgramCode(code: string | undefined): string | null {
+  const trimmed = code?.trim();
+  return trimmed ? trimmed.toUpperCase() : null;
+}
+
+/** PRC-M482: a duplicate code within the tenant is a 409, not a 500. */
+async function withProgramCodeConflict<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ProgramCodeConflictError) throw new ConflictError(error.message);
+    throw error;
+  }
+}
 
 /** Evaluator ids are stored in a uuid column; non-UUID subjects are recorded as null. */
 const EVALUATOR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -261,6 +278,7 @@ export class ScholarshipService {
       id: uuidv4(),
       tenantId,
       name: input.name,
+      code: normalizeProgramCode(input.code),
       description: input.description ?? null,
       applicationStartDate: input.applicationStartDate,
       applicationEndDate: input.applicationEndDate,
@@ -277,7 +295,7 @@ export class ScholarshipService {
       fundingSourceId: input.fundingSourceId ?? null,
     };
 
-    return this.repository.createProgram(program);
+    return withProgramCodeConflict(() => this.repository.createProgram(program));
   }
 
   /**
@@ -316,6 +334,7 @@ export class ScholarshipService {
 
     const updateData: Partial<ScholarshipProgramEntity> = {};
     if (input.name !== undefined) updateData.name = input.name;
+    if (input.code !== undefined) updateData.code = normalizeProgramCode(input.code);
     if (input.description !== undefined) updateData.description = input.description;
     if (input.applicationStartDate !== undefined)
       updateData.applicationStartDate = input.applicationStartDate;
@@ -351,7 +370,9 @@ export class ScholarshipService {
     if (input.academicPeriodId !== undefined) updateData.academicPeriodId = input.academicPeriodId;
     if (input.fundingSourceId !== undefined) updateData.fundingSourceId = input.fundingSourceId;
 
-    const updated = await this.repository.updateProgram(id, tenantId, updateData);
+    const updated = await withProgramCodeConflict(() =>
+      this.repository.updateProgram(id, tenantId, updateData),
+    );
     if (!updated) {
       throw new NotFoundError(`Scholarship program with id '${id}' not found`);
     }

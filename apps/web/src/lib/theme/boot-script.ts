@@ -8,12 +8,13 @@
  * server layout can call it directly. The output is identical to the client
  * provider's version.
  */
+import { DEFAULT_BRAND_STORAGE_PREFIX } from '@/lib/branding/default-brand';
 
 /** Suffix shared by all per-brand theme storage keys. */
 export const THEME_STORAGE_KEY_SUFFIX = '-theme';
 
 /** Storage key consulted when no brand-scoped key is present. */
-export const FALLBACK_STORAGE_KEY = `proctira${THEME_STORAGE_KEY_SUFFIX}`;
+export const FALLBACK_STORAGE_KEY = `${DEFAULT_BRAND_STORAGE_PREFIX}${THEME_STORAGE_KEY_SUFFIX}`;
 
 /**
  * Returns a self-invoking script (as a string) that stamps the correct

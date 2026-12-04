@@ -16,9 +16,14 @@ import {
   TableHeader,
   TableRow,
 } from '@proctira/ui/components';
-import { getHealthRecord, listStudentAllergies, listStudentVaccinations } from '@/lib/api/health';
+import {
+  getHealthRecordResult,
+  listStudentAllergiesResult,
+  listStudentVaccinationsResult,
+} from '@/lib/api/health';
 import { listInvoices } from '@/lib/api/fees';
 import { getStudentPlan, getStudentProgress } from '@/lib/api/lms';
+import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 
 function PanelError({ message }: { message: string }) {
   return (
@@ -40,22 +45,30 @@ function money(cents: number, currency = 'USD') {
 }
 
 export async function StudentHealthTab({ studentId }: { studentId: string }) {
-  let record = null as Awaited<ReturnType<typeof getHealthRecord>>;
-  let allergies: Awaited<ReturnType<typeof listStudentAllergies>> = [];
-  let vaccines: Awaited<ReturnType<typeof listStudentVaccinations>> = [];
-  let error: string | null = null;
-
-  try {
-    [record, allergies, vaccines] = await Promise.all([
-      getHealthRecord(studentId).catch(() => null),
-      listStudentAllergies(studentId),
-      listStudentVaccinations(studentId),
-    ]);
-  } catch (err: unknown) {
-    error = err instanceof Error ? err.message : 'Failed to load health data';
+  // PRC-M146: a denied or failed PHI read renders the failure, never "No records".
+  const [recordResult, allergiesResult, vaccinesResult] = await Promise.all([
+    getHealthRecordResult(studentId),
+    listStudentAllergiesResult(studentId),
+    listStudentVaccinationsResult(studentId),
+  ]);
+  // A 404 on the record means none is on file; any other failure is shown.
+  const recordFailure = !recordResult.ok && recordResult.kind !== 'missing' ? recordResult : null;
+  const failure =
+    recordFailure ??
+    (!allergiesResult.ok ? allergiesResult : null) ??
+    (!vaccinesResult.ok ? vaccinesResult : null);
+  if (failure) {
+    return (
+      <ListLoadFailure
+        kind={failure.kind}
+        status={failure.status}
+        returnTo={`/students/${studentId}`}
+      />
+    );
   }
-
-  if (error) return <PanelError message={error} />;
+  const record = recordResult.ok ? recordResult.record : null;
+  const allergies = allergiesResult.ok ? allergiesResult.items : [];
+  const vaccines = vaccinesResult.ok ? vaccinesResult.items : [];
   if (!record && allergies.length === 0 && vaccines.length === 0) {
     return <EmptyNote>No records for this student yet.</EmptyNote>;
   }

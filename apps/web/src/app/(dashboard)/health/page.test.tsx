@@ -47,7 +47,7 @@ describe('/health overview register links (UATENV-D26)', () => {
     'hides Vaccinations and Incidents from a school-bound %s',
     async (roleName) => {
       signIn(roleName);
-      render(await HealthRecordsPage());
+      render(await HealthRecordsPage({}));
       expect(screen.getByRole('link', { name: 'Allergies' })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Vaccinations' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Incidents' })).toBeNull();
@@ -56,7 +56,7 @@ describe('/health overview register links (UATENV-D26)', () => {
 
   it.each(['health_admin', 'SYSTEM_ADMIN'])('links both registers for %s', async (roleName) => {
     signIn(roleName);
-    render(await HealthRecordsPage());
+    render(await HealthRecordsPage({}));
     expect(screen.getByRole('link', { name: 'Vaccinations' })).toHaveAttribute(
       'href',
       '/health/vaccinations',

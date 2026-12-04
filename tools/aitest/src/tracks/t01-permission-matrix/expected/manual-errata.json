@@ -2,6 +2,356 @@
   "$comment": "Manual errata for the t01 manual comparison (manual-errata.ts). The user manual is not edited by fix PRs; each entry records the corrected expectation for a finding whose correct source is the code, names the finding ids and the source it follows. The drift itself is listed in the fix task's manual-drift.md. Remove an entry when the manual is corrected and re-extracted (manual-errata.test.ts fails on a stale cell entry).",
   "entries": [
     {
+      "kind": "api-read",
+      "findings": ["AIT-T01-002"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_LOOKUP_GRANTS (gateway-only school-structure lookup for the admissions screens)",
+      "role": "registrar",
+      "module": "Academic periods, calendar and bell schedules",
+      "path": "/api/v1/academic-periods"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-003", "AIT-T01-026"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_DOMAIN_ROLE_GRANTS; apps/web/src/lib/auth/domain-route-guards.ts DOMAIN_ROUTE_ROLE_IDS.admissions",
+      "role": "registrar",
+      "module": "Admissions",
+      "value": "Y"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-005", "AIT-T01-027"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES examinations_officer report:read; apps/api-gateway/src/rbac-registry.ts PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "examinations_officer",
+      "module": "Data warehouse",
+      "value": "R"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-006"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_LOOKUP_GRANTS (gateway-only school-structure lookup for the admissions screens)",
+      "role": "registrar",
+      "module": "Institutions, classes, curriculum and timetable",
+      "path": "/api/v1/institutions"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-006"],
+      "source": "UATENV-D19 (OWNER_DELEGATED_DECISIONS_2026-11-26.md row D19); packages/shared/auth/src/admissions-domain-roles.ts ADMISSIONS_LOOKUP_GRANTS (gateway-only school-structure lookup for the admissions screens)",
+      "role": "registrar",
+      "module": "Institutions, classes, curriculum and timetable",
+      "path": "/api/v1/classes"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-007"],
+      "source": "packages/backend/lms/src/lms-access.ts (LMS reads: staff or any authenticated learner); the staff authoring screens stay closed (DOMAIN_ROUTE_ROLE_IDS.lms)",
+      "role": "staff",
+      "module": "Learning",
+      "path": "/api/v1/lms/assignments"
+    },
+    {
+      "kind": "api-read",
+      "findings": ["AIT-T01-007"],
+      "source": "packages/backend/lms/src/lms-access.ts (LMS reads: staff or any authenticated learner); the staff authoring screens stay closed (DOMAIN_ROUTE_ROLE_IDS.lms)",
+      "role": "staff",
+      "module": "Learning",
+      "path": "/api/v1/lms/content"
+    },
+    {
+      "kind": "role",
+      "findings": ["AIT-T01-015"],
+      "role": "health_officer",
+      "source": "docs/audits/remediation/decisions/D2-role-catalogue.md (no health_officer in DEFAULT_ROLES or the realm; canonicalRoleId never invents a role); PRC-M015"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-019"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only); PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "teacher",
+      "module": "Data warehouse",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-019"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only); PATH_RESOURCE_MAP['data-warehouse'] = 'report'",
+      "role": "staff",
+      "module": "Data warehouse",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-020"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (examination read only); packages/backend/examination/src/examination-access.ts EXAM_OFFICER_ROLES",
+      "role": "teacher",
+      "module": "Examinations",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-021"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES school_nurse health:read (PHI reader, D2); counsellor health read/list only (lane 1, AIT-T01-013)",
+      "role": "counsellor",
+      "module": "Health records",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-021"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES school_nurse health:read (PHI reader, D2); counsellor health read/list only (lane 1, AIT-T01-013)",
+      "role": "school_nurse",
+      "module": "Health records",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "accountant",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "admissions_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "bursar",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "communications_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "counsellor",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "examinations_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "finance_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "fleet_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "health_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_clerk",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hostel_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "hr_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "librarian",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "nurse",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "registrar",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "school_nurse",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "staff",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "staff_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "teacher",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_admin",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_manager",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "transport_officer",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-022"],
+      "source": "apps/api-gateway/src/rbac-registry.ts PORTAL_SELF_SERVICE_WRITES (guardian, parent and student only)",
+      "role": "warden",
+      "module": "Parent portal",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-023"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "teacher",
+      "module": "Reports catalogue",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-024"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "teacher",
+      "module": "Role dashboards",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-024"],
+      "source": "apps/api-gateway/src/rbac-registry.ts STAFF_READS (report read only)",
+      "role": "staff",
+      "module": "Role dashboards",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "teacher",
+      "module": "Students",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "staff",
+      "module": "Students",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-025"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES teacher/staff student read/list; apps/api-gateway/src/rbac-registry.ts nurse student read/list",
+      "role": "nurse",
+      "module": "Students",
+      "value": "R"
+    },
+    {
+      "kind": "cell",
+      "findings": ["AIT-T01-028"],
+      "source": "packages/shared/auth/src/rbac.ts DEFAULT_ROLES examinations_officer examination:manage; packages/backend/examination/src/examination-access.ts EXAM_OFFICER_ROLES (exam.create)",
+      "role": "examinations_officer",
+      "module": "Schedule examination",
+      "value": "Y"
+    },
+    {
       "kind": "cell",
       "findings": ["AIT-T01-008"],
       "role": "examinations_officer",

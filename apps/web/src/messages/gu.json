@@ -17,7 +17,9 @@
     "next": "આગળ",
     "previous": "પાછલું",
     "language": "ભાષા",
-    "selectLanguage": "ભાષા પસંદ કરો"
+    "selectLanguage": "ભાષા પસંદ કરો",
+    "languageChanged": "ભાષા {language} માં બદલાઈ",
+    "languageLoadFailed": "{language} લોડ થઈ શકી નહીં. ભાષા બદલાઈ નથી."
   },
   "nav": {
     "dashboard": "ડેશબોર્ડ",

@@ -1,0 +1,175 @@
+{
+  "persona": "platform-operator",
+  "user": "uat-platform-operator",
+  "role": "platform_operator",
+  "tenant": "platform",
+  "login": "admin-console-form",
+  "manual": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/manual.md",
+    "sha256": "8dce79e57f7273981cb212069d34474b6b98047d7e7e862cfbf53db4b8e2a06e"
+  },
+  "tasks": [
+    {
+      "id": "sign-in",
+      "app": "admin-console",
+      "manualRef": "27. Admin console (platform operators) § Sign in to the admin console",
+      "goal": "Sign in to the admin console",
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Open the admin console address.",
+          "action": "goto",
+          "target": {
+            "url": "/login"
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In Email, enter your platform operator email address.",
+          "action": "fill",
+          "target": {
+            "label": "Email",
+            "exact": true
+          },
+          "value": "{{username}}"
+        },
+        {
+          "n": 3,
+          "manualText": "In Password, enter your password.",
+          "action": "fill",
+          "target": {
+            "label": "Password",
+            "exact": true
+          },
+          "value": "{{password}}"
+        },
+        {
+          "n": 4,
+          "manualText": "Select Sign in.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Sign in",
+            "exact": true
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "Platform overview",
+        "manualResult": "The Platform overview dashboard opens. If you were sent to sign-in from another console screen, you return to that screen."
+      }
+    },
+    {
+      "id": "tenants-list",
+      "app": "admin-console",
+      "manualRef": "27. Admin console (platform operators) § Tenants",
+      "goal": "See the list of organisations",
+      "requires": ["platform-operator:sign-in"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "Where:",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Tenants",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "Where:",
+          "action": "expect",
+          "target": {
+            "text": "aitest-empty"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "aitest-empty",
+        "manualResult": "Tenants"
+      }
+    },
+    {
+      "id": "suspend-reactivate",
+      "app": "admin-console",
+      "manualRef": "27. Admin console (platform operators) § Suspend or reactivate an organisation",
+      "goal": "Suspend and then reactivate the empty throwaway organisation",
+      "requires": ["platform-operator:sign-in"],
+      "steps": [
+        {
+          "n": 1,
+          "manualText": "In the sidebar, select Tenants, then select View next to the organisation.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Tenants",
+            "exact": true
+          }
+        },
+        {
+          "n": 2,
+          "manualText": "In the sidebar, select Tenants, then select View next to the organisation.",
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "View",
+            "within": {
+              "role": "row",
+              "name": "aitest-empty"
+            }
+          }
+        },
+        {
+          "n": 3,
+          "manualText": "Select the Actions tab.",
+          "action": "click",
+          "target": {
+            "text": "Actions",
+            "exact": true
+          }
+        },
+        {
+          "n": 4,
+          "manualText": "In Justification (required), write why you are doing this (at least 10 characters).",
+          "action": "fill",
+          "target": {
+            "label": "Justification (required)"
+          },
+          "value": "Persona UAT suspension drill {{run}}"
+        },
+        {
+          "n": 5,
+          "manualText": "Select Suspend tenant or Reactivate tenant.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Suspend tenant"
+          }
+        },
+        {
+          "n": 6,
+          "manualText": "In Justification (required), write why you are doing this (at least 10 characters).",
+          "action": "fill",
+          "target": {
+            "label": "Justification (required)"
+          },
+          "value": "Persona UAT reactivation drill {{run}}"
+        },
+        {
+          "n": 7,
+          "manualText": "Select Suspend tenant or Reactivate tenant.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Reactivate tenant"
+          }
+        }
+      ],
+      "outcome": {
+        "expectText": "active",
+        "manualResult": "The organisation's status changes and the action is recorded in the audit log with your identity and the justification."
+      }
+    }
+  ]
+}

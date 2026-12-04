@@ -361,6 +361,35 @@ describe('healthUiPlugin', () => {
       expect(missing.statusCode).toBe(404);
     });
 
+    it('PRC-L408: records list pages on request and keeps the full list otherwise', async () => {
+      const repository = new InMemoryHealthRepository();
+      await seedDomain(repository);
+      const app = await buildLiveApp(repository);
+
+      const paged = await app.inject({ method: 'GET', url: '/health/records?page=1&pageSize=1' });
+      expect(paged.statusCode).toBe(200);
+      const body = paged.json() as { data: unknown[]; meta: Record<string, unknown> };
+      expect(body.data).toHaveLength(1);
+      expect(body.meta).toMatchObject({
+        page: 1,
+        pageSize: 1,
+        totalItems: 1,
+        totalPages: 1,
+        withAllergies: 1,
+        withChronic: 1,
+      });
+
+      const beyond = await app.inject({ method: 'GET', url: '/health/records?page=2&pageSize=1' });
+      expect((beyond.json() as { data: unknown[]; meta: { totalItems: number } }).data).toEqual([]);
+      // Only students on a returned page are audited as read.
+      const beforeLogs = (await repository.listPhiAccessLogs(TENANT)).length;
+      await app.inject({ method: 'GET', url: '/health/records?page=2&pageSize=1' });
+      expect((await repository.listPhiAccessLogs(TENANT)).length).toBe(beforeLogs);
+
+      const invalid = await app.inject({ method: 'GET', url: '/health/records?pageSize=101' });
+      expect(invalid.statusCode).toBe(400);
+    });
+
     it('PRC-L312: a failed student-institution lookup hides that student from a school-bound list', async () => {
       const repository = new InMemoryHealthRepository();
       await seedDomain(repository);

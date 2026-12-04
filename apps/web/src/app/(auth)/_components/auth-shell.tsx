@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { BarChart3, Shield, Sparkles } from 'lucide-react';
 
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { BrandWordmark } from '@/components/brand/BrandWordmark';
 
 /**
  * Shared split-screen shell for the auth flow (signup, forgot/reset password,
@@ -48,7 +49,7 @@ export function AuthShell({ children }: { children: React.ReactNode }): JSX.Elem
             P
           </span>
           <b className="text-[17px] font-semibold">
-            Proctira<span className="text-[var(--color-primary-400)]">ERP</span>
+            <BrandWordmark accentClassName="text-[var(--color-primary-400)]" />
           </b>
         </div>
 
@@ -96,7 +97,7 @@ export function AuthShell({ children }: { children: React.ReactNode }): JSX.Elem
             P
           </span>
           <b className="text-xl font-semibold">
-            Proctira<span className="text-[var(--color-primary-400)]">ERP</span>
+            <BrandWordmark accentClassName="text-[var(--color-primary-400)]" />
           </b>
         </div>
       </section>

@@ -85,8 +85,14 @@ export type EligibilityCriteria = Static<typeof EligibilityCriteriaSchema>;
  * Schema for creating a new scholarship program.
  * Requirement 11.1: Define scholarship programs with eligibility criteria, application periods, and available slots.
  */
+/** PRC-M482: letters, digits and hyphens, 1-32 chars; stored upper-case (db/sql/332). */
+const PROGRAM_CODE_PATTERN = '^[A-Za-z0-9][A-Za-z0-9-]{0,31}$';
+
 export const CreateScholarshipProgramSchema = Type.Object({
   name: Type.String({ minLength: 1, maxLength: 255, description: 'Program name' }),
+  code: Type.Optional(
+    Type.String({ pattern: PROGRAM_CODE_PATTERN, description: 'Program code (unique per tenant)' }),
+  ),
   description: Type.Optional(Type.String({ maxLength: 2000, description: 'Program description' })),
   applicationStartDate: Type.String({
     pattern: '^\\d{4}-\\d{2}-\\d{2}$',
@@ -136,6 +142,9 @@ export type CreateScholarshipProgramInput = Static<typeof CreateScholarshipProgr
  */
 export const UpdateScholarshipProgramSchema = Type.Object({
   name: Type.Optional(Type.String({ minLength: 1, maxLength: 255, description: 'Program name' })),
+  code: Type.Optional(
+    Type.String({ pattern: PROGRAM_CODE_PATTERN, description: 'Program code (unique per tenant)' }),
+  ),
   description: Type.Optional(Type.String({ maxLength: 2000, description: 'Program description' })),
   applicationStartDate: Type.Optional(
     Type.String({
@@ -490,6 +499,7 @@ export const ScholarshipProgramResponseSchema = Type.Object({
   id: Type.String(),
   tenantId: Type.String(),
   name: Type.String(),
+  code: Type.Union([Type.String(), Type.Null()]),
   description: Type.Union([Type.String(), Type.Null()]),
   applicationStartDate: Type.String(),
   applicationEndDate: Type.String(),

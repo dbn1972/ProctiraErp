@@ -205,7 +205,7 @@ echo "OK production profile + W1-SEC-07 metrics contract"
 # services must get an ExternalSecret and an envFrom secretRef to its target;
 # services with an empty allowlist must get neither.
 echo "==> PRC-H062 deploy.yml secret wiring render"
-for SERVICE in api-gateway etl-worker web; do
+for SERVICE in api-gateway etl-worker web public-website; do
   wired_out="$(mktemp)"
   helm template "proctira-${SERVICE}" "${SERVICE_CHART}" \
     --namespace proctira-production \
@@ -227,6 +227,10 @@ for SERVICE in api-gateway etl-worker web; do
       || die "PRC-H062: ${SERVICE} deploy render does not reference its env Secret"
     grep -q "key: proctira/production/shared" "$wired_out" \
       || die "PRC-H062: ${SERVICE} ExternalSecret does not read the shared bundle"
+  fi
+  if [[ "$SERVICE" == "public-website" ]]; then
+    grep -q "secretKey: CONTACT_WEBHOOK_URL$" "$wired_out" \
+      || die "PRC-L216: public-website ExternalSecret must deliver CONTACT_WEBHOOK_URL"
   fi
   rm -f "$wired_out"
 done
@@ -259,6 +263,112 @@ for SERVICE in api-gateway web; do
   rm -f "$auth_out"
 done
 echo "OK PRC-M011 gateway auth env"
+
+# prod-readiness (PR (a)) — thin chart production hardening contracts.
+echo "==> thin chart: digest, preStop drain, gateway network env, ingress, ESO v1, datastore egress"
+thin_render() {
+  local service="$1"
+  shift
+  helm template "proctira-${service}" "${SERVICE_CHART}" \
+    --namespace proctira-production \
+    --set service.name="${service}" \
+    --set image.tag=sha-ci \
+    "$@"
+}
+thin_out="$(mktemp)"
+ci_digest="sha256:$(printf '0123456789abcdef%.0s' 1 2 3 4)"
+thin_render api-gateway --set-string image.digest="${ci_digest}" \
+  --values "${SERVICE_CHART}/values-production.yaml" >"$thin_out"
+grep -qF "image: \"ghcr.io/owner/proctira/api-gateway@${ci_digest}\"" "$thin_out" \
+  || die "image.digest must render repository@digest"
+! grep -q 'api-gateway:sha-ci' "$thin_out" || die "image.digest must replace the tag"
+if thin_render api-gateway --set-string image.digest=sha256:short >/dev/null 2>&1; then
+  die "a malformed image.digest must fail rendering"
+fi
+for service in api-gateway web registration-portal public-website; do
+  for env_name in staging production; do
+    thin_render "$service" --values "${SERVICE_CHART}/values-${env_name}.yaml" >"$thin_out"
+    deployments="$(grep -c '^kind: Deployment$' "$thin_out" || true)"
+    prestops="$(grep -c 'command: \["sh", "-c", "sleep 10"\]' "$thin_out" || true)"
+    [[ "$prestops" -eq "$deployments" && "$deployments" -ge 1 ]] \
+      || die "${service}/${env_name}: preStop sleep on ${prestops}/${deployments} Deployments"
+    if grep -q '^kind: Ingress$' "$thin_out"; then
+      die "${service}/${env_name}: Ingress must stay off until owner DNS/TLS inputs exist"
+    fi
+    if [[ "$service" == "api-gateway" ]]; then
+      grep -q '^apiVersion: external-secrets.io/v1$' "$thin_out" \
+        && die "${service}/${env_name}: ExternalSecret must not render while externalSecret.enabled=false"
+    else
+      grep -q 'path: /api/ready' "$thin_out" || die "${service}/${env_name}: readiness must probe /api/ready (PRC-L335)"
+      grep -q 'path: /api/health' "$thin_out" || die "${service}/${env_name}: liveness must stay /api/health"
+    fi
+    for name in CORS_ORIGINS TRUSTED_PROXY_CIDRS; do
+      grep -q "name: ${name}$" "$thin_out" \
+        && die "${service}/${env_name}: empty gatewayNetwork must not render ${name}"
+    done
+  done
+done
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" >"$thin_out"
+grep -A1 'name: GATEWAY_URL$' "$thin_out" | grep -q 'value: "http://proctira-api-gateway"' \
+  || die "web must default GATEWAY_URL to the in-namespace gateway Service (PRC-L335)"
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" \
+  --set-string env.GATEWAY_URL=http://override >"$thin_out"
+[[ "$(grep -c 'name: GATEWAY_URL$' "$thin_out")" -eq 1 ]] || die "env.GATEWAY_URL must replace the profile default"
+thin_render api-gateway --set preStopSleepSeconds=0 >"$thin_out"
+! grep -q 'preStop:' "$thin_out" || die "preStopSleepSeconds=0 must disable the hook"
+if thin_render api-gateway --set preStopSleepSeconds=15 --set terminationGracePeriodSeconds=30 >/dev/null 2>&1; then
+  die "terminationGracePeriodSeconds < preStopSleepSeconds + 20 must fail rendering"
+fi
+for service in api-gateway web; do
+  thin_render "$service" --values "${SERVICE_CHART}/values-staging.yaml" \
+    --set-string gatewayNetwork.corsOrigins=https://app.ci.example \
+    --set-string gatewayNetwork.trustedProxyCidrs=10.244.0.0/16 >"$thin_out"
+  for name in CORS_ORIGINS TRUSTED_PROXY_CIDRS; do
+    if [[ "$service" == "api-gateway" ]]; then
+      grep -q "name: ${name}$" "$thin_out" || die "PRC-M524/M012: api-gateway render missing ${name}"
+    elif grep -q "name: ${name}$" "$thin_out"; then
+      die "PRC-M524/M012: ${name} must render only for api-gateway (got it on ${service})"
+    fi
+  done
+done
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" \
+  --set externalSecret.enabled=true --set-string externalSecret.secretStoreRef.name=ci-store >"$thin_out"
+grep -q '^apiVersion: external-secrets.io/v1$' "$thin_out" || die "ExternalSecret apiVersion must default to external-secrets.io/v1"
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" \
+  --set externalSecret.enabled=true --set-string externalSecret.secretStoreRef.name=ci-store \
+  --set-string externalSecret.apiVersion=external-secrets.io/v1beta1 >"$thin_out"
+grep -q '^apiVersion: external-secrets.io/v1beta1$' "$thin_out" || die "externalSecret.apiVersion override must render"
+example="${SERVICE_CHART}/ci/values-ingress-example.yaml"
+thin_render public-website --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+[[ "$(grep -c '^kind: Ingress$' "$thin_out")" -eq 2 ]] || die "public-website must render the site and /api/contact Ingresses"
+grep -q 'name: proctira-public-website-contact$' "$thin_out" || die "missing public-website /api/contact Ingress"
+[[ "$(grep -c 'nginx.ingress.kubernetes.io/limit-rpm: "30"' "$thin_out")" -eq 1 ]] \
+  || die "PRC-L216: exactly the /api/contact Ingress must carry the edge rate limit"
+[[ "$(grep -c 'secretName: proctira-example-tls-public-website$' "$thin_out")" -eq 2 ]] \
+  || die "both public-website Ingresses must use the per-release TLS Secret <prefix>-public-website"
+[[ "$(grep -c 'cert-manager.io/cluster-issuer: "letsencrypt-prod"' "$thin_out")" -eq 1 ]] \
+  || die "only the site Ingress may carry the cluster-issuer annotation (not /api/contact)"
+for cidr_port in '10.20.1.0/24:5432' '10.20.2.0/24:6379'; do
+  grep -q "cidr: ${cidr_port%%:*}$" "$thin_out" || die "PRC-M522: datastore egress ${cidr_port%%:*} missing"
+  grep -q "port: ${cidr_port##*:}$" "$thin_out" || die "PRC-M522: datastore egress port ${cidr_port##*:} missing"
+done
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+[[ "$(grep -c '^kind: Ingress$' "$thin_out")" -eq 1 ]] || die "web must render one Ingress from the example"
+grep -q 'secretName: proctira-example-tls-web$' "$thin_out" || die "web Ingress must use the per-release TLS Secret"
+web_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
+thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+gw_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
+[[ -n "$gw_tls" && "$gw_tls" != "$web_tls" ]] \
+  || die "two services must render different TLS Secret names (cert-manager: one Certificate per Secret)"
+thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+! grep -q 'limit-rpm' "$thin_out" || die "PRC-L216: the edge rate limit is for public-website only"
+thin_render registration-portal --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
+! grep -q '^kind: Ingress$' "$thin_out" || die "a service without ingress.hosts entry must not render an Ingress"
+if thin_render web --values "$example" --set-string ingress.tls.secretName= >/dev/null 2>&1; then
+  die "Ingress with TLS on and no secretName must fail rendering"
+fi
+rm -f "$thin_out"
+echo "OK thin chart production hardening (digest, preStop, gateway network, ingress, ESO v1, datastore egress)"
 
 echo "==> lint + template ${PLATFORM_CHART}"
 # PRC-L182: lint is blocking — helm lint exits non-zero only on errors
@@ -430,7 +540,7 @@ expect_render_fail "chart-managed Secret with a non-default retention key" \
 phi_secret_out="$(mktemp)"
 helm template proctira "${PLATFORM_CHART}" --namespace proctira-staging \
   -f "${PLATFORM_CHART}/values-staging.yaml" "${PHI_URL_SET[@]}" >"$phi_secret_out"
-awk '/^kind: Secret$/ { s=1 } /^---/ { s=0 } s && /^  PHI_RETENTION_DATABASE_URL: /' "$phi_secret_out" | grep -q . \
+awk '/^kind: Secret$/ { s=1 } /^---/ { s=0 } s && /^  PHI_RETENTION_DATABASE_URL: / { found=1 } END { exit !found }' "$phi_secret_out" \
   || die "PRC-M623: chart-managed Secret must carry PHI_RETENTION_DATABASE_URL when the value is set"
 # Retention disabled: no CronJob, so no value is required.
 helm template proctira "${PLATFORM_CHART}" --namespace proctira-staging \
@@ -578,12 +688,119 @@ for env_name in production staging; do
 done
 echo "OK PRC-M599 immutable image tags (prod/staging refuse latest/appVersion/empty; sha + CI tags pass)"
 
+# prod-readiness (PR (a)) Track 2 — secrets-manager switch (off by default).
+echo "==> platform secrets manager switch (ClusterSecretStore aws|vault + ExternalSecret)"
+eso_out="$(mktemp)"
+for overlay in "" "-f ${PLATFORM_CHART}/values-workers-only.yaml"; do
+  # shellcheck disable=SC2086
+  helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+    -f "${PLATFORM_CHART}/values-production.yaml" $overlay >"$eso_out"
+  grep -Eq '^kind: (ClusterSecretStore|ExternalSecret)$' "$eso_out" \
+    && die "secretStore / secrets.externalSecret must render nothing by default"
+  [[ "$(grep -c 'command: \["sh", "-c", "sleep 10"\]' "$eso_out")" -eq 2 ]] \
+    || die "etl-worker and exam-document-worker must carry the preStop drain"
+done
+ESO_AWS=(--set secretStore.enabled=true --set-string secretStore.aws.region=ap-south-1
+  --set-string secretStore.aws.roleArn=arn:aws:iam::000000000000:role/ci-eso-reader)
+ESO_VAULT=(--set secretStore.enabled=true --set-string secretStore.provider=vault
+  --set-string secretStore.vault.server=https://vault.ci.example:8200
+  --set-string secretStore.vault.auth.role=proctira-ci)
+ESO_ES=(--set secrets.externalSecret.enabled=true
+  --set-string secrets.externalSecret.remoteKey=proctira/production/platform)
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" -f "${PLATFORM_CHART}/values-workers-only.yaml" \
+  "${ESO_AWS[@]}" "${ESO_ES[@]}" >"$eso_out"
+python3 - "$eso_out" <<'PY' || die "Track 2: aws ClusterSecretStore / ExternalSecret contract failed"
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if d]
+by_kind = {}
+for d in docs:
+    by_kind.setdefault(d["kind"], []).append(d)
+errs = []
+store = (by_kind.get("ClusterSecretStore") or [None])[0]
+es = (by_kind.get("ExternalSecret") or [None])[0]
+if not store or store["apiVersion"] != "external-secrets.io/v1":
+    errs.append("ClusterSecretStore external-secrets.io/v1 missing")
+else:
+    aws = store["spec"]["provider"].get("aws") or {}
+    if aws.get("service") != "SecretsManager" or aws.get("region") != "ap-south-1":
+        errs.append("aws provider must be SecretsManager in the configured region")
+    sa_ref = ((aws.get("auth") or {}).get("jwt") or {}).get("serviceAccountRef") or {}
+    if sa_ref != {"name": "proctira-secrets-reader", "namespace": "proctira-production"}:
+        errs.append(f"aws auth must use the reader ServiceAccount via IRSA, got {sa_ref}")
+    if store["spec"].get("conditions") != [{"namespaces": ["proctira-production"]}]:
+        errs.append("ClusterSecretStore must be restricted to the release namespace")
+sas = [d for d in by_kind.get("ServiceAccount", []) if d["metadata"]["name"] == "proctira-secrets-reader"]
+if len(sas) != 1 or sas[0]["metadata"].get("annotations", {}).get("eks.amazonaws.com/role-arn") != "arn:aws:iam::000000000000:role/ci-eso-reader":
+    errs.append("reader ServiceAccount must carry the IRSA role-arn annotation")
+elif sas[0].get("automountServiceAccountToken") is not False:
+    errs.append("reader ServiceAccount must not automount its token")
+if not es or es["apiVersion"] != "external-secrets.io/v1":
+    errs.append("ExternalSecret external-secrets.io/v1 missing")
+else:
+    spec = es["spec"]
+    if spec["target"] != {"name": "proctira-prod-secrets", "creationPolicy": "Owner"}:
+        errs.append(f"ExternalSecret must own secrets.existingSecret, got {spec['target']}")
+    if spec["secretStoreRef"] != {"name": "proctira-production", "kind": "ClusterSecretStore"}:
+        errs.append("ExternalSecret must read the rendered store")
+    keys = sorted(d["secretKey"] for d in spec["data"])
+    want = sorted(["BACKUP_AGE_RECIPIENT", "BACKUP_DATABASE_URL", "DATABASE_URL", "KAFKA_BROKERS",
+                   "PHI_RETENTION_DATABASE_URL", "RABBITMQ_URL", "REDIS_URL", "S3_ACCESS_KEY", "S3_SECRET_KEY"])
+    if keys != want:
+        errs.append(f"ExternalSecret keys must be the workers + DR allowlist {want}, got {keys}")
+    if any(d["remoteRef"] != {"key": "proctira/production/platform", "property": d["secretKey"]} for d in spec["data"]):
+        errs.append("each key must map to the same-named property of remoteKey")
+    if "dataFrom" in spec:
+        errs.append("ExternalSecret must not extract the whole provider object (dataFrom)")
+# Workloads must read the ESO target Secret.
+refs = {e["valueFrom"]["secretKeyRef"]["name"] for d in docs if d["kind"] in ("Deployment", "CronJob")
+        for c in (d["spec"].get("template") or d["spec"]["jobTemplate"]["spec"]["template"])["spec"]["containers"]
+        for e in c.get("env", []) if "secretKeyRef" in (e.get("valueFrom") or {})}
+if refs != {"proctira-prod-secrets"}:
+    errs.append(f"workloads must read proctira-prod-secrets, got {sorted(refs)}")
+for e in errs:
+    print(f"helm-template-check: {e}", file=sys.stderr)
+sys.exit(1 if errs else 0)
+PY
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" "${ESO_VAULT[@]}" "${ESO_ES[@]}" >"$eso_out"
+grep -q 'server: "https://vault.ci.example:8200"' "$eso_out" || die "vault ClusterSecretStore must render the server"
+grep -q 'role: "proctira-ci"' "$eso_out" || die "vault Kubernetes auth must render the role"
+grep -q 'version: "v2"' "$eso_out" || die "vault KV must default to v2"
+grep -q 'eks.amazonaws.com/role-arn' "$eso_out" && die "vault provider must not render an IRSA annotation"
+grep -q 'key: JWT_SECRET' "$eso_out" && die "full-platform ExternalSecret must not copy gateway keys unless listed in extraKeys"
+helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+  -f "${PLATFORM_CHART}/values-production.yaml" "${ESO_VAULT[@]}" "${ESO_ES[@]}" \
+  --set 'secrets.externalSecret.extraKeys={JWT_SECRET}' >"$eso_out"
+grep -q 'secretKey: JWT_SECRET' "$eso_out" || die "secrets.externalSecret.extraKeys must be copied"
+expect_eso_fail() {
+  local label="$1" pattern="$2"
+  shift 2
+  if helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
+    -f "${PLATFORM_CHART}/values-production.yaml" "$@" >/dev/null 2>"${eso_out}.err"; then
+    die "Track 2: ${label} must fail rendering"
+  fi
+  grep -q "$pattern" "${eso_out}.err" || die "Track 2: ${label} failed for the wrong reason: $(cat "${eso_out}.err")"
+}
+expect_eso_fail "aws store without roleArn" 'secretStore.aws.roleArn is required' \
+  --set secretStore.enabled=true --set-string secretStore.aws.region=ap-south-1
+expect_eso_fail "unknown provider" 'secretStore.provider must be aws or vault' \
+  --set secretStore.enabled=true --set-string secretStore.provider=gcp
+expect_eso_fail "ExternalSecret without a store" 'needs secretStore.enabled' "${ESO_ES[@]}"
+expect_eso_fail "ExternalSecret without remoteKey" 'remoteKey is required' \
+  "${ESO_AWS[@]}" --set secrets.externalSecret.enabled=true
+expect_eso_fail "ExternalSecret without existingSecret" 'secrets.existingSecret is required' \
+  "${ESO_AWS[@]}" "${ESO_ES[@]}" --set-string secrets.existingSecret= \
+  --set secrets.phiRetentionDatabaseUrl=postgresql://ci:ci@localhost:5432/ci
+rm -f "$eso_out" "${eso_out}.err"
+echo "OK platform secrets manager switch (aws IRSA + vault k8s auth, allowlisted keys, fail-closed inputs)"
+
 # W1-OPS-02 (B4) — etl-worker Helm probes must match Fastify handlers (/health/live, /health/ready).
 etl_deploy="$(awk '/Source: proctira-platform\/templates\/etl-worker\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$etl_deploy" ]] || die "missing etl-worker Deployment in platform render"
-echo "$etl_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$etl_deploy" \
   || die "etl-worker liveness probe must be /health/live (W1-OPS-02 B4)"
-echo "$etl_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$etl_deploy" \
   || die "etl-worker readiness probe must be /health/ready (W1-OPS-02 B4)"
 echo "OK etl-worker probe paths (W1-OPS-02 B4)"
 
@@ -592,15 +809,16 @@ echo "OK etl-worker probe paths (W1-OPS-02 B4)"
 # health probes the worker exposes.
 exam_deploy="$(awk '/Source: proctira-platform\/templates\/exam-document-worker\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$exam_deploy" ]] || die "missing exam-document-worker Deployment in platform render"
-echo "$exam_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$exam_deploy" \
   || die "exam-document-worker liveness probe must be /health/live (PRC-H051)"
-echo "$exam_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$exam_deploy" \
   || die "exam-document-worker readiness probe must be /health/ready (PRC-H051)"
-echo "$exam_deploy" | grep -q 'key: DATABASE_URL' \
+grep -q 'key: DATABASE_URL' <<<"$exam_deploy" \
   || die "exam-document-worker must mount DATABASE_URL via secretKeyRef"
-echo "$exam_deploy" | grep -q 'key: RABBITMQ_URL' \
+grep -q 'key: RABBITMQ_URL' <<<"$exam_deploy" \
   || die "exam-document-worker must mount RABBITMQ_URL via secretKeyRef"
-if echo "$exam_deploy" | grep -A2 'secretRef:' | grep -q 'name: .*-secrets'; then
+exam_secret_refs="$(grep -A2 'secretRef:' <<<"$exam_deploy" || true)"
+if grep -q 'name: .*-secrets' <<<"$exam_secret_refs"; then
   die "NEW-g3_infra_tools-001: exam-document-worker must not envFrom the full secret bundle"
 fi
 echo "OK exam-document-worker least-privilege secrets + probes (NEW-g3_infra_tools-001)"
@@ -608,9 +826,9 @@ echo "OK exam-document-worker least-privilege secrets + probes (NEW-g3_infra_too
 # W1-OPS-21 — platform api-gateway probes match gateway Fastify handlers.
 gw_deploy="$(awk '/Source: proctira-platform\/templates\/api-gateway\/deployment.yaml/,/^---$/' "$platform_out")"
 [[ -n "$gw_deploy" ]] || die "missing api-gateway Deployment in platform render"
-echo "$gw_deploy" | grep -q 'path: /health/live' \
+grep -q 'path: /health/live' <<<"$gw_deploy" \
   || die "api-gateway liveness probe must be /health/live (W1-OPS-21)"
-echo "$gw_deploy" | grep -q 'path: /health/ready' \
+grep -q 'path: /health/ready' <<<"$gw_deploy" \
   || die "api-gateway readiness probe must be /health/ready (W1-OPS-21)"
 echo "OK api-gateway platform probe paths (W1-OPS-21)"
 
@@ -648,6 +866,13 @@ pdb_count="$(grep -c '^kind: PodDisruptionBudget$' "$prod_out" || true)"
 [[ "$pdb_count" -ge 7 ]] || die "expected >=7 production PDBs for HA services, got ${pdb_count}"
 rm -f "$prod_out"
 echo "OK production platform without split-domain Deployments (+ W1-OPS-17 PDBs)"
+
+# prod-readiness Track 2 — names-only secrets inventory covers every secret the
+# charts, gateway allowlist and deploy workflow use (no CI path-filter change).
+echo "==> Track 2 secrets inventory (names only)"
+node --test tools/scripts/check-secrets-inventory.test.mjs >/dev/null \
+  || die "check-secrets-inventory tests failed (run: node --test tools/scripts/check-secrets-inventory.test.mjs)"
+node tools/scripts/check-secrets-inventory.mjs
 
 lines="$(wc -l <"$platform_out" | tr -d ' ')"
 rm -f "$platform_out"

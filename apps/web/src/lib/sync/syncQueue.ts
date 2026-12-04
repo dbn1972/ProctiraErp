@@ -47,6 +47,7 @@
  */
 
 import { generateIdempotencyKey } from './idempotencyKey';
+import { DEFAULT_BRAND_STORAGE_PREFIX } from '@/lib/branding/default-brand';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -170,7 +171,7 @@ function getBrand(): string {
     const brand = process.env['NEXT_PUBLIC_BRAND'] ?? process.env['OPENEMIS_BRAND'];
     if (brand && brand.length > 0) return brand;
   }
-  return 'proctira';
+  return DEFAULT_BRAND_STORAGE_PREFIX;
 }
 
 /**

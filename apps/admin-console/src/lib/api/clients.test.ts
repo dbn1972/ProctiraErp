@@ -120,6 +120,23 @@ describe('admin API clients', () => {
     expect(await getBreakGlassRequest('missing')).toBeNull();
   });
 
+  it('PRC-L527: requests one tenant page and returns the gateway totals', async () => {
+    gatewayFetch.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      data: {
+        items: [{ id: 't-51' }],
+        meta: { source: 'tenant-service', page: 2, pageSize: 50, totalItems: 51, totalPages: 2 },
+      },
+    });
+    const result = await listTenants({ status: 'active', page: 2 });
+    expect(gatewayFetch.mock.calls[0]![0]).toBe('/tenants?status=active&page=2&pageSize=50');
+    expect(result.meta).toEqual({ page: 2, pageSize: 50, totalItems: 51, totalPages: 2 });
+    gatewayFetch.mockResolvedValueOnce({ status: 200, ok: true, data: { items: [] } });
+    await listTenants({ page: 1, pageSize: 500 });
+    expect(gatewayFetch.mock.calls[1]![0]).toBe('/tenants?page=1&pageSize=100');
+  });
+
   it('prefers live gateway payloads', async () => {
     gatewayFetch.mockResolvedValueOnce({
       status: 200,
@@ -223,5 +240,48 @@ describe('admin API clients', () => {
 
     gatewayFetch.mockResolvedValueOnce({ status: 500, ok: false, data: null });
     expect((await tenantAction('tnt_001', 'decommission', 'end')).error).toBe('Action failed.');
+  });
+
+  // PRC-H005 / UATENV-D38: a gateway refusal is an error, never a live-looking empty list or 0.
+  it('reports tenant read errors instead of an empty live result', async () => {
+    gatewayFetch.mockResolvedValue({
+      status: 401,
+      ok: false,
+      data: null,
+      error: {
+        code: 'TENANT_RESOLUTION_FAILED',
+        message: 'Tenant could not be resolved for this request.',
+      },
+    });
+    const list = await listTenants();
+    expect(list.tenants).toEqual([]);
+    expect(list.source).toBe('gateway');
+    expect(list.error).toMatch(/HTTP 401/);
+    expect(list.error).toContain('TENANT_RESOLUTION_FAILED');
+    expect(list.error).toContain('Tenant could not be resolved for this request.');
+
+    const detail = await getTenant('tnt_001');
+    expect(detail.tenant).toBeNull();
+    expect(detail.error).toContain('TENANT_RESOLUTION_FAILED');
+
+    gatewayFetch.mockResolvedValue({ status: 500, ok: false, data: null });
+    expect((await listTenants()).error).toMatch(/HTTP 500/);
+
+    // A 404 on the detail read is "not found", not a read error.
+    gatewayFetch.mockResolvedValue({
+      status: 404,
+      ok: false,
+      data: null,
+      error: { code: 'NOT_FOUND', message: 'Tenant not found' },
+    });
+    const missing = await getTenant('tnt_404');
+    expect(missing.tenant).toBeNull();
+    expect(missing.error).toBeUndefined();
+
+    // Live success and the offline stub carry no error.
+    gatewayFetch.mockResolvedValueOnce({ status: 200, ok: true, data: { items: [] } });
+    expect((await listTenants()).error).toBeUndefined();
+    gatewayFetch.mockResolvedValueOnce(offline());
+    expect((await listTenants()).error).toBeUndefined();
   });
 });

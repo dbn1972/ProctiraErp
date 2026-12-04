@@ -139,6 +139,12 @@ export interface FeesLedgerPort {
   getReceipt(tenantId: string, receiptId: string): Promise<unknown>;
 }
 
+/** PRC-L211: keep only `studentId` when given; an unlinked id leaves nothing. */
+function narrowToChild(linked: string[], studentId: string | undefined): string[] {
+  if (studentId === undefined) return linked;
+  return linked.includes(studentId) ? [studentId] : [];
+}
+
 export class ParentPortalService {
   constructor(
     private readonly repository: ParentPortalRepository,
@@ -490,8 +496,15 @@ export class ParentPortalService {
     return { thread, message };
   }
 
-  async listThreadsForParent(tenantId: string, parentUserId: string) {
-    const studentIds = await this.getLinkedStudentIds(tenantId, parentUserId);
+  /**
+   * PRC-L211: `studentId` narrows the list to one linked child server-side. An
+   * id the parent is not linked to yields an empty list (no existence oracle).
+   */
+  async listThreadsForParent(tenantId: string, parentUserId: string, studentId?: string) {
+    const studentIds = narrowToChild(
+      await this.getLinkedStudentIds(tenantId, parentUserId),
+      studentId,
+    );
     return this.repository.listThreadsForStudentIds(tenantId, studentIds);
   }
 
@@ -558,8 +571,12 @@ export class ParentPortalService {
     });
   }
 
-  async listConsentsForParent(tenantId: string, parentUserId: string) {
-    return this.repository.listConsentsForParent(tenantId, parentUserId);
+  /** PRC-L211: optional server-side narrowing to one child. */
+  async listConsentsForParent(tenantId: string, parentUserId: string, studentId?: string) {
+    const consents = await this.repository.listConsentsForParent(tenantId, parentUserId);
+    return studentId === undefined
+      ? consents
+      : consents.filter((consent) => consent.studentId === studentId);
   }
 
   async listConsentHistory(tenantId: string, parentUserId: string, consentId: string) {
@@ -900,8 +917,12 @@ export class ParentPortalService {
     });
   }
 
-  async listInvoicesForParent(tenantId: string, parentUserId: string) {
-    const studentIds = await this.getFeeVisibleStudentIds(tenantId, parentUserId);
+  /** PRC-L211: optional server-side narrowing to one fee-visible child. */
+  async listInvoicesForParent(tenantId: string, parentUserId: string, studentId?: string) {
+    const studentIds = narrowToChild(
+      await this.getFeeVisibleStudentIds(tenantId, parentUserId),
+      studentId,
+    );
     if (this.fees) {
       return this.fees.listInvoicesForStudentIds(tenantId, studentIds) as ReturnType<
         ParentPortalRepository['listInvoicesForStudentIds']

@@ -12,6 +12,7 @@ import {
 import { decodeJwtPayload } from '@/lib/auth/jwt-payload';
 import { AUTH_COOKIES } from '@/lib/auth/session';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
+import { upstreamSignal } from '@/lib/api/upstream';
 
 /**
  * POST /api/auth/refresh
@@ -56,6 +57,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       body: JSON.stringify({ refreshToken }),
       cache: 'no-store',
+      signal: upstreamSignal(),
     });
   } catch {
     return NextResponse.json(

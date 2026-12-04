@@ -148,7 +148,11 @@ test.describe('Admin console — live chain (E2E_BACKEND_READY)', () => {
     await page.getByLabel('Timezone').fill('Asia/Kolkata');
     await page.getByLabel('Academic year starts in month').fill('6');
     await page.getByTestId('save-tenant-settings').click();
-    await expect(page.getByRole('status')).toHaveText(/saved/i, { timeout: 15_000 });
+    // The layout also renders the language-change announcer as a polite
+    // `role="status"` region (PRC-L273), so filter to the save message.
+    await expect(page.getByRole('status').filter({ hasText: /saved/i })).toHaveText(/saved/i, {
+      timeout: 15_000,
+    });
 
     const res = await request.get(`${GATEWAY_URL}/api/v1/tenant/settings`, { headers: headers() });
     expect(res.status()).toBe(200);

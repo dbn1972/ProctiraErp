@@ -49,6 +49,7 @@ import type {
   DiscussionPostEntity,
   LessonEntity,
   LessonResourceEntity,
+  LmsModuleEntity,
   LmsRepository,
   PracticeAttemptEntity,
   QuizQuestionEntity,
@@ -2303,5 +2304,19 @@ export class LmsService {
       throw new NotFoundError('Module not found');
     }
     return this.repository.listModuleItems(tenantId, moduleId);
+  }
+
+  /**
+   * PRC-L330: modules with their items, read in one batched query instead of a
+   * findModule + listModuleItems round trip per module. `listModules` already applies
+   * the learner and institution fences that `listModuleItems` re-checks per module.
+   */
+  async attachModuleItems(tenantId: string, modules: LmsModuleEntity[]) {
+    const items = await this.repository.listModuleItemsForModules(
+      tenantId,
+      modules.map((m) => m.id),
+    );
+    const byModule = groupBy(items, (item) => item.moduleId);
+    return modules.map((mod) => ({ ...mod, items: byModule.get(mod.id) ?? [] }));
   }
 }

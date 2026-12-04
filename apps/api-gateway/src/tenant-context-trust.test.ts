@@ -208,12 +208,11 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
 
   it('platform_admin with the platform tenant claim lists tenants', async () => {
     const response = await call('GET', '/api/v1/tenants', platformToken('platform_admin'));
-    expect(response.statusCode).not.toBe(401);
-    expect(response.statusCode).toBeLessThan(500);
+    expect(response.statusCode).toBe(200);
   });
 
-  // Lane-1 review B1: a write's audit row needs a uuid tenant, so platform-tenant
-  // writes keep tenant resolution (platform-tenant-audit.test.ts).
+  // UATENV-D38 review G1: no reserved platform audit tenant exists yet, so a platform
+  // write would trip the production audit gate; platform writes stay at tenant resolution.
   it('platform_admin with the platform tenant claim is refused on POST /api/v1/break-glass', async () => {
     const response = await call('POST', '/api/v1/break-glass', platformToken('platform_admin'));
     expect(response.statusCode).toBe(401);
@@ -222,9 +221,8 @@ describe('AIT-T01-001 platform-tenant operator on the platform control plane', (
 
   it('a narrower platform role reaches its console area and is refused outside it', async () => {
     const opsSupport = platformToken('ops_support');
-    const health = await call('GET', '/api/v1/platform/health', opsSupport);
-    expect(health.statusCode).not.toBe(401);
-    expect(health.statusCode).toBeLessThan(500);
+    const health = await call('GET', '/api/v1/health/system', opsSupport);
+    expect(health.statusCode).toBe(200);
     const tenants = await call('GET', '/api/v1/tenants', opsSupport);
     expect(tenants.statusCode).toBe(403);
   });

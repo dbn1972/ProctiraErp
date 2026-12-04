@@ -76,6 +76,90 @@ describe('G-905 rollover extras', () => {
   });
 });
 
+describe('AIT-T06-009 rollover with copyTimetable on a clashing timetable', () => {
+  it('a real run checks the timetable copy first and refuses before any write', async () => {
+    const clash = Object.assign(new Error('TIMETABLE_CLASH: Cloned timetable clash (staff)'), {
+      code: 'TIMETABLE_CLASH',
+      statusCode: 409,
+      conflicts: [{ reason: 'staff' }],
+    });
+    const copyTimetable = vi.fn(async () => {
+      throw clash;
+    });
+    const recordRolloverRun = vi.fn(async () => undefined);
+    const classCreate = vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 'new-class',
+      ...data,
+    }));
+    const enrollmentCreate = vi.fn();
+    const prisma = {
+      academicPeriod: {
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) =>
+          where.id === 'src'
+            ? {
+                id: 'src',
+                tenantId: 't1',
+                name: '2025-26',
+                status: 'active',
+                startDate: new Date('2025-04-01'),
+                endDate: new Date('2026-03-31'),
+              }
+            : {
+                id: 'tgt',
+                tenantId: 't1',
+                name: '2026-27',
+                status: 'planned',
+                startDate: new Date('2026-04-01'),
+                endDate: new Date('2027-03-31'),
+              },
+        ),
+      },
+      class: {
+        findMany: vi.fn(async ({ where }: { where: { academicPeriodId: string } }) =>
+          where.academicPeriodId === 'src'
+            ? [
+                {
+                  id: 'c-src',
+                  tenantId: 't1',
+                  institutionId: 'i1',
+                  gradeId: 'g1',
+                  name: '7-B',
+                  academicPeriodId: 'src',
+                },
+              ]
+            : [],
+        ),
+        findFirst: vi.fn(async () => null),
+        create: classCreate,
+      },
+      enrollment: {
+        findMany: vi.fn(async () => []),
+        findFirst: vi.fn(async () => null),
+        create: enrollmentCreate,
+        updateMany: vi.fn(),
+      },
+      grade: { findMany: vi.fn(async () => []) },
+    };
+    const service = new AcademicCalendarService({
+      prisma: prisma as never,
+      store: {} as never,
+      rolloverExtras: { copyTimetable, recordRolloverRun },
+    });
+
+    await expect(
+      service.rollover(
+        't1',
+        'src',
+        { targetPeriodId: 'tgt', dryRun: false, copyTimetable: true },
+        'u1',
+      ),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'TIMETABLE_CLASH' });
+    expect(copyTimetable).toHaveBeenCalledWith('t1', 'u1', 'src', 'tgt', { dryRun: true });
+    expect(classCreate).not.toHaveBeenCalled();
+    expect(enrollmentCreate).not.toHaveBeenCalled();
+    expect(recordRolloverRun).not.toHaveBeenCalled();
+  });
+});
 describe('PRC-L320 rollover extras without a wired hook', () => {
   it('copyTimetable=true with no hook → 422 before any write', async () => {
     const create = vi.fn();
