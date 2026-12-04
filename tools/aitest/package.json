@@ -21,6 +21,7 @@
     "@proctira/backend-fees": "workspace:*",
     "@proctira/backend-gradebook": "workspace:*",
     "@proctira/backend-institution": "workspace:*",
+    "@proctira/backend-privacy": "workspace:*",
     "@proctira/backend-staff": "workspace:*",
     "@proctira/database": "workspace:*",
     "@proctira/tenant-isolation-tests": "workspace:*"

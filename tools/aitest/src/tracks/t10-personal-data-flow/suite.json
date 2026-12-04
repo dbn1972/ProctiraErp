@@ -1,0 +1,23 @@
+[
+  {
+    "id": "t10-personal-data-flow",
+    "title": "Personal-data flow audit: canaries traced through API responses per role, exports, audit/outbox/analytics/search tables, RabbitMQ, Kafka, object storage, backups and logs; erasure, legal hold, retention and consent against the privacy code and DPDP duties",
+    "cadence": ["weekly"],
+    "reason": "Needs the full stack (Kafka, RabbitMQ, MinIO, both workers), walks every GET route as every catalogue role, generates every report export per role and runs three pg_dump backups; about 30 minutes end to end, so it runs weekly.",
+    "unit": "t10-personal-data-flow",
+    "profile": "full",
+    "workers": ["etl-worker", "exam-document-worker"],
+    "runner": "vitest",
+    "include": ["src/tracks/t10-personal-data-flow/personal-data-flow.aitest.ts"],
+    "timeoutMinutes": 120,
+    "stack": {
+      "serviceEnv": {
+        "gateway": {
+          "PHI_ENVELOPE_PROVIDER": "local-stub",
+          "PHI_KMS_KEY_ID": "alias/proctira-phi-aitest",
+          "REPORT_ARTIFACT_STORE": "memory"
+        }
+      }
+    }
+  }
+]
