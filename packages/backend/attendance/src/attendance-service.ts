@@ -29,7 +29,10 @@ import type { AttendanceDayTotals, FieldError } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import { hasInstitutionWideAttendanceWriteRole } from './attendance-access.js';
-import { MAX_ATTENDANCE_RANGE_DAYS } from './attendance-repository.js';
+import {
+  DEFAULT_ATTENDANCE_RECORDING_MODE,
+  MAX_ATTENDANCE_RANGE_DAYS,
+} from './attendance-repository.js';
 import type {
   AttendanceClassMembershipCheck,
   AttendanceRepository,
@@ -342,9 +345,12 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
-    if (config) {
-      this.validateRecordingMode(config.recordingMode, input.subjectId, input.periodId);
-    }
+    // PRC-M169: an unconfigured institution records in the explicit default mode.
+    this.validateRecordingMode(
+      config?.recordingMode ?? DEFAULT_ATTENDANCE_RECORDING_MODE,
+      input.subjectId,
+      input.periodId,
+    );
 
     // Check for existing record (Req 9.6 - update existing, maintain audit trail)
     const existing = await this.repository.findStudentAttendance(
@@ -431,9 +437,12 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
-    if (config) {
-      this.validateRecordingMode(config.recordingMode, input.subjectId, input.periodId);
-    }
+    // PRC-M169: an unconfigured institution records in the explicit default mode.
+    this.validateRecordingMode(
+      config?.recordingMode ?? DEFAULT_ATTENDANCE_RECORDING_MODE,
+      input.subjectId,
+      input.periodId,
+    );
 
     const result: BulkAttendanceResult = {
       recorded: [],
@@ -652,15 +661,16 @@ export class AttendanceService {
   ): Promise<InstitutionAttendanceConfig> {
     const config = await this.repository.getInstitutionAttendanceConfig(tenantId, institutionId);
     if (!config) {
-      // Return default configuration if none exists
+      // PRC-M169 (topic 12): explicit defaults, flagged as not configured (no 501).
       return {
         institutionId,
         tenantId,
-        recordingMode: 'class',
+        recordingMode: DEFAULT_ATTENDANCE_RECORDING_MODE,
         leaveTypes: [],
+        configured: false,
       };
     }
-    return config;
+    return { ...config, configured: true };
   }
 
   /**
@@ -995,6 +1005,7 @@ export class AttendanceService {
         evaluationPeriodDays: 0,
         studentId,
         institutionId,
+        configured: false,
       };
     }
 
@@ -1039,6 +1050,7 @@ export class AttendanceService {
       evaluationPeriodDays: config.evaluationPeriodDays,
       studentId,
       institutionId,
+      configured: true,
     };
   }
 

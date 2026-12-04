@@ -43,6 +43,7 @@ export type {
   AbsenceThresholdConfig,
   ThresholdCheckResult,
 } from './attendance-repository.js';
+export { DEFAULT_ATTENDANCE_RECORDING_MODE } from './attendance-repository.js';
 
 // In-memory repository (for testing)
 export { InMemoryAttendanceRepository } from './in-memory-repository.js';
