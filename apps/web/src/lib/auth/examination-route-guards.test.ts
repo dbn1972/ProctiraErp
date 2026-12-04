@@ -11,10 +11,7 @@ import { describe, it, expect } from 'vitest';
 
 import type { ServerSession } from '@/lib/auth/server';
 
-import {
-  canAccessExaminationRoutes,
-  sessionHasExaminationRead,
-} from './examination-route-guards';
+import { canAccessExaminationRoutes, sessionHasExaminationRead } from './examination-route-guards';
 
 function sessionWithRoles(
   roleIds: string[],
@@ -69,6 +66,19 @@ describe('W1-SEC-02 examination route guards (negative authz)', () => {
     const session = sessionWithRoles(['teacher']);
     expect(sessionHasExaminationRead(session)).toBe(true);
     expect(canAccessExaminationRoutes(session)).toBe(true);
+  });
+  it('AIT-T01-012/017: denies office staff (gateway read, but examination-access.ts refuses)', () => {
+    // EXAM_READ_STAFF_ROLES has no `staff`, so GET /examinations is a package 403.
+    const session = sessionWithRoles(['staff']);
+    expect(sessionHasExaminationRead(session)).toBe(false);
+    expect(canAccessExaminationRoutes(session)).toBe(false);
+    const src = readFileSync(
+      resolve(__dirname, '../../../../../packages/backend/examination/src/examination-access.ts'),
+      'utf-8',
+    );
+    const block = /const EXAM_READ_STAFF_ROLES = \[([\s\S]*?)\] as const;/.exec(src)?.[1];
+    expect(block, 'EXAM_READ_STAFF_ROLES').toBeDefined();
+    expect(block).not.toContain("'staff'");
   });
 });
 

@@ -274,6 +274,9 @@ function describe(g: Group): { title: string; expected: string; actual: string }
   }
 }
 
+/** The tenant-scoped audit-log API (`@proctira/backend-audit`), reads and writes. */
+const TENANT_AUDIT_LOG_API = /^\/api\/v1\/audit-logs(\/|$)/;
+
 function moduleOfApi(model: GatewayModel, path: string): string {
   return model.resourceFor(path) ?? path.split('/')[3] ?? 'api';
 }
@@ -332,12 +335,19 @@ export function compareAll(
     const caseId = apiCaseId(o.principal, o);
     let v = apiVerdict(o.expected, o);
     // The platform operator (tenant claim `platform`) is refused at tenant resolution on
-    // tenant routes by design; the platform control plane must still accept it.
+    // tenant routes by design. The tenant audit-log API binds every row to the caller's
+    // tenant (PRC-L280), so that refusal is the intended answer there and passes. Every
+    // other `platform`-resource route must accept the operator (AIT-T01-001): a 401 there
+    // fails, from tenant resolution or from a handler that needs a tenant.
+    const platformOperator = p?.tenant === 'platform';
+    const tenantAuditLogApi = platformOperator && TENANT_AUDIT_LOG_API.test(o.path);
     const platformRefused =
-      p?.tenant === 'platform' &&
-      o.expected.resource === 'platform' &&
-      o.observed === 'unauthenticated';
-    if (platformRefused) v = { passed: false };
+      platformOperator &&
+      o.observed === 'unauthenticated' &&
+      (tenantAuditLogApi || o.expected.resource === 'platform');
+    if (platformRefused) {
+      v = { passed: tenantAuditLogApi && o.code === 'TENANT_RESOLUTION_FAILED' };
+    }
     const detail = `${o.method} ${o.url} -> ${o.status} ${o.observed}${o.code ? ` ${o.code}` : ''}; model ${o.expected.verdict} (${o.expected.rule}${o.expected.resource ? ` ${o.expected.resource}:${o.expected.action ?? ''}` : ''})`;
     apiCases.push({ caseId, passed: v.passed, ...(v.reason ? { reason: v.reason } : {}), detail });
     const role = p?.roleIds.join('+') ?? o.principal;
