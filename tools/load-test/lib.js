@@ -57,6 +57,34 @@ export function validateFixtures(doc) {
   return doc;
 }
 
+/** The 1,000-VU scalability ramp (default profile). */
+export const LOAD_STAGES = [
+  { duration: '30s', target: 200 }, // Ramp up to 200 VUs
+  { duration: '1m', target: 1000 }, // Ramp up to 1,000 VUs
+  { duration: '3m', target: 1000 }, // Hold at 1,000 VUs
+  { duration: '30s', target: 0 }, // Ramp down
+];
+
+/**
+ * k6 executor options for K6_PROFILE: `load` (default) is the 1,000-VU ramp;
+ * `smoke` is a short constant-VU run (K6_VUS, default 5; K6_DURATION, default
+ * 60s) used by the release rehearsal. Unknown profiles fail the run.
+ */
+export function selectProfile(env = {}) {
+  const profile = env.K6_PROFILE || 'load';
+  if (profile === 'load') return { stages: LOAD_STAGES };
+  if (profile === 'smoke') {
+    const vus = Number(env.K6_VUS || 5);
+    const duration = env.K6_DURATION || '60s';
+    if (!Number.isInteger(vus) || vus < 1 || vus > 50) {
+      throw new Error('K6_VUS must be an integer between 1 and 50 for the smoke profile');
+    }
+    if (!/^\d+[smh]$/.test(duration)) throw new Error('K6_DURATION must look like 60s, 5m or 1h');
+    return { vus, duration };
+  }
+  throw new Error(`unknown K6_PROFILE ${profile} (load | smoke)`);
+}
+
 /** Reads must succeed: only HTTP 200 counts; a 404 on a seeded id is a failure. */
 export function isReadSuccess(status) {
   return status === 200;

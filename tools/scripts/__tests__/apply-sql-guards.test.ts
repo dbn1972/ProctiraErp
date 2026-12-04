@@ -88,3 +88,45 @@ describe('apply-sql.sh advisory lock (PRC-L380)', () => {
     expect(r.stdout).toMatch(/Ensuring schema_migrations/);
   });
 });
+
+// PRC-L290 / PRC-L380: strict tenant FK files default ON unless NODE_ENV is
+// development or test; an explicit APPLY_STRICT_FKS always wins. Observed
+// through --dry-run, which lists strict-FK files it would skip.
+describe('apply-sql.sh APPLY_STRICT_FKS default (PRC-L290, PRC-L380)', { timeout: 60_000 }, () => {
+  const STRICT_SKIP = /strict FKs; set APPLY_STRICT_FKS=1/;
+  function dryRun(env: Record<string, string | undefined>) {
+    const base: NodeJS.ProcessEnv = { ...process.env };
+    delete base.CI;
+    delete base.NODE_ENV;
+    delete base.APPLY_STRICT_FKS;
+    delete base.BOOTSTRAP_DATABASE_URL;
+    for (const [k, v] of Object.entries(env)) {
+      if (v === undefined) delete base[k];
+      else base[k] = v;
+    }
+    const r = spawnSync('bash', [scriptPath, '--dry-run'], {
+      encoding: 'utf8',
+      env: base,
+      input: '',
+    });
+    expect(r.status).toBe(0);
+    return r.stdout;
+  }
+  it('NODE_ENV unset and CI unset → strict (no strict-FK file skipped)', () => {
+    expect(dryRun({})).not.toMatch(STRICT_SKIP);
+  });
+  it('NODE_ENV=staging → strict', () => {
+    expect(dryRun({ NODE_ENV: 'staging' })).not.toMatch(STRICT_SKIP);
+  });
+  it('NODE_ENV=development or test → not strict (local fixtures)', () => {
+    expect(dryRun({ NODE_ENV: 'development' })).toMatch(STRICT_SKIP);
+    expect(dryRun({ NODE_ENV: 'test' })).toMatch(STRICT_SKIP);
+  });
+  it('CI=true wins over NODE_ENV=test → strict', () => {
+    expect(dryRun({ CI: 'true', NODE_ENV: 'test' })).not.toMatch(STRICT_SKIP);
+  });
+  it('explicit APPLY_STRICT_FKS wins either way', () => {
+    expect(dryRun({ APPLY_STRICT_FKS: '0' })).toMatch(STRICT_SKIP);
+    expect(dryRun({ APPLY_STRICT_FKS: '1', NODE_ENV: 'development' })).not.toMatch(STRICT_SKIP);
+  });
+});
