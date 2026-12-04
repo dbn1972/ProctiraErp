@@ -1,0 +1,17 @@
+{
+  "$comment": "Cases whose correct-behaviour assertion fails today, mapped to their finding id (program plan D9). Each still runs and reports pending-fix; a pending sequence also steers the model run away from its defect. Restore by applying P/t04-model-based-workflows/patches/<finding id>.patch after the fix merges.",
+  "cases": {
+    "wf-seq:approval-instance:new-round-after-send-back": "AIT-T04-001",
+    "wf-seq:approval-instance:resubmit-after-send-back": "AIT-T04-002",
+    "wf:examination:COMPLETED:certificates": "AIT-T04-003",
+    "wf:admission-application:rejected:draft-offer": "AIT-T04-004",
+    "wf:promotion-no-section:enrolled:promote": "AIT-T04-005",
+    "wf:staff-leave:pending:open-queue": "AIT-T04-006",
+    "wf:staff-leave:approved:open-queue": "AIT-T04-006",
+    "wf:staff-leave:rejected:open-queue": "AIT-T04-006",
+    "wf:staff-leave:cancelled:open-queue": "AIT-T04-006",
+    "wf:case:closed:edit": "AIT-T04-007",
+    "wf:transfer-certificate:enrolled:issue-tc": "AIT-T04-008",
+    "wf:transfer-certificate:tc-issued:issue-tc": "AIT-T04-009"
+  }
+}

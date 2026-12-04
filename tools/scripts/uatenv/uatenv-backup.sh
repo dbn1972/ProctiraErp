@@ -4,6 +4,7 @@
 #     (BYPASSRLS + pg_read_all_data), gpg-encrypted (BACKUP_ENCRYPT=1)
 #   - keycloak database: pg_dump as its owner role, gpg-encrypted
 #   - secrets: MINIO_KMS_SECRET_KEY from secrets/uatenv.env, gpg-encrypted
+#   - gateway-artifacts volume (SIS_TRANSCRIPT_DIR, SIS_BOARD_EXPORT_DIR): tar, gpg-encrypted
 # All are kept BACKUP_RETENTION_DAYS (7) days in backups/ (mode 700).
 # Passwords reach pg_dump/psql through PGPASSWORD, never argv.
 #   uatenv-backup.sh [--init-key]   (--init-key: create the gpg key if absent, then exit)
@@ -76,6 +77,14 @@ SEC_OUT="$UATENV_BACKUPS/secrets-$TS.env.gpg"
 grep '^MINIO_KMS_SECRET_KEY=' "$UATENV_SEC/uatenv.env" |
   gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$SEC_OUT" --encrypt
 find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'secrets-*.env.gpg' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
+# E3C-N3 (UATENV-D47): issued transcripts, report cards and board exports (student records)
+# live on the gateway-artifacts volume. tar runs as the volume owner in a throwaway container
+# of the deployed gateway image (no network) and streams straight into gpg.
+uatenv_log "gateway artifacts volume -> tar (encrypted)"
+ART_OUT="$UATENV_BACKUPS/gateway-artifacts-$TS.tar.gpg"
+uatenv_compose run --rm --no-deps -T --user fastify --entrypoint tar gateway-artifacts-init -C /var/lib/proctira/artifacts -cf - . |
+  gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$ART_OUT" --encrypt
+find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'gateway-artifacts-*.tar.gpg' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
 
 chmod 600 "$UATENV_BACKUPS"/*.gpg
 uatenv_log "backup done: $(ls -1 "$UATENV_BACKUPS" | wc -l) artifact(s) in backups/"

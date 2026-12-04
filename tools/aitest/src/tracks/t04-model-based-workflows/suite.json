@@ -1,0 +1,14 @@
+{
+  "id": "t04-model-based-workflows",
+  "title": "Model-based workflow tests: admissions to TC/transfer, leave and approvals, exams to certificates, library, hostel",
+  "cadence": ["nightly"],
+  "reason": "Every state × transition pair once plus 50 fast-check model runs per machine on the core stack; workflow regressions need a daily signal and each night's model runs explore new sequences.",
+  "unit": "t04-model-based-workflows",
+  "profile": "core",
+  "runner": "vitest",
+  "include": ["src/tracks/t04-model-based-workflows/workflows.aitest.ts"],
+  "timeoutMinutes": 90,
+  "env": {
+    "AITEST_NUM_RUNS": "50"
+  }
+}

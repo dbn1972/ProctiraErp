@@ -55,13 +55,21 @@ export function uniqueGradeOrder(): number {
  * overlaps existing year 'E2E Adm Year …' (2052-04-01..2053-03-31)`.
  */
 export function uniqueFarFutureYearWindow(): { startDate: string; endDate: string } {
-  // 2040..9998: 7959 candidate years, nowhere near the rolling baseline/shared
-  // year (today - 180 .. today + 184 days, SP-R2) or the 2030-2037 windows
-  // hardcoded by 38-academic-calendar-write-smoke.
-  // 9998 is the last start year because the window ends the following March
-  // and the gateway's `format: 'date'` accepts 4-digit years only.
-  const year = 2040 + (randomBytes(2).readUInt16BE(0) % 7959);
+  const year = uniqueFarFutureStartYear();
   return { startDate: `${year}-04-01`, endDate: `${year + 1}-03-31` };
+}
+/**
+ * Start year of `span` consecutive April–March windows drawn like
+ * {@link uniqueFarFutureYearWindow}, for specs that derive term, holiday or
+ * rollover-target dates from their own year. Fixed windows collide with years
+ * an earlier run left behind on a persistent stack (UAT, E3C-N4b: spec 38's
+ * 2030/2032/2034 years answered 409 CONFLICT on every run after the first).
+ */
+export function uniqueFarFutureStartYear(span = 1): number {
+  // 2040..(9999 - span): nowhere near the rolling baseline/shared year
+  // (today - 180 .. today + 184 days, SP-R2). The last window ends in March of
+  // start + span, and the gateway's `format: 'date'` accepts 4-digit years only.
+  return 2040 + (randomBytes(2).readUInt16BE(0) % (7960 - span));
 }
 
 export interface TestStudent {

@@ -161,7 +161,9 @@ test.describe('Academics setup — live chain (E2E_BACKEND_READY)', () => {
     const code = `UI${Date.now().toString(36).slice(-4).toUpperCase()}`;
     await dialog.getByLabel('Name').fill(`Grade ${code}`);
     await dialog.getByLabel('Code').fill(code);
-    await dialog.getByLabel('Order').fill('9');
+    // PRC-M280: order is unique per tenant. A fixed order (9) answered 409 CONFLICT on every
+    // run after the first on a persistent stack (UAT, E3C-N6), so draw one per run.
+    await dialog.getByLabel('Order').fill(String(uniqueGradeOrder()));
     await dialog.getByRole('button', { name: /create grade/i }).click();
     // The create Server Action stayed pending (button disabled, no error) past 15s on a
     // loaded CI runner; give the action + router.refresh() the same budget as other writes.
