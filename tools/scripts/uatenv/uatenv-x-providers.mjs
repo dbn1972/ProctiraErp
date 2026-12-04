@@ -676,27 +676,45 @@ async function runX3(ctx) {
   };
 }
 
+/** Known gap: guardians cannot register a push device (gateway RBAC, notification:create). */
+export const X4_PARENT_DEVICE_GAP =
+  "Parent self-registration of a push device is refused (403 \"No role assignment grants 'create' on 'notification'\"): POST /api/v1/notifications/devices needs notification:create, which the guardian, student, teacher, bursar and staff roles lack (apps/api-gateway/src/rbac-registry.ts). X4 then registers the device as uat-principal and sends the push to that user.";
+
+async function registerDevice(ctx, session, pushToken) {
+  return api(ctx, session, 'POST', '/api/v1/notifications/devices', {
+    platform: 'android',
+    pushToken,
+  });
+}
+
 async function runX4(ctx) {
   const admin = await login(ctx, 'uat-tenant-admin');
-  const parent = await login(ctx, 'uat-parent');
   const pushToken = `uat-emu-${randomBytes(12).toString('hex')}`;
   await request(`${ctx.endpoints.fcm}/_emulator/messages`, {
     method: 'DELETE',
     headers: ctx.capture,
   });
-  const device = await api(ctx, parent, 'POST', '/api/v1/notifications/devices', {
-    platform: 'android',
-    pushToken,
-  });
+  // The parent is the preferred recipient; fall back to a role that may register today.
+  const gaps = [];
+  let recipientPrefix = 'uat-parent';
+  let recipient = await login(ctx, recipientPrefix);
+  let device = await registerDevice(ctx, recipient, pushToken);
+  const parentDeviceRegister = device.status;
+  if (device.status === 403) {
+    gaps.push(X4_PARENT_DEVICE_GAP);
+    recipientPrefix = 'uat-principal';
+    recipient = await login(ctx, recipientPrefix);
+    device = await registerDevice(ctx, recipient, pushToken);
+  }
   const deviceId = device.json?.id ?? device.json?.data?.id;
-  const sent = await sendNotification(ctx, admin, 'push', parent.userId, 'X4 push');
+  const sent = await sendNotification(ctx, admin, 'push', recipient.userId, 'X4 push');
   const captured = await request(`${ctx.endpoints.fcm}/_emulator/messages`, {
     headers: ctx.capture,
   });
   const msg = (captured.json?.messages ?? []).find((m) => m.token === pushToken);
   let cleanup;
   if (deviceId)
-    cleanup = (await api(ctx, parent, 'DELETE', `/api/v1/notifications/devices/${deviceId}`))
+    cleanup = (await api(ctx, recipient, 'DELETE', `/api/v1/notifications/devices/${deviceId}`))
       .status;
   const o = {
     deviceId,
@@ -708,12 +726,15 @@ async function runX4(ctx) {
     title: 'push notification reaches a registered device token',
     ...decideX4(o),
     evidence: {
+      recipient: recipientPrefix,
+      parentDeviceRegister,
       deviceRegister: device.status,
       deviceId,
       ...sent,
       fcmMessageName: msg?.name,
       deviceCleanup: cleanup,
     },
+    gaps,
   };
 }
 
