@@ -1,0 +1,28 @@
+{
+  "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to the finding id (P/t10-personal-data-flow/findings.csv). A pending case still runs and is reported pending-fix; P/t10-personal-data-flow/patches/<finding id>.patch removes its entries so the restore step re-asserts them once the fix merges.",
+  "cases": {
+    "pii:api:GET /api/v1/students/:id/id-card.pdf:student.nationalId": "AIT-T10-001",
+    "pii:at-rest:health_conditions.condition_name": "AIT-T10-002",
+    "pii:at-rest:health_diagnoses.condition": "AIT-T10-002",
+    "pii:backup:restore-reapplies-erasure": "AIT-T10-003",
+    "pii:consent:withdrawal-stops-processing": "AIT-T10-004",
+    "pii:erasure:enrolled-student:completed": "AIT-T10-005",
+    "pii:export-audit:GET /api/v1/students/:id/id-card.pdf": "AIT-T10-006",
+    "pii:logs:gateway:personal-data": "AIT-T10-007",
+    "pii:retention-coverage:communication-logs:comms_circular_acks": "AIT-T10-008",
+    "pii:retention-coverage:communication-logs:comms_delivery_log": "AIT-T10-008",
+    "pii:retention-coverage:communication-logs:notifications": "AIT-T10-008",
+    "pii:retention-coverage:communication-logs:parent_messages": "AIT-T10-008",
+    "pii:retention-coverage:consent-records:parent_consents": "AIT-T10-009",
+    "pii:retention-coverage:consent-records:student_consents": "AIT-T10-009",
+    "pii:retention-coverage:health-records:health_accommodation_plans": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_allergies": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_conditions": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_diagnoses": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_insurance": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_measurements": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_nurse_incidents": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_referrals": "AIT-T10-010",
+    "pii:retention-coverage:health-records:health_vaccinations": "AIT-T10-010"
+  }
+}
