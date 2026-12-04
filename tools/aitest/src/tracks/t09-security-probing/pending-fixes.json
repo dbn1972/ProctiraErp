@@ -1,7 +1,6 @@
 {
   "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to their finding id (program plan D9). A pending case still runs and is reported pending-fix (not fail); P/t09-security-probing/patches/<finding id>.patch removes the entry so the restore step re-asserts it once the fix merges. AIT-T09-001/002: missing security headers (2026-11-30 run). AIT-T09-003: no login lockout; AIT-T09-004: a wrong Content-Type answers 500, not 415; AIT-T09-005: a NUL byte in text input answers 500; AIT-T09-006: POST /api/v1/academic-periods answers 500 on an invalid body (2026-12-01 run, with every probe on a valid token).",
   "cases": {
-    "sec:hdr:web:/login": "AIT-T09-002",
     "sec:inj:csv-formula:body:POST /api/v1/academic-periods:csv-cmd": "AIT-T09-006",
     "sec:inj:csv-formula:body:POST /api/v1/academic-periods:csv-hyperlink": "AIT-T09-006",
     "sec:inj:csv-formula:body:POST /api/v1/academic-periods:csv-minus": "AIT-T09-006",
