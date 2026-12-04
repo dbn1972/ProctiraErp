@@ -205,6 +205,7 @@ import {
 } from './admissions-offer-policy.js';
 import { createAssessmentPortalBinding } from './assessment-portal-binding.js';
 import { createAttendanceHolidayLookup } from './attendance-holiday-lookup.js';
+import { createStaffRecipientPort } from './circular-staff-recipients.js';
 import type { GatewayConfig } from './config.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
 import { domainAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
@@ -1903,6 +1904,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         prefix: '/communication',
         // Owner decision (PR #548): durable audit for admin on-behalf acks.
         circularAuditSink: circularAuditSink(),
+        // PRC-M190 (DR42): circular `roles` audiences expand to staff users only.
+        staffRecipients: createStaffRecipientPort(),
         // PRC-M188: guardians may acknowledge circulars only for linked students.
         recipientBinding: {
           listLinkedRecipientIds: async (tenantId, actorId) => {
