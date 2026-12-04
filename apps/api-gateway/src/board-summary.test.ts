@@ -25,6 +25,7 @@ describe('board-summary (memory)', () => {
       attendancePercent: null,
       feesCollectedCents: 0,
       lmsCompletionPercent: null,
+      lmsMasteryPercent: null,
       schoolsBreakdown: [],
     });
   });
