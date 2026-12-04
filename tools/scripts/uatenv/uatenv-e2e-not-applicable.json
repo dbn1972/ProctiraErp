@@ -21,7 +21,7 @@
       "reason": "The CI token for the spec's persona carries a broader role than the persona name: the HEALTH_ADMIN persona has roleId admin, so in CI it creates its own student with POST /students, and the 17b health persona writes for a student outside a school scope. Keycloak session mode signs in the real UAT realm user for that role, and the gateway correctly refuses it (403: no role assignment grants create on student within the requested area scope). Coverage lost on UAT: 19 tests in specs 17b, 63, 64, 65 and 74, including the PHI privacy checks in spec 65. The CI nightly still runs them. Follow-up: create the health fixtures through an admin session and read them as the health_admin realm user."
     },
     "NA_MULTI_ROLE": {
-      "reason": "The default CI persona holds SUPER_ADMIN and HEALTH_OFFICER at once (apps/web/e2e/fixtures/fake-session.ts). Keycloak session mode signs in one realm user per tenant and role (super-admin), who correctly gets Access denied on the health PHI screens, so the page has no h1 to audit. Coverage lost on UAT: 11 tests (axe checks of /health screens in a11y-axe and 17c). The CI nightly still runs them. Follow-up: run these checks as the health_admin realm user."
+      "reason": "The default CI persona holds SUPER_ADMIN and HEALTH_OFFICER at once (apps/web/e2e/fixtures/fake-session.ts). Keycloak session mode signs in one realm user per tenant and role (super-admin), who correctly gets Access denied on the health PHI screens, so the page has no h1 to audit and no counselling form to fill. Coverage lost on UAT: 12 tests (axe checks of /health screens in a11y-axe and 17c, and the 17b counselling create). The CI nightly still runs them. Follow-up: run these checks as the health_admin realm user."
     },
     "NA_NO_REALM_USER": {
       "reason": "The test signs in as a role with no UAT realm user in that tenant: the custom roles the spec creates (cs_warden, cs_registrar, cs_teacher, cs_parent, cs_student), a registrar or counsellor in e2e-tenant-a, or a student in e2e-tenant-bb. The harness refuses rather than borrow another role's session, because a pass under a borrowed role would not prove that role's scope. Coverage lost on UAT: 8 tests in specs 61, 68, 72 and 74. Follow-up: add realm users for these roles to E2E_HARNESS_USERS in uatenv-keycloak.sh."
@@ -260,6 +260,11 @@
       ]
     },
     {
+      "spec": "17b-health-counselling-write-smoke.spec.ts",
+      "class": "NA_MULTI_ROLE",
+      "tests": ["schedules a counselling session via live API"]
+    },
+    {
       "spec": "17c-module-a11y-smoke.spec.ts",
       "class": "NA_MULTI_ROLE",
       "tests": ["/health is WCAG 2.1 AA clean", "/health/counselling is WCAG 2.1 AA clean"]
@@ -327,6 +332,11 @@
         "another tenant's health records never appear on screen or via the API",
         "a PHI read made through the record screen is recorded in the PHI access log"
       ]
+    },
+    {
+      "spec": "67-transport-screens-write.spec.ts",
+      "class": "NA_SPEC_IDENTITY",
+      "tests": ["/transport/alerts creates a rule, evaluates and acknowledges through its forms"]
     },
     {
       "spec": "68-transport-privacy-tenancy.spec.ts",

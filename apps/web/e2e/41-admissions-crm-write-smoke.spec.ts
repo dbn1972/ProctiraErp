@@ -611,7 +611,7 @@ test.describe('Admissions CRM — live chain (E2E_BACKEND_READY)', () => {
   });
 
   test('CRM pages hydrate and persist an enquiry plus a seat row', async ({ page, request }) => {
-    const { periodId, gradeId } = await createPeriodAndGrade(request);
+    const { periodId, gradeId, gradeName } = await createPeriodAndGrade(request);
     const tag = stamp();
 
     await page.goto('/admissions/enquiries', { waitUntil: 'domcontentloaded' });
@@ -632,19 +632,24 @@ test.describe('Admissions CRM — live chain (E2E_BACKEND_READY)', () => {
       timeout: 20_000,
     });
 
-    await page.goto('/admissions/seat-matrix', { waitUntil: 'domcontentloaded' });
+    // With more than one institution the list shows the filtered one (first by name when
+    // unset, PRC-M070). Other specs add institutions on a persistent stack (UAT, E3C-N6), so
+    // show INSTITUTION_A's matrix, where this run saves its row.
+    await page.goto(`/admissions/seat-matrix?institutionId=${INSTITUTION_A}`, {
+      waitUntil: 'domcontentloaded',
+    });
     await hydrated(page, 'seat-matrix-form');
     await page.getByTestId('seat-institution').selectOption(INSTITUTION_A);
     await page.getByTestId('seat-period').selectOption(periodId);
     await page.getByTestId('seat-grade').selectOption(gradeId);
     await page.getByTestId('seat-count').fill('12');
     await page.getByTestId('save-seat').click();
-    // Earlier runs leave seat rows behind; assert the row saved by this run (12 seats).
+    // Earlier runs leave seat rows behind; assert the row saved by this run (its grade, 12 seats).
     await expect(
       page
         .getByTestId('seat-row')
-        .filter({ has: page.getByRole('cell', { name: '12', exact: true }) })
-        .first(),
+        .filter({ hasText: gradeName })
+        .filter({ has: page.getByRole('cell', { name: '12', exact: true }) }),
     ).toBeVisible({ timeout: 20_000 });
   });
 

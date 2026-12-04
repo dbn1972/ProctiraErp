@@ -104,6 +104,43 @@ test('the 6ede559a nightly gaps are listed: health persona, multi-role and missi
   assert.ok(!allowlist.entries.some((e) => e.spec === '38-academic-calendar-write-smoke.spec.ts'));
 });
 
+test('E3C-N6: the multi-role and actor-identity cases are listed; data and timing fixes stay in the run', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const listed = (spec) => allowlist.entries.filter((e) => e.spec === spec);
+  const titles = (spec, cls) =>
+    listed(spec)
+      .filter((e) => e.class === cls)
+      .flatMap((e) => e.tests);
+  // 17b:120 signs in super-admin for a SUPER_ADMIN + HEALTH_OFFICER persona: Access denied.
+  assert.ok(
+    titles('17b-health-counselling-write-smoke.spec.ts', 'NA_MULTI_ROLE').includes(
+      'schedules a counselling session via live API',
+    ),
+  );
+  // 67:431 passes up to acknowledgedBy, which is the real realm user, not the persona sub.
+  assert.ok(
+    titles('67-transport-screens-write.spec.ts', 'NA_SPEC_IDENTITY').includes(
+      '/transport/alerts creates a rule, evaluates and acknowledges through its forms',
+    ),
+  );
+  // Fixed in the specs (unique per-run data, cache and hydration waits), so never listed.
+  for (const spec of [
+    '27-academics-setup-write-smoke.spec.ts',
+    '38-academic-calendar-write-smoke.spec.ts',
+    '52-staff-hr-write-smoke.spec.ts',
+  ]) {
+    assert.deepEqual(listed(spec), [], spec);
+  }
+  const all = allowlist.entries.flatMap((e) => e.tests);
+  for (const title of [
+    'CRM pages hydrate and persist an enquiry plus a seat row',
+    '/staff/[id]/appraisals/new: the appraisal form saves a scored appraisal',
+    'S-D3 /staff/substitutions: the assign-substitute form saves a substitution',
+  ]) {
+    assert.ok(!all.includes(title), title);
+  }
+});
+
 test('validateAllowlist refuses unknown specs, classes, titles and short reasons', () => {
   const specs = ['e2e/a.spec.ts'];
   const src =

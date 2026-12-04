@@ -8,6 +8,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
+import { randomPayrollMonth } from './fixtures/staff-screens';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -33,14 +34,6 @@ function headers(tenantId = TENANT_A, sub = 'e2e-admin') {
 
 function stamp() {
   return Date.now().toString(36).slice(-6).toUpperCase();
-}
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function monthIso(): string {
-  return todayIso().slice(0, 7);
 }
 
 async function postOk(
@@ -122,14 +115,19 @@ test.describe('Staff HR — live chain (E2E_BACKEND_READY)', () => {
     expect(committed.created).toBe(1);
     const staffId = committed.staffIds[0] as string;
 
+    // The first export of a month posts that month's run and later exports return it unchanged
+    // (PRC-H088). On a persistent stack (UAT, E3C-N6) an earlier run had posted the current
+    // month without this run's staff member, so use a random past month of its own, as the
+    // staff-screens payroll seeds do (S-D1).
+    const { month, days } = randomPayrollMonth();
     const contract = await postOk(
       request,
       '/staff/contracts',
       {
         staffId,
         contractType: 'permanent',
-        startDate: '2026-01-01',
-        endDate: '2026-12-31',
+        startDate: `${month}-01`,
+        endDate: `${month}-${String(days).padStart(2, '0')}`,
         salaryBand: 'L5',
       },
       201,
@@ -139,15 +137,14 @@ test.describe('Staff HR — live chain (E2E_BACKEND_READY)', () => {
     const attendance = await postOk(
       request,
       '/staff/attendance',
-      { staffId, date: todayIso(), status: 'present' },
+      { staffId, date: `${month}-01`, status: 'present' },
       201,
     );
     expect(attendance.status).toBe('present');
 
-    const payroll = await request.get(
-      `${GATEWAY_URL}/api/v1/staff/payroll/export?month=${monthIso()}`,
-      { headers: headers() },
-    );
+    const payroll = await request.get(`${GATEWAY_URL}/api/v1/staff/payroll/export?month=${month}`, {
+      headers: headers(),
+    });
     expect(payroll.status(), await payroll.text()).toBe(200);
     const body = await payroll.json();
     expect(body.csv).toMatch(/staffId,name,salaryBand/);
