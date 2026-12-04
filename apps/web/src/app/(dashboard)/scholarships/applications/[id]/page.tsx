@@ -191,6 +191,10 @@ export default async function ScholarshipApplicationPage(props: PageProps) {
                       : '—'
                   }
                 />
+                <FactRow
+                  label="Family income"
+                  value={application.familyIncomeBand ?? 'Not declared'}
+                />
                 <FactRow label="Status" value={STATUS_LABELS[application.status]} />
                 <FactRow label="Submitted" value={formatDate(application.submittedAt)} />
               </dl>

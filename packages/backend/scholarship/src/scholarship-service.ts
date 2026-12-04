@@ -27,6 +27,7 @@ import {
 import type { PaginationOptions, PaginatedResult, FieldError } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
+import { evaluateEligibility } from './eligibility.js';
 import { assertGpaScale, assertGpaWithinProgramScale } from './gpa-scale.js';
 import type {
   CreateScholarshipProgramInput,
@@ -105,6 +106,16 @@ export const INSTALMENTS_PER_FREQUENCY: Readonly<Record<DisbursementFrequency, n
   semester: 2,
   quarterly: 4,
   monthly: 12,
+};
+
+/** PRC-M540 (DR49): allowed programme status moves. A closed programme is never reopened. */
+export const PROGRAM_STATUS_TRANSITIONS: Readonly<
+  Record<ScholarshipProgramEntity['status'], readonly ScholarshipProgramEntity['status'][]>
+> = {
+  draft: ['open', 'archived'],
+  open: ['closed'],
+  closed: ['archived'],
+  archived: [],
 };
 
 /**
@@ -210,6 +221,11 @@ export interface ScholarshipServiceOptions {
   feeOutbox?: ScholarshipFeeOutbox;
   /** Attempts before an outbox row is dead-lettered (`failed`). Default 8. */
   feeOutboxMaxAttempts?: number;
+  /**
+   * PRC-M348: the applicant's date of birth (YYYY-MM-DD) from the student record, for
+   * `eligibility.maxAge`. Without it a programme with maxAge refuses every applicant.
+   */
+  applicantDateOfBirth?: (tenantId: string, studentId: string) => Promise<string | null>;
 }
 
 export interface FeeOutboxDrainResult {
@@ -228,6 +244,7 @@ export class ScholarshipService {
   private readonly onDisbursementReversed?: ScholarshipServiceOptions['onDisbursementReversed'];
   private readonly feeOutbox?: ScholarshipFeeOutbox;
   private readonly feeOutboxMaxAttempts: number;
+  private readonly applicantDateOfBirth?: ScholarshipServiceOptions['applicantDateOfBirth'];
   /** Tenants with outbox rows awaiting retry (in-process hint for the drain worker). */
   private readonly feeOutboxRetryTenants = new Set<string>();
 
@@ -241,6 +258,38 @@ export class ScholarshipService {
     this.onDisbursementReversed = options?.onDisbursementReversed;
     this.feeOutbox = options?.feeOutbox;
     this.feeOutboxMaxAttempts = Math.max(1, options?.feeOutboxMaxAttempts ?? 8);
+    this.applicantDateOfBirth = options?.applicantDateOfBirth;
+  }
+
+  /** PRC-M348: refuse an application that does not meet the programme's eligibility criteria. */
+  private async assertEligible(
+    tenantId: string,
+    program: ScholarshipProgramEntity,
+    application: Pick<
+      ScholarshipApplicationEntity,
+      'applicantId' | 'institutionId' | 'academicRecords' | 'financialInfo'
+    > & { areaId?: string | null; gender?: string | null },
+  ): Promise<void> {
+    const criteria = program.eligibility ?? {};
+    const dateOfBirth =
+      criteria.maxAge !== undefined && this.applicantDateOfBirth
+        ? await this.applicantDateOfBirth(tenantId, application.applicantId)
+        : null;
+    const failures = evaluateEligibility(criteria, {
+      academicRecords: application.academicRecords,
+      financialInfo: application.financialInfo,
+      institutionId: application.institutionId,
+      areaId: application.areaId ?? null,
+      gender: application.gender ?? null,
+      dateOfBirth,
+      today: new Date().toISOString().slice(0, 10),
+    });
+    if (failures.length === 0) return;
+    throw new BusinessRuleError(
+      `Applicant is not eligible for this scholarship programme: ${failures
+        .map((f) => `${f.field} (${f.message})`)
+        .join('; ')}`,
+    );
   }
 
   // ─── Program Operations ──────────────────────────────────────────────────
@@ -365,8 +414,16 @@ export class ScholarshipService {
       assertGpaScale(input.eligibility);
       updateData.eligibility = input.eligibility;
     }
-    if (input.status !== undefined)
-      updateData.status = input.status as ScholarshipProgramEntity['status'];
+    if (input.status !== undefined && input.status !== existing.status) {
+      // PRC-M540 (DR49): draft → open → closed, no reopening; archive from draft or closed.
+      const next = input.status as ScholarshipProgramEntity['status'];
+      if (!PROGRAM_STATUS_TRANSITIONS[existing.status].includes(next)) {
+        throw new BusinessRuleError(
+          `Cannot move a scholarship program from '${existing.status}' to '${next}'`,
+        );
+      }
+      updateData.status = next;
+    }
     if (input.academicPeriodId !== undefined) updateData.academicPeriodId = input.academicPeriodId;
     if (input.fundingSourceId !== undefined) updateData.fundingSourceId = input.fundingSourceId;
 
@@ -483,6 +540,8 @@ export class ScholarshipService {
 
     assertCentRepresentableMoney(input.financialInfo);
     assertGpaWithinProgramScale(program, input.academicRecords);
+    // PRC-M348: drafts are checked when they are submitted (finalizeDraft).
+    if (!input.asDraft) await this.assertEligible(tenantId, program, input);
 
     // Create application
     const application: Omit<ScholarshipApplicationEntity, 'createdAt' | 'updatedAt'> = {
@@ -572,6 +631,7 @@ export class ScholarshipService {
     // `fileUrl` string and need no real file. Counting the JSON documents let a
     // caller satisfy the control with no uploaded/verified file at all.
     this.assertRequiredDocuments(program, uploadedTypes);
+    await this.assertEligible(tenantId, program, application);
 
     const mergedDocuments = [...application.documents];
     for (const doc of uploadedDocuments) {
@@ -686,6 +746,13 @@ export class ScholarshipService {
       );
     }
 
+    // PRC-M348: re-check eligibility against the programme's current criteria.
+    const program = await this.repository.findProgramById(application.programId, tenantId);
+    if (!program) {
+      throw new NotFoundError(`Scholarship program with id '${application.programId}' not found`);
+    }
+    await this.assertEligible(tenantId, program, application);
+
     // PRC-H083: status guard, slot claim, status flip and first instalment are
     // one atomic repository unit — the reads above are only for friendly errors.
     const outcome = await this.repository.approveApplicationAtomic(id, tenantId, {
@@ -743,11 +810,19 @@ export class ScholarshipService {
       );
     }
 
+    // PRC-L436 (DR49): a rationale is mandatory when rejecting (optional when approving).
+    const reviewNotes = normaliseNotes(decision.notes);
+    if (!reviewNotes) {
+      throw new ValidationError('A reason is required to reject an application', [
+        { field: 'comment', rule: 'required', message: 'Give the reason for the rejection' },
+      ]);
+    }
+
     const updated = await this.repository.updateApplication(id, tenantId, {
       status: 'rejected' as ApplicationStatus,
       reviewedAt: new Date(),
       reviewerId: decision.reviewerId ?? null,
-      reviewNotes: normaliseNotes(decision.notes),
+      reviewNotes,
     });
 
     return updated!;

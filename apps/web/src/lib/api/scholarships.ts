@@ -92,6 +92,25 @@ export interface ScholarshipApplication {
   reviewedAt: string | null;
   reviewerId: string | null;
   reviewNotes: string | null;
+  /** PRC-L436 (DR49): declared annual family income as a band; never the raw figure. */
+  familyIncomeBand: string | null;
+}
+
+/**
+ * PRC-L436 (DR49): approvers see applicant financial data only as bands. Default annual
+ * family-income bands in INR (upper bound exclusive); the raw figure is dropped on mapping.
+ */
+export const FAMILY_INCOME_BANDS: ReadonlyArray<{ below: number; label: string }> = [
+  { below: 100_000, label: 'Below ₹1 lakh' },
+  { below: 250_000, label: '₹1 lakh – ₹2.5 lakh' },
+  { below: 500_000, label: '₹2.5 lakh – ₹5 lakh' },
+  { below: 800_000, label: '₹5 lakh – ₹8 lakh' },
+  { below: Number.POSITIVE_INFINITY, label: '₹8 lakh and above' },
+];
+
+export function familyIncomeBand(income: unknown): string | null {
+  if (typeof income !== 'number' || !Number.isFinite(income) || income < 0) return null;
+  return FAMILY_INCOME_BANDS.find((band) => income < band.below)?.label ?? null;
 }
 
 export interface ApplicationDecisionInput {
@@ -258,6 +277,9 @@ function mapApplication(raw: Record<string, unknown>): ScholarshipApplication {
     reviewedAt: raw.reviewedAt ? String(raw.reviewedAt) : null,
     reviewerId: raw.reviewerId ? String(raw.reviewerId) : null,
     reviewNotes: raw.reviewNotes ? String(raw.reviewNotes) : null,
+    familyIncomeBand: familyIncomeBand(
+      (raw.financialInfo as { familyIncome?: unknown } | null | undefined)?.familyIncome,
+    ),
   };
 }
 
