@@ -1576,6 +1576,11 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
               (await createStudentRepository().findById(studentId, tenantId)) !== null
           : undefined,
         serviceOptions: {
+          // PRC-M348: eligibility.maxAge is checked against the student record's date of birth.
+          applicantDateOfBirth: isPgScholarshipEnabled()
+            ? async (tenantId: string, studentId: string) =>
+                (await createStudentRepository().findById(studentId, tenantId))?.dateOfBirth ?? null
+            : undefined,
           // PRC-H084: status + outbox row in one txn; hooks delivered/retried from the outbox.
           feeOutbox: createScholarshipFeeOutbox(),
           onDisbursementPaid: async (input) => {
