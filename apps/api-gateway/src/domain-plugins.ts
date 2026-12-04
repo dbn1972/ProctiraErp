@@ -1867,6 +1867,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           bulkInvoiceClass: (tenantId, actorId, input) =>
             feesService.bulkInvoiceClass(tenantId, actorId, input),
         },
+        // PRC-M440: alert schedule HH:MM and the default trip date use the school's timezone.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/transport',
       });
     },
