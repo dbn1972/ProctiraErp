@@ -9,7 +9,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { deployContractViolations, PROD_MARKER } from './check-deploy-workflow-contract.mjs';
+import {
+  deployContractViolations,
+  deployReleaseViolations,
+  PROD_MARKER,
+  rollbackReleaseViolations,
+  serviceScriptViolations,
+} from './check-deploy-workflow-contract.mjs';
 import { loadWorkflow } from './check-workflow-step-contracts.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -80,4 +86,80 @@ test('deploy-rollback-check does not claim an unexecuted helm dry-run', () => {
   const src = read('tools/scripts/deploy-rollback-check.sh');
   assert.doesNotMatch(src, /\[dry-run\] helm rollback/);
   assert.match(src, /check-deploy-workflow-contract\.mjs|NOT executed/);
+});
+
+// Prod-readiness c1-c3: release shape (shared script, signing, backup, policy).
+const rollback = loadWorkflow(read('.github/workflows/rollback.yml'));
+const serviceScript = read('tools/scripts/deploy-service-helm.sh');
+test('on-disk deploy.yml, rollback.yml and deploy-service-helm.sh satisfy the release contract', () => {
+  assert.deepEqual(deployReleaseViolations(base), []);
+  assert.deepEqual(rollbackReleaseViolations(rollback), []);
+  assert.deepEqual(serviceScriptViolations(serviceScript), []);
+});
+test('dropping the externalSecret flags from the shared script fails the check', () => {
+  const mutated = serviceScript.replace('--set externalSecret.enabled=true', '');
+  assert.match(serviceScriptViolations(mutated).join('\n'), /externalSecret\.enabled=true/);
+});
+test('deploy.yml mutations are detected', () => {
+  const mutations = [
+    (wf) => {
+      wf.jobs['migrate-database'].needs = ['ci-gate', 'prepare', 'build-images'];
+    },
+    (wf) => {
+      delete wf.jobs['predeploy-backup'];
+    },
+    (wf) => {
+      delete wf.jobs['build-images'].permissions;
+    },
+    (wf) => {
+      for (const st of wf.jobs['build-images'].steps) if (st.with) delete st.with.provenance;
+    },
+    (wf) => {
+      wf.jobs.deploy.steps = wf.jobs.deploy.steps.map((st) => ({
+        ...st,
+        run: st.run?.replace(/cosign verify/g, 'true'),
+      }));
+    },
+    (wf) => {
+      wf.jobs['ci-gate'].steps = wf.jobs['ci-gate'].steps.filter(
+        (st) => !String(st.run ?? '').includes('--scope staging'),
+      );
+    },
+    (wf) => {
+      wf.jobs['ci-gate'].steps = wf.jobs['ci-gate'].steps.filter(
+        (st) => !String(st.run ?? '').includes('supply-chain.yml'),
+      );
+    },
+    (wf) => {
+      wf.jobs.deploy.steps.push({ run: 'helm upgrade --install x ./chart' });
+    },
+  ];
+  mutations.forEach((mutate, i) => {
+    const wf = clone(base);
+    mutate(wf);
+    assert.ok(deployReleaseViolations(wf).length > 0, `deploy mutation #${i} was not detected`);
+  });
+});
+test('rollback.yml mutations are detected', () => {
+  const job = (wf) => Object.values(wf.jobs)[0];
+  const mutations = [
+    (wf) => {
+      const co = job(wf).steps.find((st) => String(st.uses ?? '').startsWith('actions/checkout@'));
+      delete co.with;
+    },
+    (wf) => {
+      job(wf).steps = job(wf).steps.filter((st) => !String(st.run ?? '').includes('DISPATCH_REF'));
+    },
+    (wf) => {
+      job(wf).steps.push({ run: 'helm upgrade --install proctira-web ./chart --atomic' });
+    },
+    (wf) => {
+      delete wf.on.workflow_dispatch.inputs.platform;
+    },
+  ];
+  mutations.forEach((mutate, i) => {
+    const wf = clone(rollback);
+    mutate(wf);
+    assert.ok(rollbackReleaseViolations(wf).length > 0, `rollback mutation #${i} was not detected`);
+  });
 });

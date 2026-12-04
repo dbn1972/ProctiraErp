@@ -18,19 +18,30 @@ function deployStep() {
   return deploy.slice(start, end === -1 ? undefined : end);
 }
 
+// Prod-readiness c1: the thin-chart helm invocation lives in
+// tools/scripts/deploy-service-helm.sh, which deploy.yml and rollback.yml share.
+const serviceHelm = readFileSync(join(root, 'tools/scripts/deploy-service-helm.sh'), 'utf8');
+const SERVICE_INVOKE = 'bash tools/scripts/deploy-service-helm.sh upgrade';
+
 test('helm install enables ExternalSecret with a store and the shared bundle', () => {
   const step = deployStep();
-  assert.match(step, /--set externalSecret\.enabled=true/);
-  assert.match(step, /externalSecret\.secretStoreRef\.name="\$\{EXTERNAL_SECRET_STORE\}"/);
-  assert.match(step, /externalSecret\.sharedRemoteKey="\$\{SHARED_REMOTE_KEY\}"/);
+  assert.ok(step.includes(SERVICE_INVOKE), 'deploy step must run deploy-service-helm.sh upgrade');
+  assert.match(serviceHelm, /--set externalSecret\.enabled=true/);
+  assert.match(serviceHelm, /externalSecret\.secretStoreRef\.name=\$\{EXTERNAL_SECRET_STORE\}/);
+  assert.match(serviceHelm, /externalSecret\.sharedRemoteKey=\$\{SHARED_REMOTE_KEY\}/);
+  assert.match(
+    serviceHelm,
+    /SHARED_REMOTE_KEY="\$\{SHARED_REMOTE_KEY:-proctira\/\$\{ENVIRONMENT\}\/shared\}"/,
+  );
 });
 
 test('missing secret store fails the deploy before any helm call', () => {
   const step = deployStep();
   const guard = step.indexOf('if [ -z "${EXTERNAL_SECRET_STORE}" ]');
   assert.ok(guard >= 0, 'deploy must refuse an empty EXTERNAL_SECRET_STORE');
-  assert.ok(guard < step.indexOf('helm upgrade --install'), 'guard must precede helm');
-  assert.match(step.slice(guard, step.indexOf('helm upgrade --install')), /exit 1/);
+  assert.ok(guard < step.indexOf(SERVICE_INVOKE), 'guard must precede helm');
+  assert.match(step.slice(guard, step.indexOf(SERVICE_INVOKE)), /exit 1/);
+  assert.match(serviceHelm, /for var in IMAGE_REPOSITORY IMAGE_TAG EXTERNAL_SECRET_STORE/);
 });
 
 test('the store name is passed through env, not interpolated into the script', () => {

@@ -797,9 +797,37 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Provision migrator + runtime roles and database (W1-DATA-10)
+        env:
+          PGDG_KEY_FINGERPRINT: B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
+          # AIT-T08-006: pg-restore-migrator.live.test.ts runs pg_dump/pg_restore
+          # against the postgres:16 service. The unpinned postgresql-client is
+          # 18 on the runner (run 47387912300), and its pg_restore fails with
+          # 'unrecognized configuration parameter "transaction_timeout"'. Pin
+          # client 16 from pgdg (fingerprint-checked, as restore-drill.yml does)
+          # and put its binaries first on PATH for this and later steps.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          FPRS="$(gpg --show-keys --with-colons /tmp/pgdg.asc | awk -F: '/^pub:/ {p=1; next} p && /^fpr:/ {print $10; p=0}')"
+          if [ "${FPRS}" != "${PGDG_KEY_FINGERPRINT}" ]; then
+            echo "::error::pgdg key fingerprint mismatch (got '${FPRS}')"
+            exit 1
+          fi
+          sudo install -m 0644 /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16
+          PG16_BIN=/usr/lib/postgresql/16/bin
+          test -x "$PG16_BIN/pg_restore" || { echo "::error::$PG16_BIN/pg_restore not installed"; exit 1; }
+          echo "$PG16_BIN" >> "$GITHUB_PATH"
+          export PATH="$PG16_BIN:$PATH"
+          for bin in pg_dump pg_restore psql; do
+            ver="$("$bin" --version)"
+            echo "$bin: $ver"
+            [[ "$ver" =~ \(PostgreSQL\)\ 16\.[0-9]+ ]] || { echo "::error::$bin must be PostgreSQL 16.x (got '$ver')"; exit 1; }
+          done
           # PRC-M623 (N6): give proctira_phi_retention a per-run generated
           # password so the retention dry-run below connects as that role
           # (masked in logs; later steps read it from GITHUB_ENV).
@@ -877,6 +905,12 @@ jobs:
         run: node tools/scripts/check-strict-tenant-fks.mjs --live --require-live
         env:
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+      # PRC-L351: every RLS-enabled public table must FORCE RLS (the migrator
+      # owns the tables; un-FORCEd RLS lets the owner bypass tenant policies).
+      - name: Prove every RLS table FORCEs row-level security (live catalog, PRC-L351)
+        run: node tools/scripts/check-force-rls.mjs --live --require-live
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
 
       # PRC-L294: no RLS policy may cast the tenant GUC to uuid (a malformed
       # GUC would raise 22P02 instead of denying).
@@ -887,7 +921,7 @@ jobs:
 
       # Every apply-sql.sh invocation in CI sets APPLY_STRICT_FKS=1, so CI only
       # ever exercised one of the script's two configurations. The other one --
-      # the default a developer gets from a bare `bash tools/scripts/apply-sql.sh`
+      # the default a developer gets from `NODE_ENV=development bash tools/scripts/apply-sql.sh`
       # -- was broken on a clean database. 100_tenant_id_uuid_fks closes with a
       # repo-wide assertion that every uuid tenant_id column has a validated FK
       # to tenants, but those FKs are created by 021b and validated by 068/082,
@@ -922,12 +956,14 @@ jobs:
           }
 
           # (a) The developer default. GitHub sets CI=true globally and
-          # apply-sql.sh reads CI *and* NODE_ENV to pick the default, so both are
-          # cleared. The grep is the point of the step: if a future job-level env
-          # var flips the default back on, this becomes a second strict apply that
-          # would otherwise pass silently while asserting nothing.
+          # apply-sql.sh reads CI *and* NODE_ENV to pick the default, so CI is
+          # cleared and NODE_ENV=development set (PRC-L290: with NODE_ENV unset
+          # the default is now strict; only development|test default off). The
+          # grep is the point of the step: if a future job-level env var flips
+          # the default back on, this becomes a second strict apply that would
+          # otherwise pass silently while asserting nothing.
           provision proctira_devdefault
-          env -u CI -u NODE_ENV -u APPLY_STRICT_FKS -u APPLY_SEEDS \
+          env -u CI -u APPLY_STRICT_FKS -u APPLY_SEEDS NODE_ENV=development \
             MIGRATOR_DATABASE_URL=postgresql://proctira:proctira_test@localhost:5432/proctira_devdefault \
             DATABASE_URL=postgresql://proctira_app:proctira_app_test@localhost:5432/proctira_devdefault \
             bash tools/scripts/apply-sql.sh | tee /tmp/apply-devdefault.log
@@ -1067,6 +1103,9 @@ jobs:
         env:
           DATABASE_URL: postgresql://proctira_app:proctira_app_test@localhost:5432/proctira_test
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+          # AIT-T08-006: pg-restore-migrator.live.test.ts backs up as the
+          # service superuser and builds a throwaway "fresh cluster" database.
+          BOOTSTRAP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
           # PRC-M360/M361/M364: queue-abstraction broker live suites.
           RABBITMQ_LIVE_URL: amqp://guest:guest@localhost:5672
           # The reconnect chaos test restarts the broker service container;
@@ -1377,6 +1416,12 @@ jobs:
         run: node tools/scripts/check-strict-tenant-fks.mjs --live --require-live
         env:
           MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
+      # PRC-L351: every RLS-enabled public table must FORCE RLS (the migrator
+      # owns the tables; un-FORCEd RLS lets the owner bypass tenant policies).
+      - name: Prove every RLS table FORCEs row-level security (live catalog, PRC-L351)
+        run: node tools/scripts/check-force-rls.mjs --live --require-live
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/proctira_test
 
       - name: Run unit isolation tests
         run: pnpm test:tenant-isolation:unit
@@ -1518,6 +1563,11 @@ jobs:
       - name: Fail when APPLY_STRICT_FKS / VALIDATE / repair posture is skipped
         run: node tools/scripts/check-strict-tenant-fks.mjs
 
+      # PRC-L351: the live FORCE RLS proof runs after the SQL apply in
+      # integration-test and tenant-isolation; its unit tests run here.
+      - name: Unit-test FORCE RLS live catalog gate (PRC-L351)
+        run: node --test tools/scripts/check-force-rls.test.mjs
+
   # ---------------------------------------------------------------------------
   # Leading tenant_id indexes — data gate (W1-DATA-16)
   # ---------------------------------------------------------------------------
@@ -1615,6 +1665,56 @@ jobs:
           MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
   # ---------------------------------------------------------------------------
+  # Legacy data migration tooling — @proctira/migrations (PRC-M425)
+  # ---------------------------------------------------------------------------
+  # tools/migrations (MySQL -> PostgreSQL transform, validate, pgloader, CDC,
+  # runner) is the go-live import path (docs/operations/go-live-checklist.md).
+  # Its unit tests and typecheck run on every PR; always required by
+  # ci-aggregate. The testcontainers end-to-end fixture stays a residual.
+  # ---------------------------------------------------------------------------
+  migrations-tools:
+    name: Migrations Tools (PRC-M425)
+    runs-on: ubuntu-latest
+    # The *.live.test.ts suites (generate-uuids, staging-retention) create and
+    # drop throwaway schemas and must not skip in CI (W3-TEST-03).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck @proctira/migrations
+        run: pnpm --filter @proctira/migrations typecheck
+
+      - name: Unit and live tests @proctira/migrations
+        run: pnpm --filter @proctira/migrations test
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+  # ---------------------------------------------------------------------------
   # CODEOWNERS fail-closed gate — security governance (W1-SEC-13)
   # ---------------------------------------------------------------------------
   # Blocks silent fake @org/team handles unless PROCTIRA_CODEOWNERS_TEAMS_READY=1.
@@ -1673,6 +1773,13 @@ jobs:
       # PRC-L176+: dependency-free contracts for tools/ gates (always required).
       - name: Unit-test tools fail-closed contracts
         run: node --test tools/load-test/lib.test.mjs tools/scripts/required-migrations-lib.test.mjs
+
+      # Prod-readiness c12: every script path, pnpm script and workflow named in
+      # docs/runbooks/ and docs/operations/ must exist.
+      - name: Runbook commands exist (docs/runbooks, docs/operations)
+        run: |
+          node --test tools/scripts/check-runbook-commands.test.mjs
+          node tools/scripts/check-runbook-commands.mjs
 
   # ---------------------------------------------------------------------------
   # Runtime table privilege catalog — data gate (W1-DATA-11 COMPLETE)
@@ -1746,6 +1853,15 @@ jobs:
 
       - name: Unit-test runtime/deploy workflow contracts
         run: node --test tools/scripts/check-runtime-role-gate.test.mjs
+
+      # Prod-readiness c1-c2: shared deploy/rollback helm script (DRY_RUN argv),
+      # the release-shape contract and the same-SHA / Supply Chain deploy gate.
+      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307)
+        run: >-
+          node --test
+          tools/scripts/deploy-service-helm.test.mjs
+          tools/scripts/require-same-sha-ci.test.mjs
+          tools/scripts/prod-rehearsal/probe.test.mjs
 
       - name: Unit-test AST-backed runtime DDL gate
         run: node --test tools/scripts/check-no-runtime-ddl.test.mjs
@@ -1991,6 +2107,7 @@ jobs:
       - strict-tenant-fks
       - tenant-id-indexes
       - migration-timeouts
+      - migrations-tools
       - codeowners-gate
       - reusable-ci-assets
       - runtime-table-privileges
@@ -2045,6 +2162,7 @@ jobs:
           STRICT_TENANT_FKS_RESULT: ${{ needs.strict-tenant-fks.result }}
           TENANT_ID_INDEXES_RESULT: ${{ needs.tenant-id-indexes.result }}
           MIGRATION_TIMEOUTS_RESULT: ${{ needs.migration-timeouts.result }}
+          MIGRATIONS_TOOLS_RESULT: ${{ needs.migrations-tools.result }}
           CODEOWNERS_GATE_RESULT: ${{ needs.codeowners-gate.result }}
           REUSABLE_CI_ASSETS_RESULT: ${{ needs.reusable-ci-assets.result }}
           RUNTIME_TABLE_PRIVILEGES_RESULT: ${{ needs.runtime-table-privileges.result }}
