@@ -797,9 +797,37 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Provision migrator + runtime roles and database (W1-DATA-10)
+        env:
+          PGDG_KEY_FINGERPRINT: B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
+          # AIT-T08-006: pg-restore-migrator.live.test.ts runs pg_dump/pg_restore
+          # against the postgres:16 service. The unpinned postgresql-client is
+          # 18 on the runner (run 47387912300), and its pg_restore fails with
+          # 'unrecognized configuration parameter "transaction_timeout"'. Pin
+          # client 16 from pgdg (fingerprint-checked, as restore-drill.yml does)
+          # and put its binaries first on PATH for this and later steps.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          FPRS="$(gpg --show-keys --with-colons /tmp/pgdg.asc | awk -F: '/^pub:/ {p=1; next} p && /^fpr:/ {print $10; p=0}')"
+          if [ "${FPRS}" != "${PGDG_KEY_FINGERPRINT}" ]; then
+            echo "::error::pgdg key fingerprint mismatch (got '${FPRS}')"
+            exit 1
+          fi
+          sudo install -m 0644 /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16
+          PG16_BIN=/usr/lib/postgresql/16/bin
+          test -x "$PG16_BIN/pg_restore" || { echo "::error::$PG16_BIN/pg_restore not installed"; exit 1; }
+          echo "$PG16_BIN" >> "$GITHUB_PATH"
+          export PATH="$PG16_BIN:$PATH"
+          for bin in pg_dump pg_restore psql; do
+            ver="$("$bin" --version)"
+            echo "$bin: $ver"
+            [[ "$ver" =~ \(PostgreSQL\)\ 16\.[0-9]+ ]] || { echo "::error::$bin must be PostgreSQL 16.x (got '$ver')"; exit 1; }
+          done
           # PRC-M623 (N6): give proctira_phi_retention a per-run generated
           # password so the retention dry-run below connects as that role
           # (masked in logs; later steps read it from GITHUB_ENV).
