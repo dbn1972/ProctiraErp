@@ -28,7 +28,8 @@ UATENV_SECONDARY_APPS=(public-website admin-console developer-portal install-wiz
 UATENV_DATASTORES=(postgres redis rabbitmq kafka minio)
 # Every host port the stack may publish (127.0.0.1 only).
 # 29050-29054: provider emulator capture APIs (UATENV_EMULATORS=1 only).
-UATENV_PORTS=(29010 29012 29016 29020 29021 29030 29031 29032 29033 29034 29035 29036 29040 29041 29050 29051 29052 29053 29054 29080)
+# 29043: proxy HTTPS with the UAT-internal CA (UATENV_UAT_TLS=1 only).
+UATENV_PORTS=(29010 29012 29016 29020 29021 29030 29031 29032 29033 29034 29035 29036 29040 29041 29043 29050 29051 29052 29053 29054 29080)
 
 uatenv_log() {
   printf '%s [uatenv] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2
@@ -121,7 +122,7 @@ uatenv_release_dir() {
 # interpolation, so the tag and paths always follow the selected release.
 uatenv_compose() {
   local rel="${UATENV_RELEASE:-$(uatenv_release_dir)}"
-  local sha public_tls emulators
+  local sha public_tls emulators uat_tls
   sha="$(basename "$rel")"
   local files=(-f "$rel/docker-compose.yml" -f "$UATENV_RT/tooling/infrastructure/uat-ec2/docker-compose.uatenv.yml")
   # The public TLS mode is persisted in secrets/uatenv.env (with
@@ -137,6 +138,12 @@ uatenv_compose() {
   emulators="${UATENV_EMULATORS:-$(env_file_get "$UATENV_SEC/uatenv.env" UATENV_EMULATORS 2>/dev/null || true)}"
   if [[ "$emulators" == "1" ]]; then
     files+=(-f "$UATENV_RT/tooling/infrastructure/uat-ec2/docker-compose.uatenv-emulators.yml")
+  fi
+  # PR A Track 2: loopback HTTPS on the proxy (uatenv-tls-secrets.sh sets
+  # UATENV_UAT_TLS=1 and issues the certificate). Same rule as above.
+  uat_tls="${UATENV_UAT_TLS:-$(env_file_get "$UATENV_SEC/uatenv.env" UATENV_UAT_TLS 2>/dev/null || true)}"
+  if [[ "$uat_tls" == "1" ]]; then
+    files+=(-f "$UATENV_RT/tooling/infrastructure/uat-ec2/docker-compose.uatenv-tls.yml")
   fi
   UATENV_TAG="${sha:0:12}" \
     UATENV_SHA="$sha" \
