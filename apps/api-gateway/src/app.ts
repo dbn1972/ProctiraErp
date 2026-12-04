@@ -135,6 +135,7 @@ import {
   shouldAuditMutation,
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
+import { MutationEventBus, registerMutationEventHook } from './mutation-events.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
 import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
@@ -1606,8 +1607,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // 9. Register in-process domain plugins (monolith mode). These serve their
   // routes directly (Prisma-backed, RLS-safe) rather than being proxied.
+  // PRC-M600: committed-mutation events for in-process subscribers (notification rules).
+  const mutationEvents = new MutationEventBus();
+  registerMutationEventHook(app, mutationEvents);
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
+    mutationEvents,
   });
 
   // 10. Register service router for the remaining domains (proxies to
