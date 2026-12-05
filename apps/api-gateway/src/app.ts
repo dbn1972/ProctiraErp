@@ -136,6 +136,9 @@ import {
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
+import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
+import { registerPlatformConsoleAudit } from './platform-console-audit.js';
+import { registerPlatformPrivacyDeny } from './platform-privacy-deny.js';
 import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
@@ -884,6 +887,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  // AIT-T01-001 Deny (owner 2026-11-30): platform principals get an explicit 403
+  // on /api/v1/privacy before tenant resolution; no personal-data/DSAR content.
+  registerPlatformPrivacyDeny(app);
+
   // 8. Register tenant resolution (after auth, so JWT claims are available).
   // W1-SEC-01 COMPLETE: resolveSlugToId stays false here (no Prisma tenant
   // finder on the gateway), so authenticated requests cannot fall through to
@@ -899,6 +906,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     resolveSlugToId: false,
     requireJwtTenantWhenAuthenticated: true,
   });
+  // D36: the reserved platform audit tenant is never a request tenant.
+  registerReservedPlatformTenantGuard(app);
 
   // 8-pre. PRC-H008 / PRC-H098 — with TENANT_SUSPEND_BLOCK_AUTH (default) a suspended tenant's
   // sessions are revoked: every authenticated /api/v1 request is refused while suspended, and a
@@ -1322,6 +1331,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M501: auth-domain audit (login/logout/refresh/ticket/MFA), which the
   // generic mutation audit below intentionally skips.
   registerAuthAudit(app);
+  // D36: platform-operator console reads and write attempts, under the reserved
+  // platform audit tenant. Never touches the mutation audit gate below.
+  registerPlatformConsoleAudit(app);
 
   // W1-SEC-10 COMPLETE: prefer same-txn regulated audit (handler marks request).
   // Post-hoc onSend remains for unwired paths; production never degrades.

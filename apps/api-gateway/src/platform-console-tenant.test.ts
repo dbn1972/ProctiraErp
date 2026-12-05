@@ -136,8 +136,8 @@ describe('UATENV-D38 admin-console platform reads', () => {
     ['POST', '/api/v1/billing/invoices'],
     ['GET', '/api/v1/tenant-lifecycle'],
     ['POST', '/api/v1/tenant-lifecycle/550e8400-e29b-41d4-a716-446655440000/suspend'],
-    ['GET', '/api/v1/privacy/legal-holds'],
-    ['POST', '/api/v1/privacy/erasure-requests'],
+    // /api/v1/privacy/*: refused with 403 PLATFORM_PRIVACY_DENIED before tenant
+    // resolution (owner Deny, AIT-T01-001); see platform-privacy-deny.test.ts.
     ['GET', '/api/v1/providers'],
     ['GET', '/api/v1/admin/users'],
     ['POST', '/api/v1/developer/submissions/sub-1/review'],

@@ -18,7 +18,7 @@
  * GET    /privacy/tenant-offboard
  * GET    /privacy/tenant-offboard/:id
  */
-import { AppError } from '@proctira/common';
+import { AppError, isPlatformAuditTenantId, isPlatformPrincipalTenant } from '@proctira/common';
 import { validate } from '@proctira/validation';
 import { Type, type Static } from '@sinclair/typebox';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -121,7 +121,28 @@ function contextOf(request: FastifyRequest): PrivacyRequestContext {
   return { ipAddress: request.ip };
 }
 
+/**
+ * AIT-T01-001 remainder, owner decision "Deny" (2026-11-30): platform operators get
+ * no personal-data or DSAR content; only school-tenant privacy roles. The gateway
+ * refuses them first; this repeats it so a wider gateway predicate cannot leak.
+ */
+const PLATFORM_PRIVACY_DENIED_BODY = {
+  code: 'PLATFORM_PRIVACY_DENIED',
+  message:
+    'Platform operators cannot open personal data or DSAR content. A school privacy role must handle this request.',
+  statusCode: 403,
+} as const;
+
+function isPlatformPrincipal(request: FastifyRequest): boolean {
+  const user = (request as FastifyRequest & { user?: { tenantId?: unknown } }).user;
+  return isPlatformPrincipalTenant(user?.tenantId) || isPlatformAuditTenantId(tenantIdOf(request));
+}
+
 function requireTenant(request: FastifyRequest, reply: FastifyReply): string | null {
+  if (isPlatformPrincipal(request)) {
+    void reply.status(403).send(PLATFORM_PRIVACY_DENIED_BODY);
+    return null;
+  }
   const tenantId = tenantIdOf(request);
   if (!tenantId) {
     void reply.status(401).send({
