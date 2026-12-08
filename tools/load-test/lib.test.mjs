@@ -8,8 +8,11 @@ import {
   bulkAttendanceBodyOk,
   isCrossTenantDenied,
   isReadSuccess,
+  LOAD_STAGES,
+  selectProfile,
   validateFixtures,
 } from './lib.js';
+import { mergeFixtures } from './make-fixtures.mjs';
 
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tenant = (name, base) => ({
@@ -91,4 +94,45 @@ test('k6 script has no fake ids, no 404 acceptance and writes a JSON summary', (
   assert.doesNotMatch(src, /00000000-0000-4000-8000-0000000000/);
   assert.match(src, /cross_tenant_leaks: \['count==0'\]/);
   assert.match(src, /\[SUMMARY_PATH\]: JSON\.stringify\(summary/);
+});
+
+test('profile: load is the default 1,000-VU ramp; smoke is constant VUs', () => {
+  assert.deepEqual(selectProfile({}), { stages: LOAD_STAGES });
+  assert.equal(Math.max(...LOAD_STAGES.map((st) => st.target)), 1000);
+  assert.deepEqual(selectProfile({ K6_PROFILE: 'smoke' }), { vus: 5, duration: '60s' });
+  assert.deepEqual(selectProfile({ K6_PROFILE: 'smoke', K6_VUS: '10', K6_DURATION: '5m' }), {
+    vus: 10,
+    duration: '5m',
+  });
+  assert.throws(() => selectProfile({ K6_PROFILE: 'smoke', K6_VUS: '0' }), /K6_VUS/);
+  assert.throws(
+    () => selectProfile({ K6_PROFILE: 'smoke', K6_DURATION: 'forever' }),
+    /K6_DURATION/,
+  );
+  assert.throws(() => selectProfile({ K6_PROFILE: 'soak' }), /unknown K6_PROFILE/);
+});
+
+test('make-fixtures: seeded ids + one token per tenant; a missing token fails', () => {
+  const ids = {
+    tenants: [
+      { ...tenant('prodlike-1', 0), token: '' },
+      { ...tenant('prodlike-2', 100), token: '' },
+    ],
+  };
+  const doc = mergeFixtures(ids, { 'prodlike-1': 't1', 'prodlike-2': 't2' });
+  assert.deepEqual(
+    doc.tenants.map((t) => t.token),
+    ['t1', 't2'],
+  );
+  assert.throws(() => mergeFixtures(ids, { 'prodlike-1': 't1' }), /no token for tenant prodlike-2/);
+  assert.throws(
+    () => mergeFixtures(ids, { 'prodlike-1': 'same', 'prodlike-2': 'same' }),
+    /own token/,
+  );
+});
+
+test('k6 script reads its executor options from selectProfile', () => {
+  const src = readFileSync(new URL('./k6-script.js', import.meta.url), 'utf8');
+  assert.match(src, /const PROFILE = selectProfile\(__ENV\);/);
+  assert.match(src, /\.\.\.PROFILE,/);
 });

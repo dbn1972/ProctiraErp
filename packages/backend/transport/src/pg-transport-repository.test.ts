@@ -3,6 +3,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import { PLATFORM_AUDIT_TENANT_ID } from '@proctira/common';
 import { ensurePgTestStudent, ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import { describe, expect, it } from 'vitest';
 
@@ -40,6 +41,20 @@ describe('PgTransportRepository', () => {
     const deleted = await repo.deleteRoute(routeId, tenantId);
     expect(deleted).toBe(true);
   });
+
+  // D36: the reserved platform audit tenant holds no school data; GPS retention never sweeps it.
+  it.skipIf(!isPgTransportEnabled())(
+    'GPS retention tenant list excludes the reserved platform audit tenant',
+    async () => {
+      const pool = getSharedTransportPool()!;
+      const repo = new PgTransportRepository(pool);
+      const tenantId = randomUUID();
+      await ensurePgTestTenant(pool, tenantId);
+      const ids = await repo.listTenantIdsForGpsRetention();
+      expect(ids).toContain(tenantId);
+      expect(ids).not.toContain(PLATFORM_AUDIT_TENANT_ID);
+    },
+  );
 
   // PRC-M448: two concurrent edits on different fields both survive (partial UPDATE).
   it('partial update only writes provided columns', async () => {

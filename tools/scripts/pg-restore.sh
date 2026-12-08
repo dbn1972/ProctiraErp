@@ -6,6 +6,22 @@
 # Env (decrypt):
 #   BACKUP_AGE_IDENTITY_FILE  path to age identity (private key)
 #   BACKUP_AGE_IDENTITY       age identity inline (from secret)
+# Env (ownership, AIT-T08-006):
+#   RESTORE_AS_ROLE       restore so every object is owned by this role (the
+#                         migrator, `proctira`): pg_restore --no-owner
+#                         --role=<role>, objects in schema public only,
+#                         extension config-table data skipped, extensions the
+#                         dump needs created first (CREATE EXTENSION IF NOT
+#                         EXISTS). DATABASE_URL may be the migrator itself or a
+#                         superuser/bootstrap role that is a member of it (only
+#                         that one can create untrusted extensions such as
+#                         postgis). Without it the legacy restore runs and the
+#                         connecting role owns every object.
+#   RESTORE_APPLY_GRANTS  with RESTORE_AS_ROLE, default 1: re-apply the runtime
+#                         and PHI-retention table grants
+#                         (apply-runtime-table-privileges.sh, BACKUP_RESTORE.md
+#                         §3.5) as that role, because the restore runs --no-acl.
+#                         Set 0 to skip.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,10 +37,12 @@ if [[ ! -f "$DUMP_FILE" ]]; then
 fi
 
 DECRYPTED=""
+TOC_LIST=""
 cleanup() {
   if [[ -n "$DECRYPTED" && "$DECRYPTED" != "$DUMP_FILE" && -f "$DECRYPTED" ]]; then
     rm -f "$DECRYPTED"
   fi
+  if [[ -n "$TOC_LIST" ]]; then rm -f "$TOC_LIST"; fi
 }
 trap cleanup EXIT
 
@@ -46,6 +64,46 @@ if [[ "${RESTORE_CONFIRM_DB:-}" != "$CURRENT_DB" ]]; then
   exit 1
 fi
 
+RESTORE_AS_ROLE="${RESTORE_AS_ROLE:-}"
+RESTORE_ARGS=()
+if [[ -n "$RESTORE_AS_ROLE" ]]; then
+  if ! [[ "$RESTORE_AS_ROLE" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]; then
+    echo "ERROR: RESTORE_AS_ROLE must be a plain role name (got '${RESTORE_AS_ROLE}')" >&2
+    exit 1
+  fi
+  ROLE_OK="$(psql "$DB_URL" -At -v ON_ERROR_STOP=1 -v r="$RESTORE_AS_ROLE" <<'SQL' 2>/dev/null || true
+SELECT (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'r')
+        AND pg_has_role(current_user, :'r', 'USAGE'))::text;
+SQL
+)"
+  if [[ "$ROLE_OK" != "true" ]]; then
+    echo "ERROR: role '${RESTORE_AS_ROLE}' does not exist or $(psql "$DB_URL" -At -c 'SELECT current_user') cannot SET ROLE to it" >&2
+    exit 1
+  fi
+  # AIT-T08-006: a fresh cluster already has the bootstrap extensions (owned by
+  # the superuser); `--clean` would try to DROP them and the migrator is not
+  # their owner. Create what the dump needs up front, then restore only the
+  # application objects (schema public) without the extension-owned rows.
+  for ext in $(pg_restore -l "$DECRYPTED" | awk '$4 == "EXTENSION" && $5 == "-" {print $6}'); do
+    [[ "$ext" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "ERROR: unexpected extension name in dump: ${ext}" >&2; exit 1; }
+    if ! psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS \"${ext}\"" >/dev/null 2>&1; then
+      echo "ERROR: extension '${ext}' is missing and $(psql "$DB_URL" -At -c 'SELECT current_user') cannot create it." >&2
+      echo "       Create it as the bootstrap superuser first (tools/scripts/bootstrap-db-roles.sh, BOOTSTRAP_EXTENSIONS=1)," >&2
+      echo "       or connect DATABASE_URL as the bootstrap role with RESTORE_AS_ROLE=${RESTORE_AS_ROLE}." >&2
+      exit 1
+    fi
+  done
+  TOC_LIST="$(mktemp "${TMPDIR:-/tmp}/proctira-restore.XXXXXX.list")"
+  EXT_CONFIG="$(psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "SELECT n.nspname || ' ' || c.relname
+    FROM pg_extension e CROSS JOIN LATERAL unnest(e.extconfig) AS cfg(oid)
+    JOIN pg_class c ON c.oid = cfg.oid JOIN pg_namespace n ON n.oid = c.relnamespace")"
+  pg_restore -l --schema=public "$DECRYPTED" \
+    | awk -v cfg="$EXT_CONFIG" 'BEGIN { n = split(cfg, rows, "\n"); for (i = 1; i <= n; i++) if (rows[i] != "") skip["TABLE DATA " rows[i] " "] = 1 }
+        { for (k in skip) if (index($0, k)) next; print }' >"$TOC_LIST"
+  RESTORE_ARGS=(--role="$RESTORE_AS_ROLE" --use-list="$TOC_LIST")
+  echo "==> restore as role ${RESTORE_AS_ROLE} (schema public; extension config data skipped)"
+fi
+
 echo "==> pg_restore ← ${DUMP_FILE} (target db: ${CURRENT_DB})"
 # --single-transaction + --exit-on-error: all-or-nothing restore that aborts on
 # the first error instead of leaving a half-restored database.
@@ -57,6 +115,7 @@ pg_restore \
   --no-acl \
   --single-transaction \
   --exit-on-error \
+  ${RESTORE_ARGS[@]+"${RESTORE_ARGS[@]}"} \
   "$DECRYPTED"
 
 # Post-restore sanity: the DB must be queryable and have user tables.
@@ -65,6 +124,27 @@ TABLE_COUNT="$(psql "$DB_URL" -At -c \
 if [[ "${TABLE_COUNT:-0}" -lt 1 ]]; then
   echo "ERROR: post-restore sanity check failed — no user tables present" >&2
   exit 1
+fi
+
+if [[ -n "$RESTORE_AS_ROLE" ]]; then
+  NOT_OWNED="$(psql "$DB_URL" -At -v ON_ERROR_STOP=1 -v r="$RESTORE_AS_ROLE" <<'SQL'
+SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+   AND pg_get_userbyid(c.relowner) <> :'r'
+   AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e');
+SQL
+)"
+  if [[ "$NOT_OWNED" != "0" ]]; then
+    echo "ERROR: ${NOT_OWNED} restored public relation(s) are not owned by ${RESTORE_AS_ROLE}" >&2
+    exit 1
+  fi
+  echo "==> every restored public relation is owned by ${RESTORE_AS_ROLE}"
+  if [[ "${RESTORE_APPLY_GRANTS:-1}" == "1" ]]; then
+    # §3.5: --no-acl dropped the runtime / PHI-retention grants; re-apply them as
+    # the owning role (PGOPTIONS role= works for the migrator or a member of it).
+    PGOPTIONS="-c role=${RESTORE_AS_ROLE}${PGOPTIONS:+ ${PGOPTIONS}}" MIGRATOR_DATABASE_URL="$DB_URL" \
+      bash "$ROOT/tools/scripts/apply-runtime-table-privileges.sh"
+  fi
 fi
 
 echo "==> Restore OK: ${DUMP_FILE} (${TABLE_COUNT} tables)"

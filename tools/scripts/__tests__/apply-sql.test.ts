@@ -155,18 +155,20 @@ describe('apply-sql.sh', () => {
     // or not 100 is gated, because an ungated file is always applied. What makes
     // it meaningful is that the same file moves to the skip side when the flag is
     // off — the pair below, not either half.
-    const off = dryRun({ CI: undefined, NODE_ENV: undefined, APPLY_STRICT_FKS: undefined });
+    // PRC-L290: only NODE_ENV=development|test defaults the strict family off.
+    const off = dryRun({ CI: undefined, NODE_ENV: 'development', APPLY_STRICT_FKS: undefined });
     expect(off.status, off.stderr).toBe(0);
     expect(off.stdout.split('==> Skipped')[1] ?? '').toContain('100_tenant_id_uuid_fks.sql');
   });
   it('W1-DATA-06: the developer default skips 100 rather than failing on it', () => {
-    // The configuration a developer gets from a bare `bash apply-sql.sh`. 100
+    // The configuration a developer gets from `NODE_ENV=development bash
+    // apply-sql.sh` (PRC-L290: a bare run with NODE_ENV unset is now strict). 100
     // must be on the skip side of the ledger, not the apply side: its closing
     // assertion covers FKs that 021b/068/082 create and validate, and those are
     // skipped here too, so applying 100 alone fails on a clean database.
     const { status, stdout, stderr } = dryRun({
       CI: undefined,
-      NODE_ENV: undefined,
+      NODE_ENV: 'development',
       APPLY_STRICT_FKS: undefined,
     });
     expect(status, stderr).toBe(0);

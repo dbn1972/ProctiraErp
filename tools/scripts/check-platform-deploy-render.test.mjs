@@ -134,3 +134,10 @@ for (const environment of ['staging', 'production']) {
     },
   );
 }
+
+test('ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)', async () => {
+  const { ALLOWED_KINDS } = await import('./check-platform-deploy-render.mjs');
+  assert.ok(ALLOWED_KINDS.has('ExternalSecret'));
+  assert.ok(ALLOWED_KINDS.has('ClusterSecretStore'));
+  assert.ok(!ALLOWED_KINDS.has('Secret'), 'a raw Secret (values) must still not render');
+});

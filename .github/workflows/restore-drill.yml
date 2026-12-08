@@ -5,10 +5,24 @@
 # logical backup of a schema-complete, seeded Postgres, restore it into a fresh
 # database and read tenant/board/institution rows back. Hard-fails on any step;
 # also builds the dr-tools image so the CronJob runtime is validated in CI.
+#
+# Prod-readiness c4/c5: the drill also restores as a NOSUPERUSER migrator
+# (RESTORE_AS_ROLE, AIT-T08-006) and test-decrypts the encrypted artifact
+# (BACKUP_VERIFY_DECRYPT, PRC-L383). The restore-drill-volume job (schedule and
+# workflow_dispatch only, so PR time is unchanged) repeats backup -> restore as
+# the migrator -> verify on a production-like dataset
+# (tools/scripts/seed-prodlike-volume.sh, SCALE=1) and records the dump size and
+# the backup, restore and verify durations.
 name: Restore Drill
 
 on:
   workflow_dispatch:
+    inputs:
+      volume_scale:
+        description: 'restore-drill-volume SCALE (students per tenant = 2000 x SCALE)'
+        required: false
+        default: '1'
+        type: string
   schedule:
     # Sundays 04:15 UTC — after the nightly supply-chain and e2e runs.
     - cron: '15 4 * * 0'
@@ -243,9 +257,14 @@ jobs:
           pub="$(age-keygen -y "$key")"
           # pg-backup.sh logs "==>" progress lines on stdout and prints the
           # final artifact path as its last line; keep only that line.
+          # PRC-L383: BACKUP_VERIFY_DECRYPT test-decrypts the kept artifact.
           backup_log="$(BACKUP_DIR="$d" BACKUP_ENCRYPT=1 BACKUP_AGE_RECIPIENT="$pub" \
-            bash tools/scripts/pg-backup.sh "$d/encrypted-roundtrip.dump")"
+            BACKUP_VERIFY_DECRYPT=1 BACKUP_AGE_IDENTITY_FILE="$key" \
+            bash tools/scripts/pg-backup.sh "$d/encrypted-roundtrip.dump" 2>"$ARTIFACT_DIR/encrypted-backup.err")"
           printf '%s\n' "$backup_log"
+          cat "$ARTIFACT_DIR/encrypted-backup.err"
+          grep -q '==> Verified: .* decrypts to a pg_dump archive' "$ARTIFACT_DIR/encrypted-backup.err" \
+            || { echo "::error::BACKUP_VERIFY_DECRYPT did not verify the artifact"; exit 1; }
           enc_out="${backup_log##*$'\n'}"
           test -f "$enc_out" || { echo "missing encrypted artifact: $enc_out"; exit 1; }
           [[ "$enc_out" == *.age ]] || { echo "expected .dump.age suffix: $enc_out"; exit 1; }
@@ -289,6 +308,37 @@ jobs:
           ARTIFACT_DIR: /tmp/restore-drill/phi-retention
           RETENTION_DRY_RUN: '1'
 
+      # AIT-T08-006: the service user here is the container superuser, so prove
+      # the restore path for a NOSUPERUSER NOBYPASSRLS migrator separately: a
+      # fresh database owned by it, restored by it (RESTORE_AS_ROLE), every
+      # public relation owned by it, and the target migration a PASS as it.
+      - name: Restore as a non-superuser migrator, then migrate (AIT-T08-006)
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q <<'SQL'
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'drill_migrator') THEN
+              CREATE ROLE drill_migrator LOGIN PASSWORD 'drill_migrator' NOSUPERUSER NOBYPASSRLS;
+            END IF;
+          END $$;
+          DROP DATABASE IF EXISTS proctira_migrator_drill;
+          CREATE DATABASE proctira_migrator_drill OWNER drill_migrator;
+          SQL
+          psql "${DATABASE_URL%/*}/proctira_migrator_drill" -X -v ON_ERROR_STOP=1 -q \
+            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto;' \
+            -c 'GRANT USAGE ON SCHEMA public TO proctira_app;'
+          dump="$(find /tmp/restore-drill/dumps -maxdepth 1 -name 'proctira-*.dump' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)"
+          test -n "$dump"
+          MIGRATOR_URL="postgresql://drill_migrator:drill_migrator@localhost:5432/proctira_migrator_drill"
+          DATABASE_URL="$MIGRATOR_URL" RESTORE_AS_ROLE=drill_migrator \
+            RESTORE_CONFIRM_DB=proctira_migrator_drill \
+            bash tools/scripts/pg-restore.sh "$dump" | tee "$ARTIFACT_DIR/migrator-restore.log"
+          grep -q 'every restored public relation is owned by drill_migrator' "$ARTIFACT_DIR/migrator-restore.log"
+          MIGRATOR_DATABASE_URL="$MIGRATOR_URL" MIGRATOR_ROLE_EXPECTED=drill_migrator \
+            bash tools/scripts/run-target-database-migrations.sh | tee "$ARTIFACT_DIR/migrator-remigrate.log"
+          grep -q 'run-target-database-migrations: PASS' "$ARTIFACT_DIR/migrator-remigrate.log"
+          echo "Restore as migrator + re-migrate OK (AIT-T08-006)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build dr-tools image (CronJob runtime)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -324,5 +374,233 @@ jobs:
           path: |
             /tmp/restore-drill/**
             !/tmp/restore-drill/dumps/**
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # Prod-readiness c5 — restore drill at production-like volume. Schedule and
+  # workflow_dispatch only. Bootstrap roles as in production (migrator
+  # NOSUPERUSER NOBYPASSRLS), migrate, seed tools/scripts/seed-prodlike-volume.sh
+  # (SCALE=1: 5 tenants x 2,000 students, ~1.8 M attendance rows), encrypted
+  # backup with decrypt verification, restore AS THE MIGRATOR into a fresh
+  # database, re-migrate (no-op PASS), row parity per table and the
+  # restore-parity.sh security checks. Timings + dump size in
+  # volume-summary.json (artifact restore-drill-volume).
+  # ---------------------------------------------------------------------------
+  restore-drill-volume:
+    name: backup -> restore -> verify at production-like volume
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      BOOTSTRAP_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      SOURCE_DB: proctira_volume
+      RESTORED_DB: proctira_volume_restored
+      VOLUME_SCALE: ${{ inputs.volume_scale || '1' }}
+      VOLUME_DIR: /tmp/restore-drill-volume
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install PostgreSQL 16 client + age
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo install -d /usr/share/postgresql-common/pgdg
+          # PRC-L308: pinned pgdg signing key, as in the restore-drill job.
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          FPRS="$(gpg --show-keys --with-colons /tmp/pgdg.asc | awk -F: '/^pub:/ {p=1; next} p && /^fpr:/ {print $10; p=0}')"
+          if [ "${FPRS}" != "${PGDG_KEY_FINGERPRINT}" ]; then
+            echo "::error::pgdg key fingerprint mismatch (got '${FPRS}')"
+            exit 1
+          fi
+          sudo install -m 0644 /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16 age
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+
+      - name: Bootstrap roles and the source database (migrator NOSUPERUSER NOBYPASSRLS)
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ env.BOOTSTRAP_URL }}
+          MIGRATOR_PASSWORD: proctira_test
+          APP_ROLE_PASSWORD: proctira_app_test
+          BOOTSTRAP_DB_NAME: ${{ env.SOURCE_DB }}
+          BOOTSTRAP_EXTENSIONS: '1'
+          BOOTSTRAP_PIN_MIGRATOR_ATTRIBUTES: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p "$VOLUME_DIR"
+          bash tools/scripts/bootstrap-db-roles.sh
+
+      - name: Migrate the source database as the migrator
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/${{ env.SOURCE_DB }}
+          MIGRATOR_ROLE_EXPECTED: proctira
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          bash tools/scripts/run-target-database-migrations.sh > "$VOLUME_DIR/migrate-source.log" 2>&1 \
+            || { tail -50 "$VOLUME_DIR/migrate-source.log"; exit 1; }
+          echo "migrate_source_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+
+      - name: Seed production-like volume
+        env:
+          MIGRATOR_DATABASE_URL: postgresql://proctira:proctira_test@localhost:5432/${{ env.SOURCE_DB }}
+          SEED_PRODLIKE_CONFIRM_DB: ${{ env.SOURCE_DB }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VOLUME_SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::volume_scale must be a number"
+            exit 1
+          fi
+          t0=$(date +%s)
+          SCALE="$VOLUME_SCALE" bash tools/scripts/seed-prodlike-volume.sh | tee "$VOLUME_DIR/seed.log"
+          echo "seed_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+          node tools/scripts/check-strict-tenant-fks.mjs --live --require-live
+          node tools/scripts/check-force-rls.mjs --live --require-live
+
+      - name: Record source row counts
+        run: |
+          set -euo pipefail
+          psql "${BOOTSTRAP_URL%/*}/${SOURCE_DB}" -X -At -v ON_ERROR_STOP=1 <<'SQL' | tee "$VOLUME_DIR/source-counts.txt"
+          SELECT 'tenants', count(*) FROM tenants
+          UNION ALL SELECT 'institutions', count(*) FROM institutions
+          UNION ALL SELECT 'students', count(*) FROM students
+          UNION ALL SELECT 'enrollments', count(*) FROM enrollments
+          UNION ALL SELECT 'guardian_households', count(*) FROM guardian_households
+          UNION ALL SELECT 'guardian_household_members', count(*) FROM guardian_household_members
+          UNION ALL SELECT 'guardian_student_custody', count(*) FROM guardian_student_custody
+          UNION ALL SELECT 'student_attendance', count(*) FROM student_attendance
+          UNION ALL SELECT 'parent_fee_invoices', count(*) FROM parent_fee_invoices
+          UNION ALL SELECT 'parent_fee_payments', count(*) FROM parent_fee_payments
+          UNION ALL SELECT 'grade_entries', count(*) FROM grade_entries
+          ORDER BY 1;
+          SQL
+
+      - name: Encrypted backup with decrypt verification
+        run: |
+          set -euo pipefail
+          keydir="$(mktemp -d)"
+          echo "AGE_KEY=$keydir/identity.txt" >> "$GITHUB_ENV"
+          age-keygen -o "$keydir/identity.txt" >/dev/null
+          t0=$(date +%s)
+          artifact="$(DATABASE_URL="${BOOTSTRAP_URL%/*}/${SOURCE_DB}" BACKUP_DIR="$VOLUME_DIR/dumps" \
+            BACKUP_ENCRYPT=1 BACKUP_AGE_RECIPIENT="$(age-keygen -y "$keydir/identity.txt")" \
+            BACKUP_VERIFY_DECRYPT=1 BACKUP_AGE_IDENTITY_FILE="$keydir/identity.txt" \
+            bash tools/scripts/pg-backup.sh 2>"$VOLUME_DIR/backup.err" | tail -n 1)"
+          cat "$VOLUME_DIR/backup.err"
+          grep -q '==> Verified:' "$VOLUME_DIR/backup.err"
+          echo "backup_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+          echo "dump_bytes=$(wc -c < "$artifact" | tr -d ' ')" >> "$VOLUME_DIR/timings.env"
+          echo "ARTIFACT=$artifact" >> "$GITHUB_ENV"
+
+      - name: Fresh database, restore AS THE MIGRATOR, re-migrate
+        env:
+          BOOTSTRAP_DATABASE_URL: ${{ env.BOOTSTRAP_URL }}
+          BOOTSTRAP_DB_NAME: ${{ env.RESTORED_DB }}
+          BOOTSTRAP_EXTENSIONS: '1'
+        run: |
+          set -euo pipefail
+          bash tools/scripts/bootstrap-db-roles.sh > "$VOLUME_DIR/bootstrap-restored.log"
+          MIGRATOR_URL="postgresql://proctira:proctira_test@localhost:5432/${RESTORED_DB}"
+          t0=$(date +%s)
+          DATABASE_URL="$MIGRATOR_URL" RESTORE_AS_ROLE=proctira RESTORE_CONFIRM_DB="$RESTORED_DB" \
+            BACKUP_AGE_IDENTITY_FILE="$AGE_KEY" \
+            bash tools/scripts/pg-restore.sh "$ARTIFACT" | tee "$VOLUME_DIR/restore.log"
+          echo "restore_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+          grep -q 'every restored public relation is owned by proctira' "$VOLUME_DIR/restore.log"
+          t0=$(date +%s)
+          MIGRATOR_DATABASE_URL="$MIGRATOR_URL" MIGRATOR_ROLE_EXPECTED=proctira \
+            bash tools/scripts/run-target-database-migrations.sh > "$VOLUME_DIR/remigrate.log" 2>&1 \
+            || { tail -50 "$VOLUME_DIR/remigrate.log"; exit 1; }
+          grep -q 'run-target-database-migrations: PASS' "$VOLUME_DIR/remigrate.log"
+          echo "remigrate_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+
+      - name: Verify row parity and security parity
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          psql "${BOOTSTRAP_URL%/*}/${RESTORED_DB}" -X -At -v ON_ERROR_STOP=1 <<'SQL' | tee "$VOLUME_DIR/restored-counts.txt"
+          SELECT 'tenants', count(*) FROM tenants
+          UNION ALL SELECT 'institutions', count(*) FROM institutions
+          UNION ALL SELECT 'students', count(*) FROM students
+          UNION ALL SELECT 'enrollments', count(*) FROM enrollments
+          UNION ALL SELECT 'guardian_households', count(*) FROM guardian_households
+          UNION ALL SELECT 'guardian_household_members', count(*) FROM guardian_household_members
+          UNION ALL SELECT 'guardian_student_custody', count(*) FROM guardian_student_custody
+          UNION ALL SELECT 'student_attendance', count(*) FROM student_attendance
+          UNION ALL SELECT 'parent_fee_invoices', count(*) FROM parent_fee_invoices
+          UNION ALL SELECT 'parent_fee_payments', count(*) FROM parent_fee_payments
+          UNION ALL SELECT 'grade_entries', count(*) FROM grade_entries
+          ORDER BY 1;
+          SQL
+          diff "$VOLUME_DIR/source-counts.txt" "$VOLUME_DIR/restored-counts.txt"
+          SRC_URL="${BOOTSTRAP_URL%/*}/${SOURCE_DB}" DST_URL="${BOOTSTRAP_URL%/*}/${RESTORED_DB}" \
+            ARTIFACT_DIR="$VOLUME_DIR/parity" bash tools/scripts/restore-parity.sh | tee "$VOLUME_DIR/parity.log"
+          MIGRATOR_DATABASE_URL="postgresql://proctira:proctira_test@localhost:5432/${RESTORED_DB}" \
+            node tools/scripts/check-force-rls.mjs --live --require-live
+          echo "verify_s=$(( $(date +%s) - t0 ))" >> "$VOLUME_DIR/timings.env"
+
+      - name: Summary (timings, dump size, row counts)
+        if: always()
+        run: |
+          set -euo pipefail
+          touch "$VOLUME_DIR/timings.env"
+          # The single-quoted script is JavaScript; its ${...} are JS template literals.
+          # shellcheck disable=SC2016
+          node -e '
+            const fs = require("node:fs");
+            const dir = process.env.VOLUME_DIR;
+            const kv = Object.fromEntries(fs.readFileSync(`${dir}/timings.env`, "utf8").split("\n").filter(Boolean).map((l) => l.split("=")));
+            const counts = fs.existsSync(`${dir}/source-counts.txt`)
+              ? Object.fromEntries(fs.readFileSync(`${dir}/source-counts.txt`, "utf8").split("\n").filter(Boolean).map((l) => l.split("|")))
+              : {};
+            const out = { scale: process.env.VOLUME_SCALE, timingsSeconds: kv, sourceCounts: counts, recordedAt: new Date().toISOString() };
+            fs.writeFileSync(`${dir}/volume-summary.json`, JSON.stringify(out, null, 2));
+            console.log(JSON.stringify(out, null, 2));'
+          {
+            echo "## Restore drill at volume (SCALE=${VOLUME_SCALE})"
+            echo '```'
+            cat "$VOLUME_DIR/timings.env"
+            cat "$VOLUME_DIR/source-counts.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload volume drill evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: restore-drill-volume
+          path: |
+            /tmp/restore-drill-volume/**
+            !/tmp/restore-drill-volume/dumps/**
           retention-days: 90
           if-no-files-found: error

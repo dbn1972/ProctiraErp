@@ -13,6 +13,10 @@
 #                           recipient is configured (PRC-L383; default refuses)
 #   BACKUP_OFFSITE_URI      s3://bucket/prefix/ — push encrypted artifact offsite
 #   BACKUP_REQUIRE_OFFSITE  when 1/true, refuse if BACKUP_OFFSITE_URI empty
+#   BACKUP_VERIFY_DECRYPT   when 1/true, decrypt the kept artifact to /dev/null
+#                           and check the pg_dump magic (needs BACKUP_AGE_IDENTITY_FILE
+#                           or BACKUP_AGE_IDENTITY for age; skipped with a warning
+#                           when no identity is present) (PRC-L383)
 #   BACKUP_S3_SSE           S3 server-side encryption (AES256 or aws:kms)
 #   BACKUP_S3_SSE_KMS_KEY_ID  KMS key when BACKUP_S3_SSE=aws:kms
 #   BACKUP_S3_OBJECT_LOCK_MODE  GOVERNANCE|COMPLIANCE (WORM; optional)
@@ -112,6 +116,50 @@ fi
 
 resolve_object_lock_mode
 backup_offsite_sync "$FINAL_OUT"
+
+# PRC-L383: prove the kept artifact decrypts (full age/gpg MAC check to
+# /dev/null) and is a pg_dump archive, when BACKUP_VERIFY_DECRYPT=1 and an
+# identity is available. Production CronJobs hold only the recipient, so the
+# check runs where the identity lives (restore drill, operator restore host).
+if [[ "${BACKUP_VERIFY_DECRYPT:-}" == "1" || "${BACKUP_VERIFY_DECRYPT:-}" == "true" ]]; then
+  case "$FINAL_OUT" in
+    *.age)
+      VERIFY_ID="${BACKUP_AGE_IDENTITY_FILE:-}"
+      VERIFY_TMP=""
+      if [[ -z "$VERIFY_ID" && -n "${BACKUP_AGE_IDENTITY:-}" ]]; then
+        VERIFY_TMP="$(mktemp)"
+        printf '%s\n' "$BACKUP_AGE_IDENTITY" >"$VERIFY_TMP"
+        VERIFY_ID="$VERIFY_TMP"
+      fi
+      if [[ -z "$VERIFY_ID" ]]; then
+        echo "WARNING: BACKUP_VERIFY_DECRYPT=1 but no BACKUP_AGE_IDENTITY_FILE/BACKUP_AGE_IDENTITY; decrypt check skipped" >&2
+      else
+        if ! age --decrypt -i "$VERIFY_ID" -o /dev/null "$FINAL_OUT"; then
+          [[ -z "$VERIFY_TMP" ]] || rm -f "$VERIFY_TMP"
+          echo "ERROR: ${FINAL_OUT} does not decrypt with the configured identity" >&2
+          exit 1
+        fi
+        MAGIC="$(age --decrypt -i "$VERIFY_ID" "$FINAL_OUT" 2>/dev/null | head -c 5 || true)"
+        [[ -z "$VERIFY_TMP" ]] || rm -f "$VERIFY_TMP"
+        if [[ "$MAGIC" != "PGDMP" ]]; then
+          echo "ERROR: ${FINAL_OUT} decrypts but is not a pg_dump custom archive" >&2
+          exit 1
+        fi
+        echo "==> Verified: ${FINAL_OUT} decrypts to a pg_dump archive" >&2
+      fi
+      ;;
+    *.gpg)
+      if ! gpg --batch --quiet --decrypt -o /dev/null "$FINAL_OUT"; then
+        echo "ERROR: ${FINAL_OUT} does not decrypt with the local gpg keyring" >&2
+        exit 1
+      fi
+      echo "==> Verified: ${FINAL_OUT} decrypts (gpg)" >&2
+      ;;
+    *)
+      echo "WARNING: BACKUP_VERIFY_DECRYPT=1 on a plaintext artifact; nothing to decrypt" >&2
+      ;;
+  esac
+fi
 
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-0}"
 if [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] && (( RETENTION_DAYS > 0 )); then
