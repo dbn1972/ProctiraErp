@@ -1,4 +1,5 @@
 import { DEFAULT_ROLES } from '@proctira/backend-auth';
+import { resolveRazorpayWebhookConfig } from '@proctira/backend-fees';
 import { issueSandboxIdpToken, listProviderCapabilities } from '@proctira/backend-providers';
 import { resolveProviderDeliveryMode } from '@proctira/common';
 import { isProductionNodeEnv } from '@proctira/common/node-env';
@@ -38,7 +39,11 @@ const SANDBOX_ROLE_IDS = new Set(DEFAULT_ROLES.map((role) => role.roleId));
 export async function providersPlugin(app: FastifyInstance, options: ProvidersPluginOptions) {
   app.get('/providers/capabilities', async () => ({
     mode: resolveProviderDeliveryMode('providers', process.env),
-    capabilities: listProviderCapabilities(process.env),
+    // PR A T1.7: PSP liveReady only when the signed Razorpay webhook is mounted (same rule
+    // as the fees registration in domain-plugins.ts).
+    capabilities: listProviderCapabilities(process.env, {
+      pspWebhookMounted: resolveRazorpayWebhookConfig(process.env) !== null,
+    }),
   }));
   if (!(options.sandboxIdp ?? sandboxIdpEnabled())) return;
   if (isProductionNodeEnv(process.env['NODE_ENV'])) {

@@ -254,6 +254,8 @@ Drill result: see "Deploy evidence" below. The timer has also run unattended on 
 
 Payments cannot be exercised: with `NODE_ENV=production` the web refuses the sandbox payment method (`apps/web/src/lib/fees/validation.ts`) and no Razorpay test keys are configured.
 
+Local provider emulators for Razorpay, MSG91, SES and FCM (opt-in with `UATENV_EMULATORS=1`, results "MET (emulated)"): see [UAT_PROVIDER_EMULATORS_AND_TLS.md](UAT_PROVIDER_EMULATORS_AND_TLS.md).
+
 ## Known limitations and deviations
 
 - `RATE_LIMIT_MAX_REQUESTS=3000` (UAT only; production default 100), per `<tenant>:<sub>` per minute. Every server-side web call reaches the gateway through the proxy, so 100 per minute would throttle a render pass, and the earlier UAT value 600 throttled the 1-worker nightly (E3C-N4a, UATENV-D48: 1,929 requests in its busiest minute, 723 429s). `uatenv-secrets.sh` upgrades an existing 600 in place and keeps any other value; the nightly runner reads the gateway's `x-ratelimit-limit` from `/health/live` and stops (exit 2) below 3000 (`UATENV_E2E_MIN_RATE_LIMIT`). The same limit applies to unauthenticated requests, which are counted per client IP, so on UAT an anonymous client may also send 3000 requests per minute.

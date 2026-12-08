@@ -10,10 +10,12 @@ export type { FeesPluginOptions, ParentFeeBinding } from './fees-plugin.js';
 
 export {
   FeesService,
+  OnlinePaymentUnavailableError,
   parseReconciliationCsv,
   FEES_REMINDER_SANDBOX_HONESTY_NOTE,
 } from './fees-service.js';
 export type {
+  OnlinePaymentOrder,
   CreateFeePlanInput,
   CreateInvoiceInput,
   RecordPaymentInput,
@@ -82,20 +84,39 @@ export {
 export {
   SandboxPaymentAdapter,
   UnimplementedLivePaymentAdapter,
+  OfflineTenderPaymentAdapter,
   createPaymentAdapterFromEnv,
 } from './payment-adapter.js';
-export type { PaymentAdapter, ChargeInput, ChargeResult } from './payment-adapter.js';
+export type {
+  PaymentAdapter,
+  ChargeInput,
+  ChargeResult,
+  OnlineCheckoutInfo,
+  OnlineOrderBinding,
+  ProviderRefundResult,
+} from './payment-adapter.js';
 export {
   RazorpayPaymentAdapter,
   RazorpayApiError,
   RazorpayWebhookSignatureError,
+  RazorpayMalformedCaptureError,
   loadRazorpayConfigFromEnv,
+  resolveRazorpayWebhookConfig,
   parseRazorpayWebhook,
   verifyRazorpayWebhookSignature,
 } from './razorpay-payment-adapter.js';
-export type { RazorpayConfig, RazorpayCapturedPayment } from './razorpay-payment-adapter.js';
+export type {
+  RazorpayConfig,
+  RazorpayCapturedEvent,
+  RazorpayCapturedPayment,
+} from './razorpay-payment-adapter.js';
 export { settleRazorpayWebhook, RAZORPAY_PSP_ACTOR } from './razorpay-webhook.js';
-export type { RazorpayWebhookOutcome } from './razorpay-webhook.js';
+export type {
+  RazorpayOrderResolver,
+  RazorpayUnappliedCapture,
+  RazorpayUnappliedReason,
+  RazorpayWebhookOutcome,
+} from './razorpay-webhook.js';
 
 export { assertFeesAccess, hasFeesAccess, normalizeFeesRoles } from './fees-access.js';
 export type { FeesAction } from './fees-access.js';

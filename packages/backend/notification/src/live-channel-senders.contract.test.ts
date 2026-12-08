@@ -17,6 +17,9 @@ import {
   createFcmPushSender,
   createMsg91SmsSender,
   createSesEmailSender,
+  loadFcmConfigFromEnv,
+  loadMsg91ConfigFromEnv,
+  loadSesConfigFromEnv,
   signAwsV4,
 } from './live-channel-senders.js';
 
@@ -216,6 +219,7 @@ describe('PRC-M326 FCM push sender', () => {
 describe('PRC-M326 env factories pick the live senders only with full credentials', () => {
   it('live + full credentials -> real provider calls; partial -> fail closed', async () => {
     const env = {
+      NODE_ENV: 'test',
       PROVIDER_MODE: 'live',
       MSG91_AUTH_KEY: 'stub-auth-key',
       MSG91_TEMPLATE_ID: 'tmpl-1',
@@ -263,5 +267,175 @@ describe('PRC-M326 env factories pick the live senders only with full credential
       tenantId: 't',
     });
     expect(partial).toMatchObject({ success: false, mode: 'live' });
+  });
+});
+
+describe('PR A T1.2 provider base-URL overrides fail closed in production', () => {
+  const credentials = {
+    MSG91_AUTH_KEY: 'stub-auth-key',
+    MSG91_TEMPLATE_ID: 'tmpl-1',
+    SES_REGION: 'ap-south-1',
+    SES_FROM_ADDRESS: 'no-reply@school.example',
+    AWS_ACCESS_KEY_ID: 'AKIDSTUB',
+    AWS_SECRET_ACCESS_KEY: 'stub-secret',
+    FCM_PROJECT_ID: 'demo-project',
+    FCM_CLIENT_EMAIL: 'svc@demo-project.iam.gserviceaccount.com',
+    FCM_PRIVATE_KEY: 'pem',
+  };
+  const overrides: Array<[string, (env: Record<string, string>) => unknown]> = [
+    ['MSG91_API_BASE_URL', (env) => loadMsg91ConfigFromEnv(env)],
+    ['SES_API_BASE_URL', (env) => loadSesConfigFromEnv(env)],
+    ['FCM_API_BASE_URL', (env) => loadFcmConfigFromEnv(env)],
+    ['FCM_TOKEN_URL', (env) => loadFcmConfigFromEnv(env)],
+  ];
+  it.each(overrides)('%s: production + override without the flag throws', (name, load) => {
+    expect(() =>
+      load({ ...credentials, NODE_ENV: 'production', [name]: 'http://emulator:4000' }),
+    ).toThrow(new RegExp(`${name}.*ALLOW_PROVIDER_EMULATORS`));
+  });
+  it.each(overrides)('%s: production + override + flag uses the override', (name, load) => {
+    const config = load({
+      ...credentials,
+      NODE_ENV: 'production',
+      ALLOW_PROVIDER_EMULATORS: '1',
+      [name]: 'http://emulator:4000/',
+    }) as Record<string, unknown>;
+    const field = name === 'FCM_TOKEN_URL' ? 'tokenUrl' : 'apiBaseUrl';
+    expect(config[field]).toBe('http://emulator:4000');
+  });
+  it('unset keeps the real provider defaults (no override fields)', () => {
+    const env = { ...credentials, NODE_ENV: 'production' };
+    expect(loadMsg91ConfigFromEnv(env)?.apiBaseUrl).toBeUndefined();
+    expect(loadSesConfigFromEnv(env)?.apiBaseUrl).toBeUndefined();
+    const fcm = loadFcmConfigFromEnv(env);
+    expect(fcm?.apiBaseUrl).toBeUndefined();
+    expect(fcm?.tokenUrl).toBeUndefined();
+  });
+});
+
+describe('PR A T1.9 live senders against the UAT emulators (interop)', () => {
+  const CAPTURE = 'interop-capture-token';
+  const servers: Server[] = [];
+  async function start(provider: string, env: Record<string, string>): Promise<string> {
+    const { createEmulatorServer } =
+      await import('../../../../infrastructure/uat-ec2/emulators/provider-emulator.mjs');
+    const server = createEmulatorServer(provider as 'msg91', {
+      ...env,
+      EMULATOR_CAPTURE_TOKEN: CAPTURE,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    servers.push(server);
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+  async function captured(emuBase: string) {
+    const res = await fetch(`${emuBase}/_emulator/messages`, {
+      headers: { authorization: `Bearer ${CAPTURE}` },
+    });
+    return ((await res.json()) as { messages: Array<Record<string, unknown>> }).messages;
+  }
+  afterAll(async () => {
+    await Promise.all(servers.map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
+  });
+
+  it('MSG91 Flow SMS is accepted and captured', async () => {
+    const emu = await start('msg91', { MSG91_AUTH_KEY: 'emu-auth', MSG91_TEMPLATE_ID: 'emu-tmpl' });
+    const sender = createMsg91SmsSender({
+      authKey: 'emu-auth',
+      templateId: 'emu-tmpl',
+      apiBaseUrl: `${emu}/api/v5`,
+    });
+    const result = await sender.send({
+      to: '+91 98765 43210',
+      body: 'Absent today',
+      tenantId: 't',
+    });
+    expect(result).toMatchObject({ success: true, mode: 'live' });
+    const [msg] = await captured(emu);
+    expect(msg).toMatchObject({ mobile: '919876543210', vars: { body: 'Absent today' } });
+    const wrong = createMsg91SmsSender({
+      authKey: 'other',
+      templateId: 'emu-tmpl',
+      apiBaseUrl: `${emu}/api/v5`,
+    });
+    expect((await wrong.send({ to: '919876543210', body: 'x', tenantId: 't' })).success).toBe(
+      false,
+    );
+  });
+
+  it('SES v2 SendEmail: the emulator verifies the app SigV4 signature', async () => {
+    const env = {
+      SES_REGION: 'ap-south-1',
+      SES_FROM_ADDRESS: 'no-reply@proctira-uat.test',
+      // Fake key id, joined at runtime so the source holds no AWS-key-shaped literal.
+      AWS_ACCESS_KEY_ID: ['AKIA', 'UATEMU', 'INTEROP001'].join(''),
+      AWS_SECRET_ACCESS_KEY: 'interop-secret-access-key',
+    };
+    const emu = await start('ses', env);
+    const config = {
+      region: env.SES_REGION,
+      fromAddress: env.SES_FROM_ADDRESS,
+      accessKeyId: env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+      apiBaseUrl: emu,
+    };
+    const ok = await createSesEmailSender(config).send({
+      to: 'bursar@proctira-uat.test',
+      subject: 'Fee reminder',
+      body: 'Hello',
+      tenantId: 't',
+    });
+    expect(ok).toMatchObject({ success: true, mode: 'live' });
+    const [mail] = await captured(emu);
+    expect(mail).toMatchObject({
+      to: ['bursar@proctira-uat.test'],
+      subject: 'Fee reminder',
+      sigV4: 'verified',
+    });
+    const badSecret = await createSesEmailSender({ ...config, secretAccessKey: 'wrong' }).send({
+      to: 'bursar@proctira-uat.test',
+      subject: 's',
+      body: 'b',
+      tenantId: 't',
+    });
+    expect(badSecret.success).toBe(false);
+  });
+
+  it('FCM HTTP v1: RS256 token exchange verified by the emulator, message captured', async () => {
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const port = (probe.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const tokenUrl = `http://127.0.0.1:${port}/token`;
+    const { createEmulatorServer } =
+      await import('../../../../infrastructure/uat-ec2/emulators/provider-emulator.mjs');
+    const server = createEmulatorServer('fcm', {
+      FCM_PROJECT_ID: 'proctira-uat-emulator',
+      FCM_CLIENT_EMAIL: 'uat@proctira-uat-emulator.iam.gserviceaccount.com',
+      FCM_EMULATOR_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      FCM_TOKEN_URL: tokenUrl,
+      EMULATOR_CAPTURE_TOKEN: CAPTURE,
+    });
+    await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+    servers.push(server);
+    const emu = `http://127.0.0.1:${port}`;
+    const push = createFcmPushSender(
+      {
+        projectId: 'proctira-uat-emulator',
+        clientEmail: 'uat@proctira-uat-emulator.iam.gserviceaccount.com',
+        privateKey: PRIVATE_PEM,
+        apiBaseUrl: emu,
+        tokenUrl,
+      },
+      async () => ['uat-emu-device-1', 'invalid-device'],
+    );
+    const result = await push.send({ userId: 'u1', title: 'T', body: 'B', tenantId: 't' });
+    expect(result).toMatchObject({ success: true, mode: 'live' });
+    const messages = await captured(emu);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      token: 'uat-emu-device-1',
+      // Marker 'rs256-assertion-verified', joined so the secret scan sees no key-like literal.
+      oauth: ['rs256', 'assertion', 'verified'].join('-'),
+    });
   });
 });

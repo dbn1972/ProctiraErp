@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { linkKeycloakIdentity } from './identity.js';
+import { InMemoryKeycloakIdentityStore, linkKeycloakIdentity } from './identity.js';
 import { PgKeycloakIdentityStore } from './pg-identity-store.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -155,5 +155,34 @@ describe('PgKeycloakIdentityStore platform operators (UATENV-D23)', () => {
     await expect(
       linkKeycloakIdentity(operator('not-a-tenant', 'x@school.test'), store),
     ).rejects.toThrow(/invalid input syntax for type uuid/);
+  });
+});
+
+describe('PR A T1.8 findUserById is tenant-scoped', () => {
+  it('Postgres store: returns the user only for its own tenant, never for platform', async () => {
+    const db = new FakeControlPlane();
+    const store = new PgKeycloakIdentityStore(db);
+    const tenant = randomUUID();
+    const other = randomUUID();
+    const member = await linkKeycloakIdentity(operator(tenant, 'bursar@school.test'), store);
+    await expect(store.findUserById(member.userId, tenant)).resolves.toMatchObject({
+      id: member.userId,
+      tenantId: tenant,
+      email: 'bursar@school.test',
+    });
+    await expect(store.findUserById(member.userId, other)).resolves.toBeNull();
+    await expect(store.findUserById(member.userId, 'platform')).resolves.toBeNull();
+    await expect(store.findUserById(member.userId, '')).resolves.toBeNull();
+  });
+
+  it('in-memory store: same tenant scoping', async () => {
+    const store = new InMemoryKeycloakIdentityStore();
+    const tenant = randomUUID();
+    const member = await linkKeycloakIdentity(operator(tenant, 'parent@school.test'), store);
+    await expect(store.findUserById(member.userId, tenant)).resolves.toMatchObject({
+      email: 'parent@school.test',
+    });
+    await expect(store.findUserById(member.userId, randomUUID())).resolves.toBeNull();
+    await expect(store.findUserById('missing', tenant)).resolves.toBeNull();
   });
 });

@@ -56,6 +56,12 @@ export interface KeycloakIdentityStore {
   touchIdentity(id: string): Promise<void>;
   /** Tenant scope is mandatory: email lookup never crosses tenants (PRC-H042). */
   findUserByEmail(email: string, tenantId: string): Promise<StoredUser | null>;
+  /**
+   * PR A T1.8: a tenant user's projected record by local user id (notification
+   * recipient addressing). Tenant scope is mandatory; platform-owned users and other
+   * tenants' users are never returned. Optional so test doubles stay valid.
+   */
+  findUserById?(userId: string, tenantId: string): Promise<StoredUser | null>;
   findTenantById(id: string): Promise<{ id: string } | null>;
   findTenantBySlug(slug: string): Promise<{ id: string } | null>;
   createUser(input: {
@@ -330,6 +336,14 @@ export class InMemoryKeycloakIdentityStore implements KeycloakIdentityStore {
     const normalized = email.trim().toLowerCase();
     const user = this.usersByKey.get(`${tenantId}:${normalized}`);
     return user ? { ...user } : null;
+  }
+
+  async findUserById(userId: string, tenantId: string): Promise<StoredUser | null> {
+    if (!tenantId || !userId) return null;
+    for (const user of this.usersByKey.values()) {
+      if (user.id === userId && user.tenantId === tenantId) return { ...user };
+    }
+    return null;
   }
 
   async findTenantById(id: string): Promise<{ id: string } | null> {

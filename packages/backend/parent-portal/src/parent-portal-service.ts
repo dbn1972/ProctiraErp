@@ -2,7 +2,7 @@
  * Parent portal service — child links, messaging, consents, fee sandbox, academic reads.
  */
 import type { MutationAuditTxnInput } from '@proctira/backend-audit';
-import { BusinessRuleError, ForbiddenError, NotFoundError } from '@proctira/common';
+import { AppError, BusinessRuleError, ForbiddenError, NotFoundError } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -137,6 +137,32 @@ export interface FeesLedgerPort {
   listReceipts(tenantId: string): Promise<unknown[]>;
   listReceiptsForInvoiceIds(tenantId: string, invoiceIds: string[]): Promise<unknown[]>;
   getReceipt(tenantId: string, receiptId: string): Promise<unknown>;
+  /**
+   * PR A T1.6: FeesService.createOnlinePaymentOrder — opens a PSP order (no money moves;
+   * the signed webhook settles). Absent when the ledger has no online payment support.
+   */
+  createOnlinePaymentOrder?(
+    tenantId: string,
+    payerUserId: string,
+    invoiceId: string,
+  ): Promise<OnlinePaymentOrderView>;
+}
+
+/** PR A T1.6: public checkout data returned to the guardian (no secrets). */
+export interface OnlinePaymentOrderView {
+  provider: string;
+  orderId: string;
+  keyId: string;
+  amountCents: number;
+  currency: string;
+  invoiceId: string;
+}
+
+/** PR A T1.6: 409 when online payment is not wired for this deployment. */
+export class OnlinePaymentUnavailableError extends AppError {
+  constructor(message = 'Online payment is not available for this school') {
+    super(message, 'ONLINE_PAYMENT_UNAVAILABLE', 409);
+  }
 }
 
 /** PRC-L211: keep only `studentId` when given; an unlinked id leaves nothing. */
@@ -1065,6 +1091,23 @@ export class ParentPortalService {
       throw new NotFoundError(`Receipt with id '${receiptId}' not found`);
     }
     return receipt;
+  }
+
+  /**
+   * PR A T1.6: open an online (PSP) payment order for a linked child's invoice. Same
+   * guardian authority as {@link payInvoice} (linked + canViewFees; unlinked -> 404).
+   * Requires the shared fees ledger with online order support, else 409.
+   */
+  async startOnlinePayment(
+    tenantId: string,
+    parentUserId: string,
+    invoiceId: string,
+  ): Promise<OnlinePaymentOrderView> {
+    const fees = this.fees;
+    if (!fees?.createOnlinePaymentOrder) throw new OnlinePaymentUnavailableError();
+    const invoice = await fees.getInvoice(tenantId, invoiceId);
+    await this.assertParentAuthority(tenantId, parentUserId, invoice.studentId, 'canViewFees');
+    return fees.createOnlinePaymentOrder(tenantId, parentUserId, invoiceId);
   }
 
   async payInvoice(
