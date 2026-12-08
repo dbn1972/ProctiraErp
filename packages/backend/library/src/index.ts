@@ -7,8 +7,14 @@
 export { libraryPlugin } from './library-plugin.js';
 export type { LibraryPluginOptions } from './library-plugin.js';
 
-export { LibraryService } from './library-service.js';
-export type { LibraryFinesPort, LibraryFinesSummary, PlaceHoldInput } from './library-service.js';
+export { DEFAULT_LOAN_LIMITS, LibraryService } from './library-service.js';
+export type {
+  LibraryFinesPort,
+  LibraryFinesSummary,
+  LibraryLoanLimits,
+  LibraryServiceOptions,
+  PlaceHoldInput,
+} from './library-service.js';
 
 export type {
   LibraryItemEntity,
@@ -82,4 +88,3 @@ export {
   requireLibraryAction,
   resolveLibraryAction,
 } from './library-http-guard.js';
-

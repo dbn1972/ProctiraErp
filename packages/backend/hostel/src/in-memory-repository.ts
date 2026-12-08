@@ -118,6 +118,21 @@ export class InMemoryHostelRepository implements HostelRepository {
         'Bed is not available for assignment',
       );
     }
+    // PRC-M277: the room holds at most `capacity` active assignments.
+    const room = this.rooms.find((r) => r.id === bed.roomId && r.tenantId === data.tenantId);
+    if (room) {
+      const roomBedIds = new Set(
+        this.beds
+          .filter((b) => b.tenantId === data.tenantId && b.roomId === room.id)
+          .map((b) => b.id),
+      );
+      const occupied = this.assignments.filter(
+        (a) => a.tenantId === data.tenantId && a.isActive && roomBedIds.has(a.bedId),
+      ).length;
+      if (occupied >= room.capacity) {
+        throw new BedAssignmentConflictError('ROOM_FULL', 'Room is at capacity');
+      }
+    }
 
     const now = new Date();
     this.beds[bedIndex] = { ...bed, isAvailable: false, updatedAt: now };
@@ -129,6 +144,30 @@ export class InMemoryHostelRepository implements HostelRepository {
     };
     this.assignments.push(entity);
     return entity;
+  }
+
+  async findAssignmentById(id: string, tenantId: string): Promise<HostelAssignmentEntity | null> {
+    return this.assignments.find((a) => a.id === id && a.tenantId === tenantId) ?? null;
+  }
+
+  async releaseAssignment(
+    id: string,
+    tenantId: string,
+    endDate: string,
+  ): Promise<HostelAssignmentEntity | null> {
+    // PRC-M277: synchronous compare-and-set, so concurrent vacates release the bed once.
+    const index = this.assignments.findIndex(
+      (a) => a.id === id && a.tenantId === tenantId && a.isActive,
+    );
+    if (index === -1) return null;
+    const now = new Date();
+    const released = { ...this.assignments[index]!, isActive: false, endDate, updatedAt: now };
+    this.assignments[index] = released;
+    const bedIndex = this.beds.findIndex((b) => b.id === released.bedId && b.tenantId === tenantId);
+    if (bedIndex !== -1) {
+      this.beds[bedIndex] = { ...this.beds[bedIndex]!, isAvailable: true, updatedAt: now };
+    }
+    return released;
   }
 
   async listAssignments(

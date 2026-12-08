@@ -21,7 +21,7 @@ import {
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { EscalationService } from './escalation-service.js';
+import { DEFAULT_ESCALATION_MINUTES, type EscalationService } from './escalation-service.js';
 import {
   filterVisibleInstances,
   isAssignee,
@@ -30,12 +30,14 @@ import {
 } from './instance-visibility.js';
 import type {
   CreateWorkflowDefinitionInput,
+  EscalationRuleInput,
   UpdateWorkflowDefinitionInput,
   CreateWorkflowInstanceInput,
   TransitionRequestInput,
   WorkflowStateInput,
   WorkflowTransitionInput,
 } from './schemas.js';
+import { evaluateTransitionConditions } from './transition-conditions.js';
 import type {
   WorkflowRepository,
   WorkflowDefinitionEntity,
@@ -47,6 +49,16 @@ import type {
 } from './workflow-repository.js';
 
 export { isAssignee, type TransitionActor } from './instance-visibility.js';
+
+/** DR39 / PRC-M638: store every escalation rule with its duration (48 hours when omitted). */
+function withEscalationDefaults(
+  rules: EscalationRuleInput[] | undefined,
+): EscalationRuleInput[] | undefined {
+  return rules?.map((rule) => ({
+    ...rule,
+    durationMinutes: rule.durationMinutes ?? DEFAULT_ESCALATION_MINUTES,
+  }));
+}
 
 /**
  * Service handling workflow engine business logic.
@@ -114,7 +126,7 @@ export class WorkflowService {
       description: input.description ?? null,
       states: input.states,
       transitions: input.transitions,
-      escalationRules: input.escalationRules ?? null,
+      escalationRules: withEscalationDefaults(input.escalationRules) ?? null,
     };
 
     return this.repository.createDefinition(definition);
@@ -164,7 +176,8 @@ export class WorkflowService {
     if (input.states !== undefined) updateData.states = input.states;
     if (input.transitions !== undefined) updateData.transitions = input.transitions;
     this.assertEscalationsProcessable(input.escalationRules);
-    if (input.escalationRules !== undefined) updateData.escalationRules = input.escalationRules;
+    if (input.escalationRules !== undefined)
+      updateData.escalationRules = withEscalationDefaults(input.escalationRules) ?? null;
 
     const updated = await this.repository.updateDefinition(id, tenantId, updateData);
     if (!updated) {
@@ -218,6 +231,13 @@ export class WorkflowService {
     if (!definition) {
       throw new NotFoundError(
         `Workflow definition with id '${input.workflowDefinitionId}' not found`,
+      );
+    }
+
+    // PRC-M461: an instance runs the definition written for its entity type.
+    if (input.entityType !== definition.entityType) {
+      throw new ValidationError(
+        `Workflow definition '${definition.id}' applies to '${definition.entityType}', not '${input.entityType}'`,
       );
     }
 
@@ -322,6 +342,13 @@ export class WorkflowService {
     if (!validTransition) {
       throw new BusinessRuleError(
         `Transition '${input.action}' is not allowed from state '${instance.currentStateId}'`,
+      );
+    }
+
+    // PRC-M461 (DR49): every condition must hold on the instance metadata; unknown fields fail closed.
+    if (!evaluateTransitionConditions(validTransition.conditions, instance.metadata)) {
+      throw new BusinessRuleError(
+        `Transition '${input.action}' conditions are not met for this ${instance.entityType}`,
       );
     }
 
@@ -511,7 +538,7 @@ export class WorkflowService {
     escalationRules: {
       stateId: string;
       escalateToStateId: string;
-      durationMinutes: number;
+      durationMinutes?: number;
       notifyRoleId?: string;
     }[],
   ): void {

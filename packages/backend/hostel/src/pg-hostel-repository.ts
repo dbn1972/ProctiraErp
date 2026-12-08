@@ -439,6 +439,27 @@ export class PgHostelRepository implements HostelRepository {
           );
         }
 
+        // PRC-M277: lock the room so concurrent claims on its beds serialize, then
+        // refuse once it holds `capacity` active assignments.
+        const roomResult = await client.query(
+          `SELECT capacity FROM hostel_rooms WHERE id = $1 AND tenant_id = $2 LIMIT 1 FOR UPDATE`,
+          [bedRow.room_id, data.tenantId],
+        );
+        const roomRow = roomResult.rows[0] as { capacity?: unknown } | undefined;
+        if (roomRow) {
+          const occupied = await client.query(
+            `SELECT count(*)::int AS occupied
+               FROM hostel_assignments a
+               JOIN hostel_beds b ON b.id = a.bed_id AND b.tenant_id = a.tenant_id
+              WHERE a.tenant_id = $1 AND b.room_id = $2 AND a.is_active`,
+            [data.tenantId, bedRow.room_id],
+          );
+          const count = Number((occupied.rows[0] as { occupied?: unknown }).occupied ?? 0);
+          if (count >= Number(roomRow.capacity)) {
+            throw new BedAssignmentConflictError('ROOM_FULL', 'Room is at capacity');
+          }
+        }
+
         const insert = await client.query(
           `INSERT INTO hostel_assignments
              (id, tenant_id, student_id, bed_id, start_date, end_date, is_active)
@@ -473,6 +494,44 @@ export class PgHostelRepository implements HostelRepository {
       }
       throw err;
     }
+  }
+
+  async findAssignmentById(id: string, tenantId: string): Promise<HostelAssignmentEntity | null> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `SELECT * FROM hostel_assignments WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+      [id, tenantId],
+    );
+    if (!result.rows[0]) return null;
+    return mapAssignment(result.rows[0] as Record<string, unknown>);
+  }
+
+  async releaseAssignment(
+    id: string,
+    tenantId: string,
+    endDate: string,
+  ): Promise<HostelAssignmentEntity | null> {
+    await this.ensureSchema();
+    // PRC-M277: end the assignment and free its bed in one transaction; the
+    // `is_active` guard makes a concurrent second vacate a no-op (null).
+    return this.withTenant(tenantId, async (client) => {
+      const ended = await client.query(
+        `UPDATE hostel_assignments
+            SET is_active = false, end_date = $3, updated_at = now()
+          WHERE id = $1 AND tenant_id = $2 AND is_active
+          RETURNING *`,
+        [id, tenantId, endDate],
+      );
+      const row = ended.rows[0] as Record<string, unknown> | undefined;
+      if (!row) return null;
+      await client.query(
+        `UPDATE hostel_beds SET is_available = true, updated_at = now()
+          WHERE id = $1 AND tenant_id = $2`,
+        [row.bed_id, tenantId],
+      );
+      return mapAssignment(row);
+    });
   }
 
   async listAssignments(
