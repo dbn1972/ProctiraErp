@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {
   assertEmulatorEnv,
   createEmulatorServer,
+  resolveListenHost,
 } from '../../../infrastructure/uat-ec2/emulators/provider-emulator.mjs';
 
 const TOKEN = randomBytes(16).toString('hex');
@@ -41,6 +42,12 @@ describe('emulator env contract', () => {
     );
     assert.throws(() => assertEmulatorEnv('nope', {}), /Unknown PROVIDER/);
   });
+
+  it('SEC-O4: binds loopback unless HOST is set (the compose overlay sets 0.0.0.0)', () => {
+    assert.equal(resolveListenHost({}), '127.0.0.1');
+    assert.equal(resolveListenHost({ HOST: '  ' }), '127.0.0.1');
+    assert.equal(resolveListenHost({ HOST: '0.0.0.0' }), '0.0.0.0');
+  });
 });
 
 describe('razorpay emulator', () => {
@@ -64,7 +71,7 @@ describe('razorpay emulator', () => {
       req.on('end', () => {
         received.push({ headers: req.headers, raw: Buffer.concat(chunks).toString('utf8') });
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end('{"received":true}');
+        res.end('{"received":true,"settled":false,"reason":"unapplied_capture"}');
       });
     });
     const receiverUrl = await listen(receiver);
@@ -129,6 +136,9 @@ describe('razorpay emulator', () => {
       .digest('hex');
     assert.equal(paid.razorpay_signature, checkoutSig);
     assert.equal(paid.webhook.status, 200);
+    // The delivery log keeps the gateway's settlement outcome (no body, no values).
+    assert.equal(paid.webhook.settled, false);
+    assert.equal(paid.webhook.reason, 'unapplied_capture');
 
     assert.equal(received.length, 1);
     const hook = received[0];
@@ -140,7 +150,9 @@ describe('razorpay emulator', () => {
     const event = JSON.parse(hook.raw);
     assert.equal(event.event, 'payment.captured');
     assert.equal(event.payload.payment.entity.order_id, order.id);
-    assert.deepEqual(event.payload.payment.entity.notes, order.notes);
+    // SR-A4: as with the real checkout, order notes are not copied into the payment;
+    // payment notes are only what the checkout passed (none here).
+    assert.deepEqual(event.payload.payment.entity.notes, {});
 
     // Redelivery resends the identical body and signature.
     const redo = await fetch(
@@ -175,6 +187,48 @@ describe('razorpay emulator', () => {
     const state = await json(await fetch(`${base}/_emulator/state`, { headers: capture }));
     assert.equal(state.refunds.length, 1);
     assert.equal(state.payments[0].amount_refunded, 50000);
+
+    // SR-A3: X-Refund-Idempotency replays the first refund instead of refunding again.
+    const idem = (body, key) =>
+      fetch(`${base}/v1/payments/${paid.razorpay_payment_id}/refund`, {
+        method: 'POST',
+        headers: {
+          authorization: basic(),
+          'content-type': 'application/json',
+          'x-refund-idempotency': key,
+        },
+        body: JSON.stringify(body),
+      });
+    const k = 'fees-refund-0123456789abcdef';
+    const i1 = await json(await idem({ amount: 10000, notes: { invoiceId: 'inv-1' } }, k));
+    const i2 = await json(await idem({ amount: 10000, notes: { invoiceId: 'inv-1' } }, k));
+    assert.equal(i2.id, i1.id);
+    // Same key with a different request is refused.
+    const clash = await idem({ amount: 20000 }, k);
+    assert.equal(clash.status, 400);
+    // A malformed key is refused.
+    assert.equal((await idem({ amount: 100 }, 'short')).status, 400);
+    const after = await json(await fetch(`${base}/_emulator/state`, { headers: capture }));
+    assert.equal(after.refunds.length, 2);
+    assert.equal(after.payments[0].amount_refunded, 60000);
+  });
+
+  it('SR-A4: checkout notes become the payment notes', async () => {
+    const order = await json(
+      await fetch(`${base}/v1/orders`, {
+        method: 'POST',
+        headers: { authorization: basic(), 'content-type': 'application/json' },
+        body: JSON.stringify({ amount: 1000, currency: 'INR', notes: { invoiceId: 'server' } }),
+      }),
+    );
+    const before = received.length;
+    await fetch(`${base}/_emulator/checkout/${order.id}/pay`, {
+      method: 'POST',
+      headers: { ...capture, 'content-type': 'application/json' },
+      body: JSON.stringify({ method: 'card', notes: { invoiceId: 'client-set' } }),
+    });
+    const event = JSON.parse(received[before].raw);
+    assert.deepEqual(event.payload.payment.entity.notes, { invoiceId: 'client-set' });
   });
 
   it('health is open', async () => {

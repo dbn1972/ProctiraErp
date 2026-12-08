@@ -106,6 +106,11 @@ const goodX1 = {
   webhookStatus: 200,
   invoiceStatus: 'paid',
   receiptNumber: 'RCP-1',
+  // SR-A1: a second order for the paid invoice, captured: acknowledged, not applied.
+  secondOrderId: 'order_B',
+  secondWebhookStatus: 200,
+  secondWebhookReason: 'unapplied_capture',
+  paymentsAfterSecondCapture: 1,
   redeliveryStatus: 200,
   paymentsAfterRedelivery: 1,
   tamperedStatus: 401,
@@ -123,6 +128,9 @@ test('X1 is MET only when every step holds', () => {
     ['invoiceStatus', 'open'],
     ['paymentsAfterRedelivery', 2],
     ['tamperedStatus', 200],
+    ['secondWebhookStatus', 422],
+    ['secondWebhookReason', undefined],
+    ['paymentsAfterSecondCapture', 2],
     ['providerRefundId', undefined],
     ['ledgerRefundedCents', 0],
   ]) {

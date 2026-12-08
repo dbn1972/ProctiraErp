@@ -8,7 +8,7 @@
  *   invoice lock, before the ledger row); a provider refusal writes nothing, and a
  *   Razorpay payment is never refunded ledger-only.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@proctira/common';
 import { FeesService } from './fees-service.js';
 import { InMemoryFeesRepository } from './in-memory-repository.js';
@@ -26,6 +26,7 @@ interface RefundCall {
   providerPaymentId: string;
   amountCents: number;
   notes: Record<string, string>;
+  idempotencyKey?: string;
 }
 
 /** Online PSP stub: orders are pending; staff/webhook settlement is modelled with succeeded. */
@@ -60,9 +61,15 @@ class StubOnlineAdapter implements PaymentAdapter {
     providerPaymentId: string,
     amountCents: number,
     notes: Record<string, string>,
+    idempotencyKey?: string,
   ) {
     if (this.refuseRefund) throw new Error('provider refused');
-    this.refunds.push({ providerPaymentId, amountCents, notes });
+    this.refunds.push({
+      providerPaymentId,
+      amountCents,
+      notes,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    });
     return { refundId: 'rfnd_Stub0001', status: 'processed', amountCents };
   }
 }
@@ -166,6 +173,7 @@ describe('PR A T1.4 provider refunds for Razorpay-settled payments', () => {
         providerPaymentId: 'pay_Stub0001',
         amountCents: 2_500,
         notes: { invoiceId, refundRowId: refund.id },
+        idempotencyKey: expect.stringMatching(/^fees-refund-[0-9a-f]{40}$/),
       },
     ]);
     expect(refund).toMatchObject({ paymentId, amountCents: 2_500, status: 'posted' });
@@ -218,5 +226,29 @@ describe('PR A T1.4 provider refunds for Razorpay-settled payments', () => {
       reason: 'overcharge',
     });
     expect(adapter.refunds).toHaveLength(0);
+  });
+
+  it('SR-A3: a retry after a lost ledger commit reuses the provider idempotency key and notes', async () => {
+    const input = { invoiceId, paymentId, amountCents: 2_500, reason: 'X1 refund' };
+    // The provider accepts, then the ledger write fails (lost commit).
+    vi.spyOn(repository, 'createRefund').mockRejectedValueOnce(new Error('commit lost'));
+    await expect(service.recordRefund(TENANT, 'bursar-1', input)).rejects.toThrow(/commit lost/);
+    expect(await repository.listRefundsForInvoice(TENANT, invoiceId)).toHaveLength(0);
+    const retried = await service.recordRefund(TENANT, 'bursar-1', input);
+    expect(adapter.refunds).toHaveLength(2);
+    const [first, second] = adapter.refunds;
+    expect(first!.idempotencyKey).toMatch(/^fees-refund-[0-9a-f]{40}$/);
+    // Same key and identical body: the provider returns the first refund, not a second one.
+    expect(second).toEqual(first);
+    expect(second!.notes).toEqual({ invoiceId, refundRowId: retried.id });
+  });
+
+  it('SR-A3: a later, separate refund on the same payment gets a new idempotency key', async () => {
+    const input = { invoiceId, paymentId, amountCents: 2_500, reason: 'partial' };
+    await service.recordRefund(TENANT, 'bursar-1', input);
+    await service.recordRefund(TENANT, 'bursar-1', input);
+    expect(adapter.refunds).toHaveLength(2);
+    expect(adapter.refunds[0]!.idempotencyKey).not.toBe(adapter.refunds[1]!.idempotencyKey);
+    expect(await repository.listRefundsForInvoice(TENANT, invoiceId)).toHaveLength(2);
   });
 });

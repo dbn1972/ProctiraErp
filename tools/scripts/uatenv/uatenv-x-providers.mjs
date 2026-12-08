@@ -16,7 +16,9 @@
  *
  *   X1  a parent pays a fee invoice online (order -> emulator checkout -> signed
  *       webhook), invoice paid + receipt, redelivery idempotent, tampered signature
- *       refused, then a refund at the provider and in the ledger.
+ *       refused, a second order captured after the invoice is paid is acknowledged
+ *       but not applied (unapplied capture), then a refund at the provider and in
+ *       the ledger.
  *   X2  an SMS notification to a parent reaches the MSG91 emulator (absence alert /
  *       OTP gaps are reported when it cannot).
  *   X3  Keycloak reset-credentials mail reaches the SMTP sink and its link opens the
@@ -169,6 +171,13 @@ export function decideX1(o) {
     [
       'tampered signature refused (401), no new payment',
       o.tamperedStatus === 401 && o.paymentsAfterTamper === 1,
+    ],
+    [
+      'second order captured after paid: acknowledged (200) as unapplied, not applied',
+      /^order_/.test(o.secondOrderId ?? '') &&
+        o.secondWebhookStatus === 200 &&
+        o.secondWebhookReason === 'unapplied_capture' &&
+        o.paymentsAfterSecondCapture === 1,
     ],
     ['refund accepted by the gateway', o.refundHttpStatus === 201 || o.refundHttpStatus === 200],
     ['provider refund recorded for the pay_ id', /^rfnd_/.test(o.providerRefundId ?? '')],
@@ -408,6 +417,16 @@ async function runX1(ctx) {
   o.orderId = order.json?.orderId;
   evidence.orderId = o.orderId;
   evidence.orderAmountCents = order.json?.amountCents;
+  // SR-A1: a second order for the same balance (another tab or guardian), paid later.
+  const secondOrder = await api(
+    ctx,
+    parent,
+    'POST',
+    `/api/v1/parent-portal/fees/invoices/${invoiceId}/online-payment`,
+    {},
+  );
+  o.secondOrderId = secondOrder.json?.orderId;
+  evidence.secondOrderId = o.secondOrderId;
 
   if (o.orderId) {
     const pay = await request(`${ctx.endpoints.razorpay}/_emulator/checkout/${o.orderId}/pay`, {
@@ -472,6 +491,20 @@ async function runX1(ctx) {
     const afterTamper = await countPayments();
     o.paymentsAfterTamper = afterTamper.rows.length;
     evidence.payments = o.paymentsAfterTamper;
+
+    if (o.secondOrderId) {
+      const second = await request(
+        `${ctx.endpoints.razorpay}/_emulator/checkout/${o.secondOrderId}/pay`,
+        { method: 'POST', headers: ctx.capture, body: { method: 'upi' } },
+      );
+      o.secondWebhookStatus = second.json?.webhook?.status;
+      o.secondWebhookReason = second.json?.webhook?.reason;
+      evidence.secondPaymentId = second.json?.razorpay_payment_id;
+      evidence.secondWebhookStatus = o.secondWebhookStatus;
+      evidence.secondWebhookReason = o.secondWebhookReason;
+      o.paymentsAfterSecondCapture = (await countPayments()).rows.length;
+      evidence.paymentsAfterSecondCapture = o.paymentsAfterSecondCapture;
+    }
 
     const paymentRowId = afterTamper.rows[0]?.paymentId;
     const refund = await api(ctx, bursar, 'POST', `/api/v1/fees/invoices/${invoiceId}/refund`, {

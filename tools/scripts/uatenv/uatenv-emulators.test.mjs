@@ -56,8 +56,14 @@ test('emulator and mailpit ports are loopback-bound inside 29050-29054', () => {
   assert.doesNotMatch(overlayText, /:1025['"]?\s*$/m);
 });
 
-test('no 0.0.0.0, no :latest; images only through digest-pinned env vars', () => {
-  assert.doesNotMatch(overlayText.replace(/^\s*#.*$/gm, ''), /0\.0\.0\.0/);
+test('no 0.0.0.0 publish, no :latest; images only through digest-pinned env vars', () => {
+  // SEC-O4: the only 0.0.0.0 is each emulator's in-container HOST (compose network);
+  // published ports stay on loopback (test above).
+  const code = overlayText.replace(/^\s*#.*$/gm, '');
+  assert.doesNotMatch(code.replace(/^\s*HOST: '0\.0\.0\.0'\s*$/gm, ''), /0\.0\.0\.0/);
+  for (const name of EMULATORS) {
+    assert.equal(overlay.services[name].environment.HOST, '0.0.0.0', `${name} HOST`);
+  }
   assert.doesNotMatch(overlayText, /:latest\b/);
   for (const name of SIDECARS) {
     assert.match(

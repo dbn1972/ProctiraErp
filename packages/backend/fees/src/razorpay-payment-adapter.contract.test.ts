@@ -33,6 +33,7 @@ interface StubCall {
   method: string;
   url: string;
   auth: string | undefined;
+  idempotency: string | undefined;
   body: Record<string, unknown>;
 }
 
@@ -40,6 +41,8 @@ let server: Server;
 let baseUrl: string;
 const calls: StubCall[] = [];
 let refuseNext = false;
+/** Invoice id the stubbed order `order_Stub123` was created for. */
+let stubOrderInvoiceId = '';
 
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -55,6 +58,10 @@ beforeAll(async () => {
       method: req.method ?? '',
       url: req.url ?? '',
       auth: req.headers.authorization,
+      idempotency:
+        typeof req.headers['x-refund-idempotency'] === 'string'
+          ? req.headers['x-refund-idempotency']
+          : undefined,
       body,
     });
     const expectedAuth = `Basic ${Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64')}`;
@@ -63,6 +70,35 @@ beforeAll(async () => {
       refuseNext = false;
       res.statusCode = 401;
       res.end(JSON.stringify({ error: { code: 'BAD_REQUEST_ERROR', description: 'auth' } }));
+      return;
+    }
+    // SR-A2: a provider that accepts the connection and never answers.
+    if (req.url === '/v1/payments/pay_Hang001/refund') return;
+    // SEC-O1: GET /orders/:id returns the server-set notes (Razorpay Orders API).
+    if (req.method === 'GET' && req.url === '/v1/orders/order_Stub123') {
+      res.end(
+        JSON.stringify({
+          id: 'order_Stub123',
+          entity: 'order',
+          amount: 10_000,
+          currency: 'INR',
+          status: 'paid',
+          notes: { tenantId: TENANT, invoiceId: stubOrderInvoiceId, payerUserId: 'parent-1' },
+        }),
+      );
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/v1/orders/order_NoNotes1') {
+      res.end(JSON.stringify({ id: 'order_NoNotes1', amount: 100, currency: 'INR', notes: [] }));
+      return;
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/v1/orders/')) {
+      res.statusCode = 400;
+      res.end(
+        JSON.stringify({
+          error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' },
+        }),
+      );
       return;
     }
     if (req.method === 'POST' && req.url === '/v1/orders') {
@@ -104,14 +140,20 @@ beforeEach(() => {
   refuseNext = false;
 });
 
-function adapter() {
-  return new RazorpayPaymentAdapter({
-    keyId: KEY_ID,
-    keySecret: KEY_SECRET,
-    webhookSecret: WEBHOOK_SECRET,
-    apiBaseUrl: baseUrl,
-  });
+function adapter(requestTimeoutMs?: number) {
+  return new RazorpayPaymentAdapter(
+    {
+      keyId: KEY_ID,
+      keySecret: KEY_SECRET,
+      webhookSecret: WEBHOOK_SECRET,
+      apiBaseUrl: baseUrl,
+    },
+    undefined,
+    requestTimeoutMs ? { requestTimeoutMs } : {},
+  );
 }
+
+const resolveOrder = (orderId: string) => adapter().resolveOnlineOrder(orderId);
 
 function signed(event: Record<string, unknown>) {
   const rawBody = JSON.stringify(event);
@@ -199,6 +241,51 @@ describe('PRC-M512 Razorpay adapter (stubbed provider)', () => {
     await expect(adapter().refund('../orders', 1)).rejects.toThrow(/Razorpay payment id/);
   });
 
+  it('SR-A3: refund() sends X-Refund-Idempotency when a key is given', async () => {
+    await adapter().refund(
+      'pay_Stub001',
+      2_500,
+      { invoiceId: 'inv-1' },
+      'fees-refund-abc123def456',
+    );
+    expect(calls[0]).toMatchObject({
+      url: '/v1/payments/pay_Stub001/refund',
+      idempotency: 'fees-refund-abc123def456',
+    });
+    await expect(adapter().refund('pay_Stub001', 2_500, {}, 'short')).rejects.toThrow(
+      /idempotency key/,
+    );
+  });
+
+  it('SR-A2: a provider that never answers is aborted after the request timeout', async () => {
+    const started = Date.now();
+    await expect(adapter(100).refund('pay_Hang001', 2_500, {})).rejects.toMatchObject({
+      name: 'RazorpayApiError',
+      code: 'PROVIDER_TIMEOUT',
+    });
+    expect(Date.now() - started).toBeLessThan(2_000);
+  }, 3_000);
+
+  it('SEC-O1: resolveOnlineOrder reads tenant, invoice and payer from the order notes', async () => {
+    stubOrderInvoiceId = '00000000-0000-4000-8000-0000000000aa';
+    expect(await adapter().resolveOnlineOrder('order_Stub123')).toEqual({
+      orderId: 'order_Stub123',
+      tenantId: TENANT,
+      invoiceId: stubOrderInvoiceId,
+      payerUserId: 'parent-1',
+      amountCents: 10_000,
+      currency: 'INR',
+    });
+    expect(calls.at(-1)).toMatchObject({ method: 'GET', url: '/v1/orders/order_Stub123' });
+    // Unknown order (Razorpay 400) and an order without our notes are not bound.
+    expect(await adapter().resolveOnlineOrder('order_Missing01')).toBeNull();
+    expect(await adapter().resolveOnlineOrder('order_NoNotes1')).toBeNull();
+    // Not an order id: no request at all.
+    const before = calls.length;
+    expect(await adapter().resolveOnlineOrder('../payments')).toBeNull();
+    expect(calls.length).toBe(before);
+  });
+
   it('createPaymentAdapterFromEnv picks Razorpay only in live mode with all three secrets', () => {
     const live = {
       PROVIDER_MODE: 'live',
@@ -228,6 +315,7 @@ describe('PRC-M512 Razorpay webhook settlement', () => {
       amountCents: 10_000,
     });
     invoiceId = invoice.id;
+    stubOrderInvoiceId = invoice.id;
   });
 
   it('verifies the signature in constant time and rejects a tampered body', () => {
@@ -247,6 +335,7 @@ describe('PRC-M512 Razorpay webhook settlement', () => {
       rawBody,
       signature,
       webhookSecret: WEBHOOK_SECRET,
+      resolveOrder,
     });
     expect(first).toMatchObject({ settled: true, idempotent: false, invoiceStatus: 'paid' });
     const again = await settleRazorpayWebhook({
@@ -254,6 +343,7 @@ describe('PRC-M512 Razorpay webhook settlement', () => {
       rawBody,
       signature,
       webhookSecret: WEBHOOK_SECRET,
+      resolveOrder,
     });
     expect(again).toMatchObject({ settled: true, idempotent: true });
     const payments = await repository.listPaymentsForInvoice(TENANT, invoiceId);
@@ -274,21 +364,64 @@ describe('PRC-M512 Razorpay webhook settlement', () => {
         rawBody,
         signature: 'a'.repeat(64),
         webhookSecret: WEBHOOK_SECRET,
+        resolveOrder,
       }),
     ).rejects.toBeInstanceOf(RazorpayWebhookSignatureError);
     const failedEvent = signed({ event: 'payment.failed', payload: {} });
     expect(
-      await settleRazorpayWebhook({ repository, ...failedEvent, webhookSecret: WEBHOOK_SECRET }),
+      await settleRazorpayWebhook({
+        repository,
+        ...failedEvent,
+        webhookSecret: WEBHOOK_SECRET,
+        resolveOrder,
+      }),
     ).toEqual({ settled: false, reason: 'ignored_event' });
     expect(await repository.listPaymentsForInvoice(TENANT, invoiceId)).toHaveLength(0);
   });
 
-  it('a captured amount above the remaining balance is refused, not recorded', async () => {
+  it('SR-A1: a captured amount above the remaining balance is returned as unapplied, not recorded', async () => {
     const { rawBody, signature } = signed(capturedEvent(invoiceId, 10_001, 'pay_Stub002'));
-    await expect(
-      settleRazorpayWebhook({ repository, rawBody, signature, webhookSecret: WEBHOOK_SECRET }),
-    ).rejects.toThrow(/exceeds remaining balance/);
+    const outcome = await settleRazorpayWebhook({
+      repository,
+      rawBody,
+      signature,
+      webhookSecret: WEBHOOK_SECRET,
+      resolveOrder,
+    });
+    expect(outcome).toEqual({
+      settled: false,
+      reason: 'unapplied_capture',
+      unapplied: {
+        reason: 'ledger_refused',
+        errorCode: 'BUSINESS_RULE_ERROR',
+        providerPaymentId: 'pay_Stub002',
+        orderId: 'order_Stub123',
+        amountCents: 10_001,
+        currency: 'INR',
+        tenantId: TENANT,
+        invoiceId,
+      },
+    });
     expect(await repository.listPaymentsForInvoice(TENANT, invoiceId)).toHaveLength(0);
+  });
+
+  it('SR-A1: a verified capture without amount fields is returned as unapplied (malformed)', async () => {
+    const event = capturedEvent(invoiceId, 10_000, 'pay_Stub003');
+    delete (event.payload.payment.entity as { amount?: number }).amount;
+    const { rawBody, signature } = signed(event);
+    expect(
+      await settleRazorpayWebhook({
+        repository,
+        rawBody,
+        signature,
+        webhookSecret: WEBHOOK_SECRET,
+        resolveOrder,
+      }),
+    ).toMatchObject({
+      settled: false,
+      reason: 'unapplied_capture',
+      unapplied: { reason: 'malformed_event', providerPaymentId: 'pay_Stub003', tenantId: null },
+    });
   });
 });
 
@@ -391,11 +524,21 @@ describe('PR A T1.9 against the UAT Razorpay emulator (interop with the real app
     });
     expect(pay.status).toBe(200);
     expect(hooks).toHaveLength(1);
+    // SR-A4: like the real checkout, the emulator does not copy order notes into the
+    // payment; settlement resolves the invoice from the server-created order.
+    const hookEntity = (
+      JSON.parse(hooks[0]!.raw) as {
+        payload: { payment: { entity: { notes: unknown; order_id: string } } };
+      }
+    ).payload.payment.entity;
+    expect(hookEntity.notes).toEqual({});
+    expect(hookEntity.order_id).toBe(order.orderId);
     const settled = await settleRazorpayWebhook({
       repository,
       rawBody: hooks[0]!.raw,
       signature: hooks[0]!.signature,
       webhookSecret: EMU_WEBHOOK_SECRET,
+      resolveOrder: (orderId) => razorpay.resolveOnlineOrder!(orderId),
     });
     expect(settled).toMatchObject({ settled: true, invoiceStatus: 'paid' });
     // Signed with the configured secret only: another secret does not verify.
@@ -420,5 +563,20 @@ describe('PR A T1.9 against the UAT Razorpay emulator (interop with the real app
       amount: 50_000,
       notes: { invoiceId: invoice.id, refundRowId: refund.id },
     });
+
+    // SR-A3: the same idempotent refund request again returns the first refund and
+    // refunds nothing more at the provider.
+    const providerPaymentId = payment!.idempotencyKey!.slice('razorpay:'.length);
+    const firstRefund = state.refunds[0] as unknown as { id: string };
+    const key = 'fees-refund-interop0000000001';
+    const r1 = await new RazorpayPaymentAdapter(live).refund(providerPaymentId, 10_000, {}, key);
+    const r2 = await new RazorpayPaymentAdapter(live).refund(providerPaymentId, 10_000, {}, key);
+    expect(r2.refundId).toBe(r1.refundId);
+    expect(r1.refundId).not.toBe(firstRefund.id);
+    const after = (await (
+      await fetch(`${emuBase}/_emulator/state`, { headers: { authorization: `Bearer ${CAPTURE}` } })
+    ).json()) as { refunds: unknown[]; payments: Array<{ amount_refunded: number }> };
+    expect(after.refunds).toHaveLength(2);
+    expect(after.payments[0]!.amount_refunded).toBe(60_000);
   });
 });

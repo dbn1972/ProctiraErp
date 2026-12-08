@@ -17,9 +17,10 @@
 #   fcm-emulator       OAuth2 jwt-bearer token exchange + HTTP v1 messages:send
 #   mailpit            SMTP sink for Keycloak reset-credentials mail
 #
-# Every emulator is reachable on the compose network; only its capture API is
-# published, on loopback (29050-29054). Captures need EMULATOR_CAPTURE_TOKEN
-# (Mailpit: MAILPIT_UI_AUTH basic auth). The gateway reaches the emulators via
+# Every emulator listens on the compose network (HOST=0.0.0.0 inside the
+# container). Its whole port, provider API and capture API, is also published on
+# loopback only (29050-29054). Provider endpoints need the provider credentials;
+# captures need EMULATOR_CAPTURE_TOKEN (Mailpit: MAILPIT_UI_AUTH basic auth). The gateway reaches the emulators via
 # the *_API_BASE_URL / FCM_TOKEN_URL overrides, which the app refuses in
 # production unless ALLOW_PROVIDER_EMULATORS=1 (resolveProviderApiBaseUrl).
 # No secret values live here: they come from secrets/uatenv.env (--env-file).
@@ -58,6 +59,7 @@ services:
     environment:
       PROVIDER: razorpay
       PORT: '4000'
+      HOST: '0.0.0.0'
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?Set RAZORPAY_KEY_ID (uatenv-emulator-secrets.sh)}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?Set RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:?Set RAZORPAY_WEBHOOK_SECRET}
@@ -71,6 +73,7 @@ services:
     environment:
       PROVIDER: msg91
       PORT: '4000'
+      HOST: '0.0.0.0'
       MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:?Set MSG91_AUTH_KEY}
       MSG91_TEMPLATE_ID: ${MSG91_TEMPLATE_ID:?Set MSG91_TEMPLATE_ID}
       EMULATOR_CAPTURE_TOKEN: ${EMULATOR_CAPTURE_TOKEN:?Set EMULATOR_CAPTURE_TOKEN}
@@ -82,6 +85,7 @@ services:
     environment:
       PROVIDER: ses
       PORT: '4000'
+      HOST: '0.0.0.0'
       SES_REGION: ${SES_REGION:?Set SES_REGION}
       SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:?Set SES_FROM_ADDRESS}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
@@ -95,6 +99,7 @@ services:
     environment:
       PROVIDER: fcm
       PORT: '4000'
+      HOST: '0.0.0.0'
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:?Set FCM_PROJECT_ID}
       FCM_CLIENT_EMAIL: ${FCM_CLIENT_EMAIL:?Set FCM_CLIENT_EMAIL}
       FCM_EMULATOR_PUBLIC_KEY: ${FCM_EMULATOR_PUBLIC_KEY:?Set FCM_EMULATOR_PUBLIC_KEY}

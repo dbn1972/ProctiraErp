@@ -6,9 +6,11 @@
  * ses|fcm`). Each emulator follows the provider's documented request/response shape and
  * authentication, driven by generated UAT-only test secrets:
  *
- *   razorpay  HTTP Basic key id/secret; Orders, Payments refund; a test checkout API that
- *             captures a payment and POSTs a `payment.captured` webhook signed with
- *             hex HMAC-SHA256(raw body, RAZORPAY_WEBHOOK_SECRET) exactly as Razorpay does.
+ *   razorpay  HTTP Basic key id/secret; Orders, Payments refund (with X-Refund-Idempotency);
+ *             a test checkout API that captures a payment and POSTs a `payment.captured`
+ *             webhook signed with hex HMAC-SHA256(raw body, RAZORPAY_WEBHOOK_SECRET)
+ *             exactly as Razorpay does. As with the real checkout, payment notes are only
+ *             the notes the checkout passed; order notes are not copied (SR-A4).
  *   msg91     `authkey` header; Flow API SMS send and SendOTP send/verify.
  *   ses       SES v2 SendEmail with a full AWS Signature V4 verification.
  *   fcm       OAuth2 jwt-bearer token exchange (RS256 assertion verified with the public
@@ -139,8 +141,13 @@ function razorpayError(res, status, code, description) {
   send(res, status, { error: { code, description, source: 'NA', step: 'NA', reason: 'NA' } });
 }
 
+/** Razorpay refund idempotency keys: 10+ letters, digits, hyphens or underscores. */
+const REFUND_IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{10,64}$/;
+
 function createRazorpay(env, deps) {
   const state = { orders: new Map(), payments: new Map(), refunds: [], deliveries: [] };
+  /** X-Refund-Idempotency key -> { request fingerprint, refund entity }. */
+  const refundKeys = new Map();
   const bodies = new Map();
   const expectedAuth = `Basic ${Buffer.from(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`).toString('base64')}`;
   const fetchImpl = deps.fetchImpl ?? ((url, init) => fetch(url, init));
@@ -153,6 +160,7 @@ function createRazorpay(env, deps) {
     const raw = bodies.get(eventId);
     const meta = { eventId, event: raw.event, attempt, at: new Date().toISOString() };
     let status = 0;
+    let outcome = {};
     try {
       const response = await fetchImpl(env.RAZORPAY_EMULATOR_WEBHOOK_URL, {
         method: 'POST',
@@ -166,11 +174,17 @@ function createRazorpay(env, deps) {
         signal: AbortSignal.timeout(10_000),
       });
       status = response.status;
-      await response.arrayBuffer().catch(() => undefined);
+      // Keep only the gateway's settlement outcome flags, never the body.
+      const reply = await response.json().catch(() => null);
+      if (reply && typeof reply === 'object') {
+        if (typeof reply.settled === 'boolean') outcome.settled = reply.settled;
+        if (typeof reply.reason === 'string') outcome.reason = reply.reason.slice(0, 64);
+      }
     } catch {
       status = 0;
+      outcome = {};
     }
-    const delivery = { ...meta, status };
+    const delivery = { ...meta, status, ...outcome };
     pushBounded(state.deliveries, delivery);
     return delivery;
   }
@@ -236,7 +250,11 @@ function createRazorpay(env, deps) {
             refund_status: null,
             captured: outcome === 'captured',
             description: 'UAT emulator checkout',
-            notes: order.notes,
+            // SR-A4: like Razorpay Checkout, payment notes come from the checkout options.
+            notes:
+              body.notes && typeof body.notes === 'object' && !Array.isArray(body.notes)
+                ? body.notes
+                : {},
             fee: outcome === 'captured' ? Math.round(order.amount * 0.02) : null,
             tax: null,
             error_code: outcome === 'failed' ? 'BAD_REQUEST_ERROR' : null,
@@ -342,6 +360,25 @@ function createRazorpay(env, deps) {
           return razorpayError(res, 400, 'BAD_REQUEST_ERROR', 'The payment has not been captured');
         }
         const body = parseJson(raw) ?? {};
+        const idempotencyHeader = req.headers['x-refund-idempotency'];
+        const idempotencyKey = typeof idempotencyHeader === 'string' ? idempotencyHeader : null;
+        if (idempotencyKey !== null && !REFUND_IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+          return razorpayError(res, 400, 'BAD_REQUEST_ERROR', 'The idempotency key is invalid');
+        }
+        const fingerprint = JSON.stringify([refund[1], body.amount ?? null, body.notes ?? null]);
+        if (idempotencyKey !== null && refundKeys.has(idempotencyKey)) {
+          const seen = refundKeys.get(idempotencyKey);
+          if (seen.fingerprint !== fingerprint) {
+            return razorpayError(
+              res,
+              400,
+              'BAD_REQUEST_ERROR',
+              'The idempotency key was already used with different request parameters',
+            );
+          }
+          // The same request again: return the first refund, refund nothing more.
+          return send(res, 200, seen.entity);
+        }
         const remaining = payment.amount - payment.amount_refunded;
         const amount = body.amount === undefined ? remaining : body.amount;
         if (!Number.isSafeInteger(amount) || amount < 100 || amount > remaining) {
@@ -371,6 +408,7 @@ function createRazorpay(env, deps) {
         payment.refund_status = payment.amount_refunded === payment.amount ? 'full' : 'partial';
         if (payment.refund_status === 'full') payment.status = 'refunded';
         state.refunds.push(entity);
+        if (idempotencyKey !== null) refundKeys.set(idempotencyKey, { fingerprint, entity });
         send(res, 200, entity);
         // Razorpay notifies refunds asynchronously; the app acknowledges and ignores it.
         void emit('refund.processed', ['refund', 'payment'], {
@@ -898,10 +936,19 @@ export function createEmulatorServer(provider, env = process.env, deps = {}) {
   return server;
 }
 
+/**
+ * SEC-O4: listen address. Loopback unless HOST is set; the compose overlay sets
+ * HOST=0.0.0.0 inside the container (compose network) and publishes on loopback only.
+ */
+export function resolveListenHost(env) {
+  const host = String(env.HOST ?? '').trim();
+  return host || '127.0.0.1';
+}
+
 async function main() {
   const provider = String(process.env.PROVIDER ?? '').trim();
   const port = Number(process.env.PORT ?? 4000);
-  const host = String(process.env.HOST ?? '0.0.0.0');
+  const host = resolveListenHost(process.env);
   let server;
   try {
     server = createEmulatorServer(provider, process.env);
