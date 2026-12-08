@@ -201,6 +201,9 @@ export function serviceEnv(s: StackState, svc: NodeService): NodeJS.ProcessEnv {
       TENANT_FALLBACK_SLUG: 'sunrise-public-school',
       TENANT_BASE_DOMAIN: 'proctira.localhost',
       FEES_STAFF_SANDBOX_PAYMENTS: 'true',
+      // PRC-L038 / PRC-L424: same as the e2e harness, so the demo screens in
+      // the permission matrix and persona manual still render.
+      WEB_DEMO_SURFACES: 'true',
     };
   }
   const overrides = expandPlaceholders(s.options.serviceEnv?.[svc] ?? {}, {

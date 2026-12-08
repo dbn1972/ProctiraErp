@@ -11,6 +11,9 @@
  *   font-mono codes, tabular-nums numeric, status/trend pills)
  *
  * Data fetching, aria labels, and test-relevant structure are unchanged.
+ *
+ * PRC-L038: the field-mapping link and the three "Currently unavailable" KPI
+ * placeholders are demo surfaces, shown only when WEB_DEMO_SURFACES=true.
  */
 import Link from 'next/link';
 import {
@@ -40,11 +43,13 @@ import { cn } from '@/lib/utils';
 import { listIndicators, type DwIndicator } from '@/lib/api/data-warehouse';
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
 import { EmptyState } from '@/components/page';
+import { demoSurfacesEnabled } from '@/lib/demo-surfaces';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DataWarehousePage() {
   const { indicators, source } = await listIndicators();
+  const showDemo = demoSurfacesEnabled();
 
   return (
     <section aria-labelledby="dw-heading" className="space-y-6">
@@ -68,9 +73,11 @@ export default async function DataWarehousePage() {
               Open GIS map
             </Link>
           </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/data-warehouse/field-mapping">Field mapping</Link>
-          </Button>
+          {showDemo && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/data-warehouse/field-mapping">Field mapping</Link>
+            </Button>
+          )}
           <Button asChild size="sm">
             <Link href="/data-warehouse/import">
               <Download className="me-1.5 h-4 w-4" aria-hidden="true" />
@@ -100,30 +107,34 @@ export default async function DataWarehousePage() {
           value={indicators.length.toLocaleString()}
           foot="across all categories"
         />
-        <KpiCard
-          icon={Database}
-          iconBg="bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400"
-          label="Records synced"
-          value="Currently unavailable"
-          valueMuted
-          foot="Connect sync metrics API for live data"
-        />
-        <KpiCard
-          icon={TrendingUp}
-          iconBg="bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
-          label="Pipelines healthy"
-          value="Currently unavailable"
-          valueMuted
-          foot="Connect pipeline status API for live data"
-        />
-        <KpiCard
-          icon={RefreshCw}
-          iconBg="bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400"
-          label="Last sync"
-          value="Currently unavailable"
-          valueMuted
-          foot="Connect sync metrics API for live data"
-        />
+        {showDemo && (
+          <>
+            <KpiCard
+              icon={Database}
+              iconBg="bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400"
+              label="Records synced"
+              value="Currently unavailable"
+              valueMuted
+              foot="Connect sync metrics API for live data"
+            />
+            <KpiCard
+              icon={TrendingUp}
+              iconBg="bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+              label="Pipelines healthy"
+              value="Currently unavailable"
+              valueMuted
+              foot="Connect pipeline status API for live data"
+            />
+            <KpiCard
+              icon={RefreshCw}
+              iconBg="bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400"
+              label="Last sync"
+              value="Currently unavailable"
+              valueMuted
+              foot="Connect sync metrics API for live data"
+            />
+          </>
+        )}
       </div>
 
       {/* ── Indicators table ── */}
