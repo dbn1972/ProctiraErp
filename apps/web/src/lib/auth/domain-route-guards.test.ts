@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ServerSession } from '@/lib/auth/server';
 import {
+  ATTENDANCE_PACKAGE_ROLE_IDS,
   canAccessDashboardDomain,
   DASHBOARD_DOMAIN_RESOURCES,
   DOMAIN_ROUTE_ROLE_IDS,
@@ -44,6 +45,7 @@ const GATEWAY_ROLE_IDS: ReadonlySet<string> = new Set([
   // DEFAULT_ROLES catalogue roles (packages/shared/auth/src/rbac.ts).
   'librarian',
   'communications_officer',
+  'examinations_officer',
 ]);
 
 /** Gateway `report:read` holders (evidence rbac-matrix.json, rbac-registry.ts). */
@@ -56,6 +58,8 @@ const GATEWAY_REPORT_READ_ROLE_IDS: ReadonlySet<string> = new Set([
   'guardian',
   'parent',
   'platform_admin',
+  // DEFAULT_ROLES examinations_officer holds report:read (AIT-T01-008/009).
+  'examinations_officer',
 ]);
 
 interface DomainCase {
@@ -144,7 +148,8 @@ const A_BATCH_SET_DOMAINS: DomainCase[] = [
   },
   {
     domain: 'reports',
-    allowed: ['admin', 'principal', 'teacher', 'super-admin'],
+    // AIT-T01-008: report-access.ts EXAM_STAFF_ROLES + catalogue report:read.
+    allowed: ['admin', 'principal', 'teacher', 'super-admin', 'examinations_officer'],
     denied: [
       'staff',
       'registrar',
@@ -248,7 +253,55 @@ describe('dashboard domain route guards (PRC-L034)', () => {
       expect(navRolesAllowHref('/communication', roles), roles.join()).toBe(false);
     }
     // Other hrefs are left to the permission filters.
-    expect(navRolesAllowHref('/attendance', ['teacher'])).toBe(true);
+    expect(navRolesAllowHref('/students', ['teacher'])).toBe(true);
+  });
+  it('AIT-T01-011/016: attendance only where the gateway and the attendance package both allow it', () => {
+    for (const roleId of ['teacher', 'admin', 'principal', 'super-admin']) {
+      expect(canAccessDashboardDomain(session([roleId]), 'attendance'), roleId).toBe(true);
+    }
+    // `staff` holds gateway attendance:read (DEFAULT_ROLES) but attendance-access.ts
+    // refuses it, so the screen would open onto a 403. The registrar is in the
+    // package set but holds no gateway attendance grant.
+    for (const roleId of [
+      'staff',
+      'registrar',
+      'nurse',
+      'hr_officer',
+      'librarian',
+      'student',
+      'parent',
+    ]) {
+      expect(canAccessDashboardDomain(session([roleId]), 'attendance'), roleId).toBe(false);
+    }
+    // The nav follows the same set (client role ids are hyphenated).
+    for (const roles of [
+      ['teacher'],
+      ['class-teacher'],
+      ['attendance-officer'],
+      ['teacher', 'staff'],
+    ]) {
+      expect(navRolesAllowHref('/attendance', roles), roles.join()).toBe(true);
+    }
+    for (const roles of [['staff'], ['nurse'], []]) {
+      expect(navRolesAllowHref('/attendance', roles), roles.join()).toBe(false);
+    }
+  });
+  it('AIT-T01-011: mirrors the attendance package attendance.read roles exactly', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../../../../../packages/backend/attendance/src/attendance-access.ts'),
+      'utf8',
+    );
+    const block = (name: string): string[] => {
+      const body = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\] as const;`).exec(src)?.[1];
+      expect(body, name).toBeDefined();
+      return [...body!.matchAll(/'([a-z_-]+)'/g)].map((match) => match[1]!);
+    };
+    expect(src).toMatch(/'attendance\.read': ATTENDANCE_WRITE_ROLES,/);
+    expect(src).toMatch(
+      /const ATTENDANCE_WRITE_ROLES = \[[\s\S]*?\.\.\.ADMIN_ROLES,[\s\S]*?\] as const;/,
+    );
+    const packageRoles = new Set([...block('ATTENDANCE_WRITE_ROLES'), ...block('ADMIN_ROLES')]);
+    expect([...ATTENDANCE_PACKAGE_ROLE_IDS].sort()).toEqual([...packageRoles].sort());
   });
 
   it('UATENV-D25: every workflows role is a gateway workflow UI role id', () => {
@@ -272,9 +325,21 @@ describe('dashboard domain route guards (PRC-L034)', () => {
 
   it('restricts platform surfaces to platform administrators', () => {
     expect(canAccessDashboardDomain(session(['admin']), 'billing')).toBe(false);
-    expect(canAccessDashboardDomain(session(['admin']), 'audit-logs')).toBe(false);
+    expect(canAccessDashboardDomain(session(['admin']), 'tenant-lifecycle')).toBe(false);
     expect(canAccessDashboardDomain(session(['platform_admin']), 'billing')).toBe(true);
+    expect(canAccessDashboardDomain(session(['platform_admin']), 'tenant-lifecycle')).toBe(true);
     expect(canAccessDashboardDomain(session(['super-admin']), 'audit-logs')).toBe(true);
+  });
+
+  it('AIT-T01-004 / PRC-L280: the tenant admin opens its own audit log (gateway audit-read)', () => {
+    // The gateway serves GET /audit-logs to the tenant admin (rbac-registry.ts
+    // AUDIT_READ_RESOURCE); audit writes stay platform-only.
+    expect(DASHBOARD_DOMAIN_RESOURCES['audit-logs']).toBe('audit-read');
+    expect(canAccessDashboardDomain(session(['admin']), 'audit-logs')).toBe(true);
+    expect(canAccessDashboardDomain(session(['platform_admin']), 'audit-logs')).toBe(true);
+    for (const roleId of ['principal', 'teacher', 'staff', 'registrar', 'nurse', 'student']) {
+      expect(canAccessDashboardDomain(session([roleId]), 'audit-logs'), roleId).toBe(false);
+    }
   });
 
   it('T-D1: grants transport only where the gateway and the transport package both allow it', () => {
@@ -585,7 +650,16 @@ describe('dashboard domain route guards (PRC-L034)', () => {
   it('A-batch: the report role dashboard admits staff, the report catalogue does not', () => {
     // GET /api/v1/reports/dashboard (packages/backend/report/src/catalogue-routes.ts:642)
     // serves any gateway report:read holder; the catalogue routes add requireReportStaff.
-    for (const roleId of ['admin', 'principal', 'teacher', 'staff', 'super-admin', 'STAFF']) {
+    for (const roleId of [
+      'admin',
+      'principal',
+      'teacher',
+      'staff',
+      'super-admin',
+      'STAFF',
+      // AIT-T01-009: catalogue report:read.
+      'examinations_officer',
+    ]) {
       expect(canAccessReportRoleDashboard(session([roleId])), roleId).toBe(true);
     }
     for (const roleId of [
@@ -608,7 +682,7 @@ describe('dashboard domain route guards (PRC-L034)', () => {
 
   it('A-batch: the report role dashboard set is gateway report:read minus portal roles', () => {
     expect([...REPORT_ROLE_DASHBOARD_ROLE_IDS].sort()).toEqual(
-      ['admin', 'principal', 'teacher', 'staff', 'super-admin'].sort(),
+      ['admin', 'principal', 'teacher', 'staff', 'super-admin', 'examinations_officer'].sort(),
     );
     for (const roleId of REPORT_ROLE_DASHBOARD_ROLE_IDS) {
       expect(GATEWAY_REPORT_READ_ROLE_IDS.has(roleId), `${roleId} has gateway report:read`).toBe(
