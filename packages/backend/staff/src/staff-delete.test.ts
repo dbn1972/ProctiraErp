@@ -64,7 +64,12 @@ describe('PRC-L157 staff delete dependents guard', () => {
     expect(await repo.update(staffId, TENANT, { firstName: 'X' })).toBeNull();
     expect(await repo.findExistingIds([staffId], TENANT)).toEqual([]);
     // ...but the row is retained (archived), not hard-deleted.
-    expect(await repo.findByIdentityNumber(before!.identityNumber)).toMatchObject({ id: staffId });
+    // (PRC-L152: an archived row no longer reserves its identity number.)
+    expect((repo as unknown as { staff: Map<string, unknown> }).staff.get(staffId)).toMatchObject({
+      id: staffId,
+      identityNumber: before!.identityNumber,
+    });
+    expect(await repo.findByIdentityNumber(before!.identityNumber, TENANT)).toBeNull();
     await app.close();
   });
 

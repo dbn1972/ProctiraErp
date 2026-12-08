@@ -362,6 +362,7 @@ model Staff {
   tenant Tenant @relation(fields: [tenantId], references: [id])
   classesTaught Class[]
 
+  // PRC-L152: enforced in SQL as staff_tenant_identity_number_live_uidx (live rows only, db/sql/365).
   @@unique([tenantId, identityNumber])
   @@index([tenantId, lastName, firstName])
   @@index([customData], type: Gin)
