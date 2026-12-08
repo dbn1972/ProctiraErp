@@ -53,3 +53,25 @@ test('PRC-L494: @proctira/search-index is retired with no remaining consumer', (
   const tsconfig = readFileSync(join(ROOT, 'tsconfig.base.json'), 'utf8');
   assert.equal(tsconfig.includes('@proctira/search-index'), false);
 });
+
+test('PRC-L488: the legacy report engine is retired; only the catalogue plugin remains', () => {
+  const src = join(ROOT, 'packages/backend/report/src');
+  for (const file of [
+    'report-plugin.ts',
+    'report-service.ts',
+    'routes.ts',
+    'in-memory-repository.ts',
+    'report-repository.ts',
+    'schemas.ts',
+    'standalone-server.ts',
+  ]) {
+    assert.equal(existsSync(join(src, file)), false, `${file} still exists`);
+  }
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/backend/report/package.json'), 'utf8'));
+  assert.equal(Object.hasOwn(pkg.exports, './plugin'), false);
+  const index = readFileSync(join(src, 'index.ts'), 'utf8');
+  for (const legacy of ['reportPlugin', 'ReportService', 'registerReportRoutes']) {
+    assert.equal(new RegExp(`export \\{[^}]*\\b${legacy}\\b`).test(index), false, legacy);
+  }
+  assert.match(index, /export \{ reportCataloguePlugin \}/);
+});

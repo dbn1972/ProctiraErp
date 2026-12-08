@@ -129,7 +129,7 @@ validate "proctira-platform production workers-only" platform \
 validate "proctira-platform development split lab" platform \
   -f "${PLATFORM_CHART}/values-development.yaml" "${PHI_URL[@]}" --set topology.mode=split \
   --set studentService.enabled=true --set assessmentService.enabled=true \
-  --set examinationService.enabled=true --set reportService.enabled=true
+  --set examinationService.enabled=true
 ESO_ES=(--set secrets.externalSecret.enabled=true
   --set-string secrets.externalSecret.remoteKey=proctira/production/platform)
 validate "proctira-platform production workers-only + ESO aws" platform \
