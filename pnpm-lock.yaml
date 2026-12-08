@@ -3779,9 +3779,6 @@ importers:
       '@types/node':
         specifier: ^20.12.0
         version: 20.19.41
-      chokidar:
-        specifier: ^3.6.0
-        version: 3.6.0
       fast-check:
         specifier: ^4.10.3
         version: 4.10.3

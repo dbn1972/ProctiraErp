@@ -7,8 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./manifest": "./src/manifest/index.ts",
-    "./testing": "./src/testing/index.ts",
-    "./dev": "./src/dev/index.ts"
+    "./testing": "./src/testing/index.ts"
   },
   "bin": {
     "proctira-plugin": "./src/cli/index.ts"
@@ -27,7 +26,6 @@
   },
   "devDependencies": {
     "@types/node": "^20.12.0",
-    "chokidar": "^3.6.0",
     "fast-check": "^4.10.3",
     "typescript": "^5.4.0",
     "vitest": "^3.2.7"
@@ -39,13 +37,5 @@
     "education",
     "extension"
   ],
-  "license": "MIT",
-  "peerDependencies": {
-    "chokidar": "^3.6.0"
-  },
-  "peerDependenciesMeta": {
-    "chokidar": {
-      "optional": true
-    }
-  }
+  "license": "MIT"
 }
