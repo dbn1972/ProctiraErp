@@ -65,6 +65,9 @@ async function gateway(opts: {
   registerAuthAudit(app, () => opts.sink, opts.throttle ? { throttle: opts.throttle } : {});
   app.post('/api/v1/auth/refresh', async (request, reply) => {
     const { refreshToken } = request.body as { refreshToken?: string };
+    if (refreshToken === 'anonymous') {
+      return reply.status(200).send({ accessToken: jwt({ sub: USER }) });
+    }
     const tenant = refreshToken === 'platform' ? 'platform' : TENANT;
     return reply.status(200).send({ accessToken: jwt({ sub: USER, tenant_id: tenant }) });
   });
@@ -202,8 +205,9 @@ describe('S-N2: auth_audit_events_total{outcome}', () => {
     const ok = await gateway({ sink, metrics, throttle: createMemoryRefreshThrottle() });
     await refresh(ok); // stored
     await refresh(ok); // throttled: no row, not counted
-    await refresh(ok, 'platform'); // no tenant audit chain
-    expect(await counterValues(metrics)).toEqual({ stored: 1, log_only: 1 });
+    await refresh(ok, 'platform'); // D36: stored under the reserved platform audit tenant
+    await refresh(ok, 'anonymous'); // no verified tenant: no audit chain
+    expect(await counterValues(metrics)).toEqual({ stored: 2, log_only: 1 });
 
     const failingSink: Sink = {
       async recordAudit() {
@@ -222,7 +226,7 @@ describe('S-N2: auth_audit_events_total{outcome}', () => {
       throttle: createMemoryRefreshThrottle(),
     });
     await refresh(missing);
-    expect(await counterValues(metrics)).toEqual({ stored: 1, log_only: 1, failed: 2 });
+    expect(await counterValues(metrics)).toEqual({ stored: 2, log_only: 1, failed: 2 });
   });
 
   it('registers nothing when the app has no metrics registry', async () => {
