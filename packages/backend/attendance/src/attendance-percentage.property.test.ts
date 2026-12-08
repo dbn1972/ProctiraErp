@@ -4,7 +4,8 @@
  * **Property 21: Attendance Percentage Calculation**
  *
  * For any set of attendance records with known statuses, the calculated attendance
- * percentage equals (present + late) / total * 100, rounded to exactly 2 decimal places.
+ * percentage equals (present + late + 0.5 early departure) / non-excused marks * 100
+ * (topic 12, PRC-L275), rounded to exactly 2 decimal places.
  * The absence percentage equals absent / total * 100, rounded to exactly 2 decimal places.
  * The calculation works correctly for student, class, and institution scopes.
  *
@@ -92,16 +93,18 @@ function classRecordsArb(): fc.Arbitrary<
 
 /**
  * Reference implementation: calculates expected attendance percentage.
- * (present + late) / total * 100, rounded to 2 decimal places.
+ * Topic 12 / PRC-L275: (present + late + 0.5 × early departure) / non-excused marks * 100,
+ * rounded to 2 decimal places; 0 when every mark is excused. These generators record one mark
+ * per student-day, so day level equals mark level here (attendance-day-level.test.ts covers
+ * several marks on one day).
  */
 function expectedAttendancePercentage(statuses: AttendanceStatus[]): number {
-  if (statuses.length === 0) return 0;
+  const counted = statuses.filter((s) => s !== AttendanceStatus.EXCUSED).length;
+  if (counted === 0) return 0;
   const presentCount = statuses.filter((s) => s === AttendanceStatus.PRESENT).length;
   const lateCount = statuses.filter((s) => s === AttendanceStatus.LATE).length;
   const earlyCount = statuses.filter((s) => s === AttendanceStatus.EARLY_DEPARTURE).length;
-  return (
-    Math.round(((presentCount + lateCount + 0.5 * earlyCount) / statuses.length) * 10000) / 100
-  );
+  return Math.round(((presentCount + lateCount + 0.5 * earlyCount) / counted) * 10000) / 100;
 }
 
 /**
@@ -162,8 +165,8 @@ describe('Property 21: Attendance Percentage Calculation', () => {
     service = new AttendanceService(repository);
   });
 
-  describe('Attendance percentage formula: (present + late) / total * 100, rounded to 2 decimal places', () => {
-    it('attendance percentage equals (present + late) / total * 100 for any set of records', async () => {
+  describe('Attendance percentage formula: attended / non-excused * 100, rounded to 2 decimal places', () => {
+    it('attendance percentage equals attended / non-excused marks * 100 for any set of records', async () => {
       await fc.assert(
         fc.asyncProperty(studentRecordsArb(1, 50), async (records) => {
           // Clear and seed

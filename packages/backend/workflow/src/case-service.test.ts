@@ -39,6 +39,14 @@ describe('CaseService', () => {
     service = new CaseService(repository);
   });
 
+  /** PRC-M460: a case closes only after review and a recorded resolution. */
+  async function closeAfterResolution(caseId: string) {
+    await service.updateCase(TENANT_ID, caseId, { status: 'in_progress' });
+    await service.updateCase(TENANT_ID, caseId, { status: 'pending_review' });
+    await service.resolveCase(TENANT_ID, caseId, { outcome: 'Done', resolvedBy: 'admin-001' });
+    await service.updateCase(TENANT_ID, caseId, { status: 'closed' });
+  }
+
   // ─── Case Creation ───────────────────────────────────────────────────────
 
   describe('createCase', () => {
@@ -160,7 +168,7 @@ describe('CaseService', () => {
 
     it('should throw BusinessRuleError when modifying a closed case', async () => {
       const created = await service.createCase(TENANT_ID, createValidCaseInput());
-      await service.updateCase(TENANT_ID, created.id, { status: 'closed' });
+      await closeAfterResolution(created.id);
 
       await expect(
         service.updateCase(TENANT_ID, created.id, { title: 'New Title' }),
@@ -241,7 +249,7 @@ describe('CaseService', () => {
 
     it('should throw BusinessRuleError when adding attachment to closed case', async () => {
       const created = await service.createCase(TENANT_ID, createValidCaseInput());
-      await service.updateCase(TENANT_ID, created.id, { status: 'closed' });
+      await closeAfterResolution(created.id);
 
       await expect(
         service.addAttachment(
@@ -329,7 +337,7 @@ describe('CaseService', () => {
 
     it('should throw BusinessRuleError when resolving a closed case', async () => {
       const created = await service.createCase(TENANT_ID, createValidCaseInput());
-      await service.updateCase(TENANT_ID, created.id, { status: 'closed' });
+      await closeAfterResolution(created.id);
 
       await expect(
         service.resolveCase(TENANT_ID, created.id, {
@@ -419,7 +427,8 @@ describe('CaseService', () => {
       const transitions = service.getValidTransitions('open');
       expect(transitions).toContain('in_progress');
       expect(transitions).toContain('escalated');
-      expect(transitions).toContain('closed');
+      // PRC-M460: an open case cannot be closed without review and resolution.
+      expect(transitions).not.toContain('closed');
     });
 
     it('should return empty array for closed status', () => {

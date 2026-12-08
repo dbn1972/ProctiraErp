@@ -28,10 +28,25 @@ const SCHOOL_A1 = randomUUID();
 const SCHOOL_A2 = randomUUID();
 const SCHOOL_B1 = randomUUID();
 
-/** Board A collects 10000 + 20000. Board B collects 70000. Tenant-wide is 100000. */
-const EXPECTED_A = 30_000;
+/**
+ * Board A collects 10000 + 20000 and refunds 4000 (PRC-M465: net 26000; a rejected 9000
+ * refund does not count). Board B collects 70000. Tenant-wide gross is 100000.
+ */
+const REFUND_A = 4_000;
+const EXPECTED_A = 30_000 - REFUND_A;
 const EXPECTED_B = 70_000;
 const TENANT_WIDE = 100_000;
+
+/** PRC-M008: attendance dates are tenant-calendar days in this zone. */
+const ZONE = 'Asia/Kolkata';
+const NOW = new Date();
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(NOW);
+const day = (offset: number) => {
+  const d = new Date(`${TODAY}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
+const summaryOptions = { timeZone: async () => ZONE, now: () => NOW };
 
 describeLive('G-809 board summary fee scope (live Postgres)', () => {
   beforeAll(async () => {
@@ -75,6 +90,17 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
         [BOARD_A, BOARD_B, TENANT, `BA-${TENANT.slice(0, 6)}`, `BB-${TENANT.slice(0, 6)}`],
       );
 
+      const recorder = randomUUID();
+      const extraClass = randomUUID();
+      const mark = (student: string, school: string, klass: string, date: string, status: string) =>
+        tx.query(
+          `INSERT INTO student_attendance
+             (id, tenant_id, student_id, institution_id, class_id, academic_period_id, date,
+              status, recorded_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9)`,
+          [randomUUID(), TENANT, student, school, klass, period, date, status, recorder],
+        );
+
       for (let i = 0; i < 3; i += 1) {
         const board = i < 2 ? BOARD_A : BOARD_B;
         await tx.query(
@@ -113,6 +139,70 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
           [randomUUID(), TENANT, invoices[i], `payer-${i}`, amounts[i]],
         );
       }
+
+      // PRC-M008 fixture. Board A, student 0: yesterday PRESENT in one class and ABSENT in
+      // another (one day, credit 0.5), two days ago EXCUSED (not counted), three days ago
+      // ABSENT, four days ago LATE (attended), forty days ago ABSENT (outside the 30-day
+      // window). Board B, student 2: yesterday PRESENT.
+      await tx.query(
+        `INSERT INTO classes (id, tenant_id, institution_id, grade_id, academic_period_id, name, capacity)
+         VALUES ($1, $2, $3, $4, $5, 'C0-extra', 40)`,
+        [extraClass, TENANT, SCHOOL_A1, grade, period],
+      );
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-1), 'PRESENT');
+      await mark(students[0]!, SCHOOL_A1, extraClass, day(-1), 'ABSENT');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-2), 'EXCUSED');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-3), 'ABSENT');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-4), 'LATE');
+      await mark(students[0]!, SCHOOL_A1, classes[0]!, day(-40), 'ABSENT');
+      await mark(students[2]!, SCHOOL_B1, classes[2]!, day(-1), 'PRESENT');
+
+      // PRC-M465 fixture.
+      // Refunds: a posted 4000 refund on board A's first invoice, a rejected 9000 one on its
+      // second (not counted).
+      // A posted refund must carry its fee ledger journal (db/sql/321).
+      const refundJournal = randomUUID();
+      await tx.query(
+        `INSERT INTO fee_ledger_entries (tenant_id, journal_id, invoice_id, account, side, amount_cents, currency)
+         VALUES ($1, $2, $3, 'fee_revenue', 'debit', $4, 'INR'),
+                ($1, $2, $3, 'cash', 'credit', $4, 'INR')`,
+        [TENANT, refundJournal, invoices[0], REFUND_A],
+      );
+      await tx.query(
+        `INSERT INTO fee_refunds (id, tenant_id, invoice_id, amount_cents, reason, status, journal_id)
+         VALUES ($1, $2, $3, $4, 'overpaid', 'posted', $5),
+                ($6, $2, $7, 9000, 'duplicate request', 'rejected', NULL)`,
+        [randomUUID(), TENANT, invoices[0], REFUND_A, refundJournal, randomUUID(), invoices[1]],
+      );
+      // Enrolment: a withdrawn student at school A2 is not current enrolment.
+      const leaver = randomUUID();
+      await tx.query(
+        `INSERT INTO students (id, tenant_id, first_name, last_name, date_of_birth, gender)
+         VALUES ($1, $2, 'Stu', 'Leaver', '2012-01-01', 'other')`,
+        [leaver, TENANT],
+      );
+      await tx.query(
+        `INSERT INTO enrollments
+           (id, tenant_id, student_id, institution_id, grade_id, academic_period_id, status,
+            enrolled_at, exited_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'WITHDRAWN', now() - interval '90 days',
+                 now() - interval '30 days')`,
+        [randomUUID(), TENANT, leaver, SCHOOL_A2, grade, period],
+      );
+      // LMS mastery: board A's student 0.4 (school set), board B's student 0.8 with no
+      // institution (attributed through the student's enrolment, not to every board).
+      const skill = randomUUID();
+      await tx.query(
+        `INSERT INTO lms_skills (id, tenant_id, scope, board_id, code, name, subject)
+         VALUES ($1, $2, 'board', $3, $4, 'Fractions', 'Maths')`,
+        [skill, TENANT, BOARD_A, `SK-${TENANT.slice(0, 6)}`],
+      );
+      await tx.query(
+        `INSERT INTO lms_skill_mastery (id, tenant_id, student_id, skill_id, institution_id, mastery)
+         VALUES ($1, $2, $3, $4, $5, 0.4),
+                ($6, $2, $7, $4, NULL, 0.8)`,
+        [randomUUID(), TENANT, students[0], skill, SCHOOL_A1, randomUUID(), students[2]],
+      );
     });
   });
 
@@ -137,6 +227,10 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
           // append-only or FK-protected; see note above
         }
       };
+      await attempt(`DELETE FROM student_attendance WHERE tenant_id = $1`, [TENANT]);
+      await attempt(`DELETE FROM fee_refunds WHERE tenant_id = $1`, [TENANT]);
+      await attempt(`DELETE FROM lms_skill_mastery WHERE tenant_id = $1`, [TENANT]);
+      await attempt(`DELETE FROM lms_skills WHERE tenant_id = $1`, [TENANT]);
       await attempt(
         `DELETE FROM parent_fee_payments WHERE invoice_id IN
            (SELECT id FROM parent_fee_invoices WHERE tenant_id = $1)`,
@@ -168,7 +262,7 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
     // so a regression reproduces as this message rather than a bare mismatch.
     expect(a.feesCollectedCents).not.toBe(TENANT_WIDE);
     expect(b.feesCollectedCents).not.toBe(TENANT_WIDE);
-    expect(a.feesCollectedCents + b.feesCollectedCents).toBe(TENANT_WIDE);
+    expect(a.feesCollectedCents + b.feesCollectedCents).toBe(TENANT_WIDE - REFUND_A);
   });
 
   it('counts only its own schools', async () => {
@@ -187,5 +281,28 @@ describeLive('G-809 board summary fee scope (live Postgres)', () => {
     expect(summary.schools).toBe(0);
     expect(summary.feesCollectedCents).toBe(0);
     expect(summary.feesCollectedCents).not.toBe(TENANT_WIDE);
+  });
+
+  it('PRC-M008: rates attendance by day, without excused days, over the tenant 30-day window', async () => {
+    const a = await getBoardSummary(BOARD_A, TENANT, summaryOptions);
+    const b = await getBoardSummary(BOARD_B, TENANT, summaryOptions);
+    // 0.5 (split day) + 0 (absent) + 1 (late) over 3 counted days. The old all-time,
+    // per-row rule gave 2 present-like of 6 rows = 33.33.
+    expect(a.attendancePercent).toBe(50);
+    expect(b.attendancePercent).toBe(100);
+  });
+
+  it('PRC-M465: enrolment counts current students only; LMS mastery is board-scoped and separate', async () => {
+    const a = await getBoardSummary(BOARD_A, TENANT, summaryOptions);
+    const b = await getBoardSummary(BOARD_B, TENANT, summaryOptions);
+    // The withdrawn student at school A2 is not counted (before: 3).
+    expect(a.enrolment).toBe(2);
+    expect(b.enrolment).toBe(1);
+    expect(a.schoolsBreakdown.find((s) => s.institutionId === SCHOOL_A2)?.enrolment).toBe(1);
+    // Mastery is its own field, per board. Before: both boards read 60 as "completion".
+    expect(a.lmsMasteryPercent).toBe(40);
+    expect(b.lmsMasteryPercent).toBe(80);
+    expect(a.lmsCompletionPercent).toBeNull();
+    expect(b.lmsCompletionPercent).toBeNull();
   });
 });

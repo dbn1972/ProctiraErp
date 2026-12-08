@@ -10,6 +10,7 @@
  * - Recipient resolution (Req 22.3)
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { ValidationError } from '@proctira/common';
 
 import { InMemoryNotificationRepository } from './in-memory-repository.js';
 import {
@@ -465,7 +466,7 @@ describe('NotificationService', () => {
         event: 'threshold',
         conditions: { absenceCount: { $gt: 5 } },
         templateId,
-        channels: ['email', 'in_app'],
+        channels: ['email'],
         recipientQuery: { roleIds: [roleId1] },
       });
 
@@ -474,7 +475,40 @@ describe('NotificationService', () => {
       expect(rule.entityType).toBe('attendance');
       expect(rule.event).toBe('threshold');
       expect(rule.isActive).toBe(true);
-      expect(rule.channels).toEqual(['email', 'in_app']);
+      expect(rule.channels).toEqual(['email']);
+    });
+
+    it('PRC-L257: rejects a rule channel the template cannot render', async () => {
+      await expect(
+        service.createRule(tenantId, {
+          name: 'Absence Alert',
+          entityType: 'attendance',
+          event: 'threshold',
+          conditions: {},
+          templateId,
+          channels: ['email', 'in_app'],
+          recipientQuery: { roleIds: [roleId1] },
+        }),
+      ).rejects.toThrow(ValidationError);
+      expect(await service.listRules(tenantId)).toHaveLength(0);
+    });
+
+    it('PRC-L257: rejects an update that makes channels and template inconsistent', async () => {
+      const rule = await service.createRule(tenantId, {
+        name: 'Absence Alert',
+        entityType: 'attendance',
+        event: 'threshold',
+        conditions: {},
+        templateId,
+        channels: ['email'],
+        recipientQuery: { roleIds: [roleId1] },
+      });
+      await expect(service.updateRule(tenantId, rule.id, { channels: ['push'] })).rejects.toThrow(
+        ValidationError,
+      );
+      expect((await service.getRule(tenantId, rule.id)).channels).toEqual(['email']);
+      const renamed = await service.updateRule(tenantId, rule.id, { name: 'Renamed' });
+      expect(renamed.name).toBe('Renamed');
     });
 
     it('should throw NotFoundError for non-existent template', async () => {

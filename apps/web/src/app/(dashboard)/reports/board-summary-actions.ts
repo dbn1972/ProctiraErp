@@ -17,6 +17,8 @@ export interface BoardSummary {
   attendancePercent: number | null;
   feesCollectedCents: number;
   lmsCompletionPercent: number | null;
+  /** PRC-M465: average LMS skill mastery (gateways before the fix omit it). */
+  lmsMasteryPercent?: number | null;
   schoolsBreakdown: Array<{ institutionId: string; name: string; enrolment: number }>;
 }
 

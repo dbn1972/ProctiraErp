@@ -114,7 +114,8 @@
       "@fastify/static": "^10.1.4",
       "@fastify/jwt": "^9.0.0",
       "source-map-js": ">=1.2.2",
-      "sharp": ">=0.35.5 <0.36"
+      "sharp": ">=0.35.5 <0.36",
+      "unzipper": ">=0.12.4 <0.13"
     },
     "patchedDependencies": {
       "next@15.5.29": "tools/patches/next@15.5.29.patch"

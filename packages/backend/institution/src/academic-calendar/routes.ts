@@ -7,7 +7,7 @@
  * POST   /academic-periods/:id/rollover            - Dry-run / execute year-end rollover
  */
 import { AppError } from '@proctira/common';
-import { validate } from '@proctira/validation';
+import { Type, UuidSchema, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { AcademicCalendarService } from './calendar-service.js';
@@ -24,6 +24,31 @@ export interface AcademicCalendarRoutesOptions {
   service: AcademicCalendarService;
   /** Academic-period prefix (default '/academic-periods'). */
   prefix?: string;
+}
+
+/**
+ * AIT-T02-002/005/006 (PRC-M283 follow-up): path ids must be UUIDs before they
+ * reach Prisma, which otherwise raises "Error creating UUID" and the client
+ * gets 500.
+ */
+const PeriodParamsSchema = Type.Object({ id: UuidSchema });
+const EventParamsSchema = Type.Object({ id: UuidSchema, eventId: UuidSchema });
+
+/** Sends 400 VALIDATION_ERROR and returns false when a path id is not a UUID. */
+function validParams(
+  schema: typeof PeriodParamsSchema | typeof EventParamsSchema,
+  params: unknown,
+  reply: FastifyReply,
+): boolean {
+  const result = validate(schema, params);
+  if (result.success) return true;
+  void reply.status(400).send({
+    code: 'VALIDATION_ERROR',
+    message: 'Invalid path parameter',
+    statusCode: 400,
+    errors: result.errors,
+  });
+  return false;
 }
 
 function tenantOf(request: FastifyRequest): string | null {
@@ -131,6 +156,7 @@ export async function registerAcademicCalendarRoutes(
           statusCode: 400,
         });
       }
+      if (!validParams(PeriodParamsSchema, request.params, reply)) return reply;
       try {
         const events = await service.listEvents(tenantId, request.params.id);
         return reply.status(200).send({ data: events.map(formatEvent) });
@@ -154,6 +180,7 @@ export async function registerAcademicCalendarRoutes(
           statusCode: 400,
         });
       }
+      if (!validParams(PeriodParamsSchema, request.params, reply)) return reply;
       const body = validate(CreateCalendarEventSchema, request.body);
       if (!body.success) {
         return reply.status(400).send({
@@ -186,6 +213,7 @@ export async function registerAcademicCalendarRoutes(
           statusCode: 400,
         });
       }
+      if (!validParams(EventParamsSchema, request.params, reply)) return reply;
       try {
         await service.removeEvent(tenantId, request.params.id, request.params.eventId);
         return reply.status(204).send();
@@ -218,6 +246,7 @@ export async function registerAcademicCalendarRoutes(
           statusCode: 401,
         });
       }
+      if (!validParams(PeriodParamsSchema, request.params, reply)) return reply;
       const body = validate(RolloverRequestSchema, request.body ?? {});
       if (!body.success) {
         return reply.status(400).send({

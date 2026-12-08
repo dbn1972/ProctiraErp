@@ -9,18 +9,16 @@
  * - 13.6: IF a workflow item remains in a state beyond a configurable duration,
  *         THEN THE Workflow_Engine SHALL escalate to the next level and notify the escalation target
  */
-import { v4 as uuidv4 } from 'uuid';
 import type { TaskMessage } from '@proctira/events';
+import { v4 as uuidv4 } from 'uuid';
 
-import type {
-  WorkflowRepository,
-  WorkflowInstanceEntity,
-  WorkflowDefinitionEntity,
-  TransitionAuditEntity,
-} from './workflow-repository.js';
 import type { EscalationRuleInput } from './schemas.js';
+import type { WorkflowRepository, TransitionAuditEntity } from './workflow-repository.js';
 
 // ─── Escalation Types ────────────────────────────────────────────────────────
+
+/** DR39: a rule that does not set durationMinutes escalates after 48 hours. */
+export const DEFAULT_ESCALATION_MINUTES = 48 * 60;
 
 /**
  * Payload for an escalation delayed message published to RabbitMQ.
@@ -136,7 +134,8 @@ export class EscalationService {
 
     // Schedule a delayed message for each applicable rule
     for (const rule of rules) {
-      const delayMs = rule.durationMinutes * 60 * 1000;
+      const durationMinutes = rule.durationMinutes ?? DEFAULT_ESCALATION_MINUTES;
+      const delayMs = durationMinutes * 60 * 1000;
 
       const task: TaskMessage<EscalationTaskPayload> = {
         id: uuidv4(),
@@ -148,7 +147,7 @@ export class EscalationService {
           stateId: currentStateId,
           escalateToStateId: rule.escalateToStateId,
           notifyRoleId: rule.notifyRoleId,
-          durationMinutes: rule.durationMinutes,
+          durationMinutes,
           stateEnteredAt: new Date().toISOString(),
         },
         options: {
@@ -195,7 +194,45 @@ export class EscalationService {
       return false;
     }
 
-    // Perform the escalation transition
+    // PRC-M638: the escalation must still be a rule of the definition, aimed at a real state.
+    const definition = await this.repository.findDefinitionById(
+      instance.workflowDefinitionId,
+      tenantId,
+    );
+    const rule = definition?.escalationRules?.find(
+      (r) => r.stateId === stateId && r.escalateToStateId === escalateToStateId,
+    );
+    if (!definition || !rule || !definition.states.some((s) => s.id === escalateToStateId)) {
+      return false;
+    }
+
+    // PRC-M638: a timer from an earlier visit to this state is stale. The instance
+    // re-entered the state after this timer was scheduled, so a newer timer owns it.
+    // Only rows that enter the state from another state count: a partial approval or a
+    // self-loop writes a same-state row (from === to) and keeps this timer live.
+    const enteredAt = Date.parse(payload.stateEnteredAt);
+    if (Number.isNaN(enteredAt)) return false;
+    const history = await this.repository.getAuditHistory(instanceId, tenantId);
+    const reentered = history.some(
+      (a) =>
+        a.fromStateId !== stateId && a.toStateId === stateId && a.timestamp.getTime() > enteredAt,
+    );
+    if (reentered) {
+      return false;
+    }
+
+    // PRC-M638: guarded update (same optimistic guard as transition(), PRC-M457). A
+    // concurrent transition wins; the escalation is skipped and writes no audit row.
+    const updated = await this.repository.updateInstance(
+      instanceId,
+      tenantId,
+      { currentStateId: escalateToStateId },
+      { currentStateId: stateId, approvalCount: instance.approvals.length },
+    );
+    if (!updated) {
+      return false;
+    }
+
     const auditRecord: TransitionAuditEntity = {
       id: uuidv4(),
       tenantId,
@@ -209,11 +246,6 @@ export class EscalationService {
     };
 
     await this.repository.createAuditRecord(auditRecord);
-
-    // Update instance to the escalation target state
-    await this.repository.updateInstance(instanceId, tenantId, {
-      currentStateId: escalateToStateId,
-    });
 
     // Publish escalation notification
     const notification: EscalationNotification = {
@@ -229,6 +261,14 @@ export class EscalationService {
     };
 
     await this.publisher.publishEscalationNotification(notification);
+
+    // PRC-M638: chained escalation — the target state's own rules start their timers.
+    await this.scheduleEscalation(
+      tenantId,
+      instanceId,
+      escalateToStateId,
+      instance.workflowDefinitionId,
+    );
 
     return true;
   }

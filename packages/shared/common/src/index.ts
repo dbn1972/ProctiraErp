@@ -53,6 +53,14 @@ export {
 export type { InstitutionScopePrincipal } from './institution-scope.js';
 // G-104 / PRC-M395: canonical platform-admin role ids (gateway + domain packages)
 export { PLATFORM_ADMIN_ROLE_IDS, hasPlatformAdminRole } from './platform-admin-roles.js';
+// D36: reserved platform audit tenant (db/sql/360, 361)
+export {
+  PLATFORM_AUDIT_TENANT_ID,
+  PLATFORM_TENANT_CLAIM,
+  isPlatformAuditTenantId,
+  isPlatformPrincipalTenant,
+  auditTenantIdForClaim,
+} from './platform-audit-tenant.js';
 // Utilities
 export { CircuitBreaker, CircuitState, CircuitBreakerError } from './circuit-breaker.js';
 export type { CircuitBreakerOptions } from './circuit-breaker.js';
@@ -102,5 +110,16 @@ export type {
   ShutdownStep,
 } from './graceful-shutdown.js';
 
+// Topic 12 / PRC-M008: the one attendance-rate formula (day level, LATE attended, EXCUSED out)
+export {
+  attendanceDayCredit,
+  attendanceDayRollupSql,
+  attendanceDayTotals,
+  attendanceMarkCredit,
+  attendanceMarkCreditSql,
+  attendanceRateFromMarks,
+  attendanceRatePercent,
+} from './attendance-rate.js';
+export type { AttendanceDayTotals, AttendanceMark } from './attendance-rate.js';
 // Server-only SSRF-safe fetch lives at `@proctira/common/safe-fetch` (imports node:dns);
 // keep it out of this entry so browser bundles (apps/web) never pull Node builtins.

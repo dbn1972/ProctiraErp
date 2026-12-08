@@ -79,7 +79,19 @@ export interface InstitutionAttendanceConfig {
   tenantId: string;
   recordingMode: RecordingMode;
   leaveTypes: LeaveTypeConfig[];
+  /**
+   * PRC-M169 (topic 12): false when the institution has no stored config and the explicit
+   * defaults below apply. Set by the service on reads; repositories may omit it.
+   */
+  configured?: boolean;
 }
+
+/**
+ * PRC-M169 (topic 12): recording mode of an institution with no stored config. Equal to the
+ * `attendance_institution_config.recording_mode` column default (db/sql/231) and to what the
+ * service applied before the default was made explicit.
+ */
+export const DEFAULT_ATTENDANCE_RECORDING_MODE: RecordingMode = 'class';
 
 /**
  * Leave type configuration for staff attendance.
@@ -157,9 +169,14 @@ export interface AttendancePercentageQuery {
   excludeDates?: string[];
 }
 
-/** One GROUP BY (student, status) bucket (PRC-M174). */
+/**
+ * One GROUP BY (student, date, status) bucket (PRC-M174). PRC-L275: the date lets the service
+ * rate attendance per student-day (topic 12) without loading raw rows.
+ */
 export interface AttendanceStatusCount {
   studentId: string;
+  /** Calendar date `YYYY-MM-DD`. */
+  date: string;
   status: AttendanceStatus;
   count: number;
 }
@@ -234,6 +251,11 @@ export interface ThresholdCheckResult {
   studentId: string;
   /** Institution ID */
   institutionId: string;
+  /**
+   * PRC-M169: false when no absence threshold is configured for the institution. There is no
+   * default threshold, so nothing is evaluated and no alert is sent.
+   */
+  configured: boolean;
 }
 
 /**
@@ -302,8 +324,8 @@ export interface AttendanceRepository {
   ): Promise<StudentAttendanceEntity[]>;
 
   /**
-   * PRC-M174: per-student, per-status counts aggregated in the database
-   * (GROUP BY student_id, status) so percentage reports never load raw rows.
+   * PRC-M174: per-student, per-day, per-status counts aggregated in the database
+   * (GROUP BY student_id, date, status) so percentage reports never load raw rows.
    */
   countStudentAttendanceByStatus(
     tenantId: string,

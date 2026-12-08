@@ -64,12 +64,57 @@ export function resolveRequestedDueAt(raw: string, now: Date = new Date()): Date
   return dueAt;
 }
 
+/** PRC-L129 (DR39): most items one borrower may hold at once. */
+export interface LibraryLoanLimits {
+  /** Loans recorded against a student. */
+  student: number;
+  /** Loans recorded against a patron user only (staff). */
+  staff: number;
+}
+
+/** PRC-L129 (DR39): 3 items for students, 10 for staff unless the tenant sets its own. */
+export const DEFAULT_LOAN_LIMITS: Readonly<LibraryLoanLimits> = { student: 3, staff: 10 };
+
+export interface LibraryServiceOptions {
+  /** PRC-L129: per-tenant loan limits; DEFAULT_LOAN_LIMITS when absent or unset. */
+  loanLimits?: (tenantId: string) => Promise<Partial<LibraryLoanLimits> | null>;
+  /**
+   * PRC-L129: true when `studentId` is a student of `tenantId`. When set, checkout
+   * refuses an unknown student before any copy is claimed.
+   */
+  studentExists?: (tenantId: string, studentId: string) => Promise<boolean>;
+}
+
 export class LibraryService implements LibraryFinesPort {
   constructor(
     private readonly repository: LibraryRepository,
     private readonly feesLedger?: FeesLedgerPort | null,
     private readonly isbnLookup: IsbnLookup = createIsbnLookup(),
+    private readonly options: LibraryServiceOptions = {},
   ) {}
+
+  /** PRC-L129: refuse an unknown student and a borrower already at the loan limit. */
+  private async assertBorrowerMayCheckout(tenantId: string, input: CheckoutInput): Promise<void> {
+    if (input.studentId && this.options.studentExists) {
+      if (!(await this.options.studentExists(tenantId, input.studentId))) {
+        // Same answer for "unknown" and "another tenant's student".
+        throw new NotFoundError(`Student with id '${input.studentId}' not found`);
+      }
+    }
+    const configured = (await this.options.loanLimits?.(tenantId)) ?? {};
+    const borrower = input.studentId
+      ? { studentId: input.studentId }
+      : { patronUserId: input.patronUserId ?? '' };
+    const limit = input.studentId
+      ? (configured.student ?? DEFAULT_LOAN_LIMITS.student)
+      : (configured.staff ?? DEFAULT_LOAN_LIMITS.staff);
+    const open = await this.repository.countOpenLoans(tenantId, borrower);
+    if (open >= limit) {
+      throw new BusinessRuleError(
+        `Loan limit reached: this borrower already has ${open} of ${limit} items on loan`,
+      );
+    }
+  }
 
   async lookupIsbn(isbn: string) {
     const result = await this.isbnLookup.lookup(isbn);
@@ -149,6 +194,7 @@ export class LibraryService implements LibraryFinesPort {
     if (!input.patronUserId && !input.studentId) {
       throw new BusinessRuleError('Either patronUserId or studentId is required');
     }
+    await this.assertBorrowerMayCheckout(tenantId, input);
 
     let copy: LibraryCopyEntity | null = null;
     let item: LibraryItemEntity | null = null;

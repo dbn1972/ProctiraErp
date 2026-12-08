@@ -821,10 +821,11 @@ describe('AttendanceService', () => {
         endDate: '2024-06-30',
       });
 
-      // 1 present, 1 absent, 1 excused = 3 total
-      // Attendance (present + late) = 1/3 * 100 = 33.33%
+      // 1 present, 1 absent, 1 excused = 3 marks
+      // Topic 12 / PRC-L275: EXCUSED leaves the denominator, so 1 attended of 2 counted days
+      // = 50%. The absence percentage stays the share of ABSENT marks (1/3).
       expect(result.totalRecords).toBe(3);
-      expect(result.attendancePercentage).toBe(33.33);
+      expect(result.attendancePercentage).toBe(50);
       expect(result.absencePercentage).toBe(33.33);
       expect(result.excusedCount).toBe(1);
     });

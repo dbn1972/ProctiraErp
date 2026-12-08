@@ -150,6 +150,41 @@ describe('gatewayFetch', () => {
     expect(call[1]).not.toHaveProperty('next');
   });
 
+  it('PRC-L266: an authenticated read with revalidate 30/60 is no-store (no shared Data Cache)', async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const { gatewayFetch } = await import('./gateway');
+    await gatewayFetch('/institutions', { throwOnError: false, next: { revalidate: 30 } });
+    await gatewayFetch('/staff', { throwOnError: false, next: { revalidate: 60 } });
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1]?.cache).toBe('no-store');
+      expect(call[1]).not.toHaveProperty('next');
+    }
+  });
+
+  it('PRC-L266: an anonymous read keeps its revalidate window', async () => {
+    mockGet.mockReturnValue(undefined);
+    mockHeaderGet.mockImplementation((name: string) =>
+      name === 'x-tenant-id' ? mockTenantId : null,
+    );
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const { gatewayFetch } = await import('./gateway');
+    await gatewayFetch('/public/roles', { throwOnError: false, next: { revalidate: 60 } });
+    const call = fetchMock.mock.calls[0]!;
+    expect(call[1]?.cache).toBeUndefined();
+    expect((call[1] as { next?: unknown }).next).toEqual({ revalidate: 60 });
+  });
+
   it('encodes JSON body and content type when given json option', async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ id: 'abc' }), {

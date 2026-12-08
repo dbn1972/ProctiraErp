@@ -198,9 +198,36 @@ export const ClassRosterQuerySchema = Type.Object({
     pattern: DatePattern,
     description: 'Date for roster (YYYY-MM-DD)',
   }),
+  // PRC-L275: subject/period-level rosters merge only that slot's marks.
+  subjectId: Type.Optional(
+    Type.String({ pattern: UuidPattern, description: 'Subject UUID (subject-level roster)' }),
+  ),
+  periodId: Type.Optional(
+    Type.String({ pattern: UuidPattern, description: 'Period UUID (period-level roster)' }),
+  ),
 });
 
 export type ClassRosterQuery = Static<typeof ClassRosterQuerySchema>;
+
+/**
+ * PRC-M496: tenant attendance settings update. `backdatingWindowDays` null clears the window.
+ */
+export const UpdateAttendanceSettingsSchema = Type.Object(
+  {
+    backdatingWindowDays: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0, maximum: 366 }), Type.Null()], {
+        description: 'Days before today that attendance may still be recorded; null = no window',
+      }),
+    ),
+    // PRC-L054: tenant "on track" attendance threshold shown on student profiles.
+    onTrackAttendancePercent: Type.Optional(
+      Type.Number({ minimum: 0, maximum: 100, description: 'On-track attendance % (0-100)' }),
+    ),
+  },
+  { additionalProperties: false, minProperties: 1 },
+);
+
+export type UpdateAttendanceSettingsInput = Static<typeof UpdateAttendanceSettingsSchema>;
 
 /**
  * Schema for attendance ID path parameter.

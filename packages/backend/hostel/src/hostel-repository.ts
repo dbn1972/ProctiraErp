@@ -9,7 +9,8 @@ export type VisitorStatus = 'expected' | 'checked_in' | 'checked_out' | 'denied'
 
 /** Thrown when an active bed claim violates unique-active-bed / student invariants. */
 export class BedAssignmentConflictError extends Error {
-  readonly code: 'BED_UNAVAILABLE' | 'STUDENT_ALREADY_ASSIGNED';
+  /** PRC-M277: ROOM_FULL when the room already holds `capacity` active assignments. */
+  readonly code: 'BED_UNAVAILABLE' | 'STUDENT_ALREADY_ASSIGNED' | 'ROOM_FULL';
 
   constructor(code: BedAssignmentConflictError['code'], message: string) {
     super(message);
@@ -204,6 +205,17 @@ export interface HostelRepository {
   createActiveAssignment(
     data: Omit<HostelAssignmentEntity, 'createdAt' | 'updatedAt'> & { isActive: true },
   ): Promise<HostelAssignmentEntity>;
+  /** PRC-M277: tenant-bound lookup; null for a missing or other-tenant assignment. */
+  findAssignmentById(id: string, tenantId: string): Promise<HostelAssignmentEntity | null>;
+  /**
+   * PRC-M277: end an active assignment (is_active = false, end_date) and free its bed in
+   * one unit. Returns null when the assignment is missing or no longer active.
+   */
+  releaseAssignment(
+    id: string,
+    tenantId: string,
+    endDate: string,
+  ): Promise<HostelAssignmentEntity | null>;
   /** PRC-M278: one bounded page of the tenant's rows plus paging meta. */
   listAssignments(
     tenantId: string,

@@ -84,6 +84,7 @@ vi.mock('@/lib/institutions/api', () => academicsApi);
 
 const gradebookApi = vi.hoisted(() => ({
   listGradeEntries: vi.fn(),
+  listGradingScales: vi.fn(),
   listGpaSnapshots: vi.fn(),
   listReportCardJobs: vi.fn(),
   listTranscripts: vi.fn(),
@@ -92,6 +93,9 @@ const gradebookApi = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api/gradebook', () => gradebookApi);
+// PRC-L054: the profile reads the tenant on-track threshold.
+const attendanceApi = vi.hoisted(() => ({ getAttendanceSettings: vi.fn() }));
+vi.mock('@/lib/api/attendance', () => attendanceApi);
 
 const feesApi = vi.hoisted(() => ({ listInvoicesResult: vi.fn(), listInvoices: vi.fn() }));
 
@@ -193,6 +197,8 @@ function resetFetches() {
   institutionsApi.listInstitutionGrades.mockResolvedValue([]);
   academicsApi.listGrades.mockResolvedValue([]);
   gradebookApi.listGradeEntries.mockResolvedValue({ ok: true, data: [] });
+  gradebookApi.listGradingScales.mockResolvedValue({ ok: true, data: [] });
+  attendanceApi.getAttendanceSettings.mockResolvedValue(null);
   gradebookApi.listGpaSnapshots.mockResolvedValue({ ok: true, data: [] });
   gradebookApi.listReportCardJobs.mockResolvedValue({ ok: true, data: [] });
   gradebookApi.listTranscripts.mockResolvedValue({ ok: true, data: [] });

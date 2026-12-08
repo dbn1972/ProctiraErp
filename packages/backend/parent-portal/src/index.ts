@@ -37,7 +37,6 @@ export {
 } from './pg-parent-portal-repository.js';
 
 export {
-  attendancePercentageFromCounts,
   EmptyAcademicVisibilityStore,
   InMemoryAcademicVisibilityStore,
   STUDENT_SELF_BINDING_ASSUMPTION,

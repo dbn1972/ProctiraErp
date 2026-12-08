@@ -135,7 +135,11 @@ import {
   shouldAuditMutation,
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
+import { MutationEventBus, registerMutationEventHook } from './mutation-events.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
+import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
+import { registerPlatformConsoleAudit } from './platform-console-audit.js';
+import { registerPlatformPrivacyDeny } from './platform-privacy-deny.js';
 import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
@@ -156,6 +160,7 @@ import {
   AUDIT_READ_RESOURCE,
   isAuditLogsReadPath,
   SELF_SERVICE_READ_RESOURCES,
+  SELF_SERVICE_WRITE_RESOURCES,
   UNMAPPED_API_RESOURCE,
 } from './rbac-registry.js';
 import {
@@ -884,6 +889,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  // AIT-T01-001 Deny (owner 2026-11-30): platform principals get an explicit 403
+  // on /api/v1/privacy before tenant resolution; no personal-data/DSAR content.
+  registerPlatformPrivacyDeny(app);
+
   // 8. Register tenant resolution (after auth, so JWT claims are available).
   // W1-SEC-01 COMPLETE: resolveSlugToId stays false here (no Prisma tenant
   // finder on the gateway), so authenticated requests cannot fall through to
@@ -899,6 +908,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     resolveSlugToId: false,
     requireJwtTenantWhenAuthenticated: true,
   });
+  // D36: the reserved platform audit tenant is never a request tenant.
+  registerReservedPlatformTenantGuard(app);
 
   // 8-pre. PRC-H008 / PRC-H098 — with TENANT_SUSPEND_BLOCK_AUTH (default) a suspended tenant's
   // sessions are revoked: every authenticated /api/v1 request is refused while suspended, and a
@@ -1322,6 +1333,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M501: auth-domain audit (login/logout/refresh/ticket/MFA), which the
   // generic mutation audit below intentionally skips.
   registerAuthAudit(app);
+  // D36: platform-operator console reads and write attempts, under the reserved
+  // platform audit tenant. Never touches the mutation audit gate below.
+  registerPlatformConsoleAudit(app);
 
   // W1-SEC-10 COMPLETE: prefer same-txn regulated audit (handler marks request).
   // Post-hoc onSend remains for unwired paths; production never degrades.
@@ -1563,6 +1577,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     // Self-service resources every authenticated principal may read (own scope
     // is enforced inside the domain plugin).
     if (action === 'read' && SELF_SERVICE_READ_RESOURCES.has(resource)) return;
+    // AIT-T01-010: self-service writes (own notification preferences, devices,
+    // read marks); the package binds each write to the JWT subject.
+    if (SELF_SERVICE_WRITE_RESOURCES.has(resource)) return;
     const authUser = {
       userId: user.sub,
       tenantId: user.tenantId,
@@ -1606,8 +1623,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // 9. Register in-process domain plugins (monolith mode). These serve their
   // routes directly (Prisma-backed, RLS-safe) rather than being proxied.
+  // PRC-M600: committed-mutation events for in-process subscribers (notification rules).
+  const mutationEvents = new MutationEventBus();
+  registerMutationEventHook(app, mutationEvents);
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
+    mutationEvents,
   });
 
   // 10. Register service router for the remaining domains (proxies to

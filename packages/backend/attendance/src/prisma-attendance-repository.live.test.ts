@@ -181,6 +181,51 @@ describe('PrismaAttendanceRepository.getClassRoster (live) — PRC-L275', () => 
   );
 });
 
+describe('PrismaAttendanceRepository.countStudentAttendanceByStatus (live) — PRC-L275', () => {
+  it.skipIf(!live)('groups marks per student-day so the service can rate days', async () => {
+    const fx = await seedRosterFixture();
+    const studentId = randomUUID();
+    await seedEnrollment(fx, studentId, '2026-04-01', null);
+    const periods = [randomUUID(), randomUUID()];
+    const insert = (date: string, status: string, periodId: string | null) =>
+      withPgTenant(pool!, fx.tenantId, (client) =>
+        client.query(
+          `INSERT INTO student_attendance
+             (id, tenant_id, student_id, institution_id, class_id, academic_period_id,
+              date, period_id, status, recorded_by, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9, $10, now(), now())`,
+          [
+            randomUUID(),
+            fx.tenantId,
+            studentId,
+            fx.institutionId,
+            fx.classId,
+            fx.academicPeriodId,
+            date,
+            periodId,
+            status,
+            randomUUID(),
+          ],
+        ),
+      );
+    await insert('2026-06-15', 'PRESENT', periods[0]!);
+    await insert('2026-06-15', 'ABSENT', periods[1]!);
+    await insert('2026-06-16', 'PRESENT', periods[0]!);
+
+    const repo = new PrismaAttendanceRepository(sharedPrisma());
+    const buckets = await repo.countStudentAttendanceByStatus(fx.tenantId, {
+      scope: 'class',
+      classId: fx.classId,
+      startDate: '2026-06-01',
+      endDate: '2026-06-30',
+    });
+    const sorted = buckets
+      .map((b) => `${b.date}:${b.status}:${b.count}`)
+      .sort((a, b) => a.localeCompare(b));
+    expect(sorted).toEqual(['2026-06-15:ABSENT:1', '2026-06-15:PRESENT:1', '2026-06-16:PRESENT:1']);
+  });
+});
+
 describe('PrismaAttendanceRepository config (live) — PRC-M169', () => {
   it.skipIf(!live)(
     'getInstitutionAttendanceConfig returns a configured recording_mode instead of null',
