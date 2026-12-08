@@ -1661,7 +1661,11 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     register: async (scope) => {
       // UAT-SEC-001 / PRC-L340: generate, download, download-denied and schedule events go
       // to the keyed audit_log_entries chain (no-op only without a shared pool).
-      await scope.register(reportCataloguePlugin, { audit: reportCatalogueAuditPort() });
+      await scope.register(reportCataloguePlugin, {
+        audit: reportCatalogueAuditPort(),
+        // PRC-L145: schedule hours and monthly days are the school's (tenant) local ones.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
+      });
     },
   },
   {
