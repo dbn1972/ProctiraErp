@@ -356,7 +356,9 @@ export class InMemoryAttendanceRepository implements AttendanceRepository {
     query: AttendancePercentageQuery,
   ): Promise<AttendanceStatusCount[]> {
     const buckets = new Map<string, AttendanceStatusCount>();
+    const excluded = new Set(query.excludeDates ?? []);
     for (const r of await this.listStudentAttendanceByDateRange(tenantId, query)) {
+      if (excluded.has(r.date)) continue;
       const key = `${r.studentId}\u0000${r.status}`;
       const b = buckets.get(key) ?? { studentId: r.studentId, status: r.status, count: 0 };
       b.count += 1;
@@ -365,6 +367,12 @@ export class InMemoryAttendanceRepository implements AttendanceRepository {
     return [...buckets.values()];
   }
 
+  async findClassInstitutionId(tenantId: string, classId: string): Promise<string | null> {
+    return (
+      this.studentAttendance.find((r) => r.tenantId === tenantId && r.classId === classId)
+        ?.institutionId ?? null
+    );
+  }
   async listStudentAttendanceByStudentDateRange(
     tenantId: string,
     studentId: string,

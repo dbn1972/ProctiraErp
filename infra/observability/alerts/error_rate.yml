@@ -51,7 +51,7 @@ groups:
           description: |
             Service {{ $labels.service }} is consuming the 30-day availability error
             budget at 14.4x. At this rate the budget is exhausted in ~2 days.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#error-budget-burn'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ErrorBudgetBurnFast.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'
 
       - alert: ErrorBudgetBurnSlow
@@ -71,5 +71,5 @@ groups:
           description: |
             Service {{ $labels.service }} is consuming error budget at 6x for the
             last 6 hours. At this rate budget is exhausted in ~5 days.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#error-budget-burn'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ErrorBudgetBurnSlow.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-slo-tracking'

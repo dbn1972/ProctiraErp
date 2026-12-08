@@ -28,13 +28,13 @@
  *     announcement.
  */
 
+import { Card, CardContent, CardHeader, CardTitle, Skeleton } from '@proctira/ui-components';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { Card, CardContent, CardHeader, CardTitle, Skeleton } from '@proctira/ui-components';
-
-import { cn } from './lib/utils';
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
+import { cn } from './lib/utils';
 
 /** Direction of the optional trend indicator. */
 export type KpiTrendDirection = 'up' | 'down' | 'flat';
@@ -131,9 +131,10 @@ export function KpiCard({
   className,
   'data-testid': dataTestId,
 }: KpiCardProps) {
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? `${label} loaded`,
+    loadedMessage: loadedMessage ?? t.loaded(label),
     error,
   });
 
@@ -172,7 +173,7 @@ export function KpiCard({
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          <p className="text-sm text-[hsl(var(--destructive))]">Unable to load this metric.</p>
+          <p className="text-sm text-[hsl(var(--destructive))]">{t.metricError}</p>
         </CardContent>
       </Card>
     );

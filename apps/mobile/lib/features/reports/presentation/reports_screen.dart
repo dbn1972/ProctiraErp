@@ -4,6 +4,7 @@ import 'package:proctira_api_client/proctira_api_client.dart';
 
 import '../../../core/di/injector.dart';
 import '../../../core/sync/connectivity_monitor.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Definition of a pre-configured report shown on `/reports`.
 class ReportDefinition {
@@ -79,7 +80,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports')),
+      appBar: AppBar(title: Text(context.l10n.reports)),
       body: RefreshIndicator(
         onRefresh: () async => _loadServerReports(),
         child: ListView(

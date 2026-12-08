@@ -325,4 +325,87 @@ describe('G-908 examination ops routes', () => {
       expect(res.statusCode, `${learnerRole.roleName} GET invigilators`).toBe(403);
     }
   });
+
+  it('PRC-L236: GET /examinations/:id/invigilators returns every session allocation in one read', async () => {
+    const fx = await seedExam();
+    const sessionIds: string[] = [];
+    for (const [roomId, startTime, endTime] of [
+      ['HALL-D', '09:00', '10:00'],
+      ['HALL-E', '11:00', '12:00'],
+    ] as const) {
+      const session = await app.inject({
+        method: 'POST',
+        url: `/examinations/${fx.examId}/sessions`,
+        payload: {
+          subjectId: fx.subjectId,
+          date: futureDate(8),
+          startTime,
+          endTime,
+          roomId,
+          centerId: fx.centerId,
+        },
+      });
+      expect(session.statusCode).toBe(201);
+      sessionIds.push(session.json().id as string);
+    }
+    const staffIds = [randomUUID(), randomUUID()];
+    for (const [index, sessionId] of sessionIds.entries()) {
+      const allocated = await app.inject({
+        method: 'POST',
+        url: `/examinations/${fx.examId}/sessions/${sessionId}/invigilators`,
+        payload: { staffId: staffIds[index] },
+      });
+      expect(allocated.statusCode).toBe(201);
+    }
+    // An allocation on another examination must not leak into this list.
+    const other = await seedExam();
+    const otherSession = await app.inject({
+      method: 'POST',
+      url: `/examinations/${other.examId}/sessions`,
+      payload: {
+        subjectId: other.subjectId,
+        date: futureDate(8),
+        startTime: '13:00',
+        endTime: '14:00',
+        roomId: 'HALL-F',
+        centerId: other.centerId,
+      },
+    });
+    expect(otherSession.statusCode).toBe(201);
+    const otherStaff = randomUUID();
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/examinations/${other.examId}/sessions/${otherSession.json().id}/invigilators`,
+          payload: { staffId: otherStaff },
+        })
+      ).statusCode,
+    ).toBe(201);
+
+    const res = await app.inject({ method: 'GET', url: `/examinations/${fx.examId}/invigilators` });
+    expect(res.statusCode).toBe(200);
+    const rows = res.json().data as Array<{
+      sessionId: string;
+      staffId: string;
+      allocatedAt: string;
+    }>;
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.sessionId))).toEqual(new Set(sessionIds));
+    expect(new Set(rows.map((row) => row.staffId))).toEqual(new Set(staffIds));
+    expect(rows.every((row) => !Number.isNaN(Date.parse(row.allocatedAt)))).toBe(true);
+
+    const missing = await app.inject({
+      method: 'GET',
+      url: `/examinations/${randomUUID()}/invigilators`,
+    });
+    expect(missing.statusCode).toBe(404);
+
+    actorRoles = [{ roleId: 'student', roleName: 'STUDENT', areaId: null }];
+    const denied = await app.inject({
+      method: 'GET',
+      url: `/examinations/${fx.examId}/invigilators`,
+    });
+    expect(denied.statusCode).toBe(403);
+  });
 });

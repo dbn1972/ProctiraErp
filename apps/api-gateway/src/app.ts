@@ -112,7 +112,7 @@ import {
 } from './institution-scope.js';
 import { verifySecretCandidates } from './jwt-secrets.js';
 import { loadGatewayKeycloakConfig } from './keycloak-config.js';
-import { redactedRequestSerializer } from './log-redaction.js';
+import { gatewayLoggerOptions } from './log-redaction.js';
 import { PARKED_GATEWAY_PREFIXES } from './mount-matrix.js';
 import {
   attachMutatingRouteAuthzTracker,
@@ -121,6 +121,7 @@ import {
 } from './mutating-route-authz.js';
 import {
   AuditAvailabilityGate,
+  AuditRejectionBreaker,
   buildAuditValues,
   isAtomicMutationAuditPath,
   isAuditableMutationOutcome,
@@ -135,6 +136,10 @@ import {
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
+import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
+import { registerPlatformConsoleAudit } from './platform-console-audit.js';
+import { registerPlatformPrivacyDeny } from './platform-privacy-deny.js';
+import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
 import healthPlugin from './plugins/health.js';
@@ -256,18 +261,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // construction prematurely. It is used later by registerDomainPlugins.
 
   const app = Fastify({
-    logger:
-      config.env !== 'test'
-        ? {
-            level: process.env['LOG_LEVEL'] || 'info',
-            // PRC-L344: never log capability tokens carried in query strings.
-            serializers: { req: redactedRequestSerializer },
-            transport:
-              config.env === 'development'
-                ? { target: 'pino-pretty', options: { colorize: true } }
-                : undefined,
-          }
-        : false,
+    // PRC-L344 query-token serializer + credential/PII redaction (log-redaction.ts).
+    logger: gatewayLoggerOptions(config.env),
     // W1-SEC-07: forwarding headers are ignored unless the socket peer matches
     // an explicit TRUSTED_PROXY_CIDRS entry. Never use blanket trustProxy=true.
     trustProxy:
@@ -892,6 +887,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  // AIT-T01-001 Deny (owner 2026-11-30): platform principals get an explicit 403
+  // on /api/v1/privacy before tenant resolution; no personal-data/DSAR content.
+  registerPlatformPrivacyDeny(app);
+
   // 8. Register tenant resolution (after auth, so JWT claims are available).
   // W1-SEC-01 COMPLETE: resolveSlugToId stays false here (no Prisma tenant
   // finder on the gateway), so authenticated requests cannot fall through to
@@ -900,10 +899,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     baseDomain: config.tenant.baseDomain,
     headerName: config.tenant.headerName,
     excludePaths: [...authExcludePaths, '/api/v1/services'],
-    excludeRequest: (request) => isPublicRegistrationPath(request.url),
+    // AIT-T01-001: a platform-tenant operator (tenant claim `platform`) on a platform
+    // control-plane route has no tenant to resolve; the RBAC hook still decides it.
+    excludeRequest: (request) =>
+      isPublicRegistrationPath(request.url) || isPlatformOperatorControlPlaneRequest(request),
     resolveSlugToId: false,
     requireJwtTenantWhenAuthenticated: true,
   });
+  // D36: the reserved platform audit tenant is never a request tenant.
+  registerReservedPlatformTenantGuard(app);
 
   // 8-pre. PRC-H008 / PRC-H098 — with TENANT_SUSPEND_BLOCK_AUTH (default) a suspended tenant's
   // sessions are revoked: every authenticated /api/v1 request is refused while suspended, and a
@@ -918,6 +922,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         { tenantId?: string; iat?: number; tenantStatus?: string } | null | undefined;
       const tenantId = user?.tenantId;
       if (!tenantId) return;
+      // AIT-T01-001: the platform tenant is not a tenant that can be suspended.
+      if (isPlatformOperatorControlPlaneRequest(request)) return;
       let blocked: boolean;
       let revokedAt: number | null;
       try {
@@ -1325,6 +1331,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M501: auth-domain audit (login/logout/refresh/ticket/MFA), which the
   // generic mutation audit below intentionally skips.
   registerAuthAudit(app);
+  // D36: platform-operator console reads and write attempts, under the reserved
+  // platform audit tenant. Never touches the mutation audit gate below.
+  registerPlatformConsoleAudit(app);
 
   // W1-SEC-10 COMPLETE: prefer same-txn regulated audit (handler marks request).
   // Post-hoc onSend remains for unwired paths; production never degrades.
@@ -1347,14 +1356,25 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         'mutation audit retry exhausted (PRC-M014) — manual reconciliation required',
       ),
   );
+  // SEM-2: refused rows are counted on /metrics, and a burst of them re-closes
+  // the gate so a systematic row-shape regression fails closed.
+  const auditRejectionBreaker = new AuditRejectionBreaker();
+  const auditRejectedRows = app.hasDecorator('metrics')
+    ? app.metrics.counter({
+        name: 'mutation_audit_rejected_rows_total',
+        help: 'Post-hoc mutation audit rows refused by the audit store as invalid (not retried)',
+        labelNames: ['operation'] as const,
+      })
+    : undefined;
   app.addHook('preHandler', async (request, reply) => {
     if (!shouldAuditMutation(request.method, request.url)) return;
     const path = request.url.split('?')[0]!;
     if (isAtomicMutationAuditPath(path)) return;
     if (!shouldFailClosedOnMutationAuditFailure({ path })) return;
-    if (await auditGate.isAvailable()) return;
+    const rejecting = auditRejectionBreaker.tripped();
+    if (!rejecting && (await auditGate.isAvailable())) return;
     request.log.error(
-      { path, method: request.method },
+      { path, method: request.method, reason: rejecting ? 'audit-rows-rejected' : 'audit-down' },
       'audit unavailable; mutation refused before handler',
     );
     reply.header('retry-after', '5');
@@ -1408,6 +1428,26 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     );
 
     if (!outcome.failClosed) return payload;
+
+    if (!outcome.retryable) {
+      // UATENV-D40: the store refused this row as invalid; it is not down.
+      // Retrying cannot succeed and tripping the gate would refuse unrelated
+      // writes, so record the loss for reconciliation and keep the gate open.
+      request.log.error(
+        { err: outcome.error, path, method: request.method, requestId: request.id },
+        'mutation audit row rejected (UATENV-D40) — not retried, manual reconciliation required',
+      );
+      auditRejectedRows?.inc({ operation });
+      if (auditRejectionBreaker.record()) {
+        request.log.error(
+          { path, method: request.method },
+          'mutation audit rejections over threshold (SEM-2) — refusing security-sensitive mutations',
+        );
+      }
+      reply.header('x-audit-status', 'rejected');
+      reply.header('x-audit-request-id', request.id);
+      return payload;
+    }
 
     // PRC-M014: the mutation already committed. Rewriting to 503 would make a
     // client retry and duplicate it, so keep the true status, flag the audit as

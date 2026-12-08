@@ -44,8 +44,12 @@ const SRC = join(__dirname, '../..');
  * `gatewayFetchAllPagesWithTotal`. They were not converted to `fetchList`: a first-page
  * failure still reads as an empty list inside that helper (documented there), which this
  * counter cannot see.
+ *
+ * PRC-M146: 83 → 76 when the student 360 health tab (allergies, vaccinations) and the
+ * fees reconciliation and dunning screens (batches, rows, overdue feed, suppressions,
+ * send audit) moved onto result types that keep the failure.
  */
-const BASELINE = 83;
+const BASELINE = 76;
 
 /** How many lines after `throwOnError: false` a collapse still counts as the same read. */
 const WINDOW = 8;

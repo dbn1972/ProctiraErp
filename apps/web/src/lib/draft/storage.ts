@@ -22,6 +22,7 @@
  * drafts have no owner segment, so the route (always `/…` or `_`) follows
  * the `-draft:` marker directly.
  */
+import { DEFAULT_BRAND_STORAGE_PREFIX } from '@/lib/branding/default-brand';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export function getBrand(): string {
     const brand = process.env['NEXT_PUBLIC_BRAND'] ?? process.env['OPENEMIS_BRAND'];
     if (brand && brand.length > 0) return brand;
   }
-  return 'proctira';
+  return DEFAULT_BRAND_STORAGE_PREFIX;
 }
 
 /**

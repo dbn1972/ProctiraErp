@@ -54,15 +54,18 @@ export function HealthSchoolSelect({
   id = 'institutionId',
   name = 'institutionId',
   label = 'School',
+  error,
 }: {
   options: EntityLabelOption[];
   id?: string;
   name?: string;
   label?: string;
+  /** PRC-L240: field-level error, announced via aria-invalid/aria-describedby. */
+  error?: string;
 }) {
   if (options.length === 0) {
     return (
-      <FormField label={label} htmlFor={id}>
+      <FormField label={label} htmlFor={id} error={error}>
         <p
           id={id}
           data-testid={`${id}-empty`}
@@ -76,7 +79,7 @@ export function HealthSchoolSelect({
   }
 
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={label} htmlFor={id} error={error}>
       <select id={id} name={name} required className={SELECT_CLASS}>
         <option value="">Select a school…</option>
         {options.map((option) => (
@@ -94,15 +97,18 @@ export function HealthStaffSelect({
   id = 'counsellorId',
   name = 'counsellorId',
   label = 'Counsellor',
+  error,
 }: {
   options: EntityLabelOption[];
   id?: string;
   name?: string;
   label?: string;
+  /** PRC-L240: field-level error, announced via aria-invalid/aria-describedby. */
+  error?: string;
 }) {
   if (options.length === 0) {
     return (
-      <FormField label={label} htmlFor={id}>
+      <FormField label={label} htmlFor={id} error={error}>
         <p
           id={id}
           data-testid={`${id}-empty`}
@@ -116,7 +122,7 @@ export function HealthStaffSelect({
   }
 
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={label} htmlFor={id} error={error}>
       <select id={id} name={name} required className={SELECT_CLASS}>
         <option value="">Select a counsellor…</option>
         {options.map((option) => (

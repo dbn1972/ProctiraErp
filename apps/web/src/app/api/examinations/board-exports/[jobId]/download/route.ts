@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { GATEWAY_API_PREFIX, GATEWAY_BASE_URL, getSessionContext } from '@/lib/api/gateway';
+import { readTextCapped, upstreamFailureResponse, upstreamSignal } from '@/lib/api/upstream';
 import { canAccessExaminationRoutes } from '@/lib/auth/examination-route-guards';
 import { getSession } from '@/lib/auth/server';
 
@@ -53,12 +54,18 @@ export async function GET(
   const headers = { Authorization: `Bearer ${accessToken}`, 'X-Tenant-ID': tenantId };
   const base = `${GATEWAY_BASE_URL}${GATEWAY_API_PREFIX}/gradebook/board-exports/${encodeURIComponent(jobId)}`;
 
-  const signed = await fetch(`${base}/signed-download`, {
-    method: 'POST',
-    headers,
-    cache: 'no-store',
-  });
-  if (!signed.ok) return passThrough(signed, await signed.text());
+  let signed: Response;
+  try {
+    signed = await fetch(`${base}/signed-download`, {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+      signal: upstreamSignal(),
+    });
+  } catch (error) {
+    return upstreamFailureResponse(error);
+  }
+  if (!signed.ok) return passThrough(signed, await readTextCapped(signed));
   const { token } = (await signed.json()) as { token?: unknown };
   if (typeof token !== 'string' || token.length === 0) {
     return NextResponse.json(
@@ -67,11 +74,16 @@ export async function GET(
     );
   }
 
-  const upstream = await fetch(
-    `${base}/download?format=${encodeURIComponent(format)}&token=${encodeURIComponent(token)}`,
-    { headers, cache: 'no-store' },
-  );
-  if (!upstream.ok) return passThrough(upstream, await upstream.text());
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `${base}/download?format=${encodeURIComponent(format)}&token=${encodeURIComponent(token)}`,
+      { headers, cache: 'no-store', signal: upstreamSignal() },
+    );
+  } catch (error) {
+    return upstreamFailureResponse(error);
+  }
+  if (!upstream.ok) return passThrough(upstream, await readTextCapped(upstream));
   return new NextResponse(upstream.body, {
     status: 200,
     headers: {

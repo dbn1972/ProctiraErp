@@ -78,6 +78,7 @@ function formatLeave(
     status: string;
     decidedBy: string | null;
     decidedAt: Date | null;
+    decisionReason?: string | null;
     createdAt: Date;
     updatedAt: Date;
   },
@@ -95,6 +96,10 @@ function formatLeave(
     status: entity.status,
     decidedBy: entity.decidedBy,
     decidedAt: entity.decidedAt?.toISOString() ?? null,
+    // PRC-L056: the decision reason gets the same HR-decider gate as `reason`.
+    decisionReason: canViewStaffLeaveReason(staffRequestRoles(request))
+      ? (entity.decisionReason ?? null)
+      : null,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };

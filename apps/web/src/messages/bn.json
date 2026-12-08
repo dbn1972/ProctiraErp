@@ -17,7 +17,9 @@
     "next": "পরবর্তী",
     "previous": "পূর্ববর্তী",
     "language": "ভাষা",
-    "selectLanguage": "ভাষা নির্বাচন করুন"
+    "selectLanguage": "ভাষা নির্বাচন করুন",
+    "languageChanged": "ভাষা {language}-এ পরিবর্তন করা হয়েছে",
+    "languageLoadFailed": "{language} লোড করা যায়নি। ভাষা পরিবর্তন করা হয়নি।"
   },
   "nav": {
     "dashboard": "ড্যাশবোর্ড",

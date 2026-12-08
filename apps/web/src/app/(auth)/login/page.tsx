@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import { Suspense } from 'react';
 import { LoginForm } from './login-form';
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { BrandWordmark } from '@/components/brand/BrandWordmark';
 
 /**
  * Login page (Server Component). Renders the split-screen layout described
@@ -23,8 +24,7 @@ export default function LoginPage() {
             P
           </div>
           <span className="text-xl font-semibold tracking-tight">
-            Proctira
-            <span className="text-[var(--color-primary-400)]">ERP</span>
+            <BrandWordmark accentClassName="text-[var(--color-primary-400)]" />
           </span>
         </div>
 
@@ -56,8 +56,7 @@ export default function LoginPage() {
             P
           </div>
           <span className="text-xl font-semibold tracking-tight">
-            Proctira
-            <span className="text-[var(--color-primary-400)]">ERP</span>
+            <BrandWordmark accentClassName="text-[var(--color-primary-400)]" />
           </span>
           <p className="mt-1 text-sm text-white/70">Education Management</p>
         </div>

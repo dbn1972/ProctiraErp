@@ -16,12 +16,30 @@
  * UATENV-D36: a row is written only for a tenant UUID from a verified source
  * (the verified request JWT, or the user / access token the gateway itself
  * returns). `audit_log_entries.tenant_id` is a uuid with a foreign key to
- * tenants (db/sql/100), so platform-operator (`platform`) and anonymous events
- * are written to the gateway log as one structured line instead. Successful
- * refreshes are written at most once per user per hour per gateway replica.
+ * tenants (db/sql/100). D36 (owner decision 2026-11-30): a verified `platform`
+ * tenant claim maps to the reserved platform audit tenant (db/sql/360), so
+ * platform-operator sign-in, refresh and logout rows are stored. Events with
+ * no verified tenant (failed sign-in, bad refresh, SSO callback) are
+ * `anonymous` and are written to the gateway log as one structured line
+ * instead: a `platform` claim from the request body or headers is
+ * attacker-controlled and must not reach the platform chain. Successful
+ * refreshes are written at most once per user per hour across all gateway
+ * replicas when REDIS_URL is set (auth-audit-throttle.ts; per replica without
+ * Redis).
+ *
+ * #805 M6: the tenant never comes from the request's resolved tenant
+ * (`request.tenantId`), which is header-derived for unauthenticated requests.
+ *
+ * #805 S-N2: `auth_audit_events_total{outcome}` counts each audited event as
+ * `stored`, `log_only` (no tenant audit chain) or `failed` (sink missing or the
+ * write threw), so alerting does not depend on log wording.
  */
 import type { AuditOperation } from '@proctira/backend-audit';
+import { auditTenantIdForClaim } from '@proctira/common';
+import type { MetricsRegistry } from '@proctira/observability';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+
+import { createRefreshAuditThrottle, type RefreshAuditThrottle } from './auth-audit-throttle.js';
 
 export type AuthAuditAction =
   | 'auth.login.password'
@@ -186,12 +204,16 @@ export function buildAuthAuditRecord(
     str(issued?.['sub']) ??
     str(responseUser?.['userId']) ??
     'anonymous';
-  const tenantId =
+  // #805 M6: verified sources only. `request.tenantId` is not used: for an
+  // unauthenticated request it comes from the X-Tenant-ID header or the host.
+  // D36: a verified `platform` claim maps to the reserved platform audit tenant;
+  // no verified tenant at all is `anonymous` (log-only).
+  const tenantId = auditTenantIdForClaim(
     str(reqUser?.['tenantId']) ??
-    str(responseUser?.['tenantId']) ??
-    claimTenant(issued) ??
-    str((request as FastifyRequest & { tenantId?: string }).tenantId) ??
-    'platform';
+      str(responseUser?.['tenantId']) ??
+      claimTenant(issued) ??
+      'anonymous',
+  );
   const errorCode = body && statusCode >= 400 ? str(body['code'], 64) : undefined;
   const outcome = authAuditOutcome(statusCode, errorCode);
 
@@ -221,8 +243,15 @@ type AuditSink = { recordAudit: (input: AuthAuditRecord) => Promise<unknown> };
 
 /** UATENV-D36: at most one successful-refresh row per user in this window. */
 export const REFRESH_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
-/** Bound on the per-replica refresh throttle state. */
-const REFRESH_AUDIT_MAX_TRACKED = 10_000;
+
+/** Prometheus counter of audited auth events by storage outcome (#805 S-N2). */
+export const AUTH_AUDIT_EVENTS_METRIC = 'auth_audit_events_total';
+export type AuthAuditStorageOutcome = 'stored' | 'log_only' | 'failed';
+
+export interface RegisterAuthAuditOptions {
+  /** Refresh-row throttle; defaults to Redis when REDIS_URL is set, else in-memory. */
+  throttle?: RefreshAuditThrottle;
+}
 
 /**
  * Register the auth audit onSend hook. Audit-write failures are logged and do
@@ -233,26 +262,36 @@ export function registerAuthAudit(
   app: FastifyInstance,
   resolveSink: () => AuditSink | undefined = () =>
     (app as unknown as { auditService?: AuditSink }).auditService,
+  options: RegisterAuthAuditOptions = {},
 ): void {
-  const lastRefreshRow = new Map<string, number>();
-  /** Claims the refresh slot for `key`; false while a row is inside the window. */
-  const refreshRowDue = (key: string, now: number): boolean => {
-    const last = lastRefreshRow.get(key);
-    if (last !== undefined && now - last < REFRESH_AUDIT_INTERVAL_MS) return false;
-    lastRefreshRow.delete(key);
-    if (lastRefreshRow.size >= REFRESH_AUDIT_MAX_TRACKED) {
-      for (const [k, at] of lastRefreshRow) {
-        if (now - at >= REFRESH_AUDIT_INTERVAL_MS) lastRefreshRow.delete(k);
-      }
-      // Still full: drop the oldest entry (Map keeps insertion order).
-      const oldest = lastRefreshRow.keys().next();
-      if (lastRefreshRow.size >= REFRESH_AUDIT_MAX_TRACKED && !oldest.done) {
-        lastRefreshRow.delete(oldest.value);
-      }
-    }
-    lastRefreshRow.set(key, now);
-    return true;
-  };
+  const throttle =
+    options.throttle ??
+    createRefreshAuditThrottle(
+      { REDIS_URL: process.env['REDIS_URL'] },
+      {
+        onError: (err) =>
+          app.log.warn(
+            { err },
+            'auth audit refresh throttle: Redis unavailable, using the in-memory window',
+          ),
+      },
+    );
+  if (!options.throttle) {
+    // Only close what this function created; an injected throttle belongs to the caller.
+    app.addHook('onClose', async () => {
+      await throttle.close();
+    });
+  }
+
+  const metrics = app.hasDecorator('metrics')
+    ? (app as unknown as { metrics: MetricsRegistry }).metrics
+    : undefined;
+  const events = metrics?.counter({
+    name: AUTH_AUDIT_EVENTS_METRIC,
+    help: 'Audited auth events by storage outcome (stored | log_only | failed)',
+    labelNames: ['outcome'] as const,
+  });
+  const count = (outcome: AuthAuditStorageOutcome) => events?.inc({ outcome });
 
   app.addHook('onSend', async (request, reply, payload) => {
     const action = classifyAuthAuditAction(request.method, request.routeOptions?.url);
@@ -260,7 +299,7 @@ export function registerAuthAudit(
     const record = buildAuthAuditRecord(request, action, reply.statusCode, payload);
     const outcome = record.metadata['outcome'];
     if (!isAuditTenantId(record.tenantId)) {
-      // UATENV-D36: no tenant audit chain for platform-operator or anonymous
+      // UATENV-D36 / D36: no tenant audit chain for anonymous (or non-uuid)
       // events; one structured line, no identifiers beyond user id and tenant.
       request.log.info(
         {
@@ -275,23 +314,29 @@ export function registerAuthAudit(
         },
         'auth event without a tenant audit chain (UATENV-D36)',
       );
+      count('log_only');
       return payload;
     }
     const refreshKey =
       action === 'auth.refresh' && outcome === 'success'
         ? `${record.tenantId}:${record.userId}`
         : null;
-    if (refreshKey && !refreshRowDue(refreshKey, Date.now())) return payload;
+    if (refreshKey && !(await throttle.claimRefreshSlot(refreshKey, REFRESH_AUDIT_INTERVAL_MS))) {
+      return payload;
+    }
     const sink = resolveSink();
     if (!sink) {
       request.log.error({ action }, 'auth audit sink missing (PRC-M501)');
+      count('failed');
       return payload;
     }
     try {
       await sink.recordAudit(record);
+      count('stored');
     } catch (err) {
-      if (refreshKey) lastRefreshRow.delete(refreshKey);
+      if (refreshKey) await throttle.releaseRefreshSlot(refreshKey);
       request.log.error({ err, action }, 'auth audit write failed (PRC-M501)');
+      count('failed');
     }
     return payload;
   });

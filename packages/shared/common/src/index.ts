@@ -53,6 +53,14 @@ export {
 export type { InstitutionScopePrincipal } from './institution-scope.js';
 // G-104 / PRC-M395: canonical platform-admin role ids (gateway + domain packages)
 export { PLATFORM_ADMIN_ROLE_IDS, hasPlatformAdminRole } from './platform-admin-roles.js';
+// D36: reserved platform audit tenant (db/sql/360, 361)
+export {
+  PLATFORM_AUDIT_TENANT_ID,
+  PLATFORM_TENANT_CLAIM,
+  isPlatformAuditTenantId,
+  isPlatformPrincipalTenant,
+  auditTenantIdForClaim,
+} from './platform-audit-tenant.js';
 // Utilities
 export { CircuitBreaker, CircuitState, CircuitBreakerError } from './circuit-breaker.js';
 export type { CircuitBreakerOptions } from './circuit-breaker.js';

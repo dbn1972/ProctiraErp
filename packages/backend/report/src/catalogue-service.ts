@@ -27,6 +27,7 @@ import {
 } from './providers.js';
 import type {
   ReportArtifactRecord,
+  ReportRunFilter,
   ReportRunRecord,
   ReportScheduleRecord,
   ReportStore,
@@ -241,18 +242,29 @@ export class CatalogueService {
     };
   }
 
-  async listRuns(
+  async listRuns(tenantId: string, filter?: ReportRunFilter) {
+    return this.store.listRuns(tenantId, this.runFilter(filter));
+  }
+
+  /** PRC-L143: one page of runs plus the total, filtered (incl. entitlement) in the store. */
+  async listRunsPage(
     tenantId: string,
-    filter?: { reportKey?: string; scheduleId?: string; templateId?: string },
+    filter: ReportRunFilter,
+    page: { page: number; pageSize: number },
   ) {
+    return this.store.listRunsPage(tenantId, this.runFilter(filter), page);
+  }
+
+  private runFilter(filter?: ReportRunFilter): ReportRunFilter {
     const fromTemplate = filter?.templateId
       ? resolveReportKey({ templateId: filter.templateId })
       : null;
     const reportKey = filter?.reportKey ?? fromTemplate ?? undefined;
-    return this.store.listRuns(tenantId, {
+    return {
       reportKey: reportKey,
       scheduleId: filter?.scheduleId,
-    });
+      ...(filter?.reportKeys ? { reportKeys: filter.reportKeys } : {}),
+    };
   }
 
   async createSchedule(

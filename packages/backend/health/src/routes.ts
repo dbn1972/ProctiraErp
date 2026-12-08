@@ -24,7 +24,12 @@
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
 import { AppError, ForbiddenError, UnauthenticatedError } from '@proctira/common';
 import type { PgQueryable } from '@proctira/database';
-import { resolvePaginationQuery, validate } from '@proctira/validation';
+import {
+  resolveOptInPagination,
+  resolvePaginationQuery,
+  sliceToPage,
+  validate,
+} from '@proctira/validation';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import {
@@ -797,8 +802,20 @@ export async function registerHealthRoutes(
       return reply
         .status(400)
         .send({ code: 'TENANT_REQUIRED', message: 'Tenant context is required', statusCode: 400 });
+    // PRC-L408: opt-in paging (topic 11); without page/pageSize every row is returned.
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid')
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid pagination parameters',
+        statusCode: 400,
+        errors: paging.errors,
+      });
     try {
       const data = await healthService.listAllVaccinations(tenantId, getAccessContext(request));
+      if (paging.paged) {
+        return reply.status(200).send(sliceToPage(data, paging.page, paging.pageSize));
+      }
       return reply.status(200).send({ data });
     } catch (error) {
       return sendError(reply, error);

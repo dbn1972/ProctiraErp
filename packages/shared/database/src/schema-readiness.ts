@@ -15,7 +15,7 @@ export interface SchemaReadinessQueryable {
 /** Latest non-seed domain migration required by this application build. */
 // tools/scripts/required-migrations-lib.sh parses this declaration as a single line.
 // prettier-ignore
-export const CURRENT_RUNTIME_SCHEMA_MIGRATION = '334_payroll_posted_current_chain.sql';
+export const CURRENT_RUNTIME_SCHEMA_MIGRATION = '361_platform_tenant_rls_guard.sql';
 
 /** Integrity migrations whose live contracts remain required after newer releases. */
 export const PERMANENT_RUNTIME_INTEGRITY_MIGRATIONS = [
@@ -46,6 +46,14 @@ export const PERMANENT_RUNTIME_INTEGRITY_MIGRATIONS = [
   // required so a later marker bump (e.g. #598 → 192) still verifies them.
   '150_report_schedules_platform_claim_policy.sql',
   '170_developer_portal_account_owner.sql',
+  // AIT-T03-002: payroll reverse-and-replace needs the current-chain indexes (334).
+  // It merged after 360/361, so the latest marker does not imply it; keep it required.
+  '334_payroll_posted_current_chain.sql',
+  // D36: platform-operator audit rows need the reserved platform audit tenant row
+  // (360), and that tenant must never satisfy school-data RLS (361). Keep both
+  // required so a later marker bump cannot stop verifying them.
+  '360_platform_audit_tenant.sql',
+  '361_platform_tenant_rls_guard.sql',
 ] as const;
 
 export function requiredRuntimeMigrationsFor(currentMigration: string): readonly string[] {

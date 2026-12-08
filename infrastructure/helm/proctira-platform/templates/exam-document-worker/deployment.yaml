@@ -78,6 +78,13 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "proctira.configmapName" . }}
+          {{- /* Graceful drain: let endpoints drop the pod before SIGTERM. */}}
+          {{- with .Values.examDocumentWorker.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ int . }}"]
+          {{- end }}
           resources:
             {{- toYaml .Values.examDocumentWorker.resources | nindent 12 }}
           {{- with .Values.examDocumentWorker.livenessProbe }}

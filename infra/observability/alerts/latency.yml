@@ -23,7 +23,7 @@ groups:
           description: |
             Service {{ $labels.service }} P95 latency is {{ $value | humanizeDuration }} over
             the last 5 minutes (SLO: < 500ms).
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#latency-high'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceP95LatencyHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
       - alert: ServiceP99LatencyHigh
@@ -42,5 +42,5 @@ groups:
           description: |
             Service {{ $labels.service }} P99 latency is {{ $value | humanizeDuration }}
             over the last 5 minutes. Sustained tail latency, page on-call.
-          runbook_url: 'https://runbooks.proctira.org/services/{{ $labels.service }}.md#latency-critical'
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceP99LatencyHigh.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'

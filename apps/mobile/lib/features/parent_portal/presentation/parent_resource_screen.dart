@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../data/parent_portal_models.dart';
 import '../data/parent_portal_repository.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// Shared loading, empty, and error chrome for a child-scoped parent list.
 class ParentResourceScreen extends StatefulWidget {
@@ -234,7 +235,7 @@ class _ErrorBody extends StatelessWidget {
                   minimumSize: const Size(44, 44),
                 ),
                 onPressed: onRetry,
-                child: const Text('Retry'),
+                child: Text(context.l10n.retry),
               ),
             ),
           ],

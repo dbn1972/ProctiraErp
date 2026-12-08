@@ -1,0 +1,64 @@
+{{- /*
+Ingress for one thin-chart release. Off by default; rendered only when
+ingress.enabled and ingress.hosts has an entry for service.name, so one values
+file can drive every service in the deploy loop. TLS uses a cert-manager
+ClusterIssuer (owner input: DNS, issuer, certificate Secret name prefix).
+Each release gets its own TLS Secret, <ingress.tls.secretName>-<service.name>:
+cert-manager names the Certificate after the Secret and will not share one
+Certificate between Ingresses, so a shared name would leave every host but the
+first without a matching certificate.
+PRC-L216: public-website also gets a second Ingress for /api/contact only, with
+the ingress-nginx per-client-IP limit, so page and asset loads are not throttled.
+It reuses the site Ingress's TLS Secret (same host) and carries no cluster-issuer
+annotation, so cert-manager manages the Certificate from the site Ingress only.
+*/}}
+{{- $host := index (.Values.ingress.hosts | default dict) .Values.service.name }}
+{{- if and .Values.ingress.enabled $host }}
+{{- $tlsSecret := "" }}
+{{- if .Values.ingress.tls.enabled }}
+{{- $tlsSecret = printf "%s-%s" (required "ingress.tls.secretName is required when ingress.tls.enabled" .Values.ingress.tls.secretName) .Values.service.name }}
+{{- end }}
+{{- $routes := list (dict "suffix" "" "path" "/" "pathType" "Prefix" "limit" false "issuer" true) }}
+{{- if eq .Values.service.name "public-website" }}
+{{- $routes = append $routes (dict "suffix" "-contact" "path" "/api/contact" "pathType" "Exact" "limit" true "issuer" false) }}
+{{- end }}
+{{- range $routes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "proctira-service.fullname" $ }}{{ .suffix }}
+  labels:
+    {{- include "proctira-service.labels" $ | nindent 4 }}
+  annotations:
+    {{- with $.Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if and .issuer $.Values.ingress.tls.enabled $.Values.ingress.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ $.Values.ingress.clusterIssuer | quote }}
+    {{- end }}
+    {{- if .limit }}
+    nginx.ingress.kubernetes.io/limit-rpm: {{ $.Values.ingress.rateLimit.rpm | quote }}
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: {{ $.Values.ingress.rateLimit.burstMultiplier | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $.Values.ingress.className }}
+  {{- if $.Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ $tlsSecret }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "proctira-service.fullname" $ }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}

@@ -17,7 +17,9 @@
     "next": "ಮುಂದೆ",
     "previous": "ಹಿಂದಿನ",
     "language": "ಭಾಷೆ",
-    "selectLanguage": "ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ"
+    "selectLanguage": "ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+    "languageChanged": "ಭಾಷೆಯನ್ನು {language}ಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ",
+    "languageLoadFailed": "{language} ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಭಾಷೆ ಬದಲಾಗಿಲ್ಲ."
   },
   "nav": {
     "dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",

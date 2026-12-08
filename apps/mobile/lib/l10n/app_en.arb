@@ -1,0 +1,174 @@
+{
+  "@@locale": "en",
+  "appTitle": "ProctiraERP",
+  "home": "Home",
+  "attendance": "Attendance",
+  "students": "Students",
+  "institutions": "Institutions",
+  "notifications": "Notifications",
+  "reports": "Reports",
+  "assessments": "Assessments",
+  "examinations": "Examinations",
+  "scholarships": "Scholarships",
+  "healthRecords": "Health Records",
+  "profile": "Profile",
+  "settings": "Settings",
+  "login": "Login",
+  "logout": "Logout",
+  "loading": "Loading…",
+  "retry": "Retry",
+  "error": "Something went wrong",
+  "noData": "No data available",
+  "save": "Save",
+  "cancel": "Cancel",
+  "submit": "Submit",
+  "language": "Language",
+  "theme": "Theme",
+  "lightTheme": "Light",
+  "darkTheme": "Dark",
+  "systemTheme": "System",
+  "notificationPreferences": "Notification Preferences",
+  "offline": "Offline",
+  "syncing": "Syncing…",
+  "syncComplete": "Sync complete",
+  "conflictDetected": "Conflict detected",
+  "keepLocal": "Keep local",
+  "keepServer": "Keep server",
+  "upcoming": "Upcoming",
+  "results": "Results",
+  "apply": "Apply",
+  "status": "Status",
+  "pending": "Pending",
+  "approved": "Approved",
+  "rejected": "Rejected",
+  "syncPendingCount": "{count} change(s) waiting to sync",
+  "@syncPendingCount": {
+    "description": "Offline sync banner: number of queued changes (PRC-H011).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncFailedCount": "{count} change(s) not sent to the server",
+  "@syncFailedCount": {
+    "description": "Offline sync banner: number of changes the server rejected.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncConflictCount": "{count} change(s) conflict with the server",
+  "@syncConflictCount": {
+    "description": "Offline sync banner: number of changes in conflict.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncFailedHelp": "These changes are saved on this device only. Retry to send them.",
+  "syncConflictHelp": "Someone else changed these records. Choose which version to keep.",
+  "retrySync": "Retry sync",
+  "reviewConflicts": "Review conflicts",
+  "syncStatusSynced": "Synced",
+  "syncStatusSavedOnDevice": "Saved on device, waiting to sync",
+  "syncStatusFailed": "Not sent: sync failed",
+  "syncStatusConflict": "Conflict with server",
+  "notMarked": "Not marked",
+  "documentType": "Document type",
+  "documentCategoryBirthCertificate": "Birth certificate",
+  "documentCategoryTransferCertificate": "Transfer certificate",
+  "documentCategoryPassport": "Passport",
+  "documentCategoryNationalId": "National ID",
+  "documentCategoryMedical": "Medical record",
+  "documentCategoryAddressProof": "Address proof",
+  "documentCategoryPreviousMarksheet": "Previous marksheet",
+  "documentCategoryOther": "Other",
+  "documentSaveAndUpload": "Save and upload",
+  "documentSaving": "Saving…",
+  "documentUploadHelp": "The scan is saved on this device and uploads to the student record when you are online. If an upload fails it is listed under sync status with a Retry option.",
+  "documentSavedSnack": "Document saved on this device. It will upload when you are online.",
+  "documentStudentMissing": "This student is not available offline, so the document was not saved.",
+  "documentSaveFailed": "Could not save the document",
+  "confirm": "Confirm",
+  "tryAgain": "Try again",
+  "conflictLocal": "Local",
+  "conflictServer": "Server",
+  "filterAllOf": "All {label}s",
+  "@filterAllOf": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "attendanceSelectClassFirst": "Select a class and enter the academic period first.",
+  "attendanceMarked": "Marked {name} as {status}",
+  "@attendanceMarked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "attendanceCommentFor": "Comment for {name}",
+  "@attendanceCommentFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "attendanceMarkAllPresentTitle": "Mark all present?",
+  "attendanceAllPresent": "All present",
+  "unlock": "Unlock",
+  "signOut": "Sign out",
+  "signIn": "Sign in",
+  "loginFailed": "Unable to sign in. Check network and try again.",
+  "loginBiometricNeedsPassword": "Sign in with password once before using biometrics.",
+  "unlockWithFingerprint": "Unlock with fingerprint",
+  "examInstructions": "Instructions",
+  "examinationResultsTitle": "Examination results",
+  "homeGreeting": "Namaskar 👋",
+  "homeQuickActions": "Quick actions",
+  "homeServices": "Services",
+  "institution": "Institution",
+  "statusActive": "Active",
+  "institutionsNoneCached": "No institutions cached.",
+  "pullToFetchLatest": "Pull down to fetch the latest data.",
+  "savePreferences": "Save Preferences",
+  "preferencesSaveFailed": "Could not save preferences on this device.",
+  "parentSelectChildFirst": "Select a linked child first",
+  "parentPortal": "Parent portal",
+  "parentSchoolConnection": "Your school connection",
+  "parentChild": "Child",
+  "parentNoChildren": "No children linked yet",
+  "deviceDefault": "Device default",
+  "report": "Report",
+  "reportSavedOnDevice": "Report saved to this device.",
+  "refreshStatus": "Refresh Status",
+  "reportToday": "Today",
+  "reportByGrade": "By grade",
+  "scholarshipChooseStudent": "Choose a student before submitting.",
+  "scholarshipAgreeTerms": "Please agree to the terms and conditions",
+  "applyForScholarship": "Apply for Scholarship",
+  "scholarshipSubmitted": "Application submitted successfully!",
+  "uploadDocuments": "Upload Documents",
+  "scholarshipApplication": "Scholarship application",
+  "scholarshipStatusTitle": "Scholarship status",
+  "scanDocument": "Scan document",
+  "enrollmentHistory": "Enrollment history",
+  "studentProfile": "Student profile",
+  "viewEnrollmentHistory": "View enrollment history",
+  "captureDocument": "Capture document",
+  "tenantUnsyncedTitle": "Unsynced work on this device",
+  "tenantStayAndKeep": "Stay and keep it",
+  "tenantDiscardAndSwitch": "Discard and switch",
+  "attendanceSummaryTitle": "Attendance summary",
+  "attendanceSummaryNoRecords": "No attendance was recorded in this period."
+}

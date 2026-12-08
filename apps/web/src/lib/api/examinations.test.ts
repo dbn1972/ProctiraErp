@@ -20,6 +20,7 @@ import {
   generateExamSeating,
   getExamination,
   listExaminations,
+  listExamInvigilatorsBySession,
   listExamSeating,
   publishExaminationResults,
   recordExaminationMarks,
@@ -182,6 +183,32 @@ describe('examinations client — exam ops (PRC-M489)', () => {
       method: 'POST',
       json: {},
     });
+  });
+
+  it('PRC-L236: reads every invigilator in one exam-wide request and groups by session', async () => {
+    gatewayFetch.mockResolvedValueOnce(
+      ok({
+        data: [
+          { id: 'a-1', sessionId: 's-1', staffId: 'st-1', allocatedAt: '2025-03-01T00:00:00Z' },
+          { id: 'a-2', sessionId: 's-1', staffId: 'st-2', allocatedAt: '2025-03-01T00:00:00Z' },
+          { id: 'a-3', sessionId: 's-2', staffId: 'st-3', allocatedAt: '2025-03-01T00:00:00Z' },
+          { id: 'a-x', sessionId: 's-unknown', staffId: 'st-9', allocatedAt: '2025-03-01' },
+        ],
+      }),
+    );
+    const grouped = await listExamInvigilatorsBySession('ex-1', ['s-1', 's-2', 's-3']);
+    expect(gatewayFetch).toHaveBeenCalledTimes(1);
+    expect(gatewayFetch.mock.calls[0]![0]).toBe('/examinations/ex-1/invigilators');
+    expect(gatewayFetch.mock.calls[0]![1]).toMatchObject({ throwOnError: false });
+    expect(Object.keys(grouped).sort()).toEqual(['s-1', 's-2', 's-3']);
+    expect(grouped['s-1']!.map((row) => row.id)).toEqual(['a-1', 'a-2']);
+    expect(grouped['s-2']!.map((row) => row.id)).toEqual(['a-3']);
+    expect(grouped['s-3']).toEqual([]);
+  });
+
+  it('PRC-L236: makes no request when the examination has no sessions', async () => {
+    await expect(listExamInvigilatorsBySession('ex-1', [])).resolves.toEqual({});
+    expect(gatewayFetch).not.toHaveBeenCalled();
   });
 
   it('creates a re-evaluation request with POST', async () => {

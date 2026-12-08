@@ -33,7 +33,8 @@ const FIXTURE_FILES = [
   'infrastructure/k8s/base/admin-console/deployment.yaml',
   'infrastructure/k8s/base/developer-portal/deployment.yaml',
   // PRC-L567: PDB resolution across overlays.
-  'infrastructure/k8s/overlays/production/etl-worker-pdb.yaml',
+  'infrastructure/k8s/base/etl-worker/pdb.yaml',
+  'infrastructure/k8s/base/exam-document-worker/deployment.yaml',
   'infrastructure/k8s/overlays/development/kustomization.yaml',
   'infrastructure/k8s/overlays/staging/kustomization.yaml',
   'infrastructure/k8s/overlays/lab-split/kustomization.yaml',
@@ -130,8 +131,8 @@ describe('check-replica-policy (W1-OPS-17)', () => {
       writeFileSync(
         kust,
         readFileSync(kust, 'utf8').replace(
-          '  - etl-worker-pdb.yaml\n',
-          '  - etl-worker-pdb.yaml\n  - pod-disruption-budget.yaml\n',
+          '  - network-policy.yaml\n',
+          '  - network-policy.yaml\n  - pod-disruption-budget.yaml\n',
         ),
         'utf8',
       );
@@ -168,5 +169,42 @@ describe('check-replica-policy (W1-OPS-17)', () => {
     });
     expect(status, out).not.toBe(0);
     expect(out).toMatch(/PDB patch web-pdb matches no PDB resource/);
+  });
+  it('PRC-L567: fails when a staging PDB minAvailable reaches the replica floor', () => {
+    const { status, out } = runOnFixture((fixture) => {
+      const dep = join(fixture, 'infrastructure/k8s/base/admin-console/deployment.yaml');
+      writeFileSync(dep, readFileSync(dep, 'utf8').replace(/replicas:\s*2/, 'replicas: 1'), 'utf8');
+    });
+    expect(status, out).not.toBe(0);
+    expect(out).toMatch(
+      /kustomize staging: PDB admin-console minAvailable=1 >= replica floor 1 for admin-console/,
+    );
+    // Production patches admin-console back to 2 replicas, so it stays coherent.
+    expect(out).not.toMatch(/kustomize production: PDB admin-console/);
+  });
+  it('PRC-L567: fails when a staging Deployment has no PDB', () => {
+    const { status, out } = runOnFixture((fixture) => {
+      const base = join(fixture, 'infrastructure/k8s/base/kustomization.yaml');
+      writeFileSync(
+        base,
+        readFileSync(base, 'utf8').replace('  - etl-worker/pdb.yaml\n', ''),
+        'utf8',
+      );
+    });
+    expect(status, out).not.toBe(0);
+    expect(out).toMatch(/kustomize staging: Deployment etl-worker has no PodDisruptionBudget/);
+    expect(out).toMatch(/kustomize production: PDB patch etl-worker matches no PDB resource/);
+  });
+  it('PRC-L567: an HPA minReplicas below the PDB floor fails', () => {
+    const { status, out } = runOnFixture((fixture) => {
+      const hpa = join(fixture, 'infrastructure/k8s/base/web/hpa.yaml');
+      writeFileSync(
+        hpa,
+        readFileSync(hpa, 'utf8').replace(/minReplicas:\s*\d+/, 'minReplicas: 1'),
+        'utf8',
+      );
+    });
+    expect(status, out).not.toBe(0);
+    expect(out).toMatch(/kustomize staging: PDB web minAvailable=1 >= replica floor 1 for web/);
   });
 });

@@ -5,6 +5,7 @@ import '../../../core/di/injector.dart';
 import '../../../core/sync/connectivity_monitor.dart';
 import '../data/institution_repository.dart';
 import '../../../core/errors/user_error_message.dart';
+import 'package:proctira_mobile/core/l10n/l10n.dart';
 
 /// `/institutions/:id` route — shows detailed info for a single institution
 /// organised into tabs: Overview, Contact, Academic Periods, Infrastructure.
@@ -61,7 +62,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Institution'),
+        title: Text(context.l10n.institution),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -413,7 +414,7 @@ class _AcademicPeriodsTab extends StatelessWidget {
                       ].join(' · '),
                     ),
                     trailing: isActive
-                        ? const Chip(label: Text('Active'))
+                        ? Chip(label: Text(context.l10n.statusActive))
                         : null,
                   ),
                 );

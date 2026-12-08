@@ -116,6 +116,9 @@ services:
     # PRC-M542: the gateway's MinIO adapter requires TLS in production, so MinIO
     # serves a certificate from the UAT-internal CA (uatenv-secrets.sh).
     command: !override ['server', '/data', '--console-address', ':9001', '--certs-dir', '/certs']
+    environment:
+      # ENV-MINIO-KMS: static KMS key so SSE-S3 report uploads succeed (uatenv-secrets.sh).
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?Set MINIO_KMS_SECRET_KEY (uatenv-secrets.sh)}
     volumes:
       - ${UATENV_RUNTIME_DIR:?Set UATENV_RUNTIME_DIR}/generated/tls/minio.crt:/certs/public.crt:ro
       - ${UATENV_SECRETS_DIR:?Set UATENV_SECRETS_DIR}/tls/minio.key:/certs/private.key:ro

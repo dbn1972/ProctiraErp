@@ -273,7 +273,11 @@ describe.skipIf(!DATABASE_URL)('PRC-M568 public registration submit as proctira_
         trackingNumber: trackingNumber(),
         submissionPayloadHash: payloadHash('payload-b'),
       });
-      expect(conflict).toEqual({ outcome: 'payload_conflict' });
+      // PRC-L224: the conflict carries the stored application for reconciliation.
+      expect(conflict).toMatchObject({
+        outcome: 'payload_conflict',
+        registration: { id: entity.id, trackingNumber: entity.trackingNumber },
+      });
       expect(await countByKey(fx.tenantId, entity.submissionKey)).toBe(1);
     });
 

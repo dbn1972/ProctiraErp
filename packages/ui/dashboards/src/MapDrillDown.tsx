@@ -22,9 +22,6 @@
  *   - Honors the standard widget contract (loading / empty / error).
  */
 
-import { Map as MapIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
-
 import {
   Card,
   CardContent,
@@ -33,9 +30,12 @@ import {
   CardTitle,
   Skeleton,
 } from '@proctira/ui-components';
+import { Map as MapIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { cn } from './lib/utils';
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
+import { cn } from './lib/utils';
 
 export interface MapRegion {
   /** Stable region identifier (e.g. ISO state code, area_id). */
@@ -79,14 +79,15 @@ export function MapDrillDown({
   onRegionClick,
   loading = false,
   error,
-  emptyMessage = 'No regions to display',
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
 }: MapDrillDownProps) {
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? `${title} map loaded`,
+    loadedMessage: loadedMessage ?? t.mapLoaded(title),
     error,
   });
 
@@ -111,7 +112,7 @@ export function MapDrillDown({
             className="text-sm text-[hsl(var(--destructive))]"
             data-testid="map-drill-down-error"
           >
-            Unable to load the regional map.
+            {t.mapError}
           </p>
         ) : loading ? (
           <Skeleton className="h-64 w-full rounded-md" data-testid="map-drill-down-skeleton" />
@@ -120,12 +121,12 @@ export function MapDrillDown({
             className="py-8 text-center text-sm text-[hsl(var(--muted-foreground))]"
             data-testid="map-drill-down-empty"
           >
-            {emptyMessage}
+            {emptyMessage ?? t.mapEmpty}
           </p>
         ) : (
           <div
             role="region"
-            aria-label={`${title} — placeholder map. Region list available below.`}
+            aria-label={t.mapRegion(title)}
             data-testid="map-drill-down-region"
             className="rounded-md border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted))] p-4"
           >

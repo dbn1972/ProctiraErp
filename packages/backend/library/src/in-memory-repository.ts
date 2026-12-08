@@ -21,6 +21,7 @@ import type {
   NewItem,
   NewLoan,
 } from './library-repository.js';
+import { COPY_ALREADY_ON_LOAN } from './library-repository.js';
 
 /** PRC-M294: page slice + meta, mirroring the PG repository's COUNT + LIMIT/OFFSET. */
 function pageOf<T>(rows: T[], pagination: PaginationOptions): PaginatedResult<T> {
@@ -125,7 +126,7 @@ export class InMemoryLibraryRepository implements LibraryRepository {
     if (args.copyId) {
       const copy = this.copies.find((c) => c.id === args.copyId && c.tenantId === args.tenantId);
       if (!copy) return { claimed: false, reason: 'copy not found' };
-      if (copy.status === 'on_loan') return { claimed: false, reason: 'copy already on loan' };
+      if (copy.status === 'on_loan') return { claimed: false, reason: COPY_ALREADY_ON_LOAN };
       copy.status = 'on_loan';
       copy.updatedAt = new Date();
     }
@@ -191,6 +192,20 @@ export class InMemoryLibraryRepository implements LibraryRepository {
         (l) => l.tenantId === tenantId && l.copyId === copyId && l.status !== 'returned',
       ) ?? null
     );
+  }
+
+  async countOpenLoans(
+    tenantId: string,
+    borrower: { studentId: string } | { patronUserId: string },
+  ): Promise<number> {
+    return this.loans.filter(
+      (l) =>
+        l.tenantId === tenantId &&
+        l.status !== 'returned' &&
+        ('studentId' in borrower
+          ? l.studentId === borrower.studentId
+          : l.studentId === null && l.patronUserId === borrower.patronUserId),
+    ).length;
   }
 
   async createCopy(data: NewCopy): Promise<LibraryCopyEntity> {

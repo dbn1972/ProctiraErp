@@ -17,10 +17,6 @@
  * an inline error state with `role="alert"`.
  */
 
-import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Line, LineChart, ResponsiveContainer } from 'recharts';
-
 import {
   Card,
   CardContent,
@@ -29,10 +25,14 @@ import {
   Skeleton,
   useSeriesColor,
 } from '@proctira/ui-components';
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Line, LineChart, ResponsiveContainer } from 'recharts';
 
-import { cn } from './lib/utils';
-import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import type { KpiTrend } from './KpiCard';
+import { useDashboardLabels } from './lib/labels';
+import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
+import { cn } from './lib/utils';
 
 export interface KpiCardWithTrendProps {
   /** Short metric name. */
@@ -115,10 +115,11 @@ export function KpiCardWithTrend({
   'data-testid': dataTestId,
 }: KpiCardWithTrendProps) {
   const color = useSeriesColor(seriesIndex);
+  const t = useDashboardLabels();
 
   useAsyncAnnounce({
     loading,
-    loadedMessage: loadedMessage ?? `${label} loaded`,
+    loadedMessage: loadedMessage ?? t.loaded(label),
     error,
   });
 
@@ -161,7 +162,7 @@ export function KpiCardWithTrend({
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          <p className="text-sm text-[hsl(var(--destructive))]">Unable to load this metric.</p>
+          <p className="text-sm text-[hsl(var(--destructive))]">{t.metricError}</p>
         </CardContent>
       </Card>
     );

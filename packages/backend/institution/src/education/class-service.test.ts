@@ -332,6 +332,82 @@ describe('ClassService', () => {
     });
   });
 
+  describe('in-memory shim classTeacher include parity (PRC-L476)', () => {
+    async function shimSetup() {
+      const institutionId = 'inst-shim-2';
+      const institutionRepository = {
+        findById: vi.fn(async (id: string) =>
+          id === institutionId
+            ? ({ id, tenantId: TENANT_ID, status: 'ACTIVE', deletedAt: null } as any)
+            : null,
+        ),
+      } as any;
+      const shimPrisma = createInMemoryAcademicsPrisma({ institutionRepository });
+      const grade = await shimPrisma.grade.create({
+        data: { tenantId: TENANT_ID, name: 'G2', code: 'G2', order: 2 },
+      });
+      const period = await shimPrisma.academicPeriod.create({
+        data: {
+          tenantId: TENANT_ID,
+          name: 'AY2',
+          code: 'AY2',
+          startDate: new Date(),
+          endDate: new Date(),
+        },
+      });
+      const teacher = await shimPrisma.staff.create({
+        data: {
+          tenantId: TENANT_ID,
+          firstName: 'Meera',
+          lastName: 'Iyer',
+          email: 'meera@example.test',
+        } as any,
+      });
+      return {
+        shimService: new ClassService({ prisma: shimPrisma }),
+        institutionId,
+        gradeId: grade.id,
+        academicPeriodId: period.id,
+        teacher,
+      };
+    }
+
+    it('returns the selected classTeacher fields on create, getById, list and update', async () => {
+      const { shimService, institutionId, gradeId, academicPeriodId, teacher } = await shimSetup();
+      const created = (await shimService.create(TENANT_ID, {
+        institutionId,
+        gradeId,
+        academicPeriodId,
+        name: 'Class B',
+        classTeacherStaffId: teacher.id,
+      })) as any;
+      const expected = { id: teacher.id, firstName: 'Meera', lastName: 'Iyer' };
+      // Prisma `select` returns exactly the selected fields (no email, no tenantId).
+      expect(created.classTeacher).toEqual(expected);
+      expect(((await shimService.getById(TENANT_ID, created.id)) as any).classTeacher).toEqual(
+        expected,
+      );
+      const listed = (await shimService.list(TENANT_ID, institutionId)) as any[];
+      expect(listed.map((c) => c.classTeacher)).toEqual([expected]);
+      const cleared = (await shimService.update(TENANT_ID, created.id, {
+        classTeacherStaffId: null,
+      })) as any;
+      expect(cleared.classTeacher).toBeNull();
+    });
+
+    it('returns classTeacher: null for a class without a teacher', async () => {
+      const { shimService, institutionId, gradeId, academicPeriodId } = await shimSetup();
+      const created = (await shimService.create(TENANT_ID, {
+        institutionId,
+        gradeId,
+        academicPeriodId,
+        name: 'Class C',
+      })) as any;
+      expect(created.classTeacherStaffId).toBeNull();
+      expect(created.classTeacher).toBeNull();
+    });
+  });
+
   describe('delete', () => {
     it('should soft-delete a class', async () => {
       prisma.class.findFirst.mockResolvedValue({ id: 'class-1', deletedAt: null });

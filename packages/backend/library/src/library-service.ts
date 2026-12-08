@@ -14,12 +14,13 @@ import {
   holdReadyExpiresAt,
   overdueDaysSince,
 } from './library-ops.js';
-import type {
-  LibraryCopyEntity,
-  LibraryHoldEntity,
-  LibraryHoldFilter,
-  LibraryItemEntity,
-  LibraryRepository,
+import {
+  COPY_ALREADY_ON_LOAN,
+  type LibraryCopyEntity,
+  type LibraryHoldEntity,
+  type LibraryHoldFilter,
+  type LibraryItemEntity,
+  type LibraryRepository,
 } from './library-repository.js';
 import type { AssessFineInput, CheckoutInput, CreateLibraryItemInput } from './schemas.js';
 
@@ -63,12 +64,57 @@ export function resolveRequestedDueAt(raw: string, now: Date = new Date()): Date
   return dueAt;
 }
 
+/** PRC-L129 (DR39): most items one borrower may hold at once. */
+export interface LibraryLoanLimits {
+  /** Loans recorded against a student. */
+  student: number;
+  /** Loans recorded against a patron user only (staff). */
+  staff: number;
+}
+
+/** PRC-L129 (DR39): 3 items for students, 10 for staff unless the tenant sets its own. */
+export const DEFAULT_LOAN_LIMITS: Readonly<LibraryLoanLimits> = { student: 3, staff: 10 };
+
+export interface LibraryServiceOptions {
+  /** PRC-L129: per-tenant loan limits; DEFAULT_LOAN_LIMITS when absent or unset. */
+  loanLimits?: (tenantId: string) => Promise<Partial<LibraryLoanLimits> | null>;
+  /**
+   * PRC-L129: true when `studentId` is a student of `tenantId`. When set, checkout
+   * refuses an unknown student before any copy is claimed.
+   */
+  studentExists?: (tenantId: string, studentId: string) => Promise<boolean>;
+}
+
 export class LibraryService implements LibraryFinesPort {
   constructor(
     private readonly repository: LibraryRepository,
     private readonly feesLedger?: FeesLedgerPort | null,
     private readonly isbnLookup: IsbnLookup = createIsbnLookup(),
+    private readonly options: LibraryServiceOptions = {},
   ) {}
+
+  /** PRC-L129: refuse an unknown student and a borrower already at the loan limit. */
+  private async assertBorrowerMayCheckout(tenantId: string, input: CheckoutInput): Promise<void> {
+    if (input.studentId && this.options.studentExists) {
+      if (!(await this.options.studentExists(tenantId, input.studentId))) {
+        // Same answer for "unknown" and "another tenant's student".
+        throw new NotFoundError(`Student with id '${input.studentId}' not found`);
+      }
+    }
+    const configured = (await this.options.loanLimits?.(tenantId)) ?? {};
+    const borrower = input.studentId
+      ? { studentId: input.studentId }
+      : { patronUserId: input.patronUserId ?? '' };
+    const limit = input.studentId
+      ? (configured.student ?? DEFAULT_LOAN_LIMITS.student)
+      : (configured.staff ?? DEFAULT_LOAN_LIMITS.staff);
+    const open = await this.repository.countOpenLoans(tenantId, borrower);
+    if (open >= limit) {
+      throw new BusinessRuleError(
+        `Loan limit reached: this borrower already has ${open} of ${limit} items on loan`,
+      );
+    }
+  }
 
   async lookupIsbn(isbn: string) {
     const result = await this.isbnLookup.lookup(isbn);
@@ -148,9 +194,14 @@ export class LibraryService implements LibraryFinesPort {
     if (!input.patronUserId && !input.studentId) {
       throw new BusinessRuleError('Either patronUserId or studentId is required');
     }
+    await this.assertBorrowerMayCheckout(tenantId, input);
 
     let copy: LibraryCopyEntity | null = null;
     let item: LibraryItemEntity | null = null;
+    // AIT-T05-002: an item checkout may lend any free copy. Concurrent requests
+    // read the same list, so the claim below falls through to the next free copy
+    // when another checkout won the race for this one.
+    let freeCopies: LibraryCopyEntity[] = [];
 
     if (input.barcode) {
       const found = await this.lookupBarcode(tenantId, input.barcode);
@@ -163,7 +214,8 @@ export class LibraryService implements LibraryFinesPort {
       }
       await this.ensureCopies(item, item.copies);
       const copies = await this.repository.listCopies(tenantId, item.id);
-      copy = copies.find((c) => c.status === 'available') ?? null;
+      freeCopies = copies.filter((c) => c.status === 'available');
+      copy = freeCopies[0] ?? null;
     } else {
       throw new BusinessRuleError('Either itemId or barcode is required');
     }
@@ -175,12 +227,17 @@ export class LibraryService implements LibraryFinesPort {
     let fulfilsReservedHold = false;
     if (copy) {
       await this.expireReadyHolds(tenantId, item.id);
-      if (copy.status === 'on_loan') {
+      // A barcode names one copy, so its state decides. An item checkout picked
+      // a copy that was free when listed; the claim loop below skips copies lent
+      // since then (AIT-T05-002).
+      const namedCopy = freeCopies.length === 0;
+      if (namedCopy && copy.status === 'on_loan') {
         throw new BusinessRuleError('Copy is already on loan');
       }
-      if (copy.status === 'reserved') {
+      if (namedCopy && copy.status === 'reserved') {
+        const reservedCopyId = copy.id;
         const holds = await this.repository.listHolds(tenantId, item.id);
-        const ready = holds.find((h) => h.status === 'ready' && h.copyId === copy.id);
+        const ready = holds.find((h) => h.status === 'ready' && h.copyId === reservedCopyId);
         if (ready && !this.holdMatchesPatron(ready, input)) {
           throw new BusinessRuleError('Copy is reserved for another patron');
         }
@@ -205,14 +262,26 @@ export class LibraryService implements LibraryFinesPort {
     // copy to on_loan) before recording the loan. This replaces the previous
     // read-then-write that let two concurrent checkouts of the last copy both
     // decrement available (double checkout / lost update).
-    const claim = await this.repository.claimCopyForCheckout({
-      tenantId,
-      itemId: item.id,
-      copyId: copy?.id ?? null,
-      decrementAvailable: !fulfilsReservedHold,
-    });
-    if (!claim.claimed) {
-      throw new BusinessRuleError(`Checkout failed: ${claim.reason}`);
+    // AIT-T05-002: on an item checkout, a copy lost to a concurrent checkout is
+    // skipped and the next free copy is claimed; any other refusal is final.
+    const candidates: Array<LibraryCopyEntity | null> =
+      copy && freeCopies.length > 0 ? freeCopies : [copy];
+    let claim: Awaited<ReturnType<LibraryRepository['claimCopyForCheckout']>> | null = null;
+    for (const candidate of candidates) {
+      claim = await this.repository.claimCopyForCheckout({
+        tenantId,
+        itemId: item.id,
+        copyId: candidate?.id ?? null,
+        decrementAvailable: !fulfilsReservedHold,
+      });
+      if (claim.claimed) {
+        copy = candidate;
+        break;
+      }
+      if (claim.reason !== COPY_ALREADY_ON_LOAN) break;
+    }
+    if (!claim || !claim.claimed) {
+      throw new BusinessRuleError(`Checkout failed: ${claim?.reason ?? 'no copy claimed'}`);
     }
 
     const loan = await this.repository.createLoan({

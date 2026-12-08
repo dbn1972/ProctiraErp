@@ -76,6 +76,13 @@ export const ALLOWED_KINDS = new Set([
   // exam-document-worker pods — reviewed and deliberately allowlisted here,
   // not a silent ride-along.
   'NetworkPolicy',
+  // PR (a) (prod-readiness, secrets management): behind
+  // secrets.externalSecret.enabled / secretStore.enabled (default off), the
+  // platform chart renders the ExternalSecret that materialises the DR Secret
+  // and, optionally, the ClusterSecretStore (with ServiceAccount
+  // proctira-secrets-reader). They hold references only, never values.
+  'ExternalSecret',
+  'ClusterSecretStore',
 ]);
 
 /** DR CronJobs this release must render (container names). */

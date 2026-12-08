@@ -53,6 +53,31 @@ describe('PRC-L104 createTenantTimeZoneResolver', () => {
     await expect(fromConfig('t1')).resolves.toBe('Asia/Dubai');
     await expect(createTenantTimeZoneResolver({ sources: null })('t1')).resolves.toBe('UTC');
   });
+  // AIT-T06-001: db/sql/065 defaults the column to 'UTC' for rows inserted after the
+  // backfill (seed 006 Sunrise, createTenant), so the configured zone must win over it.
+  it('prefers the configured zone over the UTC column default when no settings exist', async () => {
+    const flat = createTenantTimeZoneResolver({
+      sources: sources({
+        tenantRow: async () => ({ timezone: 'UTC', config: { timezone: 'Asia/Kolkata' } }),
+      }),
+    });
+    await expect(flat('t1')).resolves.toBe('Asia/Kolkata');
+    const nested = createTenantTimeZoneResolver({
+      sources: sources({
+        tenantRow: async () => ({
+          timezone: 'UTC',
+          config: { locale: { timezone: 'Asia/Kolkata' } },
+        }),
+      }),
+    });
+    await expect(nested('t1')).resolves.toBe('Asia/Kolkata');
+    const invalidConfig = createTenantTimeZoneResolver({
+      sources: sources({
+        tenantRow: async () => ({ timezone: 'Europe/London', config: { timezone: 'Not/AZone' } }),
+      }),
+    });
+    await expect(invalidConfig('t1')).resolves.toBe('Europe/London');
+  });
 
   it('caches per tenant for the TTL and propagates lookup failures', async () => {
     let clock = 0;

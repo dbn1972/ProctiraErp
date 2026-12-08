@@ -13,6 +13,7 @@ import type {
   AcademicPeriodStatusType,
   AcademicPeriodKindType,
 } from './academic-period-schemas.js';
+import { assertCalendarDates } from './calendar-date.js';
 import { isEffectiveOn, toUtcDateOnly } from './effective-dating.js';
 
 export interface AcademicPeriodServiceDeps {
@@ -31,6 +32,7 @@ export class AcademicPeriodService {
    */
   async create(tenantId: string, dto: CreateAcademicPeriodDto): Promise<AcademicPeriod> {
     // Validate dates
+    assertCalendarDates(dto);
     const startDate = new Date(dto.startDate);
     const endDate = new Date(dto.endDate);
 
@@ -170,6 +172,7 @@ export class AcademicPeriodService {
       throw new BusinessRuleError('Cannot update an archived academic period');
     }
 
+    assertCalendarDates(dto);
     if (dto.startDate !== undefined || dto.endDate !== undefined || dto.code !== undefined) {
       throw new BusinessRuleError(
         'Academic period dates and code are immutable; insert a non-overlapping successor via supersede',
@@ -248,6 +251,7 @@ export class AcademicPeriodService {
       throw new NotFoundError(`Academic period '${id}' not found`);
     }
 
+    assertCalendarDates(dto);
     const startDate = new Date(dto.startDate);
     const endDate = new Date(dto.endDate);
     if (endDate <= startDate) {

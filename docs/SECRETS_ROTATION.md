@@ -1,5 +1,11 @@
 # Secrets rotation — JWT dual-key & DB credentials (G-504)
 
+> Step-by-step procedures for every secret (provider keys, signing secrets,
+> data keys, metrics token, backup age keys, deploy credentials) are in
+> [`docs/runbooks/secret-rotation.md`](runbooks/secret-rotation.md). The names,
+> sources and rotation class of each secret are in
+> [`docs/operations/secrets-inventory.md`](operations/secrets-inventory.md).
+
 **Status:** Implemented for HS256 gateway secrets. Full IdP (Keycloak) client-secret
 rotation remains residual until G-001 merges.
 
@@ -41,5 +47,11 @@ required for opaque cookies — expect re-login).
 
 ## Residual
 
-- Keycloak realm client secret + JWKS kid rotation: blocked on G-001.
-- Automated vault / ExternalSecrets operator wiring: residual (G-501 note).
+- Keycloak realm client secret + JWKS kid rotation: blocked on G-001. The
+  manual client-secret procedure is in the runbook above.
+- External Secrets Operator wiring: both charts render ESO resources behind a
+  values switch (`externalSecret.*` in `proctira-service`; `secretStore.*` and
+  `secrets.externalSecret.*` in `proctira-platform`). Turning it on needs the
+  owner's AWS account / Vault coordinates.
+- Signing secrets other than `JWT_SECRET` have no previous-key reader, so
+  rotating them invalidates outstanding signed links (runbook "Signing secrets").

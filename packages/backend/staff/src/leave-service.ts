@@ -183,6 +183,7 @@ export class StaffLeaveService {
         status: 'pending',
         decidedBy: null,
         decidedAt: null,
+        decisionReason: null,
       });
     } catch (error) {
       // PRC-M373: one pending/approved leave per staff member per day.
@@ -239,6 +240,7 @@ export class StaffLeaveService {
         status,
         decidedBy: actorId,
         decidedAt: new Date(),
+        decisionReason: input.decisionReason?.trim() || null,
         debitDays,
       });
       if (!updated) throw new NotFoundError(`Leave with id '${leaveId}' not found`);

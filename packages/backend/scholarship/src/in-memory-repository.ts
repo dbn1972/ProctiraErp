@@ -22,7 +22,10 @@ import type {
   ApproveApplicationCommand,
   ApproveApplicationOutcome,
 } from './scholarship-repository.js';
-import { APPROVABLE_APPLICATION_STATUSES } from './scholarship-repository.js';
+import {
+  APPROVABLE_APPLICATION_STATUSES,
+  ProgramCodeConflictError,
+} from './scholarship-repository.js';
 import {
   buildUtilizationReport,
   inUtilizationRange,
@@ -41,6 +44,7 @@ export class InMemoryScholarshipRepository implements ScholarshipRepository {
   async createProgram(
     data: Omit<ScholarshipProgramEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<ScholarshipProgramEntity> {
+    this.assertProgramCodeFree(data.tenantId, data.code ?? null, data.id);
     const now = new Date();
     const entity: ScholarshipProgramEntity = {
       ...data,
@@ -49,6 +53,16 @@ export class InMemoryScholarshipRepository implements ScholarshipRepository {
     };
     this.programs.set(entity.id, entity);
     return entity;
+  }
+
+  /** PRC-M482: mirrors scholarship_programs_tenant_code_uidx (db/sql/333). */
+  private assertProgramCodeFree(tenantId: string, code: string | null, selfId: string): void {
+    if (!code) return;
+    for (const program of this.programs.values()) {
+      if (program.tenantId === tenantId && program.id !== selfId && program.code === code) {
+        throw new ProgramCodeConflictError(code);
+      }
+    }
   }
 
   async updateProgram(
@@ -60,6 +74,7 @@ export class InMemoryScholarshipRepository implements ScholarshipRepository {
     if (!existing || existing.tenantId !== tenantId) {
       return null;
     }
+    if (data.code !== undefined) this.assertProgramCodeFree(tenantId, data.code, id);
     const updated: ScholarshipProgramEntity = {
       ...existing,
       ...data,

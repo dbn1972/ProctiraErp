@@ -1,0 +1,23 @@
+{
+  "id": "t06-compressed-year",
+  "title": "Compressed academic year: calendar, attendance, timetable, exams, fees due dates, rollover and promotion under a controllable gateway clock",
+  "cadence": ["weekly"],
+  "reason": "Simulates a whole academic year (about 200 school days, every period end recomputed from SQL) plus rollover; too long and too stateful for a nightly leg.",
+  "unit": "t06-compressed-year",
+  "profile": "core",
+  "runner": "vitest",
+  "include": ["src/tracks/t06-compressed-year/compressed-year.aitest.ts"],
+  "timeoutMinutes": 180,
+  "env": {
+    "AITEST_YEAR": "2027-28",
+    "AITEST_T06_SPAN": "year"
+  },
+  "stack": {
+    "serviceNodeOptions": {
+      "gateway": ["--import", "src/tracks/t06-compressed-year/clock-preload.mjs"]
+    },
+    "serviceEnv": {
+      "gateway": { "AITEST_CLOCK_FILE": "${AITEST_PROJECT_DIR}/clock.json" }
+    }
+  }
+}

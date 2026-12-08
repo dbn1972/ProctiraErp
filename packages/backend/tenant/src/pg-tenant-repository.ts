@@ -55,6 +55,36 @@ function asDate(value: Date | string): Date {
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Column default of `tenants.timezone` (db/sql/065). */
+const COLUMN_DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * AIT-T06-001: the IANA zone a new `tenants` row stores — the configured
+ * `locale.timezone` (or a flat `timezone`) when the runtime accepts it, otherwise
+ * the column default. Without this the row took DEFAULT 'UTC' while the config
+ * named the school's zone. Same candidate rule as `@proctira/tenant`
+ * `resolveTenantTimezoneDetailed`, which this package does not depend on.
+ */
+function configuredTimezone(config: unknown): string {
+  const record =
+    config && typeof config === 'object' ? (config as Record<string, unknown>) : undefined;
+  const locale = record?.['locale'];
+  const candidates = [
+    record?.['timezone'],
+    locale && typeof locale === 'object' ? (locale as Record<string, unknown>)['timezone'] : null,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: raw.trim() });
+      return raw.trim();
+    } catch {
+      // not an IANA zone; try the next candidate
+    }
+  }
+  return COLUMN_DEFAULT_TIMEZONE;
+}
+
 /**
  * The lifecycle states a `tenants.status` value is allowed to be.
  *
@@ -127,8 +157,8 @@ export class PgTenantRepository implements TenantRepository {
     if (UUID_RE.test(entity.id)) {
       const res = await withPgTenant(this.assertPool(), entity.id, (client) =>
         client.query(
-          `INSERT INTO tenants (id, name, slug, config, status, created_at, updated_at)
-           VALUES ($1::uuid, $2, $3, $4::jsonb, $5, $6, $6)
+          `INSERT INTO tenants (id, name, slug, config, status, timezone, created_at, updated_at)
+           VALUES ($1::uuid, $2, $3, $4::jsonb, $5, $7, $6, $6)
            ON CONFLICT (id) DO NOTHING
            RETURNING id`,
           [
@@ -138,6 +168,7 @@ export class PgTenantRepository implements TenantRepository {
             JSON.stringify(entity.config ?? {}),
             entity.status,
             now,
+            configuredTimezone(entity.config),
           ],
         ),
       );
@@ -166,7 +197,7 @@ export class PgTenantRepository implements TenantRepository {
     if (UUID_RE.test(id)) {
       const res = await withPgTenant(this.assertPool(), id, (client) =>
         client.query(
-          `DELETE FROM tenants WHERE id = $1::uuid AND status = 'provisioning' RETURNING id`,
+          `DELETE FROM tenants WHERE id = $1::uuid AND status = 'provisioning' AND NOT is_platform RETURNING id`,
           [id],
         ),
       );
@@ -263,7 +294,7 @@ export class PgTenantRepository implements TenantRepository {
         `UPDATE tenants
             SET name = $2, status = $3, config = $4::jsonb, legal_hold = $5,
                 updated_at = $6
-          WHERE id = $1::uuid AND deleted_at IS NULL`,
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform`,
         [
           tenant.id,
           tenant.name,
@@ -350,6 +381,8 @@ export class PgTenantRepository implements TenantRepository {
    */
   private async findTenantInTable(id: string): Promise<TenantEntity | null> {
     if (!UUID_RE.test(id)) return null;
+    // D36: every `tenants` statement here filters `NOT is_platform`, so the reserved
+    // platform audit tenant (db/sql/360) is never listed, resolved, renamed or deleted.
     // `tenants` has FORCE ROW LEVEL SECURITY with
     //   id::text = app.tenant_id  OR  app.platform_admin = '1'
     // so an unscoped read returns zero rows and this fallback would silently do
@@ -370,7 +403,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE id = $1::uuid AND deleted_at IS NULL`,
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform`,
         [id],
       ),
     );
@@ -483,7 +516,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE lower(slug) = lower($1) AND deleted_at IS NULL
+          WHERE lower(slug) = lower($1) AND deleted_at IS NULL AND NOT is_platform
           LIMIT 1`,
         [slug],
       ),
@@ -500,7 +533,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE deleted_at IS NULL`,
+          WHERE deleted_at IS NULL AND NOT is_platform`,
       ),
     );
     return result.rows as TenantTableRow[];
@@ -622,7 +655,7 @@ export class PgTenantRepository implements TenantRepository {
       client.query(
         `UPDATE tenants
             SET deleted_at = now(), updated_at = now()
-          WHERE id = $1::uuid AND deleted_at IS NULL
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform
         RETURNING id`,
         [id],
       ),
@@ -856,7 +889,7 @@ export class PgTenantRepository implements TenantRepository {
                   created_at AT TIME ZONE 'UTC' AS created_at,
                   updated_at AT TIME ZONE 'UTC' AS updated_at
              FROM tenants
-            WHERE slug = $1 AND deleted_at IS NULL
+            WHERE slug = $1 AND deleted_at IS NULL AND NOT is_platform
             LIMIT 1`,
           [slug],
         ),

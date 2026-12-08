@@ -43,6 +43,7 @@ import {
 } from '@proctira/ui-components';
 import type { ReactNode } from 'react';
 
+import { useDashboardLabels } from './lib/labels';
 import { useAsyncAnnounce } from './lib/useAsyncAnnounce';
 import { cn } from './lib/utils';
 
@@ -105,18 +106,15 @@ export function DataTableCard<T>({
   loading = false,
   loadingRowCount = 5,
   error,
-  emptyMessage = 'No data available',
+  emptyMessage,
   loadedMessage,
   className,
   'data-testid': dataTestId,
 }: DataTableCardProps<T>) {
+  const t = useDashboardLabels();
   useAsyncAnnounce({
     loading,
-    loadedMessage:
-      loadedMessage ??
-      (loading
-        ? `${title} loaded`
-        : `${title} loaded: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`),
+    loadedMessage: loadedMessage ?? (loading ? t.loaded(title) : t.tableLoaded(title, rows.length)),
     error,
   });
 
@@ -138,7 +136,7 @@ export function DataTableCard<T>({
       <CardContent className="pt-0">
         {error ? (
           <p className="text-sm text-[hsl(var(--destructive))]" data-testid="data-table-card-error">
-            Unable to load {title.toLowerCase()}.
+            {t.tableError(title)}
           </p>
         ) : (
           <Table>
@@ -169,7 +167,7 @@ export function DataTableCard<T>({
                     className="py-8 text-center text-sm text-[hsl(var(--muted-foreground))]"
                     data-testid="data-table-card-empty"
                   >
-                    {emptyMessage}
+                    {emptyMessage ?? t.tableEmpty}
                   </TableCell>
                 </TableRow>
               ) : (

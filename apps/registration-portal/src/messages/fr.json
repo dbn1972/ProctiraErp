@@ -94,6 +94,8 @@
     "trackingMissingTitle": "Ce navigateur n'a pas votre numéro de suivi",
     "trackingMissingBody": "Si vous l'avez noté, ouvrez Suivi et saisissez-le avec la date de naissance de l'élève. Sinon, contactez le bureau des admissions de l'école. Cette page ne peut pas le retrouver.",
     "schoolNameUnavailable": "Le nom de l'école n'a pas pu être chargé",
+    "alreadySubmitted": "Nous avons déjà reçu une candidature depuis ce formulaire avec les informations saisies précédemment (numéro de suivi {trackingNumber}). Vos dernières modifications n'ont pas été envoyées. Pour modifier la candidature, contactez l'école.",
+    "viewEarlierApplication": "Voir la candidature précédente",
     "invalidNumber": "Saisissez un nombre valide.",
     "outOfRange": "La valeur est hors de la plage autorisée.",
     "tooShort": "La valeur est trop courte.",

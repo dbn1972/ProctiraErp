@@ -37,7 +37,7 @@ function sel(service: string): string {
 
 function errorRatio(service: string, window: string): string {
   return (
-    `sum(rate(http_requests_total{${sel(service)},status=~"5.."}[${window}])) / ` +
+    `sum(rate(http_requests_total{${sel(service)},status_code=~"5.."}[${window}])) / ` +
     `clamp_min(sum(rate(http_requests_total{${sel(service)}}[${window}])), 1e-9)`
   );
 }
