@@ -3,7 +3,6 @@
   "cases": {
     "tz:config-timezone-honoured": "AIT-T06-001",
     "leap:period:invalid-2028-02-30-refused": "AIT-T06-002",
-    "ist:fees:not-overdue-on-due-date": "AIT-T06-005",
     "fees:asof-replay:2027-04": "AIT-T06-006",
     "fees:asof-replay:2027-05": "AIT-T06-006",
     "fees:asof-replay:2027-06": "AIT-T06-006",
