@@ -8,7 +8,9 @@
  * mutation-summary.json/.md and survivors.csv into AITEST_OUT_DIR.
  *
  * Env: AITEST_OUT_DIR, AITEST_T14_TARGETS, AITEST_STRYKER_CONCURRENCY (3),
- * AITEST_T14_TARGET_TIMEOUT_MIN (150), AITEST_T14_INCREMENTAL (1; 0 = full rerun).
+ * AITEST_T14_TARGET_TIMEOUT_MIN (150), AITEST_T14_INCREMENTAL (1; 0 = full rerun),
+ * AITEST_T14_BASELINE (1 = leave the t14 *.mutation.test.ts killer tests out of the sandbox,
+ * to measure the score without them).
  */
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +21,8 @@ import { gitSha, repoRootFromHere, ResultsRecorder, serverGuard } from '../../fo
 
 import { readReport, type TargetReport } from './mutation-report.js';
 import {
+  KILLER_TEST_GLOB,
+  sandboxDirName,
   strykerBin,
   strykerEnv,
   vitestRunnerPluginPath,
@@ -82,6 +86,7 @@ async function runTarget(
     concurrency: number;
     timeoutMs: number;
     incremental: boolean;
+    baseline: boolean;
   },
 ): Promise<{ summary: TargetSummary; report?: TargetReport }> {
   const targetOut = join(o.outDir, t.id);
@@ -126,6 +131,7 @@ async function runTarget(
     concurrency: o.concurrency,
     vitestRunnerPlugin: vitestRunnerPluginPath(o.repoRoot),
     incremental: o.incremental,
+    ...(o.baseline ? { ignorePatterns: [KILLER_TEST_GLOB] } : {}),
   });
   const reportFile = join(targetOut, 'mutation.json');
   rmSync(reportFile, { force: true });
@@ -134,7 +140,7 @@ async function runTarget(
   const r = await runStryker(cfg, cwd, join(targetOut, 'stryker.log'), o.repoRoot, o.timeoutMs);
   const durationSec = Math.round((Date.now() - started) / 1000);
   // A killed run leaves its sandbox behind; Stryker removes it on a normal exit.
-  if (r.timedOut) rmSync(join(cwd, '.stryker-tmp'), { recursive: true, force: true });
+  if (r.timedOut) rmSync(join(cwd, sandboxDirName(t)), { recursive: true, force: true });
   if (r.timedOut)
     return failed(`timed out after ${Math.round(o.timeoutMs / 60_000)} min`, durationSec);
   if (r.code !== 0 || !existsSync(reportFile))
@@ -163,7 +169,9 @@ async function main(): Promise<void> {
   const targets = selectTargets(loadTargets(), process.env['AITEST_T14_TARGETS']);
   const concurrency = Number(process.env['AITEST_STRYKER_CONCURRENCY'] ?? 3);
   const timeoutMs = Number(process.env['AITEST_T14_TARGET_TIMEOUT_MIN'] ?? 150) * 60_000;
-  const incremental = process.env['AITEST_T14_INCREMENTAL'] !== '0';
+  const baseline = process.env['AITEST_T14_BASELINE'] === '1';
+  // A baseline run must not reuse (or overwrite) the normal run's incremental file.
+  const incremental = process.env['AITEST_T14_INCREMENTAL'] !== '0' && !baseline;
   const recorder = new ResultsRecorder(outDir, UNIT);
   const rows: TargetSummary[] = [];
   const groups: Parameters<typeof rankAll>[0] = [];
@@ -174,6 +182,7 @@ async function main(): Promise<void> {
       concurrency,
       timeoutMs,
       incremental,
+      baseline,
     });
     rows.push(summary);
     const c = summary.counts;

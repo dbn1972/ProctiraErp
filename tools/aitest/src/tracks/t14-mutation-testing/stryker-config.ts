@@ -22,6 +22,8 @@ export interface StrykerConfigOptions {
   /** Absolute path of the vitest-runner plugin entry. */
   vitestRunnerPlugin: string;
   incremental?: boolean;
+  /** Files left out of the sandbox (baseline mode drops the t14 killer tests). */
+  ignorePatterns?: string[];
 }
 
 export interface StrykerConfig {
@@ -40,6 +42,8 @@ export interface StrykerConfig {
   incremental: boolean;
   incrementalFile: string;
   tempDirName: string;
+  tsconfigFile: string;
+  ignorePatterns: string[];
   cleanTempDir: 'always';
   checkers: string[];
   logLevel: 'info';
@@ -65,6 +69,16 @@ export function defaultVitestConfig(t: MutationTarget, repoRoot: string): string
   return undefined;
 }
 
+/** Stryker temp dir, relative to the package dir (packages/<group>/<name>). */
+export function sandboxDirName(t: MutationTarget): string {
+  return `../../.stryker-tmp-${t.id}`;
+}
+
+export const NO_TSCONFIG_REWRITE = 'tsconfig.t14-no-rewrite.json';
+
+/** The t14 killer tests; baseline mode leaves them out to measure the score without them. */
+export const KILLER_TEST_GLOB = '**/*.mutation.test.ts';
+
 export function buildStrykerConfig(t: MutationTarget, o: StrykerConfigOptions): StrykerConfig {
   const configFile = defaultVitestConfig(t, o.repoRoot);
   return {
@@ -83,7 +97,13 @@ export function buildStrykerConfig(t: MutationTarget, o: StrykerConfigOptions): 
     coverageAnalysis: 'perTest',
     incremental: o.incremental ?? true,
     incrementalFile: join(o.targetOutDir, 'stryker-incremental.json'),
-    tempDirName: '.stryker-tmp',
+    // Sandbox at package depth (packages/.stryker-tmp-<id>/sandbox-*): relative paths in
+    // vitest aliases (`../../shared/...`), tsconfig `extends` and repo-file fixtures resolve
+    // exactly as from the package. Stryker's tsconfig rewrite assumes an in-package
+    // sandbox, so it is switched off by naming a tsconfig that does not exist.
+    tempDirName: sandboxDirName(t),
+    tsconfigFile: NO_TSCONFIG_REWRITE,
+    ignorePatterns: [...(o.ignorePatterns ?? [])],
     cleanTempDir: 'always',
     // No TypeScript checker: vitest transpiles without type checks, the same as the unit job.
     checkers: [],

@@ -93,6 +93,18 @@ describe('t14 Stryker config', () => {
     expect(cfg.thresholds.break).toBeNull();
     expect(cfg.concurrency).toBe(3);
     expect(cfg.cleanTempDir).toBe('always');
+    // Sandbox at package depth so `../../` paths in aliases, tsconfig and tests resolve.
+    expect(cfg.tempDirName).toBe('../../.stryker-tmp-fees');
+    expect(cfg.tsconfigFile).toBe('tsconfig.t14-no-rewrite.json');
+    expect(cfg.ignorePatterns).toEqual([]);
+    const base = buildStrykerConfig(target(), {
+      repoRoot,
+      targetOutDir: '/o',
+      concurrency: 1,
+      vitestRunnerPlugin: '/p',
+      ignorePatterns: ['**/*.mutation.test.ts'],
+    });
+    expect(base.ignorePatterns).toEqual(['**/*.mutation.test.ts']);
   });
 
   it('omits configFile for a package without a vitest config', () => {
