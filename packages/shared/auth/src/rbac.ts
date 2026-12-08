@@ -459,9 +459,15 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
 
   // --- Case work (gateway CASE_WORKER = case:manage) -------------------------
   {
+    // AIT-T01-013/018: health read/list as the gateway grants (health package
+    // HEALTH_AUTHORIZED_ROLES, school-bound); no health write.
     roleId: 'counsellor',
     roleName: 'Counsellor',
-    permissions: [{ resource: 'case', action: 'manage' }],
+    permissions: [
+      { resource: 'case', action: 'manage' },
+      { resource: 'health', action: 'read' },
+      { resource: 'health', action: 'list' },
+    ],
   },
   {
     roleId: 'discipline_officer',

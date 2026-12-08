@@ -1,8 +1,23 @@
 /** PRC-M084: DSAR export is an explicit server action using the audited POST. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ exportDsarPackage: vi.fn() }));
+const m = vi.hoisted(() => ({ exportDsarPackage: vi.fn(), roleIds: ['platform_admin'] }));
 vi.mock('@/lib/api/platform.server', () => ({ exportDsarPackage: m.exportDsarPackage }));
+vi.mock('@/lib/auth/server', () => ({
+  requireSession: vi.fn(async () => ({
+    accessToken: 't',
+    refreshToken: null,
+    isExpired: false,
+    user: {
+      sub: 'u-1',
+      tenantId: 't-1',
+      email: 'u@t.test',
+      roles: m.roleIds.map((roleId) => ({ roleId, roleName: roleId, areaId: 'root' })),
+      iat: 0,
+      exp: 9999999999,
+    },
+  })),
+}));
 vi.mock('@/lib/load-entity-labels', () => ({
   loadStudentOptions: vi.fn(async () => [{ id: 'stu-1', label: 'Asha Rao' }]),
   loadStaffOptions: vi.fn(async () => []),
@@ -33,7 +48,10 @@ const pack = {
 };
 
 describe('buildDsarPackageAction (PRC-M084)', () => {
-  beforeEach(() => m.exportDsarPackage.mockReset());
+  beforeEach(() => {
+    m.exportDsarPackage.mockReset();
+    m.roleIds = ['platform_admin'];
+  });
 
   it('rejects invalid subject ids without exporting', async () => {
     const res = await buildDsarPackageAction('bad id/../x');
@@ -58,5 +76,14 @@ describe('buildDsarPackageAction (PRC-M084)', () => {
   it('maps forbidden access', async () => {
     m.exportDsarPackage.mockResolvedValue({ data: null, source: 'gateway', access: 'forbidden' });
     expect((await buildDsarPackageAction('stu-1')).status).toBe('forbidden');
+  });
+
+  // AIT-T01-004 (lane-1 review N4): the tenant admin opens /audit-logs, but the DSAR
+  // export stays a platform control-plane action, refused before any gateway call.
+  it('refuses a tenant admin session without exporting', async () => {
+    m.roleIds = ['admin'];
+    const res = await buildDsarPackageAction('stu-1');
+    expect(res.status).toBe('forbidden');
+    expect(m.exportDsarPackage).not.toHaveBeenCalled();
   });
 });

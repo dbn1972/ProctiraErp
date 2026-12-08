@@ -14,7 +14,7 @@
  * - 9.7: Date validation (no future dates)
  */
 import { AppError } from '@proctira/common';
-import { validate } from '@proctira/validation';
+import { Type, UuidSchema, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import { enforceAttendanceRouteAccess } from './attendance-http-guard.js';
@@ -34,6 +34,9 @@ import {
   type AttendancePercentageQueryInput,
   type AbsenceThresholdCheckQueryInput,
 } from './schemas.js';
+
+/** AIT-T02-003: the audit route's path id (any UUID version, as #805). */
+const AuditTrailParamsSchema = Type.Object({ attendanceId: UuidSchema });
 
 /**
  * PRC-M496 part 2: `DatePattern` matches shape (`YYYY-MM-DD`) but not real
@@ -620,7 +623,17 @@ export async function registerAttendanceRoutes(
         });
       }
 
-      const { attendanceId } = request.params;
+      // AIT-T02-003: a non-UUID id must not reach Prisma ("Error creating UUID" -> 500).
+      const params = validate(AuditTrailParamsSchema, request.params);
+      if (!params.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid attendance ID',
+          statusCode: 400,
+          errors: params.errors,
+        });
+      }
+      const { attendanceId } = params.data;
 
       try {
         const auditTrail = await attendanceService.getAttendanceAuditTrail(attendanceId, tenantId);
