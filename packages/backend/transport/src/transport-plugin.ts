@@ -30,6 +30,11 @@ export interface TransportPluginOptions {
    * (default 6 h, minimum 60 s).
    */
   gpsRetentionSweep?: { enabled?: boolean; intervalMs?: number };
+  /**
+   * PRC-M440: tenant IANA timezone (injected by api-gateway). Alert schedule HH:MM and the
+   * default trip date are evaluated in it; UTC when absent.
+   */
+  timeZone?: (tenantId: string) => Promise<string>;
 }
 /** PRC-M451: default GPS retention sweep interval. */
 export const DEFAULT_GPS_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -61,10 +66,10 @@ declare module 'fastify' {
  */
 export const transportPlugin = fp(
   async function transportPluginImpl(fastify: FastifyInstance, options: TransportPluginOptions) {
-    const { repository, prefix = '/transport', feesService } = options;
+    const { repository, prefix = '/transport', feesService, timeZone } = options;
 
     // Create transport service instance
-    const transportService = new TransportService(repository, undefined, feesService);
+    const transportService = new TransportService(repository, undefined, feesService, timeZone);
 
     // Decorate fastify with the transport service
     fastify.decorate('transportService', transportService);

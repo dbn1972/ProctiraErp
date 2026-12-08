@@ -62,6 +62,11 @@ export interface EvaluateAlertsInput {
    * geofence rules. Defaults to {@link DEFAULT_MAX_PING_AGE_MS} (PRC-M440).
    */
   maxPingAgeMs?: number;
+  /**
+   * PRC-M440: IANA timezone of the school. Schedule HH:MM values (route departure, stop
+   * pickup) are wall-clock times in this zone on `tripDate`. Defaults to UTC.
+   */
+  timeZone?: string;
 }
 
 /**
@@ -96,15 +101,51 @@ export function haversineMeters(
   return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-export function combineDateAndHm(isoDate: string, hm: string): Date | null {
+/** Offset (ms) of `timeZone` from UTC at instant `utcMs`: local wall clock minus UTC. */
+function zoneOffsetMs(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(utcMs));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? NaN);
+  const wallAsUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour') % 24,
+    get('minute'),
+    get('second'),
+  );
+  return wallAsUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/**
+ * The instant at which the wall clock in `timeZone` reads `hm` on `isoDate`
+ * (PRC-M440: schedule times are the school's local times, not UTC).
+ */
+export function combineDateAndHm(isoDate: string, hm: string, timeZone = 'UTC'): Date | null {
   const match = /^(\d{2}):(\d{2})$/.exec(hm);
   if (!match) return null;
   const hours = match[1];
   const minutes = match[2];
   if (!hours || !minutes) return null;
-  const iso = `${isoDate}T${hours}:${minutes}:00.000Z`;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d;
+  const asUtc = new Date(`${isoDate}T${hours}:${minutes}:00.000Z`).getTime();
+  if (Number.isNaN(asUtc)) return null;
+  if (timeZone === 'UTC') return new Date(asUtc);
+  try {
+    // Two passes settle the offset across a DST change on that date.
+    let instant = asUtc - zoneOffsetMs(asUtc, timeZone);
+    instant = asUtc - zoneOffsetMs(instant, timeZone);
+    return new Date(instant);
+  } catch {
+    return null;
+  }
 }
 
 export function osmDeepLink(latitude: number, longitude: number): string {
@@ -133,7 +174,7 @@ export function evaluateTransportAlerts(input: EvaluateAlertsInput): AlertDraft[
 
       if (rule.kind === 'delay_minutes' && ping.routeId) {
         const hm = input.routeDeparture[ping.routeId] ?? null;
-        const scheduled = hm ? combineDateAndHm(input.tripDate, hm) : null;
+        const scheduled = hm ? combineDateAndHm(input.tripDate, hm, input.timeZone) : null;
         if (!scheduled) continue;
         const allowedMs = rule.threshold * 60_000;
         const lateMs = ping.recordedAt.getTime() - scheduled.getTime();
@@ -192,7 +233,7 @@ export function evaluateTransportAlerts(input: EvaluateAlertsInput): AlertDraft[
         ? input.stops.find((s) => s.id === assignment.stopId)
         : input.stops.find((s) => s.routeId === assignment.routeId);
       const hm = stop?.pickupTime ?? input.routeDeparture[assignment.routeId] ?? null;
-      const scheduled = hm ? combineDateAndHm(input.tripDate, hm) : null;
+      const scheduled = hm ? combineDateAndHm(input.tripDate, hm, input.timeZone) : null;
       if (!scheduled) continue;
       const allowedMs = rule.threshold * 60_000;
       if (input.now.getTime() > scheduled.getTime() + allowedMs) {

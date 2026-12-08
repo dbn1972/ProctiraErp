@@ -48,6 +48,15 @@ import type {
 const EVENTS: NotificationRuleEvent[] = ['create', 'update', 'delete', 'threshold', 'schedule'];
 const CHANNELS: NotificationChannel[] = ['email', 'in_app', 'push', 'webhook', 'sms'];
 
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="text-xs text-destructive" data-testid={id}>
+      {message}
+    </p>
+  );
+}
+
 function Feedback({ state }: { state: NotificationRulesActionState | null }) {
   if (!state || state.status === 'idle') return null;
   return (
@@ -69,22 +78,46 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
   const [entityType, setEntityType] = useState('student');
   const [event, setEvent] = useState<NotificationRuleEvent>('create');
   const [templateId, setTemplateId] = useState(templates[0]?.id ?? '');
-  const [channels, setChannels] = useState<NotificationChannel[]>(['in_app']);
-
+  const [channels, setChannels] = useState<NotificationChannel[]>(
+    templates[0] ? [templates[0].channel] : [],
+  );
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // PRC-L257: a template renders for exactly one channel, so a rule may only deliver on
+  // the selected template's channel (the server rejects any other channel).
+  const templateChannel = templates.find((t) => t.id === templateId)?.channel ?? null;
   const toggleChannel = (channel: NotificationChannel, checked: boolean) => {
     setChannels((prev) => (checked ? [...prev, channel] : prev.filter((c) => c !== channel)));
   };
-
+  const selectTemplate = (id: string) => {
+    setTemplateId(id);
+    const channel = templates.find((t) => t.id === id)?.channel;
+    setChannels(channel ? [channel] : []);
+  };
   const reset = () => {
     setName('');
     setEntityType('student');
     setEvent('create');
     setTemplateId(templates[0]?.id ?? '');
-    setChannels(['in_app']);
+    setChannels(templates[0] ? [templates[0].channel] : []);
+    setFieldErrors({});
     setFeedback(null);
   };
-
+  const validate = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (!name.trim()) errors['name'] = 'Name is required';
+    if (!entityType.trim()) errors['entityType'] = 'Entity type is required';
+    if (!templateChannel) errors['templateId'] = 'Choose a template';
+    if (channels.length === 0) errors['channels'] = 'Select at least one channel';
+    else if (templateChannel && channels.some((c) => c !== templateChannel)) {
+      errors['channels'] =
+        `The selected template delivers on ${templateChannel.replace('_', ' ')} only`;
+    }
+    return errors;
+  };
   const handleCreate = () => {
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     startTransition(async () => {
       const result = await createNotificationRuleAction({
         name,
@@ -95,6 +128,7 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
         isActive: true,
       });
       setFeedback(result);
+      if (result.fieldErrors) setFieldErrors(result.fieldErrors);
       if (result.status === 'success') {
         setOpen(false);
         reset();
@@ -136,7 +170,10 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
               onChange={(e) => setName(e.target.value)}
               placeholder="Student enrollment alert"
               data-testid="rule-name-input"
+              aria-invalid={fieldErrors['name'] ? true : undefined}
+              aria-describedby={fieldErrors['name'] ? 'rule-name-error' : undefined}
             />
+            <FieldError id="rule-name-error" message={fieldErrors['name']} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="rule-entity">Entity type</Label>
@@ -146,7 +183,10 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
               onChange={(e) => setEntityType(e.target.value)}
               placeholder="student"
               data-testid="rule-entity-input"
+              aria-invalid={fieldErrors['entityType'] ? true : undefined}
+              aria-describedby={fieldErrors['entityType'] ? 'rule-entity-error' : undefined}
             />
+            <FieldError id="rule-entity-error" message={fieldErrors['entityType']} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="rule-event">Event</Label>
@@ -170,7 +210,7 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
                 No templates yet. Create one via the API first.
               </p>
             ) : (
-              <Select value={templateId} onValueChange={setTemplateId}>
+              <Select value={templateId} onValueChange={selectTemplate}>
                 <SelectTrigger id="rule-template" data-testid="rule-template-select">
                   <SelectValue placeholder="Choose template" />
                 </SelectTrigger>
@@ -183,6 +223,7 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
                 </SelectContent>
               </Select>
             )}
+            <FieldError id="rule-template-error" message={fieldErrors['templateId']} />
           </div>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Channels</legend>
@@ -191,11 +232,13 @@ export function CreateNotificationRuleDialog({ templates }: { templates: Notific
                 <Checkbox
                   checked={channels.includes(channel)}
                   onCheckedChange={(checked) => toggleChannel(channel, checked === true)}
+                  disabled={templateChannel !== null && channel !== templateChannel}
                   data-testid={`rule-channel-${channel}`}
                 />
                 {channel.replace('_', ' ')}
               </label>
             ))}
+            <FieldError id="rule-channels-error" message={fieldErrors['channels']} />
           </fieldset>
           <Feedback state={feedback} />
         </div>
