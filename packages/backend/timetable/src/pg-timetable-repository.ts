@@ -7,7 +7,11 @@ import { NotFoundError } from '@proctira/common';
 import { getSharedPgPool, withPgTenant } from '@proctira/database';
 import type pg from 'pg';
 
-import { TimetableSchemaMissingError, TimetableVersionConflictError } from './timetable-errors.js';
+import {
+  TimetableClashError,
+  TimetableSchemaMissingError,
+  TimetableVersionConflictError,
+} from './timetable-errors.js';
 import type {
   AttendancePeriodSlot,
   BellScheduleEntity,
@@ -57,6 +61,12 @@ async function withSchemaCheck<T>(fn: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (isUndefinedTable(error)) {
       throw new TimetableSchemaMissingError();
+    }
+    // PRC-M396: db/sql/369's cross-bell-schedule guard (a writer that raced past the
+    // service clash check) is the same 409 the service check returns.
+    const pgErr = error as { code?: string; constraint?: string; message?: string } | null;
+    if (pgErr?.code === '23P01' && pgErr.constraint === 'section_meetings_no_clash') {
+      throw new TimetableClashError(String(pgErr.message ?? 'section meeting clash'), []);
     }
     throw error;
   }
