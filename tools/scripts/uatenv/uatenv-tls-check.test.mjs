@@ -20,6 +20,7 @@ import {
   TARGETS,
   X5_REASON,
   cookieFlags,
+  docsHidden,
   handshake,
   headerViolations,
   hstsMaxAge,
@@ -138,6 +139,21 @@ test('only certificate-verification errors count as "refused without the UAT CA"
   for (const code of ['ECONNREFUSED', 'timeout', 'ERR_TLS_CERT_ALTNAME_INVALID', undefined]) {
     assert.ok(!isCertVerificationError(code), String(code));
   }
+});
+
+test('docs hidden: anonymous refused and an authenticated user gets no OpenAPI document', () => {
+  const r = (status, text = '') => ({ status, text });
+  // The gateway auth hook answers 401 to anonymous requests for unregistered paths.
+  assert.equal(docsHidden(r(401), r(404)).hidden, true);
+  assert.equal(docsHidden(r(404), r(404)).hidden, true);
+  assert.equal(docsHidden(r(403), r(403)).hidden, true);
+  // Served to anyone, or to a signed-in user, is exposed.
+  assert.equal(docsHidden(r(200, '{"openapi":"3.0.3"}'), r(200)).hidden, false);
+  assert.equal(docsHidden(r(401), r(200, '{"openapi":"3.0.3"}')).hidden, false);
+  assert.equal(docsHidden(r(401), r(200, '<html>Swagger UI</html>')).hidden, false);
+  // A 401 for the signed-in user means the probe never reached the route.
+  assert.equal(docsHidden(r(401), r(401)).hidden, false);
+  assert.match(docsHidden(r(401), r(404)).detail, /anonymous HTTP 401; authenticated HTTP 404/);
 });
 
 test('report: overall, X5 always EXTERNALLY_BLOCKED', () => {

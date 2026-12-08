@@ -23,7 +23,8 @@
  *     web /login HSTS, nosniff, CSP with frame-ancestors, X-Frame-Options,
  *     Referrer-Policy, no X-Powered-By; gateway /health and an authenticated
  *     GET /api/v1/notifications/preferences nosniff, HSTS, no X-Powered-By;
- *     /docs and /docs/json hidden (404/403).
+ *     /docs and /docs/json hidden (anonymous 401/403/404 and signed-in 403/404,
+ *     never an OpenAPI document).
  *   - Web sign-in over HTTPS as uat-parent (the browser flow: CSRF cookie from
  *     /login, double-submit header, same Origin) sets access/refresh cookies
  *     with Secure, HttpOnly and SameSite.
@@ -149,6 +150,28 @@ export function sessionCookieViolations(setCookies, required = SESSION_COOKIES) 
     if (!/^(lax|strict)$/i.test(c.sameSite)) v.push(`${name} SameSite is "${c.sameSite}"`);
   }
   return v;
+}
+
+const OPENAPI_BODY = /"openapi"\s*:|"swagger"\s*:|swagger-ui/i;
+
+/**
+ * Whether the OpenAPI docs are hidden in production (G-713: not registered
+ * unless DOCS_PUBLIC=1). Anonymous requests may be answered 401 by the gateway
+ * auth hook before routing, so a signed-in request must also find nothing
+ * (404/403) and no response may carry an OpenAPI document or the Swagger UI.
+ */
+export function docsHidden(anonymous, authenticated) {
+  const served = [anonymous, authenticated].some(
+    (r) => r.status >= 200 && r.status < 300 && OPENAPI_BODY.test(r.text ?? ''),
+  );
+  const hidden =
+    !served &&
+    [401, 403, 404].includes(anonymous.status) &&
+    [403, 404].includes(authenticated.status);
+  return {
+    hidden,
+    detail: `anonymous HTTP ${anonymous.status}; authenticated HTTP ${authenticated.status}${served ? '; OpenAPI document served' : ''}`,
+  };
 }
 
 /** Node/OpenSSL error codes for an untrusted or mismatched certificate. */
@@ -356,37 +379,50 @@ export async function runChecks(ctx) {
       ),
     ),
   );
+  // Gateway password grant over HTTPS as uat-parent (token kept in memory only).
+  let bearer = null;
+  let loginStatus = 0;
+  try {
+    const login = await request(https(ctx, ctx.hosts.api, '/api/v1/auth/password'), {
+      method: 'POST',
+      ca: ctx.ca,
+      body: { username: ctx.parent.username, password: ctx.parent.password },
+    });
+    loginStatus = login.status;
+    if (login.status === 200 && login.json?.accessToken) {
+      bearer = { authorization: `Bearer ${login.json.accessToken}` };
+    }
+  } catch (err) {
+    loginStatus = `error: ${err instanceof Error ? err.message : err}`;
+  }
+  const noLogin = (id) => ({
+    id,
+    status: FAIL,
+    detail: `gateway password login over HTTPS: HTTP ${loginStatus}`,
+  });
   checks.push(
     await safe('https:gateway-authenticated-headers', async () => {
-      const login = await request(https(ctx, ctx.hosts.api, '/api/v1/auth/password'), {
-        method: 'POST',
-        ca: ctx.ca,
-        body: { username: ctx.parent.username, password: ctx.parent.password },
-      });
-      if (login.status !== 200 || !login.json?.accessToken) {
-        return {
-          id: 'https:gateway-authenticated-headers',
-          status: FAIL,
-          detail: `gateway password login over HTTPS: HTTP ${login.status}`,
-        };
-      }
+      if (!bearer) return noLogin('https:gateway-authenticated-headers');
       const res = await request(https(ctx, ctx.hosts.api, '/api/v1/notifications/preferences'), {
         ca: ctx.ca,
-        headers: { authorization: `Bearer ${login.json.accessToken}` },
+        headers: bearer,
       });
       const c = headerCheck('https:gateway-authenticated-headers', res, { surface: 'gateway' });
       return { ...c, detail: `GET /api/v1/notifications/preferences as uat-parent: ${c.detail}` };
     }),
   );
   for (const path of ['/docs', '/docs/json']) {
+    const id = `https:docs-hidden:${path}`;
     checks.push(
-      await safe(`https:docs-hidden:${path}`, async () => {
-        const res = await request(https(ctx, ctx.hosts.api, path), { ca: ctx.ca });
-        return {
-          id: `https:docs-hidden:${path}`,
-          status: res.status === 404 || res.status === 403 ? PASS : FAIL,
-          detail: `HTTP ${res.status}`,
-        };
+      await safe(id, async () => {
+        if (!bearer) return noLogin(id);
+        const anonymous = await request(https(ctx, ctx.hosts.api, path), { ca: ctx.ca });
+        const authenticated = await request(https(ctx, ctx.hosts.api, path), {
+          ca: ctx.ca,
+          headers: bearer,
+        });
+        const d = docsHidden(anonymous, authenticated);
+        return { id, status: d.hidden ? PASS : FAIL, detail: d.detail };
       }),
     );
   }
