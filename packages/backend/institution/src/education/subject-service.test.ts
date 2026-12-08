@@ -45,7 +45,7 @@ describe('SubjectService', () => {
 
   describe('create', () => {
     it('should create a subject successfully', async () => {
-      prisma.subject.findUnique.mockResolvedValue(null);
+      prisma.subject.findFirst.mockResolvedValue(null);
       const created = {
         id: 'subj-1',
         tenantId: TENANT_ID,
@@ -62,11 +62,19 @@ describe('SubjectService', () => {
     });
 
     it('should throw ConflictError if code already exists', async () => {
-      prisma.subject.findUnique.mockResolvedValue({ id: 'existing' });
-
+      prisma.subject.findFirst.mockResolvedValue({ id: 'existing' });
       await expect(service.create(TENANT_ID, { name: 'Math', code: 'MATH' })).rejects.toThrow(
         ConflictError,
       );
+    });
+    it('checks only live subjects for a code clash (PRC-M206)', async () => {
+      prisma.subject.findFirst.mockResolvedValue(null);
+      prisma.subject.create.mockResolvedValue({ id: 'subj-2', code: 'MATH' });
+      await service.create(TENANT_ID, { name: 'Math', code: 'MATH' });
+      expect(prisma.subject.findFirst).toHaveBeenCalledWith({
+        where: { tenantId: TENANT_ID, code: 'MATH', deletedAt: null },
+      });
+      expect(prisma.subject.findUnique).not.toHaveBeenCalled();
     });
   });
 
@@ -80,7 +88,6 @@ describe('SubjectService', () => {
         deletedAt: null,
       };
       prisma.subject.findFirst.mockResolvedValue(existing);
-      prisma.subject.findUnique.mockResolvedValue(null);
       prisma.subject.update.mockResolvedValue({ ...existing, name: 'Maths' });
 
       const result = await service.update(TENANT_ID, 'subj-1', { name: 'Maths' });
@@ -97,8 +104,9 @@ describe('SubjectService', () => {
 
     it('should throw ConflictError if new code already exists', async () => {
       const existing = { id: 'subj-1', code: 'MATH', deletedAt: null };
-      prisma.subject.findFirst.mockResolvedValue(existing);
-      prisma.subject.findUnique.mockResolvedValue({ id: 'other' });
+      prisma.subject.findFirst
+        .mockResolvedValueOnce(existing)
+        .mockResolvedValueOnce({ id: 'other' });
 
       await expect(service.update(TENANT_ID, 'subj-1', { code: 'SCI' })).rejects.toThrow(
         ConflictError,

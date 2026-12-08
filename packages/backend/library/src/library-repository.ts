@@ -230,6 +230,12 @@ export interface LibraryRepository {
   ): Promise<PaginatedResult<LibraryFineEntity>>;
   findFineById(id: string, tenantId: string): Promise<LibraryFineEntity | null>;
   findOpenFineForLoan(tenantId: string, loanId: string): Promise<LibraryFineEntity | null>;
+  /**
+   * PRC-M206: compensating delete for assessFine. Removes the fine only while it is
+   * still open and carries no invoice (the claim made just before a failed
+   * fee-ledger post); returns false otherwise.
+   */
+  deleteUninvoicedOpenFine(id: string, tenantId: string): Promise<boolean>;
   updateFine(
     id: string,
     tenantId: string,

@@ -885,6 +885,17 @@ export class PgLibraryRepository implements LibraryRepository {
     return mapFine(result.rows[0] as Record<string, unknown>);
   }
 
+  async deleteUninvoicedOpenFine(id: string, tenantId: string): Promise<boolean> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `DELETE FROM library_fines
+        WHERE id = $1 AND tenant_id = $2 AND status = 'open' AND invoice_id IS NULL`,
+      [id, tenantId],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async updateFine(
     id: string,
     tenantId: string,

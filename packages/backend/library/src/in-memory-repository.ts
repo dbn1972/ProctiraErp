@@ -368,6 +368,15 @@ export class InMemoryLibraryRepository implements LibraryRepository {
     );
   }
 
+  async deleteUninvoicedOpenFine(id: string, tenantId: string): Promise<boolean> {
+    const index = this.fines.findIndex(
+      (f) => f.id === id && f.tenantId === tenantId && f.status === 'open' && f.invoiceId === null,
+    );
+    if (index === -1) return false;
+    this.fines.splice(index, 1);
+    return true;
+  }
+
   async updateFine(
     id: string,
     tenantId: string,

@@ -531,6 +531,7 @@ model Subject {
   // Relations
   grades InstitutionSubject[]
 
+  // PRC-M206: enforced in SQL as subjects_tenant_code_live_uidx (live rows only, db/sql/366).
   @@unique([tenantId, code])
   @@index([tenantId])
   @@map("subjects")
