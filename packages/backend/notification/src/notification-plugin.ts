@@ -34,6 +34,7 @@ import {
   type SmsSender,
   type NotificationQueuePublisher,
   type NotificationServiceConfig,
+  sendLimitsFromEnv,
 } from './notification-service.js';
 import type { NotificationPrefsStore } from './prefs-store.js';
 import { registerNotificationRoutes } from './routes.js';
@@ -66,6 +67,8 @@ export interface NotificationPluginOptions {
   deliveryWorkerQueue?: QueueAdapter;
   /** Service configuration overrides */
   config?: Partial<NotificationServiceConfig>;
+  /** PRC-M310: tenant IANA timezone for quiet hours (injected by api-gateway; default UTC). */
+  timeZone?: (tenantId: string) => Promise<string>;
   /** Route prefix for notifications (default: '/notifications') */
   prefix?: string;
 }
@@ -104,10 +107,12 @@ export const notificationPlugin = fp(
       queuePublisher,
       deliveryWorkerQueue,
       config,
+      timeZone,
       prefix = '/notifications',
     } = options;
 
     // Create notification service instance
+    // PRC-M529: recipient cap / send concurrency from env; explicit config wins.
     const notificationService = new NotificationService(
       repository,
       emailSender,
@@ -115,7 +120,13 @@ export const notificationPlugin = fp(
       webhookSender,
       smsSender,
       queuePublisher,
-      config,
+      // PRC-M310: the same prefs store the routes edit is consulted on every send.
+      {
+        ...sendLimitsFromEnv(process.env),
+        preferences: prefsStore ?? null,
+        ...(timeZone ? { timeZone } : {}),
+        ...config,
+      },
     );
 
     // Decorate fastify with the notification service
