@@ -1447,11 +1447,6 @@ jobs:
         env:
           CI: true
 
-      - name: Run search isolation tests
-        run: pnpm test:tenant-isolation:search
-        env:
-          CI: true
-
       - name: Run cache isolation tests
         run: pnpm test:tenant-isolation:cache
         env:
@@ -1869,7 +1864,7 @@ jobs:
       - name: Unit-test target migration contract
         run: node --test tools/scripts/target-database-migration-contract.test.mjs
       - name: Unit-test tools/scripts hygiene contracts
-        run: node --test tools/scripts/no-completion-claims.test.mjs tools/scripts/backend-runtime-deps.test.mjs tools/scripts/check-campus-i18n.test.mjs tools/scripts/operational-script-credentials.test.mjs tools/scripts/dod-script-wiring.test.mjs tools/scripts/simulate-onboard-boards-schools.test.mjs
+        run: node --test tools/scripts/no-completion-claims.test.mjs tools/scripts/backend-runtime-deps.test.mjs tools/scripts/check-campus-i18n.test.mjs tools/scripts/operational-script-credentials.test.mjs tools/scripts/dod-script-wiring.test.mjs tools/scripts/simulate-onboard-boards-schools.test.mjs tools/scripts/retired-packages.test.mjs
       # Local compose stack contract (built services declare healthchecks;
       # non-superuser migrator and no hard-coded role passwords).
       - name: Compose contract (PRC-L335, PRC-L460)

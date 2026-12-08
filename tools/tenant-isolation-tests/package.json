@@ -15,7 +15,6 @@
     "test:unit": "vitest run --config vitest.config.ts src/unit",
     "test:integration": "vitest run --config vitest.config.ts src/integration",
     "test:queue": "vitest run --config vitest.config.ts src/queue",
-    "test:search": "vitest run --config vitest.config.ts src/search",
     "test:cache": "vitest run --config vitest.config.ts src/cache",
     "test:report": "vitest run --config vitest.config.ts src/report",
     "test:e2e": "playwright install chromium && playwright test --config=playwright.config.ts",
@@ -25,7 +24,6 @@
   },
   "dependencies": {
     "@proctira/events": "workspace:*",
-    "@proctira/search-index": "workspace:*",
     "@proctira/tenant": "workspace:*",
     "@proctira/testing": "workspace:*",
     "fastify": "^5.12.8",
