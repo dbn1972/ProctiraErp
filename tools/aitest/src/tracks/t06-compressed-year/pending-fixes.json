@@ -9,8 +9,6 @@
     "att:holiday-refused:2027-12-27": "AIT-T06-008",
     "att:holiday-refused:2028-01-26": "AIT-T06-008",
     "timetable:in:rollover-copy-no-5xx": "AIT-T06-009",
-    "rollover:in:fee-structures-in-target-year": "AIT-T06-010",
-    "rollover:out:fee-structures-in-target-year": "AIT-T06-010",
     "rollover:in:execute-promotes-all": "AIT-T03-004",
     "rollover:out:execute-promotes-all": "AIT-T03-004"
   }
