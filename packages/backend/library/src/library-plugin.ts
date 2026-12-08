@@ -4,7 +4,7 @@ import fp from 'fastify-plugin';
 import type { FeesLedgerPort } from './fees-ledger-port.js';
 import { createIsbnLookup, type IsbnLookup } from './isbn-lookup.js';
 import type { LibraryRepository } from './library-repository.js';
-import { LibraryService } from './library-service.js';
+import { LibraryService, type LibraryServiceOptions } from './library-service.js';
 import { registerLibraryRoutes, type PatronBinding } from './routes.js';
 
 export interface LibraryPluginOptions {
@@ -15,6 +15,8 @@ export interface LibraryPluginOptions {
   prefix?: string;
   /** Parent/guardian → child linkage for portal reads of loans/holds (G-916). */
   patronBinding?: PatronBinding | null;
+  /** PRC-L129: loan limits and the student-existence port for checkout. */
+  serviceOptions?: LibraryServiceOptions;
 }
 
 declare module 'fastify' {
@@ -31,8 +33,9 @@ export const libraryPlugin = fp(
       isbnLookup = createIsbnLookup(),
       prefix = '/library',
       patronBinding = null,
+      serviceOptions = {},
     } = options;
-    const libraryService = new LibraryService(repository, feesLedger, isbnLookup);
+    const libraryService = new LibraryService(repository, feesLedger, isbnLookup, serviceOptions);
     fastify.decorate('libraryService', libraryService);
     await registerLibraryRoutes(fastify, { libraryService, prefix, patronBinding });
   },
