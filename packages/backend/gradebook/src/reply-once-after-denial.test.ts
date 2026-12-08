@@ -70,6 +70,7 @@ describe('E3C-N2: gradebook routes send a refusal once', () => {
         ...(route.method === 'GET' || route.method === 'DELETE' ? {} : { payload: {} }),
       });
       statuses[`${route.method} ${route.url}`] = res.statusCode;
+      expect(res.statusCode, `${route.method} ${route.url}`).toBeLessThan(500);
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
     const doubleSends = h.warnings.filter((w) => /ERR_HTTP_HEADERS_SENT|already sent/.test(w));
