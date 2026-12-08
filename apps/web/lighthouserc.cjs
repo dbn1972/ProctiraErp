@@ -14,12 +14,18 @@
  * surface at `/login` (the canonical Requirement-39 name `/auth/signin`
  * is documented in `tools/scripts/check-bundle.mjs` `DEFAULT_ROUTES`),
  * so the gate visits `/login` directly. The two authenticated routes are
- * gated behind `<RequireAuth>` and need a valid JWT cookie to render —
- * they are evaluated only when the runner provides a session via the
- * `LHCI_AUTH_COOKIE` env var (a JSON-encoded array of cookies suitable for
- * Puppeteer `page.setCookie`). When the cookie is absent the gate skips
- * the authenticated routes and emits a warning instead of failing,
- * matching the missing-build behaviour of `pnpm check:bundle` (task 55.2).
+ * gated behind the session middleware and need a session cookie to render.
+ *
+ * PRC-M429: every profile runs as two sessions selected by `LHCI_SESSION`:
+ *   - `anonymous` (default): `/login` only, no cookies.
+ *   - `authenticated`: the requiresAuth routes, with the cookies from
+ *     `LHCI_AUTH_COOKIE` (JSON array of `{ name, value }`) sent as a
+ *     `Cookie` request header (`settings.extraHeaders`). A missing or
+ *     malformed `LHCI_AUTH_COOKIE` throws instead of silently auditing the
+ *     login redirect. Reports go to `.lighthouseci/<profile>-auth/`.
+ * The wrapper (`tools/scripts/check-lighthouse.mjs`) runs the authenticated
+ * session whenever `LHCI_AUTH_COOKIE` is set and fails under
+ * `--require-auth` when it is not.
  *
  * Score thresholds
  * ----------------
@@ -54,11 +60,9 @@ const PORT = process.env.LHCI_PORT || '3001';
 const BASE_URL = process.env.LHCI_BASE_URL || `http://localhost:${PORT}`;
 
 /**
- * Routes named by Requirement 39 / Property F-10. The first entry is always
- * required — the sign-in surface is anonymous and reachable on every CI
- * runner. The two authenticated routes are skipped (warning, not failure)
- * when `LHCI_AUTH_COOKIE` is unset, matching the spec's "skip the
- * authenticated routes for now" implementation note.
+ * Routes named by Requirement 39 / Property F-10. The anonymous session
+ * audits the sign-in surface; the authenticated session audits the routes
+ * marked `requiresAuth`.
  *
  * The canonical names come from Requirement 39 wording; the served paths
  * match the App Router structure under `apps/web/src/app/`.
@@ -81,25 +85,43 @@ const ROUTES = [
   },
 ];
 
-const hasAuthCookie = Boolean(process.env.LHCI_AUTH_COOKIE);
+const SESSION = process.env.LHCI_SESSION === 'authenticated' ? 'authenticated' : 'anonymous';
+/**
+ * Parses `LHCI_AUTH_COOKIE` (JSON array of `{ name, value }`, the Puppeteer
+ * setCookie shape) into a `Cookie` header value. Throws on anything else so
+ * an authenticated run can never fall back to auditing the login redirect.
+ */
+function authCookieHeader(raw) {
+  if (!raw) {
+    throw new Error('[lhci] LHCI_SESSION=authenticated requires LHCI_AUTH_COOKIE');
+  }
+  let cookies;
+  try {
+    cookies = JSON.parse(raw);
+  } catch {
+    throw new Error('[lhci] LHCI_AUTH_COOKIE is not valid JSON');
+  }
+  if (!Array.isArray(cookies) || cookies.length === 0) {
+    throw new Error('[lhci] LHCI_AUTH_COOKIE must be a non-empty JSON array of cookies');
+  }
+  return cookies
+    .map((c) => {
+      const name = c && typeof c.name === 'string' ? c.name : '';
+      const value = c && typeof c.value === 'string' ? c.value : '';
+      if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || !value || /[;\r\n]/.test(value)) {
+        throw new Error('[lhci] LHCI_AUTH_COOKIE entries need a cookie-safe name and value');
+      }
+      return `${name}=${value}`;
+    })
+    .join('; ');
+}
 
-const URLS = ROUTES.filter((r) => !r.requiresAuth || hasAuthCookie).map(
+const URLS = ROUTES.filter((r) => r.requiresAuth === (SESSION === 'authenticated')).map(
   (r) => `${BASE_URL}${r.path}`,
 );
 
-if (!hasAuthCookie) {
-  // Stay quiet under Vitest / unit-test imports so test output is clean;
-  // the wrapper script `tools/scripts/check-lighthouse.mjs` emits its own
-  // human-readable warning when it actually drives a run.
-  if (!process.env.VITEST && !process.env.LHCI_QUIET) {
-    console.warn(
-      '[lhci] LHCI_AUTH_COOKIE is unset — skipping authenticated routes ' +
-        '(/app/dashboard, /app/attendance). Set LHCI_AUTH_COOKIE to a JSON ' +
-        'array of cookies (puppeteer setCookie shape) to include them.',
-    );
-  }
-}
-
+const EXTRA_HEADERS =
+  SESSION === 'authenticated' ? { Cookie: authCookieHeader(process.env.LHCI_AUTH_COOKIE) } : null;
 /**
  * Lighthouse "settings" passed to every run. The mobile profile mirrors
  * the simulated 3G + 4× CPU slowdown numbers from Requirement 39.2 /
@@ -124,6 +146,7 @@ const COMMON_SETTINGS = {
   // Surface diagnostic data without failing the run on it.
   output: ['json', 'html'],
   chromeFlags: ['--no-sandbox', '--headless=new', '--disable-dev-shm-usage'],
+  ...(EXTRA_HEADERS ? { extraHeaders: EXTRA_HEADERS } : {}),
 };
 
 const PROFILE_SETTINGS =
@@ -184,9 +207,9 @@ const ASSERTIONS =
   PROFILE === 'mobile-3g'
     ? {
         'categories:accessibility': ['error', { minScore: 0.95 }],
-        // Anonymous /login under simulated 3G regularly lands ~0.55–0.65 in
-        // CI; keep the 0.80 target as a warning until authenticated routes
-        // are audited with LHCI_AUTH_COOKIE (Property F-10 full surface).
+        // Simulated 3G lands ~0.5-0.6 (CI 48027844866 /login: 0.6). 0.80
+        // stays the target as an lhci warning; the wrapper enforces the
+        // measured floor SCORE_THRESHOLDS_MOBILE_3G.performance (PRC-M429).
         'categories:performance': ['warn', { minScore: 0.8 }],
         'categories:best-practices': ['error', { minScore: 0.9 }],
         'categories:seo': ['error', { minScore: 0.9 }],
@@ -216,7 +239,15 @@ module.exports = {
     },
     upload: {
       target: 'filesystem',
-      outputDir: path.resolve(__dirname, '..', '..', 'tools', 'scripts', '.lighthouseci', PROFILE),
+      outputDir: path.resolve(
+        __dirname,
+        '..',
+        '..',
+        'tools',
+        'scripts',
+        '.lighthouseci',
+        SESSION === 'authenticated' ? `${PROFILE}-auth` : PROFILE,
+      ),
       reportFilenamePattern: '%%PATHNAME%%-%%DATETIME%%.report.%%EXTENSION%%',
     },
   },
@@ -232,4 +263,7 @@ module.exports.SCORE_THRESHOLDS = {
 };
 
 module.exports.ROUTES = ROUTES;
+module.exports.SESSION = SESSION;
+module.exports.URLS = URLS;
+module.exports.authCookieHeader = authCookieHeader;
 module.exports.MOBILE_3G_THROTTLING = MOBILE_3G_THROTTLING;

@@ -600,11 +600,11 @@ jobs:
   # score drops below: Accessibility 0.95, Performance 0.80, Best
   # Practices 0.90, SEO 0.90 (Property F-10).
   #
-  # Authenticated routes are evaluated only when the workflow exposes a
-  # session cookie via `LHCI_AUTH_COOKIE` (a JSON-encoded array suitable
-  # for Puppeteer `page.setCookie`). Without it the wrapper logs a
-  # warning and audits the anonymous `/login` surface only — matching the
-  # spec's implementation note for task 55.7.
+  # PRC-M429: the job mints a session cookie (LHCI_AUTH_COOKIE, see
+  # tools/scripts/lhci-session-cookie.mjs) and the wrapper runs with
+  # --require-auth, so `/` and `/attendance` are audited as a signed-in
+  # user in both profiles (a report that lands on /login fails). Mobile-3G
+  # performance is gated at the measured floor 0.4 (0.8 stays a warning).
   # ---------------------------------------------------------------------------
   lighthouse:
     name: Lighthouse Gate (Property F-10)
@@ -658,8 +658,12 @@ jobs:
           tail -n 200 /tmp/web.log >&2 || true
           exit 1
 
-      - name: Run Lighthouse gate (desktop + mobile-3g)
-        run: pnpm --filter @proctira/web check:lighthouse --strict
+      - name: Unit-test Lighthouse session wiring (PRC-M429)
+        run: node --test tools/scripts/check-lighthouse-session.test.mjs
+      - name: Mint Lighthouse session cookie (PRC-M429)
+        run: echo "LHCI_AUTH_COOKIE=$(node tools/scripts/lhci-session-cookie.mjs)" >> "$GITHUB_ENV"
+      - name: Run Lighthouse gate (desktop + mobile-3g, anonymous + authenticated)
+        run: pnpm --filter @proctira/web check:lighthouse --strict --require-auth
 
       - name: Stop apps/web
         if: always()
