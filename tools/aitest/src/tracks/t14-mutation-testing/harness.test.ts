@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { repoRootFromHere } from '../../foundation/index.js';
@@ -7,6 +9,7 @@ import { buildStrykerConfig, strykerEnv } from './stryker-config.js';
 import { areaSummaries, renderSummaryMd, type TargetSummary } from './summary.js';
 import {
   AREAS,
+  budgetedTimeoutMs,
   loadTargets,
   missingFiles,
   mutatedFiles,
@@ -67,6 +70,31 @@ describe('t14 targets.json', () => {
     expect(
       mutatedFiles(target({ mutate: ['src/a.ts:1-9', 'src/a.ts:20-30', 'src/b.ts'] })),
     ).toEqual(['src/a.ts', 'src/b.ts']);
+  });
+});
+
+describe('t14 run budget', () => {
+  it('cuts the per-target limit to the time left and refuses to start past the deadline', () => {
+    expect(budgetedTimeoutMs(150, 1_000, 500)).toBe(150);
+    expect(budgetedTimeoutMs(150, 1_000, 900)).toBe(100);
+    expect(budgetedTimeoutMs(150, 1_000, 1_000)).toBe(0);
+    expect(budgetedTimeoutMs(150, 1_000, 2_000)).toBe(0);
+  });
+
+  it('ends inside the suite limit, which ends inside the CI job limit', () => {
+    const [suite] = JSON.parse(
+      readFileSync(
+        join(repoRoot, 'tools/aitest/src/tracks/t14-mutation-testing/suite.json'),
+        'utf8',
+      ),
+    ) as Array<{ timeoutMinutes: number; env: Record<string, string> }>;
+    const budget = Number(suite!.env['AITEST_T14_TOTAL_BUDGET_MIN']);
+    expect(budget).toBeGreaterThan(0);
+    expect(budget).toBeLessThan(suite!.timeoutMinutes);
+    const yml = readFileSync(join(repoRoot, '.github/workflows/aitest-scheduled.yml'), 'utf8');
+    const job = /\n {2}suite:\n[\s\S]*?timeout-minutes: (\d+)/.exec(yml);
+    expect(job).not.toBeNull();
+    expect(suite!.timeoutMinutes).toBeLessThan(Number(job![1]));
   });
 });
 

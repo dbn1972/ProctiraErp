@@ -1,9 +1,11 @@
 /**
  * Writes the per-target Stryker config (JSON) into AITEST_OUT_DIR/<target>/.
  *
- * Stryker runs with the package dir as cwd, so the sandbox (`.stryker-tmp`
- * inside the package, removed after the run) resolves the package's own
- * node_modules and the hoisted root ones exactly like `vitest run` does.
+ * Stryker runs with the package dir as cwd. The sandbox sits next to the
+ * package at `packages/.stryker-tmp-<target>/sandbox-*` (see sandboxDirName),
+ * the same depth as a package, so it resolves the package's own node_modules,
+ * the hoisted root ones and relative paths exactly like `vitest run` does. It
+ * is removed after the run (gitignored in case a run is killed).
  * Plugins are loaded by absolute path from tools/aitest, which declares the
  * Stryker dependencies once (foundation usage §1).
  */

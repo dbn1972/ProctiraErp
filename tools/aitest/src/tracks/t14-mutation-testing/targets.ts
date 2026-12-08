@@ -88,3 +88,13 @@ export function missingFiles(t: MutationTarget, repoRoot: string): string[] {
     .filter((f) => !/[*?{]/.test(f))
     .filter((f) => !existsSync(join(repoRoot, t.packageDir, f)));
 }
+/**
+ * Time left for the next target under the run's total budget: the per-target
+ * limit, cut to what remains before the deadline; 0 means do not start it.
+ * The total budget sits below the suite runner's limit (suite.json
+ * timeoutMinutes), so this process is still alive to stop Stryker's process
+ * group and remove its sandbox when a target runs over.
+ */
+export function budgetedTimeoutMs(perTargetMs: number, deadlineMs: number, nowMs: number): number {
+  return Math.max(0, Math.min(perTargetMs, deadlineMs - nowMs));
+}

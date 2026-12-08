@@ -12,9 +12,9 @@ StrykerJS (`@stryker-mutator/core` + `@stryker-mutator/vitest-runner` 9.x, decla
 ~/bin/server-guard.sh
 # all targets (weekly suite; profile none, no containers)
 pnpm --filter @proctira/aitest aitest run t14-mutation-testing --out <dir>
-# one target or one area, directly
-AITEST_OUT_DIR=<dir> AITEST_T14_TARGETS=fees,payroll \
-  node --import tsx tools/aitest/src/tracks/t14-mutation-testing/run-mutation.ts
+# one target or one area, directly (from tools/aitest, where tsx resolves)
+cd tools/aitest && AITEST_OUT_DIR=<dir> AITEST_T14_TARGETS=fees,payroll \
+  node --import tsx src/tracks/t14-mutation-testing/run-mutation.ts
 ```
 
 Environment:
@@ -24,6 +24,7 @@ Environment:
 | `AITEST_T14_TARGETS`            | `all`   | comma list of target ids or areas; an unknown name is an error                                      |
 | `AITEST_STRYKER_CONCURRENCY`    | `3`     | Stryker test-runner processes                                                                       |
 | `AITEST_T14_TARGET_TIMEOUT_MIN` | `150`   | hard limit per target (the process group is killed)                                                 |
+| `AITEST_T14_TOTAL_BUDGET_MIN`   | `240`   | limit for the whole run; a target gets at most the time left, and a target past it is not started   |
 | `AITEST_T14_INCREMENTAL`        | `1`     | reuse `<out>/<target>/stryker-incremental.json`; `0` reruns every mutant                            |
 | `AITEST_T14_BASELINE`           | unset   | `1` leaves the t14 `*.mutation.test.ts` files out of the sandbox, to measure the score without them |
 
@@ -33,7 +34,11 @@ Outputs in `<dir>`: `results.json`/`results.md` (cases `t14:<target>:run` and `t
 
 ## Sandbox
 
-Stryker copies the package to `packages/.stryker-tmp-<target>/sandbox-*`, the same depth as a package, so relative paths in vitest aliases (`../../shared/common/src/index.ts`), in tsconfig `extends` and in tests that read repo files resolve as they do from the package. Stryker's tsconfig rewrite assumes an in-package sandbox, so it is switched off (`tsconfigFile` names a file that does not exist). The sandbox is removed after each target, also after a timeout.
+Stryker copies the package to `packages/.stryker-tmp-<target>/sandbox-*`, the same depth as a package, so relative paths in vitest aliases (`../../shared/common/src/index.ts`), in tsconfig `extends` and in tests that read repo files resolve as they do from the package. Stryker's tsconfig rewrite assumes an in-package sandbox, so it is switched off (`tsconfigFile` names a file that does not exist). The sandbox is removed after each target, also after a timeout, SIGTERM/SIGINT/SIGHUP or exit of `run-mutation.ts` (it kills Stryker's process group first). `packages/.stryker-tmp-*/` is gitignored for the case where `run-mutation.ts` itself is SIGKILLed.
+
+## Timeouts
+
+The total budget (240 min) is below the suite limit (`suite.json` `timeoutMinutes`, 270 min), which is below the CI job limit (`timeout-minutes: 300` in `aitest-scheduled.yml`, which also covers setup). So `run-mutation.ts` stops its last target itself, before the suite runner's SIGKILL or the job limit. A target that does not start in the budget is a failed `run` case. Every output file is rewritten after each target, so a run cut short still uploads what it measured. `harness.test.ts` checks the order of the three limits.
 
 ## Survivor ranking
 
@@ -45,4 +50,4 @@ Tests that kill important survivors live next to the code as `packages/**/src/*.
 
 ## Cadence
 
-Weekly (`suite.json`, 300-minute limit) through `.github/workflows/aitest-scheduled.yml`. A full run of all targets takes about one hour at concurrency 3 on an 8-CPU host. Raise a target's `minScore` after killer tests land; never lower it to make a run pass.
+Weekly (`suite.json`, 270-minute limit) through `.github/workflows/aitest-scheduled.yml`. A full run of all targets takes about one hour at concurrency 3 on an 8-CPU host. Raise a target's `minScore` after killer tests land; never lower it to make a run pass.

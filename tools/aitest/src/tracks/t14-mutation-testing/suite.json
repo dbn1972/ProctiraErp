@@ -8,7 +8,11 @@
     "profile": "none",
     "runner": "node",
     "entry": "src/tracks/t14-mutation-testing/run-mutation.ts",
-    "timeoutMinutes": 300,
-    "env": { "AITEST_STRYKER_CONCURRENCY": "3", "AITEST_T14_TARGETS": "all" }
+    "timeoutMinutes": 270,
+    "env": {
+      "AITEST_STRYKER_CONCURRENCY": "3",
+      "AITEST_T14_TARGETS": "all",
+      "AITEST_T14_TOTAL_BUDGET_MIN": "240"
+    }
   }
 ]
