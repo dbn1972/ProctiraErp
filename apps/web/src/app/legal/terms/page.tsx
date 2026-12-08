@@ -12,5 +12,5 @@ import type { JSX } from 'react';
 import TermsOfService from '@/features/legal/TermsOfService';
 
 export default function TermsOfServicePage(): JSX.Element {
-  return <TermsOfService chrome="minimal" />;
+  return <TermsOfService />;
 }
