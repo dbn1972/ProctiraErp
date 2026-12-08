@@ -29,6 +29,25 @@ export function uniqueGradeOrder(): number {
 }
 
 /**
+ * A {@link uniqueGradeOrder} draw that no grade in the caller's tenant uses yet, read from
+ * `GET /grades`. A persistent stack (UAT) keeps every grade earlier runs created, so a blind
+ * draw collides more often with every run and the nightly has no retries (E3C-N4b review F-7).
+ */
+export async function unusedGradeOrder(
+  request: APIRequestContext,
+  gatewayUrl: string,
+  headers: Record<string, string>,
+): Promise<number> {
+  const res = await request.get(`${gatewayUrl}/api/v1/grades`, { headers });
+  if (res.status() !== 200) throw new Error(`GET /grades: ${res.status()} ${await res.text()}`);
+  const used = new Set(((await res.json()) as Array<{ order: number }>).map((g) => g.order));
+  for (;;) {
+    const order = uniqueGradeOrder();
+    if (!used.has(order)) return order;
+  }
+}
+
+/**
  * Draws a random one-year (April–March) window far enough in the future
  * that it can never overlap the 2026 baseline seeded year
  * (tools/e2e/seed-e2e-tenants.sql) or the shared "current" year from

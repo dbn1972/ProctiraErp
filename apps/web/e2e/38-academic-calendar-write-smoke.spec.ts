@@ -11,7 +11,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
-import { uniqueFarFutureStartYear, uniqueGradeOrder } from './fixtures/test-data';
+import { uniqueFarFutureStartYear, unusedGradeOrder } from './fixtures/test-data';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -41,26 +41,40 @@ function stamp() {
   return Date.now().toString(36).slice(-6).toUpperCase();
 }
 
-async function createYear(
+type Year = { id: string; name: string; code: string };
+/**
+ * Creates `labels.length` consecutive April–March years from one random far-future start
+ * year `y` (label i covers y+i). A persistent stack (UAT) keeps every year earlier runs
+ * created, so a draw can overlap one (409 CONFLICT); draw again rather than fail (E3C-N4b
+ * review F-7). Any other status fails the test.
+ */
+async function createYears<const L extends readonly string[]>(
   request: APIRequestContext,
-  input: { label: string; startDate: string; endDate: string },
-): Promise<{ id: string; name: string; code: string }> {
-  const code = `AY-${input.label}-${stamp()}`;
-  const res = await request.post(`${GATEWAY_URL}/api/v1/academic-periods`, {
-    headers: headers(),
-    data: {
-      name: `E2E Year ${code}`,
-      code,
-      startDate: input.startDate,
-      endDate: input.endDate,
-      status: 'inactive',
-    },
-  });
-  expect(res.status(), await res.text()).toBe(201);
-  const body = await res.json();
-  return { id: body.id as string, name: body.name as string, code };
+  labels: L,
+): Promise<{ y: number; years: { [K in keyof L]: Year } }> {
+  for (let attempt = 1; ; attempt += 1) {
+    const y = uniqueFarFutureStartYear(labels.length);
+    const years: Year[] = [];
+    for (const [i, label] of labels.entries()) {
+      const code = `AY-${label}-${stamp()}`;
+      const res = await request.post(`${GATEWAY_URL}/api/v1/academic-periods`, {
+        headers: headers(),
+        data: {
+          name: `E2E Year ${code}`,
+          code,
+          startDate: `${y + i}-04-01`,
+          endDate: `${y + i + 1}-03-31`,
+          status: 'inactive',
+        },
+      });
+      if (res.status() === 409 && attempt < 5) break;
+      expect(res.status(), await res.text()).toBe(201);
+      const body = await res.json();
+      years.push({ id: body.id as string, name: body.name as string, code });
+    }
+    if (years.length === labels.length) return { y, years: years as { [K in keyof L]: Year } };
+  }
 }
-
 /**
  * Waits for exactly one `[data-testid=testId]` node before checking hydration.
  *
@@ -147,12 +161,10 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     page,
     request,
   }) => {
-    const y = uniqueFarFutureStartYear();
-    const year = await createYear(request, {
-      label: 'H',
-      startDate: `${y}-04-01`,
-      endDate: `${y + 1}-03-31`,
-    });
+    const {
+      y,
+      years: [year],
+    } = await createYears(request, ['H']);
 
     const orphan = await request.post(`${GATEWAY_URL}/api/v1/academic-periods`, {
       headers: headers(),
@@ -221,12 +233,10 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
   });
 
   test('calendar page adds a holiday from the UI and lists it', async ({ page, request }) => {
-    const y = uniqueFarFutureStartYear();
-    const year = await createYear(request, {
-      label: 'C',
-      startDate: `${y}-04-01`,
-      endDate: `${y + 1}-03-31`,
-    });
+    const {
+      y,
+      years: [year],
+    } = await createYears(request, ['C']);
 
     await page.goto(`/academic-periods/${year.id}/calendar`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('calendar-period-name')).toHaveText(year.name);
@@ -283,22 +293,18 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     page,
     request,
   }) => {
-    const y = uniqueFarFutureStartYear(2);
-    const source = await createYear(request, {
-      label: 'S',
-      startDate: `${y}-04-01`,
-      endDate: `${y + 1}-03-31`,
-    });
-    const target = await createYear(request, {
-      label: 'T',
-      startDate: `${y + 1}-04-01`,
-      endDate: `${y + 2}-03-31`,
-    });
+    const {
+      years: [source, target],
+    } = await createYears(request, ['S', 'T']);
 
     const gradeCode = `RG${stamp()}`;
     const grade = await request.post(`${GATEWAY_URL}/api/v1/grades`, {
       headers: headers(),
-      data: { name: `Grade ${gradeCode}`, code: gradeCode, order: uniqueGradeOrder() },
+      data: {
+        name: `Grade ${gradeCode}`,
+        code: gradeCode,
+        order: await unusedGradeOrder(request, GATEWAY_URL, headers()),
+      },
     });
     expect(grade.status(), await grade.text()).toBe(201);
     const gradeId = (await grade.json()).id as string;
@@ -375,12 +381,10 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
   });
 
   test('cross-tenant: tenant B cannot read or write tenant A calendar', async ({ request }) => {
-    const y = uniqueFarFutureStartYear();
-    const year = await createYear(request, {
-      label: 'X',
-      startDate: `${y}-04-01`,
-      endDate: `${y + 1}-03-31`,
-    });
+    const {
+      y,
+      years: [year],
+    } = await createYears(request, ['X']);
     const added = await request.post(`${GATEWAY_URL}/api/v1/academic-periods/${year.id}/calendar`, {
       headers: headers(),
       data: {

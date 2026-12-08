@@ -118,40 +118,53 @@ test.describe('Staff HR — live chain (E2E_BACKEND_READY)', () => {
     // The first export of a month posts that month's run and later exports return it unchanged
     // (PRC-H088). On a persistent stack (UAT, E3C-N6) an earlier run had posted the current
     // month without this run's staff member, so use a random past month of its own, as the
-    // staff-screens payroll seeds do (S-D1).
-    const { month, days } = randomPayrollMonth();
-    const contract = await postOk(
-      request,
-      '/staff/contracts',
-      {
-        staffId,
-        contractType: 'permanent',
-        startDate: `${month}-01`,
-        endDate: `${month}-${String(days).padStart(2, '0')}`,
-        salaryBand: 'L5',
-      },
-      201,
-    );
-    expect(contract.salaryBand).toBe('L5');
-
-    const attendance = await postOk(
-      request,
-      '/staff/attendance',
-      { staffId, date: `${month}-01`, status: 'present' },
-      201,
-    );
-    expect(attendance.status).toBe('present');
-
-    const payroll = await request.get(`${GATEWAY_URL}/api/v1/staff/payroll/export?month=${month}`, {
-      headers: headers(),
-    });
-    expect(payroll.status(), await payroll.text()).toBe(200);
-    const body = await payroll.json();
+    // staff-screens payroll seeds do (S-D1). UAT keeps every month earlier runs posted, so a
+    // draw that hits one (`idempotent: true`) is drawn again (E3C-N4b review F-7).
+    type PayrollRow = {
+      staffId: string;
+      daysPresent: number;
+      deductionsCents?: number;
+      deductionsPlaceholder?: number;
+      grossCents?: number;
+    };
+    let body: { csv: string; idempotent?: boolean; rows: PayrollRow[] };
+    for (let attempt = 1; ; attempt += 1) {
+      const { month, days } = randomPayrollMonth();
+      const contract = await postOk(
+        request,
+        '/staff/contracts',
+        {
+          staffId,
+          contractType: 'permanent',
+          startDate: `${month}-01`,
+          endDate: `${month}-${String(days).padStart(2, '0')}`,
+          salaryBand: 'L5',
+        },
+        201,
+      );
+      expect(contract.salaryBand).toBe('L5');
+      const attendance = await postOk(
+        request,
+        '/staff/attendance',
+        { staffId, date: `${month}-01`, status: 'present' },
+        201,
+      );
+      expect(attendance.status).toBe('present');
+      const payroll = await request.get(
+        `${GATEWAY_URL}/api/v1/staff/payroll/export?month=${month}`,
+        { headers: headers() },
+      );
+      expect(payroll.status(), await payroll.text()).toBe(200);
+      body = await payroll.json();
+      if (!body.idempotent || attempt >= 5) break;
+    }
+    expect(body.idempotent, 'a month no earlier run posted').toBeFalsy();
     expect(body.csv).toMatch(/staffId,name,salaryBand/);
-    const row = body.rows.find((r: { staffId: string }) => r.staffId === staffId);
-    expect(row.daysPresent).toBeGreaterThanOrEqual(1);
-    expect(row.deductionsCents ?? row.deductionsPlaceholder).toBe(0);
-    expect(row.grossCents ?? 0).toBe(0);
+    const row = body.rows.find((r) => r.staffId === staffId);
+    expect(row, "this run's staff member is in the export").toBeDefined();
+    expect(row!.daysPresent).toBeGreaterThanOrEqual(1);
+    expect(row!.deductionsCents ?? row!.deductionsPlaceholder).toBe(0);
+    expect(row!.grossCents ?? 0).toBe(0);
 
     await page.goto('/staff/payroll', { waitUntil: 'domcontentloaded' });
     await hydrated(page, 'staff-payroll-panel');

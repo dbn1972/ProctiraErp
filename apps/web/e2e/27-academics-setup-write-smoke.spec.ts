@@ -13,7 +13,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './fixtures/test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './fixtures/test-data';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 /** Server Action + route refresh can exceed 15s on loaded CI runners (fits the 90s CI test timeout). */
@@ -57,7 +57,11 @@ async function ensureGrade(request: APIRequestContext): Promise<{ id: string; co
   const code = `G${Date.now().toString(36).slice(-5).toUpperCase()}`;
   const res = await request.post(`${GATEWAY_URL}/api/v1/grades`, {
     headers: headers(),
-    data: { name: `Grade ${code}`, code, order: uniqueGradeOrder() },
+    data: {
+      name: `Grade ${code}`,
+      code,
+      order: await unusedGradeOrder(request, GATEWAY_URL, headers()),
+    },
   });
   expect(res.status(), await res.text()).toBe(201);
   return { id: (await res.json()).id as string, code };
@@ -154,7 +158,7 @@ test.describe('Academics setup — live chain (E2E_BACKEND_READY)', () => {
     await expect(page.getByText(`Grade ${grade.code}`).filter({ visible: true })).toBeVisible();
   });
 
-  test('Add grade dialog creates a grade from the UI', async ({ page }) => {
+  test('Add grade dialog creates a grade from the UI', async ({ page, request }) => {
     await page.goto(`/institutions/${INSTITUTION_A}/grades`, { waitUntil: 'domcontentloaded' });
     await (await hydrated(page, 'add-grade')).click();
     const dialog = page.getByRole('dialog');
@@ -162,8 +166,10 @@ test.describe('Academics setup — live chain (E2E_BACKEND_READY)', () => {
     await dialog.getByLabel('Name').fill(`Grade ${code}`);
     await dialog.getByLabel('Code').fill(code);
     // PRC-M280: order is unique per tenant. A fixed order (9) answered 409 CONFLICT on every
-    // run after the first on a persistent stack (UAT, E3C-N6), so draw one per run.
-    await dialog.getByLabel('Order').fill(String(uniqueGradeOrder()));
+    // run after the first on a persistent stack (UAT, E3C-N6), so use one no grade has yet.
+    await dialog
+      .getByLabel('Order')
+      .fill(String(await unusedGradeOrder(request, GATEWAY_URL, headers())));
     await dialog.getByRole('button', { name: /create grade/i }).click();
     // The create Server Action stayed pending (button disabled, no error) past 15s on a
     // loaded CI runner; give the action + router.refresh() the same budget as other writes.
