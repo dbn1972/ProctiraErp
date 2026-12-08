@@ -619,8 +619,9 @@ function renderFilter(filter: DocumentFilter, params: unknown[]): string {
 function renderOrder(orderBy: DocumentFindOptions['orderBy']): string {
   if (!orderBy) return 'created_at ASC, id ASC';
   const dir = orderBy.direction === 'desc' ? 'DESC' : 'ASC';
+  // Text keys order by code point (COLLATE "C"), the order JavaScript's `<` gives.
   const expr = orderBy.numeric
     ? `(data->>'${docKey(orderBy.key)}')::numeric`
-    : `data->>'${docKey(orderBy.key)}'`;
+    : `(data->>'${docKey(orderBy.key)}') COLLATE "C"`;
   return `${expr} ${dir} NULLS LAST, created_at ASC, id ASC`;
 }

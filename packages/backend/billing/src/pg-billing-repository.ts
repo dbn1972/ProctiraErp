@@ -26,6 +26,9 @@ import type {
   UsageIncrementResult,
 } from './billing-repository.js';
 
+/** PRC-L086: plan properties stored as JSON numbers (ordered numerically). */
+const NUMERIC_PLAN_KEYS = new Set(['sortOrder', 'priceMonthly', 'priceYearly', 'trialDays']);
+
 /** PRC-M184: db/sql/370 partial unique indexes on control_plane_documents. */
 const PLAN_NAME_UIDX = 'control_plane_documents_billing_plan_name_uidx';
 const LIVE_SUBSCRIPTION_UIDX = 'control_plane_documents_billing_live_sub_uidx';
@@ -113,40 +116,41 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async findPlanByName(name: string): Promise<PlanEntity | null> {
-    const all = await this.plans.all({ platform: true });
-    return all.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null;
+    // PRC-L086: case-insensitive lookup in SQL (one row), not a full collection scan.
+    const { rows } = await this.plans.find({ platform: true }, { iequals: { name } }, { limit: 1 });
+    return rows[0] ?? null;
   }
 
   async listPlans(
     filter: PlanFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<PlanEntity>> {
-    let filtered = await this.plans.all({ platform: true });
-    if (filter.tier) filtered = filtered.filter((p) => p.tier === filter.tier);
-    if (filter.status) filtered = filtered.filter((p) => p.status === filter.status);
-    if (filter.search) {
-      const search = filter.search.toLowerCase();
-      filtered = filtered.filter(
-        (p) =>
-          p.name.toLowerCase().includes(search) ||
-          (p.description !== null && p.description.toLowerCase().includes(search)),
-      );
-    }
+    // PRC-L086: filter, sort and page in SQL; same semantics as the in-memory repository
+    // (nulls last in both directions, ties in creation order).
     const sortBy = pagination.sortBy ?? 'sortOrder';
-    const sortOrder = pagination.sortOrder ?? 'asc';
-    filtered.sort((a, b) => {
-      const aVal = (a as unknown as Record<string, unknown>)[sortBy];
-      const bVal = (b as unknown as Record<string, unknown>)[sortBy];
-      if (aVal === bVal) return 0;
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-      const cmp = (aVal as number) < (bVal as number) ? -1 : 1;
-      return sortOrder === 'asc' ? cmp : -cmp;
-    });
-    const totalItems = filtered.length;
-    const start = (pagination.page - 1) * pagination.pageSize;
+    const { rows, total: totalItems } = await this.plans.find(
+      { platform: true },
+      {
+        equals: {
+          ...(filter.tier ? { tier: filter.tier } : {}),
+          ...(filter.status ? { status: filter.status } : {}),
+        },
+        ...(filter.search
+          ? { containsAny: { keys: ['name', 'description'], term: filter.search } }
+          : {}),
+      },
+      {
+        orderBy: {
+          key: sortBy,
+          numeric: NUMERIC_PLAN_KEYS.has(sortBy),
+          direction: pagination.sortOrder ?? 'asc',
+        },
+        limit: pagination.pageSize,
+        offset: (pagination.page - 1) * pagination.pageSize,
+      },
+    );
     return {
-      data: filtered.slice(start, start + pagination.pageSize),
+      data: rows,
       meta: {
         page: pagination.page,
         pageSize: pagination.pageSize,
@@ -206,11 +210,13 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async findActiveSubscription(tenantId: string): Promise<SubscriptionEntity | null> {
-    const subs = await this.subscriptions.byTenant(tenantId);
-    return (
-      subs.find((s) => s.status === 'active' || s.status === 'trial' || s.status === 'suspended') ??
-      null
+    // PRC-L086: status filter in SQL (first in creation order, as before).
+    const { rows } = await this.subscriptions.find(
+      { tenantId },
+      { in: { status: ['active', 'trial', 'suspended'] } },
+      { limit: 1 },
     );
+    return rows[0] ?? null;
   }
 
   findSubscriptionsByTenant(tenantId: string): Promise<SubscriptionEntity[]> {
@@ -221,10 +227,12 @@ export class PgBillingRepository implements BillingRepository {
     statuses: SubscriptionEntity['status'][],
     planId?: string,
   ): Promise<SubscriptionEntity[]> {
-    const all = await this.subscriptions.all({ platformAdmin: true });
-    return all.filter(
-      (s) => statuses.includes(s.status) && (planId === undefined || s.planId === planId),
+    if (statuses.length === 0) return [];
+    const { rows } = await this.subscriptions.find(
+      { platformAdmin: true },
+      { in: { status: statuses }, equals: planId === undefined ? {} : { planId } },
     );
+    return rows;
   }
 
   // ─── Entitlements ────────────────────────────────────────────────────────
@@ -236,21 +244,37 @@ export class PgBillingRepository implements BillingRepository {
   async upsertEntitlements(
     entitlements: Omit<EntitlementEntity, 'createdAt' | 'updatedAt'>[],
   ): Promise<EntitlementEntity[]> {
+    // PRC-L086: one read and one transaction per tenant instead of a get + put
+    // transaction per entitlement.
     const now = new Date();
     const results: EntitlementEntity[] = [];
+    const byTenant = new Map<string, Omit<EntitlementEntity, 'createdAt' | 'updatedAt'>[]>();
     for (const data of entitlements) {
-      const key = this.entitlementKey(data.tenantId, data.featureKey);
-      const existing = await this.entitlements.get(key, { tenantId: data.tenantId });
-      const entity: EntitlementEntity = existing
-        ? {
-            ...existing,
-            subscriptionId: data.subscriptionId,
-            enabled: data.enabled,
-            quotaLimit: data.quotaLimit,
-            updatedAt: now,
-          }
-        : { ...data, createdAt: now, updatedAt: now };
-      results.push(await this.entitlements.put(key, entity, entity.tenantId));
+      byTenant.set(data.tenantId, [...(byTenant.get(data.tenantId) ?? []), data]);
+    }
+    for (const [tenantId, rows] of byTenant) {
+      const existing = new Map(
+        (
+          await this.entitlements.find(
+            { tenantId },
+            { in: { featureKey: rows.map((r) => r.featureKey) } },
+          )
+        ).rows.map((e) => [e.featureKey, e]),
+      );
+      const items = rows.map((data) => {
+        const prior = existing.get(data.featureKey);
+        const entity: EntitlementEntity = prior
+          ? {
+              ...prior,
+              subscriptionId: data.subscriptionId,
+              enabled: data.enabled,
+              quotaLimit: data.quotaLimit,
+              updatedAt: now,
+            }
+          : { ...data, createdAt: now, updatedAt: now };
+        return { id: this.entitlementKey(tenantId, data.featureKey), data: entity };
+      });
+      results.push(...(await this.entitlements.putMany(items, tenantId)));
     }
     return results;
   }
@@ -264,34 +288,19 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async deleteEntitlementsByTenant(tenantId: string): Promise<void> {
-    const rows = await this.entitlements.where({ tenantId } as Partial<EntitlementEntity>, null);
-    for (const row of rows) {
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    // PRC-L086: one DELETE statement (one transaction).
+    await this.entitlements.deleteWhere({ tenantId }, {});
   }
 
   async pruneEntitlements(tenantId: string, keepFeatureKeys: readonly string[]): Promise<void> {
-    const keep = new Set(keepFeatureKeys);
-    const rows = await this.entitlements.byTenant(tenantId);
-    for (const row of rows) {
-      if (keep.has(row.featureKey)) continue;
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    await this.entitlements.deleteWhere(
+      { tenantId },
+      keepFeatureKeys.length > 0 ? { notIn: { featureKey: keepFeatureKeys } } : {},
+    );
   }
   async deleteEntitlementsBySubscription(subscriptionId: string): Promise<void> {
-    const rows = await this.entitlements.where(
-      { subscriptionId } as Partial<EntitlementEntity>,
-      null,
-    );
-    for (const row of rows) {
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    // Platform-admin path (no tenant in the signature), as before.
+    await this.entitlements.deleteWhere({ platformAdmin: true }, { equals: { subscriptionId } });
   }
 
   // ─── Usage ───────────────────────────────────────────────────────────────
@@ -303,13 +312,7 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity> {
-    const rows = await this.usage.byTenant(tenantId);
-    const existing = rows.find(
-      (u) =>
-        u.metric === metric &&
-        u.periodStart.getTime() === periodStart.getTime() &&
-        u.periodEnd.getTime() === periodEnd.getTime(),
-    );
+    const existing = await this.findUsageCounter(tenantId, metric, periodStart, periodEnd);
     if (existing) return existing;
     const now = new Date();
     const entity: UsageEntity = {
@@ -328,15 +331,31 @@ export class PgBillingRepository implements BillingRepository {
     } catch (err) {
       // PRC-M184: a concurrent first request created the period's counter; use it.
       if (!isUniqueConflict(err, USAGE_PERIOD_UIDX)) throw err;
-      const winner = (await this.usage.byTenant(tenantId)).find(
-        (u) =>
-          u.metric === metric &&
-          u.periodStart.getTime() === periodStart.getTime() &&
-          u.periodEnd.getTime() === periodEnd.getTime(),
-      );
+      const winner = await this.findUsageCounter(tenantId, metric, periodStart, periodEnd);
       if (!winner) throw err;
       return winner;
     }
+  }
+
+  /** PRC-L086: the period's counter by its db/sql/370 key, looked up in SQL. */
+  private async findUsageCounter(
+    tenantId: string,
+    metric: string,
+    periodStart: Date,
+    periodEnd: Date,
+  ): Promise<UsageEntity | null> {
+    const { rows } = await this.usage.find(
+      { tenantId },
+      {
+        equals: {
+          metric,
+          periodStart: periodStart.toISOString(),
+          periodEnd: periodEnd.toISOString(),
+        },
+      },
+      { limit: 1 },
+    );
+    return rows[0] ?? null;
   }
 
   async incrementUsage(id: string, increment: number): Promise<UsageEntity> {
@@ -374,15 +393,16 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity | null> {
-    const rows = await this.usage.byTenant(tenantId);
-    return (
-      rows.find(
-        (u) =>
-          u.metric === metric &&
-          u.periodStart.getTime() >= periodStart.getTime() &&
-          u.periodEnd.getTime() <= periodEnd.getTime(),
-      ) ?? null
+    const { rows } = await this.usage.find(
+      { tenantId },
+      {
+        equals: { metric },
+        timeGte: { periodStart },
+        timeLte: { periodEnd },
+      },
+      { limit: 1 },
     );
+    return rows[0] ?? null;
   }
 
   async getUsageByTenant(
@@ -390,11 +410,10 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity[]> {
-    const rows = await this.usage.byTenant(tenantId);
-    return rows.filter(
-      (u) =>
-        u.periodStart.getTime() >= periodStart.getTime() &&
-        u.periodEnd.getTime() <= periodEnd.getTime(),
+    const { rows } = await this.usage.find(
+      { tenantId },
+      { timeGte: { periodStart }, timeLte: { periodEnd } },
     );
+    return rows;
   }
 }
