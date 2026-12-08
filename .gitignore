@@ -64,6 +64,8 @@ tools/scripts/.lighthouseci/
 .dart_tool/
 playwright-report/
 test-results/
+# t14 mutation-testing (StrykerJS) sandboxes, left behind only by a killed run
+packages/.stryker-tmp-*/
 
 # Local DB backup dumps (G-503)
 .backups/

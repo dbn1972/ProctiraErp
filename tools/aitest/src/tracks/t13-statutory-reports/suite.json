@@ -1,0 +1,19 @@
+{
+  "id": "t13-statutory-reports",
+  "title": "Statutory and report accuracy: every report and board export reconciled row by row against source rows; missing statutory returns listed as gaps",
+  "cadence": ["nightly"],
+  "reason": "About 15 minutes on the core stack. Report and board-pack regressions change what schools submit to boards and auditors, so they need a daily signal.",
+  "unit": "t13-statutory-reports",
+  "profile": "core",
+  "runner": "vitest",
+  "include": ["src/tracks/t13-statutory-reports/statutory-reports.aitest.ts"],
+  "timeoutMinutes": 45,
+  "stack": {
+    "serviceEnv": {
+      "gateway": {
+        "SIS_BOARD_EXPORT_DIR": "${AITEST_PROJECT_DIR}/board-exports",
+        "SIS_TRANSCRIPT_DIR": "${AITEST_PROJECT_DIR}/transcripts"
+      }
+    }
+  }
+}

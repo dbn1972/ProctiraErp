@@ -1,0 +1,19 @@
+{
+  "id": "t11-accessibility",
+  "title": "Accessibility on all screens: axe-core WCAG 2.2 AA, keyboard, focus order, screen-reader names, contrast, 200 % zoom, reduced motion and Indian-language rendering",
+  "cadence": ["weekly"],
+  "reason": "254 screens × two browser passes plus 120 language renders and six Next builds take about two hours; the nightly e2e shards already run the 155-route axe smoke (apps/web/e2e/a11y-axe.spec.ts) and are near their memory limit.",
+  "unit": "t11-accessibility",
+  "profile": "core",
+  "webApps": [
+    "web",
+    "registration-portal",
+    "public-website",
+    "admin-console",
+    "developer-portal",
+    "install-wizard"
+  ],
+  "runner": "node",
+  "entry": "src/tracks/t11-accessibility/a11y.aitest.ts",
+  "timeoutMinutes": 240
+}

@@ -1,0 +1,4 @@
+{
+  "$comment": "t14 cases whose correct-behaviour assertion fails because of an open finding. Mutation cases are per-target runs and score floors; killer tests live in the owning packages and never assert a buggy value.",
+  "cases": {}
+}
