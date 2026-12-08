@@ -133,6 +133,9 @@ describe.skipIf(!DATABASE_URL)('Live Postgres RLS release gate', () => {
           FROM pg_policies all_policies
           WHERE all_policies.schemaname = p.schemaname
             AND all_policies.tablename = p.tablename
+            -- D36 (361) adds a RESTRICTIVE guard to every RLS table; a restrictive
+            -- policy can only narrow access, so only permissive ones can bypass.
+            AND all_policies.permissive = 'PERMISSIVE'
         ) AS policy_count
       FROM pg_policies p
       JOIN pg_namespace n ON n.nspname = p.schemaname

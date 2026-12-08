@@ -10,6 +10,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { AuditService, InMemoryAuditRepository } from '@proctira/backend-audit';
+import { PLATFORM_AUDIT_TENANT_ID } from '@proctira/common';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerAuthAudit, type AuthAuditRecord } from './auth-audit.js';
 
@@ -171,7 +172,7 @@ describe('UATENV-D36: sign-in and refresh rows reach the audit trail', () => {
     expect(rows[0]).toMatchObject({ operation: 'CREATE', tenantId: TENANT, userId: USER });
   });
 
-  it('never sends a non-UUID tenant to the audit store (platform operator, anonymous)', async () => {
+  it('never sends a non-UUID tenant to the audit store (platform operator → reserved tenant, anonymous → log)', async () => {
     await app.inject({
       method: 'POST',
       url: '/api/v1/auth/password',
@@ -193,21 +194,20 @@ describe('UATENV-D36: sign-in and refresh rows reach the audit trail', () => {
       url: '/api/v1/auth/refresh',
       payload: { refreshToken: 'platform' },
     });
-    expect(sinkCalls).toEqual([]);
+    // D36: the two platform-operator events are stored under the reserved
+    // platform audit tenant (a uuid); nothing non-uuid reaches the store.
+    expect(sinkCalls.map((c) => [c.entityId, c.tenantId])).toEqual([
+      ['auth.login.password', PLATFORM_AUDIT_TENANT_ID],
+      ['auth.refresh', PLATFORM_AUDIT_TENANT_ID],
+    ]);
     expect(writeFailures()).toEqual([]);
     const notPersisted = logs.filter((l) => l.msg.includes('auth event without a tenant'));
-    expect(notPersisted).toHaveLength(5);
+    expect(notPersisted).toHaveLength(3);
     // The log line carries the event, never the attempted identifier or password.
     expect(JSON.stringify(notPersisted)).not.toContain(EMAIL);
     expect(JSON.stringify(notPersisted)).not.toContain('wrong');
     expect(
       notPersisted.map((l) => (l.obj['authAudit'] as Record<string, unknown>)['action']),
-    ).toEqual([
-      'auth.login.password',
-      'auth.login.password',
-      'auth.login.sso_callback',
-      'auth.refresh',
-      'auth.refresh',
-    ]);
+    ).toEqual(['auth.login.password', 'auth.login.sso_callback', 'auth.refresh']);
   });
 });
