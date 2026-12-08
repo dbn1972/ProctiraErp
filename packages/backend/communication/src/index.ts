@@ -43,6 +43,13 @@ export type {
 
 export { estimateAudience } from './audience.js';
 export type { AudiencePreviewResult } from './audience.js';
+export {
+  AUDIENCE_NOT_EXPANDABLE,
+  AUDIENCE_TOO_LARGE,
+  NON_STAFF_BUILT_IN_ROLE_IDS,
+  expandStaffRoleAudience,
+} from './audience-expansion.js';
+export type { StaffRecipientPort, StaffRoleRef, StaffUserRef } from './audience-expansion.js';
 export { fetchLiveAudienceCounts } from './live-audience.js';
 export type { LiveAudienceCounts } from './live-audience.js';
 

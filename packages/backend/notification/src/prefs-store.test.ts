@@ -32,6 +32,50 @@ describe('InMemoryNotificationPrefsStore', () => {
     expect(updated.categories).toEqual(initial.categories);
   });
 
+  it('PRC-L269: keeps the mandatory in-app channel on for system and workflow alerts', async () => {
+    const store = new InMemoryNotificationPrefsStore();
+    const tenantId = '00000000-0000-4000-8000-0000000000aa';
+    const userId = '00000000-0000-4000-8000-000000000001';
+    const allOff = { email: false, in_app: false, push: false, webhook: false, sms: false };
+    const updated = await store.updatePreferences(tenantId, userId, {
+      categories: [
+        { category: 'system', channels: { ...allOff } },
+        { category: 'workflow', channels: { ...allOff } },
+        { category: 'academic', channels: { ...allOff } },
+      ],
+    });
+    const byCategory = Object.fromEntries(updated.categories.map((c) => [c.category, c.channels]));
+    expect(byCategory['system']).toEqual({ ...allOff, in_app: true });
+    expect(byCategory['workflow']).toEqual({ ...allOff, in_app: true });
+    expect(byCategory['academic']).toEqual(allOff);
+    expect(await store.getPreferences(tenantId, userId)).toEqual(updated);
+  });
+
+  it('PRC-L269: a stored row saved before the lock still reports the mandatory channel on', async () => {
+    const allOff = { email: false, in_app: false, push: false, webhook: false, sms: false };
+    const pool = {
+      query: async (text: string) =>
+        /SELECT categories/.test(text)
+          ? {
+              rows: [
+                {
+                  categories: [{ category: 'system', channels: { ...allOff } }],
+                  digest_frequency: 'immediate',
+                  quiet_hours: { enabled: false, startTime: '22:00', endTime: '07:00', days: [] },
+                },
+              ],
+              rowCount: 1,
+            }
+          : { rows: [], rowCount: 0 },
+    };
+    const store = createPgNotificationPrefsStore(pool as never);
+    const prefs = await store.getPreferences(
+      '00000000-0000-4000-8000-0000000000aa',
+      '00000000-0000-4000-8000-000000000001',
+    );
+    expect(prefs.categories[0]?.channels).toEqual({ ...allOff, in_app: true });
+  });
+
   it('registers and lists devices; upserts by push token', async () => {
     const store = new InMemoryNotificationPrefsStore();
     const tenantId = '00000000-0000-4000-8000-0000000000aa';

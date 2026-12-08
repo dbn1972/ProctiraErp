@@ -127,6 +127,18 @@ export function parseRecordedAt(value: string | undefined, now: Date): Date {
   return at;
 }
 
+/** PRC-M440: calendar date (YYYY-MM-DD) of `instant` in an IANA timezone. */
+function calendarDateInZone(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
 /**
  * Service handling transport business logic.
  */
@@ -137,6 +149,8 @@ export class TransportService {
     private readonly repository: TransportRepository,
     gpsAttendance?: GpsAttendanceStubStore,
     private readonly fees?: TransportFeesPort,
+    /** PRC-M440: tenant IANA timezone for schedule HH:MM and the default trip date. */
+    private readonly timeZone?: (tenantId: string) => Promise<string>,
   ) {
     this.gpsAttendance = gpsAttendance ?? new GpsAttendanceStubStore();
   }
@@ -1051,7 +1065,9 @@ export class TransportService {
   }
 
   async evaluateAlerts(tenantId: string, input: EvaluateAlertsInput = {}, now = new Date()) {
-    const tripDate = input.tripDate ?? now.toISOString().slice(0, 10);
+    // PRC-M440: route/stop HH:MM are the school's local times, and "today" is the school's date.
+    const timeZone = this.timeZone ? await this.timeZone(tenantId) : 'UTC';
+    const tripDate = input.tripDate ?? calendarDateInZone(now, timeZone);
     const [rules, pings, stops, routes, assignments] = await Promise.all([
       this.repository.listAlertRules(tenantId),
       this.repository.listLatestGpsPingPerVehicle(tenantId, gpsRetentionCutoff(now)),
@@ -1096,6 +1112,7 @@ export class TransportService {
     const drafts = evaluateTransportAlerts({
       now,
       tripDate,
+      timeZone,
       pings: pings.map((p) => ({
         vehicleId: p.vehicleId,
         routeId: routeByVehicle.get(p.vehicleId) ?? null,

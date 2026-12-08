@@ -94,12 +94,23 @@ export async function getTransportRoute(id: string): Promise<TransportRoute | nu
   return result.data ? mapRoute(result.data) : null;
 }
 
+/** PRC-L251: optional gateway `Idempotency-Key` for create calls. */
+export interface CreateRequestOptions {
+  idempotencyKey?: string;
+}
+
+function createHeaders(options?: CreateRequestOptions): Record<string, string> | undefined {
+  return options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined;
+}
+
 export async function createTransportRoute(
   input: CreateTransportRouteInput,
+  options?: CreateRequestOptions,
 ): Promise<TransportRoute> {
   const result = await gatewayFetch<Record<string, unknown>>('/transport/routes', {
     method: 'POST',
     json: input,
+    headers: createHeaders(options),
   });
   if (!result.data) {
     throw new GatewayError({
@@ -161,10 +172,12 @@ export async function listTransportVehicles(): Promise<TransportVehicle[]> {
 
 export async function createTransportVehicle(
   input: CreateTransportVehicleInput,
+  options?: CreateRequestOptions,
 ): Promise<TransportVehicle> {
   const result = await gatewayFetch<Record<string, unknown>>('/transport/vehicles', {
     method: 'POST',
     json: input,
+    headers: createHeaders(options),
   });
   if (!result.data) {
     throw new GatewayError({

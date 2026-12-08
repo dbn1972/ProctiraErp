@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { genericActionErrorMessage } from '@/lib/api/action-error';
+import { isValidIdempotencyKey } from '@/lib/sync/idempotencyKey';
 import {
   driverAssignmentInputSchema,
   transportRouteInputSchema,
@@ -50,16 +51,27 @@ const hm = z.string().regex(/^\d{2}:\d{2}$/);
 function fail(error: unknown, fallback: string): TransportActionState {
   return { status: 'error', message: genericActionErrorMessage(error, fallback) };
 }
+/** PRC-L251: a create may carry the form's Idempotency-Key (UUID v4). */
+export interface CreateActionOptions {
+  idempotencyKey?: string;
+}
+function invalidKey(options?: CreateActionOptions): boolean {
+  return options?.idempotencyKey !== undefined && !isValidIdempotencyKey(options.idempotencyKey);
+}
 
 export async function createTransportRouteAction(
   input: CreateTransportRouteInput,
+  options?: CreateActionOptions,
 ): Promise<TransportActionState> {
   const parsed = transportRouteInputSchema.safeParse(input);
   if (!parsed.success) {
     return { status: 'error', message: parsed.error.issues[0]?.message ?? 'Invalid route' };
   }
+  if (invalidKey(options)) return { status: 'error', message: 'Invalid idempotency key' };
   try {
-    const route = await createTransportRoute(parsed.data);
+    const route = await createTransportRoute(parsed.data, {
+      idempotencyKey: options?.idempotencyKey,
+    });
     revalidatePath('/transport');
     revalidatePath('/transport/routes');
     revalidatePath(`/transport/routes/${route.id}`);
@@ -71,13 +83,17 @@ export async function createTransportRouteAction(
 
 export async function createTransportVehicleAction(
   input: CreateTransportVehicleInput,
+  options?: CreateActionOptions,
 ): Promise<TransportActionState> {
   const parsed = transportVehicleInputSchema.safeParse(input);
   if (!parsed.success) {
     return { status: 'error', message: parsed.error.issues[0]?.message ?? 'Invalid vehicle' };
   }
+  if (invalidKey(options)) return { status: 'error', message: 'Invalid idempotency key' };
   try {
-    const vehicle = await createTransportVehicle(parsed.data);
+    const vehicle = await createTransportVehicle(parsed.data, {
+      idempotencyKey: options?.idempotencyKey,
+    });
     revalidatePath('/transport');
     revalidatePath('/transport/vehicles');
     return { status: 'success', message: 'Vehicle created.', vehicleId: vehicle.id };
