@@ -1850,6 +1850,11 @@ jobs:
           tools/scripts/check-i18n.test.mjs
           tools/scripts/check-icon-only-button.test.mjs
           tools/scripts/check-gitleaks-allowlist.test.mjs
+      # PRC-M434: locale catalog parity for every app/package catalog dir
+      # (missing/extra keys, ICU syntax, argument drift). Known untranslated
+      # keys live in tools/scripts/i18n-parity-baseline.json (may only shrink).
+      - name: Locale catalog parity gate (PRC-M434)
+        run: pnpm run check:i18n
 
       - name: Unit-test runtime/deploy workflow contracts
         run: node --test tools/scripts/check-runtime-role-gate.test.mjs
