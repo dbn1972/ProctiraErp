@@ -11,6 +11,7 @@ import type {
   LibraryHoldEntity,
   LibraryHoldFilter,
   LibraryItemEntity,
+  LibraryItemFilter,
   LibraryLoanEntity,
   LibraryLoanFilter,
   LibraryRepository,
@@ -61,9 +62,14 @@ export class InMemoryLibraryRepository implements LibraryRepository {
   async listItemsPage(
     tenantId: string,
     pagination: PaginationOptions,
+    filter?: LibraryItemFilter,
   ): Promise<PaginatedResult<LibraryItemEntity>> {
     const rows = this.items
-      .filter((i) => i.tenantId === tenantId)
+      .filter(
+        (i) =>
+          i.tenantId === tenantId &&
+          (filter?.institutionId === undefined || i.institutionId === filter.institutionId),
+      )
       .sort((a, b) => byText(a.title, b.title) || byText(a.id, b.id));
     return pageOf(rows, pagination);
   }

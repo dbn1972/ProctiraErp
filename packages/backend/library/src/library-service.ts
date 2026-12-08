@@ -20,6 +20,7 @@ import {
   type LibraryHoldEntity,
   type LibraryHoldFilter,
   type LibraryItemEntity,
+  type LibraryItemFilter,
   type LibraryRepository,
 } from './library-repository.js';
 import type { AssessFineInput, CheckoutInput, CreateLibraryItemInput } from './schemas.js';
@@ -139,12 +140,13 @@ export class LibraryService implements LibraryFinesPort {
       accessionNo: input.accessionNo ?? null,
       publisher: input.publisher ?? null,
       publishedYear: input.publishedYear ?? null,
+      institutionId: input.institutionId ?? null,
     });
     await this.ensureCopies(item, copies);
     return item;
   }
 
-  async importFromIsbn(tenantId: string, isbn: string, copies = 1) {
+  async importFromIsbn(tenantId: string, isbn: string, copies = 1, institutionId?: string) {
     const meta = await this.lookupIsbn(isbn);
     return this.createItem(tenantId, {
       isbn: meta.isbn,
@@ -153,6 +155,7 @@ export class LibraryService implements LibraryFinesPort {
       copies,
       publisher: meta.publisher ?? undefined,
       publishedYear: meta.publishedYear ?? undefined,
+      institutionId,
     });
   }
 
@@ -161,8 +164,8 @@ export class LibraryService implements LibraryFinesPort {
   }
 
   /** PRC-M294: one page of the catalog. */
-  async listItemsPage(tenantId: string, pagination: PaginationOptions) {
-    return this.repository.listItemsPage(tenantId, pagination);
+  async listItemsPage(tenantId: string, pagination: PaginationOptions, filter?: LibraryItemFilter) {
+    return this.repository.listItemsPage(tenantId, pagination, filter);
   }
 
   async getItem(tenantId: string, id: string) {

@@ -20,8 +20,15 @@ export interface LibraryItemEntity {
   accessionNo: string | null;
   publisher: string | null;
   publishedYear: number | null;
+  /** PRC-L327 (DR49): owning institution; null = legacy item not yet linked. */
+  institutionId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** PRC-L327: catalog filter; `institutionId` matches only items linked to it. */
+export interface LibraryItemFilter {
+  institutionId?: string;
 }
 
 export interface LibraryLoanEntity {
@@ -131,6 +138,7 @@ export interface LibraryRepository {
   listItemsPage(
     tenantId: string,
     pagination: PaginationOptions,
+    filter?: LibraryItemFilter,
   ): Promise<PaginatedResult<LibraryItemEntity>>;
   findItemById(id: string, tenantId: string): Promise<LibraryItemEntity | null>;
   searchItems(tenantId: string, query: string): Promise<LibraryItemEntity[]>;

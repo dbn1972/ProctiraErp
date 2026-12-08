@@ -5,6 +5,11 @@ import { Type, type Static } from '@sinclair/typebox';
 
 const UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
 
+/** PRC-L327: any-version uuid (institution ids are not always RFC 4122 v1-8). */
+const ANY_UUID_PATTERN =
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+export const ANY_UUID_RE = new RegExp(ANY_UUID_PATTERN);
+
 export const CreateLibraryItemSchema = Type.Object({
   isbn: Type.Optional(Type.String({ maxLength: 32 })),
   title: Type.String({ minLength: 1, maxLength: 500 }),
@@ -16,6 +21,8 @@ export const CreateLibraryItemSchema = Type.Object({
   accessionNo: Type.Optional(Type.String({ maxLength: 64 })),
   publisher: Type.Optional(Type.String({ maxLength: 255 })),
   publishedYear: Type.Optional(Type.Number({ minimum: 1000, maximum: 9999 })),
+  /** PRC-L327 (DR49): institution the item belongs to (same tenant). */
+  institutionId: Type.Optional(Type.String({ pattern: ANY_UUID_PATTERN })),
 });
 
 export type CreateLibraryItemInput = Static<typeof CreateLibraryItemSchema>;
@@ -24,6 +31,8 @@ export const ImportIsbnSchema = Type.Object({
   isbn: Type.String({ minLength: 10, maxLength: 32 }),
   // PRC-L128: bound + integer-validate copies on import as well.
   copies: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+  /** PRC-L327 (DR49): institution the imported item belongs to (same tenant). */
+  institutionId: Type.Optional(Type.String({ pattern: ANY_UUID_PATTERN })),
 });
 
 export type ImportIsbnInput = Static<typeof ImportIsbnSchema>;
