@@ -121,6 +121,29 @@ describe('PRC-M496 back-dating window', () => {
     }
   });
 
+  it('PRC-L054: stores the on-track threshold (default 90) without touching the window', async () => {
+    const initial = await admin.inject({ method: 'GET', url: '/attendance/settings' });
+    expect(initial.json()).toMatchObject({ onTrackAttendancePercent: 90 });
+    await admin.inject({
+      method: 'PUT',
+      url: '/attendance/settings',
+      payload: { backdatingWindowDays: 5 },
+    });
+    const put = await admin.inject({
+      method: 'PUT',
+      url: '/attendance/settings',
+      payload: { onTrackAttendancePercent: 75 },
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ onTrackAttendancePercent: 75, backdatingWindowDays: 5 });
+    const bad = await admin.inject({
+      method: 'PUT',
+      url: '/attendance/settings',
+      payload: { onTrackAttendancePercent: 120 },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('a teacher can read but not change the settings (403)', async () => {
     const { app: teacher } = await buildApp('teacher');
     expect((await teacher.inject({ method: 'GET', url: '/attendance/settings' })).statusCode).toBe(

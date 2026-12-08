@@ -29,3 +29,7 @@ Record counts in API responses (`totalRecords`, `presentCount`, ...) stay counts
 
 - No stored attendance config: recording mode `class` (the `db/sql/231` column default) and no leave types. `GET /attendance/config/:institutionId` returns these with `configured: false`.
 - No absence threshold: nothing is evaluated and no alert is sent. `GET /attendance/threshold-check` returns `configured: false`. There is no default threshold value.
+
+## Student profile "on track"
+
+- Tenant setting `onTrackAttendancePercent` (0-100, same `PUT /api/v1/attendance/settings`), default 90. The student profile's Attendance card reads "On track this term" at or above it.

@@ -690,18 +690,28 @@ export class AttendanceService {
     return effectiveAttendanceSettings(tenantId, stored);
   }
 
-  /** PRC-M496: set (or clear with null) the tenant's back-dating window. */
+  /**
+   * PRC-M496: set (or clear with null) the tenant's back-dating window.
+   * PRC-L054: and/or its on-track attendance threshold.
+   */
   async updateAttendanceSettings(
     tenantId: string,
-    input: { backdatingWindowDays: number | null },
+    input: { backdatingWindowDays?: number | null; onTrackAttendancePercent?: number },
     actorId: string | null,
   ) {
     if (!this.options.settingsStore) {
       throw new AppError('Attendance settings are not available', 'SERVICE_UNAVAILABLE', 503);
     }
+    // Fields left out of the request keep their stored value.
+    const current = await this.options.settingsStore.get(tenantId);
+    const onTrack = input.onTrackAttendancePercent ?? current?.onTrackAttendancePercent;
     const saved = await this.options.settingsStore.put({
       tenantId,
-      backdatingWindowDays: input.backdatingWindowDays,
+      backdatingWindowDays:
+        input.backdatingWindowDays === undefined
+          ? (current?.backdatingWindowDays ?? null)
+          : input.backdatingWindowDays,
+      ...(onTrack === undefined ? {} : { onTrackAttendancePercent: onTrack }),
       updatedAt: (this.options.now?.() ?? new Date()).toISOString(),
       updatedBy: actorId,
     });

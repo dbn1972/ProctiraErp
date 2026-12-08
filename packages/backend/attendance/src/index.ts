@@ -45,6 +45,7 @@ export type {
 } from './attendance-repository.js';
 export { DEFAULT_ATTENDANCE_RECORDING_MODE } from './attendance-repository.js';
 export {
+  DEFAULT_ON_TRACK_ATTENDANCE_PERCENT,
   InMemoryAttendanceSettingsStore,
   MAX_BACKDATING_WINDOW_DAYS,
   PgAttendanceSettingsStore,

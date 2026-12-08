@@ -18,10 +18,18 @@ import {
 /** Upper bound for the window (one year, the same cap as attendance range reports). */
 export const MAX_BACKDATING_WINDOW_DAYS = 366;
 
+/**
+ * PRC-L054: attendance % at or above which a student reads "on track". Default 90, the value
+ * the student profile used before the setting existed.
+ */
+export const DEFAULT_ON_TRACK_ATTENDANCE_PERCENT = 90;
+
 export interface AttendanceSettingsRecord {
   tenantId: string;
   /** Days before the tenant's today that a mark may still be recorded; null = no window. */
   backdatingWindowDays: number | null;
+  /** PRC-L054: on-track attendance threshold (0-100); absent = the default. */
+  onTrackAttendancePercent?: number;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -62,11 +70,19 @@ export class PgAttendanceSettingsStore implements AttendanceSettingsStore {
 export function effectiveAttendanceSettings(
   tenantId: string,
   stored: AttendanceSettingsRecord | null,
-): AttendanceSettingsRecord & { configured: boolean } {
-  if (stored) return { ...stored, configured: true };
+): AttendanceSettingsRecord & { configured: boolean; onTrackAttendancePercent: number } {
+  if (stored) {
+    return {
+      ...stored,
+      onTrackAttendancePercent:
+        stored.onTrackAttendancePercent ?? DEFAULT_ON_TRACK_ATTENDANCE_PERCENT,
+      configured: true,
+    };
+  }
   return {
     tenantId,
     backdatingWindowDays: null,
+    onTrackAttendancePercent: DEFAULT_ON_TRACK_ATTENDANCE_PERCENT,
     updatedAt: new Date(0).toISOString(),
     updatedBy: null,
     configured: false,

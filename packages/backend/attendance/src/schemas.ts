@@ -214,11 +214,17 @@ export type ClassRosterQuery = Static<typeof ClassRosterQuerySchema>;
  */
 export const UpdateAttendanceSettingsSchema = Type.Object(
   {
-    backdatingWindowDays: Type.Union([Type.Integer({ minimum: 0, maximum: 366 }), Type.Null()], {
-      description: 'Days before today that attendance may still be recorded; null = no window',
-    }),
+    backdatingWindowDays: Type.Optional(
+      Type.Union([Type.Integer({ minimum: 0, maximum: 366 }), Type.Null()], {
+        description: 'Days before today that attendance may still be recorded; null = no window',
+      }),
+    ),
+    // PRC-L054: tenant "on track" attendance threshold shown on student profiles.
+    onTrackAttendancePercent: Type.Optional(
+      Type.Number({ minimum: 0, maximum: 100, description: 'On-track attendance % (0-100)' }),
+    ),
   },
-  { additionalProperties: false },
+  { additionalProperties: false, minProperties: 1 },
 );
 
 export type UpdateAttendanceSettingsInput = Static<typeof UpdateAttendanceSettingsSchema>;
