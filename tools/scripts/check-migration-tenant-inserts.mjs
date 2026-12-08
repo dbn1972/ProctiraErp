@@ -7,6 +7,13 @@
  * allowlist; 120_remove_demo_fk_tenant_without_seeds.sql removes their tenant again on
  * databases applied without seeds.
  *
+ * D36 (owner decision 2026-11-30): the one exception is a content rule, not an
+ * allowlist entry. A migration may insert the reserved platform audit tenant
+ * (PLATFORM_AUDIT_TENANT_ID, `is_platform = true`) as a single-row VALUES
+ * statement, because production needs that row and seeds never run there. Any
+ * other tenant INSERT in the same file, a multi-row VALUES, an INSERT … SELECT,
+ * or the reserved id without `is_platform = true` is still refused.
+ *
  * Run: node tools/scripts/check-migration-tenant-inserts.mjs
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -20,6 +27,8 @@ export const LEGACY_ALLOWLIST = new Set([
   '085_cross_domain_fk_staff_ops.sql',
 ]);
 
+/** D36 reserved platform audit tenant; same literal as @proctira/common PLATFORM_AUDIT_TENANT_ID. */
+export const PLATFORM_AUDIT_TENANT_ID = 'ffffffff-ffff-4fff-bfff-00000000d036';
 const SEED_FILE = /^[0-9]+b_.*_seed\.sql$/;
 const MIGRATION_FILE = /^[0-9]+[a-z]?_.*\.sql$/;
 const TENANT_INSERT = /\bINSERT\s+INTO\s+(?:public\.)?"?tenants"?\s*[(\s]/i;
@@ -29,12 +38,75 @@ export function stripSqlComments(sql) {
   return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
 }
 
+/**
+ * Split `text` on `sep` at the top level only (outside single-quoted strings and
+ * parentheses). Returns null when quotes or parentheses do not balance.
+ */
+function splitTopLevel(text, sep) {
+  const parts = [];
+  let depth = 0;
+  let quoted = false;
+  let current = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quoted) {
+      current += ch;
+      if (ch === "'") {
+        if (text[i + 1] === "'") {
+          current += text[i + 1];
+          i += 1;
+        } else quoted = false;
+      }
+      continue;
+    }
+    if (ch === "'") quoted = true;
+    else if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+    if (depth < 0) return null;
+    if (ch === sep && depth === 0) {
+      parts.push(current);
+      current = '';
+    } else current += ch;
+  }
+  if (quoted || depth !== 0) return null;
+  parts.push(current);
+  return parts;
+}
+
+/**
+ * D36: true only for a single-row `INSERT INTO tenants (cols…) VALUES (…)` whose
+ * `id` is the reserved platform audit tenant literal and whose `is_platform`
+ * value is `true` (optionally followed by `ON CONFLICT … DO NOTHING`).
+ */
+export function isReservedPlatformTenantInsert(statement) {
+  const body = statement.replace(/\s+ON\s+CONFLICT\s*\(\s*id\s*\)\s*DO\s+NOTHING\s*$/i, '');
+  const m = body.match(
+    /^\s*INSERT\s+INTO\s+(?:public\.)?"?tenants"?\s*\(([^()]*)\)\s*VALUES\s*\(([\s\S]*)\)\s*$/i,
+  );
+  if (!m) return false;
+  const columns = m[1].split(',').map((c) => c.trim().replace(/"/g, '').toLowerCase());
+  const values = splitTopLevel(m[2], ',');
+  if (!values || values.length !== columns.length) return false; // also rejects `), (` multi-row
+  const value = (col) => {
+    const idx = columns.indexOf(col);
+    return idx === -1 ? null : values[idx].trim().toLowerCase();
+  };
+  const id = value('id')?.replace(/::uuid$/, '');
+  return id === `'${PLATFORM_AUDIT_TENANT_ID}'` && value('is_platform') === 'true';
+}
+
 /** @returns {string[]} offending migration file names */
 export function findTenantInserts(files, allowlist = LEGACY_ALLOWLIST) {
   const offenders = [];
   for (const { name, sql } of files) {
     if (!MIGRATION_FILE.test(name) || SEED_FILE.test(name) || allowlist.has(name)) continue;
-    if (TENANT_INSERT.test(stripSqlComments(sql))) offenders.push(name);
+    const stripped = stripSqlComments(sql);
+    if (!TENANT_INSERT.test(stripped)) continue;
+    const statements = splitTopLevel(stripped, ';');
+    const tenantInserts = statements ? statements.filter((s) => TENANT_INSERT.test(s)) : null;
+    if (!tenantInserts || !tenantInserts.every(isReservedPlatformTenantInsert)) {
+      offenders.push(name);
+    }
   }
   return offenders;
 }

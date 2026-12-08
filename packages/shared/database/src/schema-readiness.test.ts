@@ -145,6 +145,8 @@ describe('database schema readiness', () => {
       '101_outbox_redrive.sql',
       '150_report_schedules_platform_claim_policy.sql',
       '170_developer_portal_account_owner.sql',
+      '360_platform_audit_tenant.sql',
+      '361_platform_tenant_rls_guard.sql',
       '097_future_schema.sql',
     ]);
   });
