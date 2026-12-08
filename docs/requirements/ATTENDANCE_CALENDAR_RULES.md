@@ -33,3 +33,8 @@ Record counts in API responses (`totalRecords`, `presentCount`, ...) stay counts
 ## Student profile "on track"
 
 - Tenant setting `onTrackAttendancePercent` (0-100, same `PUT /api/v1/attendance/settings`), default 90. The student profile's Attendance card reads "On track this term" at or above it.
+
+## Bell schedules
+
+- `dayPattern` is comma-separated ISO weekdays, 1 = Monday to 7 = Sunday, each at most once (for example `1,2,3,4,5,6` for a Saturday school). Default `1,2,3,4,5`. Anything else is refused with 400 (API) or a form error (web).
+- A bell period's start and end are 24-hour `HH:MM`, and the end must be after the start (web action and API).
