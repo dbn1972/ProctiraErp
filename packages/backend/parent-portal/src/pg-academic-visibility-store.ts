@@ -10,6 +10,7 @@
  * D1: inside the `withPgTenant` transaction every statement runs under its own savepoint, so a
  * tolerated 42P01 is rolled back to that savepoint and cannot abort the reads after it (25P02).
  */
+import { attendanceDayRollupSql, attendanceRatePercent } from '@proctira/common';
 import { withPgTenant, type PgQueryable } from '@proctira/database';
 import type pg from 'pg';
 
@@ -20,7 +21,6 @@ import {
   selectBoundStudentId,
 } from './academic-visibility.js';
 import {
-  attendancePercentageFromCounts,
   EMPTY_ATTENDANCE_SUMMARY,
   emptyAcademicList,
   type AcademicList,
@@ -323,19 +323,33 @@ export class PgAcademicVisibilityStore implements AcademicVisibilityStore {
       const total = Number(counts?.total_count ?? 0);
       const other = Math.max(0, total - present - absent - late - excused - earlyDeparture);
 
+      // PRC-M534 / topic 12: the percentage is the shared day-level rate over the same period
+      // (EXCUSED out of the denominator), computed in SQL.
+      const rateRows = await queryRows(
+        client,
+        attendanceDayRollupSql(
+          `SELECT student_id, date, status
+             FROM student_attendance
+            WHERE tenant_id = $1::uuid
+              AND student_id = $2::uuid
+              AND date >= $3::date
+              AND date <= $4::date`,
+        ),
+        [tenantId, studentId, dateStr(period.start_date), dateStr(period.end_date)],
+        'student_attendance',
+        this.recordDegradedRead,
+        flag,
+      );
+
       const summary = {
         present,
         absent,
         late,
         excused,
         other,
-        percentage: attendancePercentageFromCounts({
-          present,
-          absent,
-          late,
-          excused,
-          earlyDeparture,
-          total,
+        percentage: attendanceRatePercent({
+          attendedDays: Number(rateRows[0]?.attended_days ?? 0),
+          countedDays: Number(rateRows[0]?.counted_days ?? 0),
         }),
       };
 

@@ -338,9 +338,14 @@ function fileRoot(): string {
   return join(tmpdir(), 'proctira-lms-files');
 }
 
-export function buildLmsStorageKey(tenantId: string, fileId: string, filename: string): string {
+/** Object path inside the tenant namespace (the storage adapter adds `tenants/<tid>/`). */
+function lmsObjectPath(fileId: string, filename: string): string {
   const safe = filename.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120) || 'file';
-  return `tenants/${tenantId}/lms/${fileId}/${safe}`;
+  return `lms/${fileId}/${safe}`;
+}
+
+export function buildLmsStorageKey(tenantId: string, fileId: string, filename: string): string {
+  return `tenants/${tenantId}/${lmsObjectPath(fileId, filename)}`;
 }
 
 function storageConfigFromEnv(): StorageAdapterConfig | null {
@@ -411,7 +416,10 @@ export async function putLmsFile(
   const key = buildLmsStorageKey(tenantId, fileId, filename);
   const adapter = getAdapter();
   if (adapter) {
-    const result = await adapter.upload(key, bytes, {
+    // E3C-N1: the adapter applies the tenant namespace; passing the full key
+    // stored objects at tenants/<tid>/tenants/<tid>/lms/…. Rows written that
+    // way keep their stored key, which getLmsFile still reads.
+    const result = await adapter.upload(lmsObjectPath(fileId, filename), bytes, {
       tenantId,
       contentType: 'application/octet-stream',
       lifecycle: 'permanent',

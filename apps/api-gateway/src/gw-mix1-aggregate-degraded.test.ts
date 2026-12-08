@@ -62,7 +62,9 @@ describe('aggregate DB failures surface as 503 (PRC-M009)', () => {
   });
 
   it('directory context: thrown query → 503 (not empty 200) with an error log', async () => {
-    await expect(loadInstitutionDirectoryContext('t1', failingClient as never)).rejects.toThrow();
+    await expect(
+      loadInstitutionDirectoryContext('t1', failingClient as never, '2026-11-30'),
+    ).rejects.toThrow();
     const lines: string[] = [];
     const app = Fastify({
       logger: { level: 'error', stream: { write: (l: string) => lines.push(l) } },

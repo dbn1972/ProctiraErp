@@ -34,6 +34,7 @@ import {
   type SmsSender,
   type NotificationQueuePublisher,
   type NotificationServiceConfig,
+  type RecipientContactResolver,
   sendLimitsFromEnv,
 } from './notification-service.js';
 import type { NotificationPrefsStore } from './prefs-store.js';
@@ -67,6 +68,11 @@ export interface NotificationPluginOptions {
   deliveryWorkerQueue?: QueueAdapter;
   /** Service configuration overrides */
   config?: Partial<NotificationServiceConfig>;
+  /**
+   * PR A T1.8: recipient email/phone lookup for live delivery. Without it, live email and
+   * SMS fail closed ("No email address on file" / "No phone number on file").
+   */
+  contactResolver?: RecipientContactResolver;
   /** PRC-M310: tenant IANA timezone for quiet hours (injected by api-gateway; default UTC). */
   timeZone?: (tenantId: string) => Promise<string>;
   /** Route prefix for notifications (default: '/notifications') */
@@ -107,6 +113,7 @@ export const notificationPlugin = fp(
       queuePublisher,
       deliveryWorkerQueue,
       config,
+      contactResolver,
       timeZone,
       prefix = '/notifications',
     } = options;
@@ -126,6 +133,7 @@ export const notificationPlugin = fp(
         preferences: prefsStore ?? null,
         ...(timeZone ? { timeZone } : {}),
         ...config,
+        ...(contactResolver ? { contactResolver } : {}),
       },
     );
 

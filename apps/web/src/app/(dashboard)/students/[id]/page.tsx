@@ -56,7 +56,8 @@ import {
   type Student,
   type TransferRecord,
 } from '@/lib/api/students';
-import { listGradeEntries, type GradeEntry } from '@/lib/api/gradebook';
+import { listGradeEntries, listGradingScales, type GradeEntry } from '@/lib/api/gradebook';
+import { getAttendanceSettings } from '@/lib/api/attendance';
 import { listInvoicesResult } from '@/lib/api/fees';
 import { cn } from '@/lib/utils';
 import { Student360Panel } from '../_components/student-360-panel';
@@ -66,11 +67,13 @@ import {
   StudentLmsTab,
 } from '../_components/student-360-live-panels';
 import {
-  ATTENDANCE_ON_TRACK_PCT,
+  attendanceOnTrack,
   averageScore,
   gradeBadgeVariant,
   gradeOutcome,
+  gradingScaleOutcomes,
   recentGradeEntries,
+  type GradeOutcome,
   summarizeFeeStatus,
 } from '../_components/student-profile-kpis';
 import { GraduateStudentButton } from '../_components/graduate-student-button';
@@ -183,6 +186,8 @@ export default async function StudentProfilePage(props: PageProps) {
     hasPhoto,
     gradeEntries,
     invoices,
+    attendanceSettings,
+    gradingScales,
   ] = await Promise.all([
     getStudentEnrollments(params.id),
     getEnrollmentHistory(params.id),
@@ -195,6 +200,9 @@ export default async function StudentProfilePage(props: PageProps) {
     studentHasPhoto(params.id),
     listGradeEntries({ studentId: params.id }),
     listInvoicesResult('staff', { studentId: params.id }),
+    // PRC-L054: tenant on-track threshold and grading scales (defaults when unavailable).
+    getAttendanceSettings(),
+    listGradingScales(),
   ]);
 
   const cd = student.customData ?? {};
@@ -219,6 +227,8 @@ export default async function StudentProfilePage(props: PageProps) {
   const attendancePct = heatmap?.totalRecords ? heatmap.attendancePercentage : null;
   const grades: GradeEntry[] = gradeEntries.ok ? gradeEntries.data : [];
   const avgScore = averageScore(grades);
+  const scaleOutcomes = gradingScaleOutcomes(gradingScales.ok ? gradingScales.data : []);
+  const onTrackPct = attendanceSettings?.onTrackAttendancePercent;
   const feeStatus = invoices.ok ? summarizeFeeStatus(invoices.items) : null;
   const profileSection = classSectionLabel({
     classId: currentEnrollment?.classId,
@@ -368,7 +378,7 @@ export default async function StudentProfilePage(props: PageProps) {
                   label="Attendance"
                   value={attendancePct !== null ? `${Math.round(attendancePct)}%` : '—'}
                   foot={
-                    attendancePct !== null && attendancePct >= ATTENDANCE_ON_TRACK_PCT
+                    attendancePct !== null && attendanceOnTrack(attendancePct, onTrackPct)
                       ? 'On track this term'
                       : attendancePct !== null
                         ? 'Needs attention'
@@ -425,7 +435,11 @@ export default async function StudentProfilePage(props: PageProps) {
               />
 
               {/* Recent assessments */}
-              <RecentAssessmentsCard entries={grades} loadError={!gradeEntries.ok} />
+              <RecentAssessmentsCard
+                entries={grades}
+                loadError={!gradeEntries.ok}
+                scaleOutcomes={scaleOutcomes}
+              />
             </div>
 
             {/* Sidebar */}
@@ -465,7 +479,12 @@ export default async function StudentProfilePage(props: PageProps) {
 
         {/* ── Assessments tab ── */}
         <TabsContent value="assessments" className="mt-6">
-          <RecentAssessmentsCard entries={grades} loadError={!gradeEntries.ok} expanded />
+          <RecentAssessmentsCard
+            entries={grades}
+            loadError={!gradeEntries.ok}
+            scaleOutcomes={scaleOutcomes}
+            expanded
+          />
         </TabsContent>
 
         {/* ── Guardians tab ── */}
@@ -660,10 +679,13 @@ function AttendanceHeatmap({ heatmap }: { heatmap: AttendanceHeatmap | null }) {
 function RecentAssessmentsCard({
   entries,
   loadError,
+  scaleOutcomes,
   expanded = false,
 }: {
   entries: GradeEntry[];
   loadError: boolean;
+  /** PRC-L054: pass/fail per band label from the tenant grading scales. */
+  scaleOutcomes?: ReadonlyMap<string, GradeOutcome>;
   expanded?: boolean;
 }) {
   const items = recentGradeEntries(entries, expanded ? undefined : 5);
@@ -697,7 +719,7 @@ function RecentAssessmentsCard({
               </TableHeader>
               <TableBody>
                 {items.map((entry) => {
-                  const outcome = gradeOutcome(entry);
+                  const outcome = gradeOutcome(entry, scaleOutcomes);
                   return (
                     <TableRow key={entry.id}>
                       <TableCell className="ps-4 font-medium">

@@ -271,6 +271,17 @@ export const MUTATING_AUTHZ_EXACT_OVERRIDES: readonly MutatingAuthzInventoryRule
     deferredDomainGuard: false,
   },
   {
+    // PRC-M496 (topic 12): the tenant back-dating window is set by attendance managers
+    // (admin, principal, attendance_officer hold attendance:manage); teachers get 403.
+    id: 'attendance.settings',
+    pathPrefix: '/api/v1/attendance/settings',
+    resource: 'attendance',
+    action: 'manage',
+    methods: ['PUT'],
+    domainAction: 'attendance.manage',
+    deferredDomainGuard: false,
+  },
+  {
     id: 'assessment.staff',
     pathPrefix: '/api/v1/assessments',
     resource: 'assessment',

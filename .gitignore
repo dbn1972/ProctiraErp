@@ -55,6 +55,10 @@ tools/scripts/.lighthouseci/
 # TypeScript incremental build cache
 *.tsbuildinfo
 
+# UAT secrets (SEC-O2): the default UATENV_HOME and scratch stacks keep
+# secrets/uatenv.env, secrets/uat-users.tsv and secrets/tls/*.key under .agents/.
+# Task notes under .agents/ stay committable.
+.agents/**/secrets/
 # Local package / test / Flutter artifacts
 .pnpm-store/
 .dart_tool/

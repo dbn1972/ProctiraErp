@@ -52,6 +52,7 @@ import {
 } from '@proctira/backend-assessment';
 import { attendancePlugin, createAttendanceRepository } from '@proctira/backend-attendance';
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
+import { createKeycloakIdentityStore, loadKeycloakAuthConfig } from '@proctira/backend-auth';
 import {
   communicationPlugin,
   createCommunicationRepository,
@@ -89,6 +90,7 @@ import {
   FeesService,
   feesPlugin,
   majorUnitsToCents,
+  resolveRazorpayWebhookConfig,
 } from '@proctira/backend-fees';
 import {
   createGradebookRepository,
@@ -129,6 +131,7 @@ import {
   createNotificationRuleConsumer,
   createNotificationStack,
   notificationPlugin,
+  type RecipientContactResolver,
   ruleEventAllowListFromEnv,
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
@@ -231,6 +234,22 @@ import { createTenantTimeZoneResolver, pgTenantTimeZoneSources } from './tenant-
 import { createWebhookSigningSecretsFromEnv } from './webhook-signing-secrets-wiring.js';
 import { EngineBackedWorkflowUiStore } from './workflow-ui-engine-store.js';
 import { workflowUiPlugin } from './workflow-ui-plugin.js';
+
+/**
+ * PR A T1.8 (D8): recipient contacts for live notification delivery.
+ * Email comes from the Keycloak identity projection (auth.keycloak_users, tenant
+ * scoped) when Keycloak is configured; otherwise there is no address source and live
+ * email fails closed. Phone: no phone directory exists for users or guardians, so live
+ * SMS fails closed ("No phone number on file") until one is added (product decision).
+ */
+function createNotificationContactResolver(): RecipientContactResolver {
+  const identityStore = loadKeycloakAuthConfig(process.env) ? createKeycloakIdentityStore() : null;
+  return {
+    email: async (tenantId, userId) =>
+      (await identityStore?.findUserById?.(userId, tenantId))?.email ?? null,
+    phone: async () => null,
+  };
+}
 
 /** Single shared privacy repository for hold gates + /privacy HTTP (W1-SEC-06). */
 const sharedPrivacyRepository = createPrivacyRepository();
@@ -1589,6 +1608,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             : undefined,
           // PRC-H084: status + outbox row in one txn; hooks delivered/retried from the outbox.
           feeOutbox: createScholarshipFeeOutbox(),
+          // PRC-M349: application windows open and close on the school's (tenant) calendar day.
+          timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
           onDisbursementPaid: async (input) => {
             // W2-FIN-08: prefer reconciled amountCents from scholarship domain.
             const amountCents = input.amountCents ?? majorUnitsToCents(input.amount);
@@ -1674,7 +1695,11 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     register: async (scope) => {
       // UAT-SEC-001 / PRC-L340: generate, download, download-denied and schedule events go
       // to the keyed audit_log_entries chain (no-op only without a shared pool).
-      await scope.register(reportCataloguePlugin, { audit: reportCatalogueAuditPort() });
+      await scope.register(reportCataloguePlugin, {
+        audit: reportCatalogueAuditPort(),
+        // PRC-L145: schedule hours and monthly days are the school's (tenant) local ones.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
+      });
     },
   },
   {
@@ -1854,6 +1879,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       await scope.register(notificationPlugin, {
         repository,
         prefsStore,
+        // PR A T1.8: live email/SMS address resolved contacts, never the user id.
+        contactResolver: createNotificationContactResolver(),
         queuePublisher: deliveryHandle?.publisher,
         // g7_platform-003: dedicated consumer adapter so the plugin starts the retry/delivery
         // worker (onReady/onClose). Without this, published retries are never consumed.
@@ -1965,13 +1992,17 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     proxyPrefixes: ['/fees'],
     register: async (scope) => {
       // Pg when DATABASE_URL (db/sql/010 + 011_fees_finance_schema.sql + 031); else in-memory.
-      // Sandbox PaymentAdapter only — live PSP waived (G-202).
+      // Payment adapter from env (sandbox unless fees run live with Razorpay config).
+      // PR A T1.7: the signed Razorpay webhook is mounted only when fees run live with
+      // the full Razorpay config (resolveRazorpayWebhookConfig); otherwise no route.
       // Registered before library so fines can share createFeesRepository().
       const repository = createFeesRepository();
       const parentRepo = createParentPortalRepository();
+      const razorpayWebhook = resolveRazorpayWebhookConfig(process.env);
       await scope.register(feesPlugin, {
         repository,
         prefix: '/fees',
+        ...(razorpayWebhook ? { razorpayWebhook } : {}),
         // AIT-T06-004/005: dues and overdue follow the school's (tenant) calendar day.
         timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         scholarshipDisbursements: createScholarshipDisbursementLookup(scholarshipRepositoryForFees),

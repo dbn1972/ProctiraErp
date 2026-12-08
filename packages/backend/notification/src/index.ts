@@ -16,7 +16,12 @@ export { notificationPlugin } from './notification-plugin.js';
 export type { NotificationPluginOptions } from './notification-plugin.js';
 
 // Service
-export { NotificationService, sendLimitsFromEnv } from './notification-service.js';
+export {
+  NotificationService,
+  NO_EMAIL_ON_FILE,
+  NO_PHONE_ON_FILE,
+  sendLimitsFromEnv,
+} from './notification-service.js';
 export {
   createNotificationRuleConsumer,
   ruleEventAllowListFromEnv,
@@ -34,6 +39,7 @@ export type {
   SmsSender,
   NotificationQueuePublisher,
   NotificationServiceConfig,
+  RecipientContactResolver,
   ProcessEventReport,
   RuleSendFailure,
 } from './notification-service.js';

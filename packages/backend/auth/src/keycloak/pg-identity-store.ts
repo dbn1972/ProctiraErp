@@ -127,6 +127,19 @@ export class PgKeycloakIdentityStore implements KeycloakIdentityStore {
     return user ? this.publicUser(user) : null;
   }
 
+  /**
+   * PR A T1.8: tenant user by local user id, with a SQL tenant predicate. Platform
+   * operators (platform-owned rows) are never returned: there is no tenant to scope
+   * them to, and notifications never address them.
+   */
+  async findUserById(userId: string, tenantId: string) {
+    if (!tenantId || !userId) return null;
+    const owner = documentOwner(tenantId);
+    if (!owner) return null;
+    const user = await this.users.first({ id: userId } as Partial<UserDoc>, owner);
+    return user && user.tenantId === tenantId ? this.publicUser(user) : null;
+  }
+
   async findTenantById(id: string): Promise<{ id: string } | null> {
     // auth.keycloak_tenants is platform-owned: every row has a NULL tenant_id
     // (verified on the evaluation database -- 6 rows, 0 with a tenant_id). Scoping

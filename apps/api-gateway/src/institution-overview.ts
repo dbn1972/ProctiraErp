@@ -8,6 +8,7 @@
  * D1-F1 / D1-F3: every tolerated block (and each relation probe) runs under a savepoint, so one
  * failed query inside the `withPgTenant` transaction cannot abort the blocks after it (25P02).
  */
+import { attendanceDayRollupSql, attendanceRatePercent } from '@proctira/common';
 import {
   getSharedPgPool,
   withPgSavepoint,
@@ -17,6 +18,11 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { createGatewayRbacRegistry } from './rbac-registry.js';
+import {
+  sharedTenantTimeZoneResolver,
+  tenantAttendanceWindow,
+  type TenantTimeZoneResolver,
+} from './tenant-timezone.js';
 
 const overviewRbac = createGatewayRbacRegistry();
 
@@ -88,10 +94,15 @@ function toneFrom(value: unknown): OverviewActivity['tone'] {
   return 'brand';
 }
 
+/**
+ * PRC-M008: `window` is the tenant-timezone attendance window (30 days ending on the tenant's
+ * today); the rate is the topic 12 formula, never the database's CURRENT_DATE arithmetic.
+ */
 export async function loadInstitutionOverview(
   tenantId: string,
   institutionId: string,
   client: PgQueryable,
+  window: { today: string; windowStart: string },
 ): Promise<InstitutionOverview | null> {
   if (!(await relationExists(client, 'institutions'))) return null;
 
@@ -195,8 +206,8 @@ export async function loadInstitutionOverview(
           WHERE tenant_id = $1::uuid
             AND institution_id = $2::uuid
             AND status = 'ACTIVE'
-            AND (end_date IS NULL OR end_date >= CURRENT_DATE)`,
-          [tenantId, institutionId],
+            AND (end_date IS NULL OR end_date >= $3::date)`,
+          [tenantId, institutionId, window.today],
         ),
       );
       overview.staff = asNumber((result.rows[0] as { value?: unknown } | undefined)?.value);
@@ -210,23 +221,24 @@ export async function loadInstitutionOverview(
     try {
       const result = await withPgSavepoint(client, 'overview_attendance', (tx) =>
         tx.query(
-          `SELECT CASE
-                  WHEN COUNT(*) = 0 THEN NULL
-                  ELSE ROUND(
-                    100.0 * COUNT(*) FILTER (WHERE UPPER(status) IN ('PRESENT', 'LATE'))
-                    / COUNT(*)
-                  )::int
-                END AS value
-           FROM student_attendance
-          WHERE tenant_id = $1::uuid
-            AND institution_id = $2::uuid
-            AND date >= (CURRENT_DATE - INTERVAL '30 days')`,
-          [tenantId, institutionId],
+          attendanceDayRollupSql(
+            `SELECT student_id, date, status
+               FROM student_attendance
+              WHERE tenant_id = $1::uuid
+                AND institution_id = $2::uuid
+                AND date >= $3::date
+                AND date <= $4::date`,
+          ),
+          [tenantId, institutionId, window.windowStart, window.today],
         ),
       );
-      overview.attendancePercent = asNumber(
-        (result.rows[0] as { value?: unknown } | undefined)?.value,
-      );
+      const row = result.rows[0] as { attended_days?: unknown; counted_days?: unknown } | undefined;
+      const rate = attendanceRatePercent({
+        attendedDays: Number(row?.attended_days ?? 0),
+        countedDays: Number(row?.counted_days ?? 0),
+      });
+      // Whole percent, as before.
+      overview.attendancePercent = rate === null ? null : Math.round(rate);
       overview.attendanceAvailable = true;
     } catch {
       overview.attendanceAvailable = false;
@@ -316,6 +328,10 @@ export async function loadInstitutionOverview(
 export interface InstitutionOverviewRouteDeps {
   /** When set, skips the shared pool (used by route tests). */
   run?: <T>(tenantId: string, fn: (client: PgQueryable) => Promise<T>) => Promise<T>;
+  /** Tenant timezone (defaults to the shared Postgres resolver). */
+  timeZone?: TenantTimeZoneResolver;
+  /** Clock override (tests). */
+  now?: () => Date;
 }
 
 export function registerInstitutionOverviewRoutes(
@@ -369,8 +385,13 @@ export function registerInstitutionOverviewRoutes(
       }
 
       try {
+        const window = await tenantAttendanceWindow(
+          deps.timeZone ?? sharedTenantTimeZoneResolver(),
+          tenantId,
+          deps.now?.() ?? new Date(),
+        );
         const overview = await run(tenantId, (client) =>
-          loadInstitutionOverview(tenantId, institutionId, client),
+          loadInstitutionOverview(tenantId, institutionId, client, window),
         );
         if (!overview) {
           return reply.status(404).send({

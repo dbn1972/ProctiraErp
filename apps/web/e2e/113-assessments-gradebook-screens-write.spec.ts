@@ -7,12 +7,14 @@ import {
   chooseRadixOption,
   clickDom,
   createInstitution,
+  createScheme,
   createSection,
   createStudent,
   createSubject,
   createTeacher,
   ensureGradingBoard,
   getJson,
+  hasSqlSetup,
   hydratedForm,
   newTag,
   goto,
@@ -40,6 +42,11 @@ import {
  * uses what the previous one saved (the scheme created in W1 is edited in W2 and used by
  * the items of W3; W5 enters results against those items; W6 publishes the grade W7
  * puts on the report card).
+ *
+ * On the UAT nightly (no database credentials) W1, W2, W6 and W7 are allowlisted
+ * (NA_DIRECT_DB): W1/W2 in the not-applicable list, W6/W7 because their GPA expectations
+ * use the psql-seeded default grading scale. The board seed is skipped there, and W3
+ * creates the W2 end state through the API, so W3-W5 still run (E3C-N4b).
  */
 
 test.describe('Assessments + gradebook screens — write path (E2E_BACKEND_READY)', () => {
@@ -62,7 +69,7 @@ test.describe('Assessments + gradebook screens — write path (E2E_BACKEND_READY
 
   test.beforeAll(async ({ request }) => {
     test.setTimeout(180_000);
-    ensureGradingBoard();
+    if (hasSqlSetup()) ensureGradingBoard();
     institution = await createInstitution(request, admin, tag);
     subject = await createSubject(request, admin, `AS${tag}W`, `AS ${tag} Writing`);
     l1 = await createStudent(request, admin, tag, 'Learner', 1);
@@ -159,6 +166,16 @@ test.describe('Assessments + gradebook screens — write path (E2E_BACKEND_READY
   }) => {
     const url = `/assessments/items?subjectId=${subject.id}&academicPeriodId=${PERIOD_A}`;
     const itemsPath = `/assessment-items?subjectId=${subject.id}&academicPeriodId=${PERIOD_A}`;
+    if (!schemeId) {
+      // W1/W2 did not run (UAT allowlist): create W2's end state through the API.
+      const created = await createScheme(request, admin, `${rank()} AS ${tag} Renamed`, [
+        { grade: 'A', minScore: 90, maxScore: 100 },
+        { grade: 'B', minScore: 70, maxScore: 89.99 },
+        { grade: 'C', minScore: 0, maxScore: 69.99 },
+      ]);
+      schemeId = created.id;
+      schemeName = created.name;
+    }
     await openAs(page, admin);
     await goto(page, url);
     const form = page.locator('form').filter({ has: page.locator('#gradingSchemeId') });

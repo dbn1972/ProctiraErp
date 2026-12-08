@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { createPaymentAdapterFromEnv } from './payment-adapter.js';
+import {
+  createPaymentAdapterFromEnv,
+  OfflineTenderPaymentAdapter,
+  UnimplementedLivePaymentAdapter,
+} from './payment-adapter.js';
+import { resolveRazorpayWebhookConfig } from './razorpay-payment-adapter.js';
 
 describe('W2-INT-03 fees payment adapter honesty', () => {
   it('fails closed when PROVIDER_MODE=live (PSP adapter not implemented)', async () => {
@@ -54,5 +59,69 @@ describe('W2-INT-03 fees payment adapter honesty', () => {
     });
     expect(result.status).toBe('succeeded');
     expect(result.reference).toMatch(/^sandbox-/);
+  });
+});
+
+describe('PR A T1.3 live Razorpay adapter contract and offline tenders', () => {
+  const live = {
+    NODE_ENV: 'test',
+    PROVIDER_MODE_FEES: 'live',
+    RAZORPAY_KEY_ID: 'rzp_test_contract',
+    RAZORPAY_KEY_SECRET: 'contract-key-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'contract-webhook-secret',
+    // Unroutable: any provider call fails fast instead of reaching the network.
+    RAZORPAY_API_BASE_URL: 'http://127.0.0.1:9/v1',
+  };
+  const input = {
+    tenantId: 't1',
+    invoiceId: 'inv-cash-1',
+    payerUserId: 'staff-1',
+    amountCents: 1000,
+    currency: 'INR',
+  };
+
+  it('a cash tender succeeds without any provider call', async () => {
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url));
+      throw new Error('no network in this test');
+    }) as typeof fetch;
+    try {
+      const adapter = createPaymentAdapterFromEnv(live);
+      expect(adapter).toBeInstanceOf(OfflineTenderPaymentAdapter);
+      const result = await adapter.charge({ ...input, method: 'cash' });
+      expect(result).toMatchObject({ status: 'succeeded', method: 'cash', amountCents: 1000 });
+      expect(result.reference).toBe('cash-inv-cash');
+      expect(calls).toHaveLength(0);
+      // A card charge is delegated to Razorpay (here unreachable -> fail closed).
+      const card = await adapter.charge({ ...input, method: 'card' });
+      expect(card.status).toBe('failed');
+      expect(calls).toHaveLength(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('exposes the public checkout key id and a provider refund hook', () => {
+    const adapter = createPaymentAdapterFromEnv(live);
+    expect(adapter.onlineCheckout).toEqual({ provider: 'razorpay', keyId: 'rzp_test_contract' });
+    expect(typeof adapter.refundProviderPayment).toBe('function');
+  });
+
+  it('live without Razorpay stays UnimplementedLivePaymentAdapter (no checkout, no refund)', () => {
+    const adapter = createPaymentAdapterFromEnv({ PROVIDER_MODE_FEES: 'live' });
+    expect(adapter).toBeInstanceOf(UnimplementedLivePaymentAdapter);
+    expect(adapter.onlineCheckout).toBeUndefined();
+    expect(adapter.refundProviderPayment).toBeUndefined();
+  });
+
+  it('resolveRazorpayWebhookConfig is null in sandbox or with partial config', () => {
+    expect(resolveRazorpayWebhookConfig(live)).toEqual({
+      webhookSecret: 'contract-webhook-secret',
+    });
+    expect(resolveRazorpayWebhookConfig({ ...live, PROVIDER_MODE_FEES: 'sandbox' })).toBeNull();
+    expect(resolveRazorpayWebhookConfig({ ...live, RAZORPAY_WEBHOOK_SECRET: '' })).toBeNull();
+    expect(resolveRazorpayWebhookConfig({})).toBeNull();
   });
 });

@@ -335,7 +335,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'raw-pg',
     rbacWired: true,
     notes:
-      'feesPlugin (G-201/G-903); raw pg 010+011+031 when DATABASE_URL set; else shared in-memory. Structures/concessions/refunds/recon + overdue reminder feed. Sandbox PSP only (G-202 waived).',
+      'feesPlugin (G-201/G-903); raw pg 010+011+031 when DATABASE_URL set; else shared in-memory. Structures/concessions/refunds/recon + overdue reminder feed. Sandbox PSP by default; with fees live (PROVIDER_MODE_FEES/PROVIDER_MODE) and full Razorpay config the RazorpayPaymentAdapter and the signed /fees/webhooks/razorpay route are mounted (PR A T1.7).',
     registrarName: 'fees',
   },
   {

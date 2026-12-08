@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { buildApp } from './app.js';
 import type { GatewayConfig } from './config.js';
+import { createGatewayRbacRegistry } from './rbac-registry.js';
 import {
   findUninventoriedMutatingRoutes,
   INVENTORY_DENY_SAMPLES,
@@ -302,6 +303,40 @@ describe('W1-SEC-02 inventory-backed insufficient-permission denial', () => {
       resource: 'attendance',
       action: 'create',
     });
+  });
+
+  it('PRC-M496: PUT /attendance/settings needs attendance manage (teachers 403)', async () => {
+    const gate = evaluateExactMutatingAuthzGate({
+      method: 'PUT',
+      url: '/api/v1/attendance/settings',
+      isPlatformAdmin: false,
+    });
+    expect(gate.ok && gate.guard).toMatchObject({
+      resource: 'attendance',
+      action: 'manage',
+      ruleId: 'attendance.settings',
+    });
+    const registry = createGatewayRbacRegistry();
+    expect(registry.roleHasPermission('teacher', 'attendance', 'manage')).toBe(false);
+    expect(registry.roleHasPermission('principal', 'attendance', 'manage')).toBe(true);
+    expect(registry.roleHasPermission('admin', 'attendance', 'manage')).toBe(true);
+
+    const teacher = app.jwt.sign(
+      createTestJwtPayload({
+        roles: [{ roleId: 'teacher', roleName: 'Teacher', areaId: 'root' }],
+      }),
+    );
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/attendance/settings',
+      headers: {
+        authorization: `Bearer ${teacher}`,
+        'content-type': 'application/json',
+        'x-tenant-id': '550e8400-e29b-41d4-a716-446655440000',
+      },
+      payload: { backdatingWindowDays: 7 },
+    });
+    expect(response.statusCode).toBe(403);
   });
 });
 

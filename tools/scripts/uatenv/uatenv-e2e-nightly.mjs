@@ -18,10 +18,17 @@
  *   E2E_KEYCLOAK_USERS_FILE  users TSV (default $UATENV_HOME/secrets/uat-users.tsv, mode 600)
  *   PLAYWRIGHT_BASE_URL      web through the UAT proxy (default http://localhost:29080)
  *   E2E_GATEWAY_URL          gateway loopback (default http://127.0.0.1:29030)
- *   UATENV_E2E_WORKERS       Playwright workers (default 1: a 2-worker run trips the gateway
- *                            rate limit and races find-or-create fixtures on the shared tenant)
+ *   UATENV_E2E_WORKERS       Playwright workers (default 1: more workers race find-or-create
+ *                            fixtures on the shared tenant)
  *   UATENV_E2E_OUTPUT        output folder for results (default $UATENV_HOME/evidence/e2e-nightly-<utc>)
+ *   UATENV_E2E_MIN_RATE_LIMIT lowest gateway rate limit the run accepts (default MIN_GATEWAY_RATE_LIMIT)
  * JWT_SECRET, CI, DATABASE_URL and MIGRATOR_DATABASE_URL are removed from the Playwright env.
+ *
+ * Rate limit (E3C-N4a, UATENV-D48): even one worker drives up to ~1,930 gateway requests a
+ * minute, mostly as one harness user, and the gateway limits each `<tenant>:<sub>` per minute.
+ * UAT sets RATE_LIMIT_MAX_REQUESTS for it (uatenv-secrets.sh; production keeps 100). Before
+ * Playwright starts, the runner reads the gateway's x-ratelimit-limit from /health/live and
+ * stops (exit 2) when it is below the floor, instead of failing tests on 429s.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -50,6 +57,33 @@ const UAT_TENANT_IDS = [
   'e2e-tenant-bb=00000000-0000-4000-8000-0000000000bb',
 ].join(',');
 const STRIPPED_ENV = ['JWT_SECRET', 'CI', 'DATABASE_URL', 'MIGRATOR_DATABASE_URL'];
+/**
+ * Gateway requests per minute per user the 1-worker nightly needs: the 6ede559a run peaked at
+ * 1,929 requests in one minute (15:47Z), so 3,000 leaves about 55% headroom. uatenv-secrets.sh
+ * writes this value to the UAT stack.
+ */
+export const MIN_GATEWAY_RATE_LIMIT = 3000;
+
+/** Null when the gateway's x-ratelimit-limit is at least `min`, otherwise what to fix. */
+export function rateLimitProblem(header, min = MIN_GATEWAY_RATE_LIMIT) {
+  const limit = /^\d+$/.test(String(header ?? '').trim()) ? Number(header) : NaN;
+  if (!Number.isFinite(limit)) {
+    return 'the gateway sent no numeric x-ratelimit-limit on /health/live; cannot confirm the rate limit';
+  }
+  if (limit >= min) return null;
+  return (
+    `gateway rate limit ${limit} per minute is below the ${min} the nightly needs; set ` +
+    `RATE_LIMIT_MAX_REQUESTS (UAT: uatenv-secrets.sh, then redeploy) or lower UATENV_E2E_MIN_RATE_LIMIT`
+  );
+}
+
+async function gatewayRateLimitHeader(gatewayUrl) {
+  const res = await fetch(new URL('/health/live', gatewayUrl), {
+    signal: AbortSignal.timeout(15_000),
+  });
+  await res.arrayBuffer();
+  return res.headers.get('x-ratelimit-limit');
+}
 
 /** The `NIGHTLY_SPECS: >-` folded block of the CI workflow, one spec path per line. */
 export function nightlySpecs(workflowText) {
@@ -172,7 +206,7 @@ export function childEnv(parent, { baseUrl, gatewayUrl }) {
   };
 }
 
-function main(argv) {
+async function main(argv) {
   const dryRun = argv.includes('--dry-run');
   const sep = argv.indexOf('--');
   const extra = sep >= 0 ? argv.slice(sep + 1) : [];
@@ -207,6 +241,17 @@ function main(argv) {
     for (const x of plan.excluded) console.log(`  - [${x.class}] ${x.spec} :: ${x.title}`);
     return 0;
   }
+  const minRateLimit = Number(process.env.UATENV_E2E_MIN_RATE_LIMIT || MIN_GATEWAY_RATE_LIMIT);
+  let rateProblem;
+  try {
+    rateProblem = rateLimitProblem(await gatewayRateLimitHeader(gatewayUrl), minRateLimit);
+  } catch (err) {
+    rateProblem = `cannot read the gateway rate limit from ${gatewayUrl}/health/live: ${err.message}`;
+  }
+  if (rateProblem) {
+    console.error(`uatenv-e2e-nightly: ${rateProblem}`);
+    return 2;
+  }
   mkdirSync(output, { recursive: true });
   const args = [
     'exec',
@@ -226,5 +271,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

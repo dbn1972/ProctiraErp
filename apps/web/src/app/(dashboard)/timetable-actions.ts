@@ -20,7 +20,7 @@ import {
   markTeacherAbsent,
 } from '@/lib/api/timetable';
 import type { MeetingClash } from '@/lib/timetable/meeting-conflict-label';
-import { bellScheduleInputSchema } from '@/lib/validation/action-input-schema';
+import { bellScheduleInputSchema, periodInputSchema } from '@/lib/validation/action-input-schema';
 
 export type TimetableActionResult =
   | { ok: true; id: string }
@@ -91,8 +91,13 @@ export async function createPeriodAction(input: {
   startTime: string;
   endTime: string;
 }): Promise<TimetableActionResult> {
+  // PRC-L260: HH:MM times and end after start, checked before the gateway call.
+  const parsed = periodInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid period' };
+  }
   try {
-    const { bellScheduleId, academicPeriodId, ...body } = input;
+    const { bellScheduleId, academicPeriodId, ...body } = parsed.data;
     const row = await createPeriod(bellScheduleId, body);
     revalidatePath(`/academic-periods/${academicPeriodId}/bell-schedules`);
     return { ok: true, id: row.id };

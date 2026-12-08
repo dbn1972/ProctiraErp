@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  AppError,
   BusinessRuleError,
   ConflictError,
   NotFoundError,
@@ -398,6 +399,66 @@ function daysBetween(from: string, to: string): number {
   );
 }
 
+/** PR A T1.4: the configured payment adapter cannot open an online checkout. */
+export class OnlinePaymentUnavailableError extends AppError {
+  constructor(
+    message = 'Online payment is not available: no online payment provider is configured',
+  ) {
+    super(message, 'ONLINE_PAYMENT_UNAVAILABLE', 409);
+  }
+}
+
+/** PR A T1.4: public checkout data for an online PSP order (no secrets). */
+export interface OnlinePaymentOrder {
+  provider: 'razorpay';
+  orderId: string;
+  keyId: string;
+  amountCents: number;
+  currency: string;
+  invoiceId: string;
+}
+
+/** Idempotency-key prefix of payments settled from a verified Razorpay webhook. */
+const RAZORPAY_PAYMENT_KEY_PREFIX = 'razorpay:';
+
+/**
+ * SR-A3: stable provider refund idempotency key for one refund attempt on a payment.
+ * Inputs are the ledger state the refund is checked against, so a retry of the same
+ * attempt maps to the same key and any committed refund row yields a new one.
+ */
+function providerRefundIdempotencyKey(
+  tenantId: string,
+  invoiceId: string,
+  paymentId: string,
+  refundRowsOnPayment: number,
+  refundedCentsOnPayment: number,
+  amountCents: number,
+): string {
+  const digest = createHash('sha256')
+    .update(
+      [
+        'fees-refund-v1',
+        tenantId,
+        invoiceId,
+        paymentId,
+        refundRowsOnPayment,
+        refundedCentsOnPayment,
+        amountCents,
+      ].join('|'),
+    )
+    .digest('hex');
+  return `fees-refund-${digest.slice(0, 40)}`;
+}
+
+/** Name-based UUID (RFC 9562 version 8 layout) from a key, for a stable refund row id. */
+function uuidFromKey(key: string): string {
+  const hex = createHash('sha256').update(key).digest('hex').slice(0, 32).split('');
+  hex[12] = '8';
+  hex[16] = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+  const h = hex.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export class FeesService {
   private readonly paymentAdapter: PaymentAdapter;
   private readonly reminderDelivery: ReminderDeliveryPort | null;
@@ -768,6 +829,51 @@ export class FeesService {
       .filter((refund) => refund.status === 'posted')
       .reduce((sum, refund) => sum + refund.amountCents, 0);
     return Math.max(0, payments - refunds);
+  }
+
+  /**
+   * PR A T1.4: open a PSP order for the invoice's remaining balance so the payer can
+   * complete checkout. Moves no money: the invoice is settled only by the signed
+   * `payment.captured` webhook. Refused for invoices that are not open/overdue, for a
+   * zero balance, and (409 ONLINE_PAYMENT_UNAVAILABLE) when no online PSP is configured.
+   */
+  async createOnlinePaymentOrder(
+    tenantId: string,
+    payerUserId: string,
+    invoiceId: string,
+  ): Promise<OnlinePaymentOrder> {
+    const checkout = this.paymentAdapter.onlineCheckout;
+    if (!checkout) throw new OnlinePaymentUnavailableError();
+    const invoice = await this.getInvoice(tenantId, invoiceId);
+    if (invoice.status !== 'open' && invoice.status !== 'overdue') {
+      throw new BusinessRuleError(`Cannot pay a ${invoice.status} invoice online`);
+    }
+    const remaining = invoice.amountCents - (await this.getNetCollectedCents(tenantId, invoiceId));
+    if (!Number.isSafeInteger(remaining) || remaining <= 0) {
+      throw new BusinessRuleError('Invoice has no remaining balance to pay online');
+    }
+    const order = await this.paymentAdapter.charge({
+      tenantId,
+      invoiceId: invoice.id,
+      payerUserId,
+      amountCents: remaining,
+      currency: invoice.currency,
+    });
+    if (
+      order.status !== 'pending' ||
+      order.amountCents !== remaining ||
+      !/^order_[A-Za-z0-9]+$/.test(order.reference)
+    ) {
+      throw new BusinessRuleError('The payment provider refused to open an order');
+    }
+    return {
+      provider: checkout.provider,
+      orderId: order.reference,
+      keyId: checkout.keyId,
+      amountCents: remaining,
+      currency: invoice.currency,
+      invoiceId: invoice.id,
+    };
   }
 
   /**
@@ -1700,8 +1806,11 @@ export class FeesService {
           'paymentId is required: this invoice has more than one payment to refund against',
         );
       }
-      const refundedOnPayment = (await tx.listRefundsForInvoice(tenantId, invoice.id))
-        .filter((r) => r.status === 'posted' && r.paymentId === target.id)
+      const refundsOnPayment = (await tx.listRefundsForInvoice(tenantId, invoice.id)).filter(
+        (r) => r.paymentId === target.id,
+      );
+      const refundedOnPayment = refundsOnPayment
+        .filter((r) => r.status === 'posted')
         .reduce((sum, r) => sum + r.amountCents, 0);
       if (refundedOnPayment + input.amountCents > target.amountCents) {
         throw new BusinessRuleError(
@@ -1711,8 +1820,38 @@ export class FeesService {
       }
       const paymentId = target.id;
       const journalId = uuidv4();
+      let refundRowId = uuidv4();
+      // PR A T1.4 (D6): a payment settled from a verified Razorpay webhook is refunded
+      // at the provider first, inside the invoice lock and before the ledger row. A
+      // provider refusal throws, so no refund row or journal is written. A Razorpay
+      // payment is never refunded ledger-only. If the commit fails after the provider
+      // accepted, reconcile by the refund notes (invoiceId, refundRowId).
+      if (target.idempotencyKey?.startsWith(RAZORPAY_PAYMENT_KEY_PREFIX)) {
+        if (!this.paymentAdapter.refundProviderPayment) {
+          throw new ConflictError('Provider refund is not configured for this Razorpay payment');
+        }
+        // SR-A3: the provider idempotency key (and the refund row id in the notes) is
+        // derived from the ledger state of this payment. A retry after a lost response
+        // or a failed commit sees the same state, so Razorpay returns the first refund
+        // instead of refunding twice; any committed refund row changes the key.
+        const refundKey = providerRefundIdempotencyKey(
+          tenantId,
+          invoice.id,
+          target.id,
+          refundsOnPayment.length,
+          refundedOnPayment,
+          input.amountCents,
+        );
+        refundRowId = uuidFromKey(refundKey);
+        await this.paymentAdapter.refundProviderPayment(
+          target.idempotencyKey.slice(RAZORPAY_PAYMENT_KEY_PREFIX.length),
+          input.amountCents,
+          { invoiceId: invoice.id, refundRowId },
+          refundKey,
+        );
+      }
       const refund = await tx.createRefund({
-        id: uuidv4(),
+        id: refundRowId,
         tenantId,
         invoiceId: invoice.id,
         paymentId,
