@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { listWebRoutes } from '../../foundation/index.js';
-import { loadScreensDoc, parseCsv, screenKey, screensFromAssignment } from './extract-screens.js';
+import { listWebRoutes, type WebRoute } from '../../foundation/index.js';
+import {
+  loadScreensDoc,
+  parseCsv,
+  screenKey,
+  screensFromAssignment,
+  type ManualScreen,
+} from './extract-screens.js';
 import {
   actorForRoleLabel,
   API_ID_PROBES,
@@ -102,14 +108,62 @@ describe('actors', () => {
   });
 });
 
+describe('planScreens on a fixture', () => {
+  const route = (app: WebRoute['app'], r: string): WebRoute => ({
+    app,
+    route: r,
+    file: `${r}/page.tsx`,
+    dynamic: [],
+  });
+  const manual = (screen: string, role: string): ManualScreen => ({
+    screen,
+    module: 'm',
+    chapter: '1',
+    role,
+    verification: 'live',
+    status: 'included',
+  });
+  const plan = planScreens(
+    [route('web', '/students'), route('web', '/parent/fees'), route('admin-console', '/login')],
+    [
+      manual('/students', 'principal'),
+      manual('/gone', 'principal'),
+      manual('admin-console:/login', 'platform operator'),
+      manual('mobile:/login', 'as in the route guard'),
+    ],
+  );
+
+  it('lists code routes the manual lacks and manual screens the code lacks', () => {
+    expect(plan.codeOnly).toEqual(['web:/parent/fees']);
+    expect(plan.manualOnly).toEqual(['web:/gone']);
+    expect(plan.screens.map((s) => s.id)).toEqual([
+      'web:/students',
+      'web:/parent/fees',
+      'admin-console:/login',
+      'mobile:/login',
+    ]);
+  });
+
+  it('takes the manual role, falls back by route, and signs public pages out', () => {
+    const by = new Map(plan.screens.map((s) => [s.id, s.actor]));
+    expect(by.get('web:/students')).toEqual({ kind: 'tenant', role: 'principal' });
+    expect(by.get('web:/parent/fees')).toEqual({ kind: 'tenant', role: 'guardian' });
+    expect(by.get('admin-console:/login')).toEqual({ kind: 'anonymous' });
+    expect(by.get('mobile:/login')).toEqual({ kind: 'mobile' });
+  });
+});
+
 describe('planScreens on the real tree', () => {
   const plan = planScreens(listWebRoutes(), loadScreensDoc().screens);
 
-  it('joins every page route with the manual and adds the mobile screens', () => {
-    expect(plan.screens).toHaveLength(285);
-    expect(plan.manualOnly).toEqual([]);
+  // Lower bounds only: the web route tree changes in PRs that do not run this package's tests.
+  // Drift (manual screens with no route, routes the manual lacks) is a case of the weekly suite.
+  it('joins the page routes with the manual and adds the mobile screens', () => {
+    const web = plan.screens.filter((s) => s.webRoute);
+    expect(web.length).toBeGreaterThanOrEqual(250);
+    expect(web.filter((s) => s.manual).length).toBeGreaterThanOrEqual(240);
     expect(plan.screens.filter((s) => s.app === 'mobile')).toHaveLength(31);
-    expect(plan.screens.filter((s) => s.webRoute)).toHaveLength(254);
+    expect(plan.screens.length).toBe(web.length + 31);
   });
 
   it('signs the admin console sign-in page out and the rest in as the operator', () => {

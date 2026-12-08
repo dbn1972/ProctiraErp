@@ -26,6 +26,8 @@ Checks every screen the user manual lists (285: 254 page routes across the six N
 
 Mobile screens (`a11y:mobile:*`) are skipped with the reason when the host has no Flutter toolchain or Android emulator. This host has no `/dev/kvm` and no Flutter. Covering them needs `apps/mobile` widget/semantics tests in a Flutter CI job. That is listed as a gap.
 
+Drift between the manual and the route tree is reported by the suite, not the unit tests (which hold only lower bounds, because route changes land in PRs that do not run this package's tests). `plan:manual-screens-have-routes` fails when a manual screen has no page route. Page routes the manual does not list are still checked with the default actor, and their share is a coverage line. Both lists are in `screen-plan.json`.
+
 Outputs in `AITEST_OUT_DIR`:
 
 - `results.json` and `results.md`

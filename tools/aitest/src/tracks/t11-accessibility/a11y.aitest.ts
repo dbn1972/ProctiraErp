@@ -924,6 +924,16 @@ async function main(): Promise<void> {
     )}\n`,
   );
 
+  // Drift between the manual and the route tree (the unit test only holds lower bounds).
+  r.rec.record('plan:manual-screens-have-routes', plan.manualOnly.length === 0, {
+    detail: `${plan.manualOnly.length} manual screens with no page route${plan.manualOnly.length ? `: ${plan.manualOnly.slice(0, 20).join(', ')}` : ''}`,
+  });
+  const webRoutes = plan.screens.filter((s) => s.webRoute).length;
+  r.rec.coverage(
+    'page routes the manual lists (the rest use the default actor)',
+    webRoutes - plan.codeOnly.length,
+    webRoutes,
+  );
   // Fonts for the language pass.
   const fonts = fontCoverage();
   writeFileSync(join(ctx.outDir, 'fonts.json'), `${JSON.stringify(fonts, null, 2)}\n`);
