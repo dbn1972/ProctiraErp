@@ -22,7 +22,9 @@
 # its key. Appends UATENV_UAT_TLS=1 only when the key is absent (an operator's 0
 # is kept). UATENV_PROXY_TLS_USER is kept equal to the owner of proxy.key: the
 # TLS overlay runs the unprivileged nginx with that uid:gid so it can read a 600
-# key without widening its mode. No key material is ever printed.
+# key without widening its mode. It refuses to run as root, a root-owned
+# proxy.key and (in --check) a uid-0 UATENV_PROXY_TLS_USER, because the proxy
+# would then run as root. No key material is ever printed.
 #
 # Rollback: set UATENV_UAT_TLS=0 in secrets/uatenv.env and redeploy; the files
 # are inert without docker-compose.uatenv-tls.yml.
@@ -66,6 +68,11 @@ leaf_problem() {
   [[ "$(pub_of_key "$KEY")" == "$(pub_of_crt "$CRT")" ]] || { echo "proxy.key does not match proxy.crt"; return; }
 }
 
+# The TLS overlay runs nginx as UATENV_PROXY_TLS_USER, the proxy.key owner. A
+# uid-0 owner (sudo) would run the proxy as root, so it is refused (SR-A6).
+is_root_user() { [[ "${1%%:*}" == 0 || "${1%%:*}" == root ]]; }
+ROOT_FIX="run uatenv-tls-secrets.sh as the UAT service user (not root or sudo), or chown secrets/tls/proxy.key to that user (mode stays 600), then rerun"
+
 case "${1:-}" in
   --names)
     printf '%s\n' "${MANAGED_KEYS[@]}"
@@ -84,6 +91,8 @@ case "${1:-}" in
     for key in "${MANAGED_KEYS[@]}"; do
       grep -q "^$key=." "$U" || uatenv_die "secrets/uatenv.env misses $key"
     done
+    ! is_root_user "$(env_file_get "$U" UATENV_PROXY_TLS_USER)" ||
+      uatenv_die "UATENV_PROXY_TLS_USER is uid 0; the TLS proxy would run as root ($ROOT_FIX)"
     [[ "$(env_file_get "$U" UATENV_PROXY_TLS_USER)" == "$(stat -c '%u:%g' "$KEY")" ]] ||
       uatenv_die "UATENV_PROXY_TLS_USER is not the owner of proxy.key (rerun uatenv-tls-secrets.sh)"
     uatenv_log "UAT TLS ok: proxy.crt chains to the UAT CA, SANs [$WANT_SANS], $(openssl x509 -in "$CRT" -noout -enddate), UATENV_UAT_TLS=$(env_file_get "$U" UATENV_UAT_TLS)"
@@ -92,6 +101,12 @@ case "${1:-}" in
   '') ;;
   *) uatenv_die "usage: uatenv-tls-secrets.sh [--check|--names]" ;;
 esac
+
+# Refuse before creating anything: files made as root would be root-owned.
+[[ "$(id -u)" != 0 ]] || uatenv_die "refusing to run as root: the TLS proxy would run as root ($ROOT_FIX)"
+if [[ -f "$KEY" ]] && is_root_user "$(stat -c '%u:%g' "$KEY")"; then
+  uatenv_die "secrets/tls/proxy.key is owned by root; the TLS proxy would run as root ($ROOT_FIX)"
+fi
 
 umask 077
 mkdir -p "$UATENV_SEC" "$TLS_SEC" "$TLS_PUB"
@@ -146,6 +161,7 @@ chmod 644 "$CRT"
 # --- Overlay switch and proxy user -----------------------------------------
 grep -q '^UATENV_UAT_TLS=' "$U" || printf 'UATENV_UAT_TLS=1\n' >>"$U"
 owner="$(stat -c '%u:%g' "$KEY")"
+! is_root_user "$owner" || uatenv_die "secrets/tls/proxy.key is owned by root; the TLS proxy would run as root ($ROOT_FIX)"
 if [[ "$(env_file_get "$U" UATENV_PROXY_TLS_USER 2>/dev/null || true)" != "$owner" ]]; then
   tmp="$(mktemp "$UATENV_SEC/.uatenv.env.XXXXXX")"
   grep -v '^UATENV_PROXY_TLS_USER=' "$U" >"$tmp" || true

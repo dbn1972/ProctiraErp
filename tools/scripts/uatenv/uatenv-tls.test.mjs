@@ -225,6 +225,64 @@ test('generator reissues an expiring, foreign or wrong-SAN certificate and --che
   assert.equal(mode(p.key), '600');
 });
 
+// SR-A6: the TLS overlay runs nginx as UATENV_PROXY_TLS_USER (the proxy.key
+// owner). Under sudo that owner is 0:0 and the proxy would run as root. Tests
+// cannot chown to root, so PATH shims report uid 0 for `id -u` / `stat %u:%g`.
+function rootShims(home, { id = false, stat = false }) {
+  const bin = join(home, 'shim-bin');
+  mkdirSync(bin, { recursive: true });
+  const realStat = execFileSync('bash', ['-c', 'command -v stat'], { encoding: 'utf8' }).trim();
+  const realId = execFileSync('bash', ['-c', 'command -v id'], { encoding: 'utf8' }).trim();
+  writeFileSync(
+    join(bin, 'stat'),
+    stat
+      ? `#!/usr/bin/env bash\nif [[ "$1" == "-c" && "$2" == "%u:%g" ]]; then echo 0:0; exit 0; fi\nexec ${realStat} "$@"\n`
+      : `#!/usr/bin/env bash\nexec ${realStat} "$@"\n`,
+  );
+  writeFileSync(
+    join(bin, 'id'),
+    id
+      ? `#!/usr/bin/env bash\nif [[ "$1" == "-u" ]]; then echo 0; exit 0; fi\nexec ${realId} "$@"\n`
+      : `#!/usr/bin/env bash\nexec ${realId} "$@"\n`,
+  );
+  chmodSync(join(bin, 'stat'), 0o755);
+  chmodSync(join(bin, 'id'), 0o755);
+  return { PATH: `${bin}:${process.env.PATH}` };
+}
+
+test('generator refuses to run as root and creates no key (SR-A6)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'uatenv-tlsgen-'));
+  const r = run(home, [], rootShims(home, { id: true }));
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /refusing to run as root/);
+  assert.equal(existsSync(paths(home).key), false);
+});
+
+test('generator refuses a root-owned proxy.key and never writes a uid-0 proxy user (SR-A6)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'uatenv-tlsgen-'));
+  assert.equal(run(home).code, 0);
+  const p = paths(home);
+  const before = readFileSync(p.env, 'utf8');
+  const r = run(home, [], rootShims(home, { stat: true }));
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /proxy\.key is owned by root/);
+  assert.equal(readFileSync(p.env, 'utf8'), before);
+  assert.doesNotMatch(readFileSync(p.env, 'utf8'), /^UATENV_PROXY_TLS_USER=0:/m);
+});
+
+test('--check refuses a uid-0 UATENV_PROXY_TLS_USER even when it matches the key owner (SR-A6)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'uatenv-tlsgen-'));
+  assert.equal(run(home).code, 0);
+  const p = paths(home);
+  writeFileSync(
+    p.env,
+    readFileSync(p.env, 'utf8').replace(/^UATENV_PROXY_TLS_USER=.*$/m, 'UATENV_PROXY_TLS_USER=0:0'),
+  );
+  const r = run(home, ['--check'], rootShims(home, { stat: true }));
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /UATENV_PROXY_TLS_USER is uid 0/);
+});
+
 test('generator script follows the ops-script rules (no xtrace, no docker, no echoed key)', () => {
   const s = readFileSync(GEN, 'utf8');
   assert.doesNotMatch(s, /set -x|set -o xtrace/);
