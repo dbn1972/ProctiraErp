@@ -65,6 +65,11 @@ regexes = [
   # Fixed UUID idempotency key for the money Server Action tests. Referenced by
   # zero non-test files.
   '''^3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b$''',
+  # apps/web/src/lib/api/create-idempotency.test.ts (branch history, notifications-batch1, commit 40fcdbab)
+  # Fixed UUID idempotency key the create-action tests assert is forwarded as the
+  # Idempotency-Key header (also used by admin/dialog-state-reset.test.tsx).
+  # Referenced by zero non-test files.
+  '''^7d1c3a52-5b8e-4f0a-9c2d-1e6f4b8a9c01$''',
 
   # apps/api-gateway/src/tenant-suspension-lifecycle.test.ts (branch history, PRC-H008, commit e278cec5)
   # Placeholder admin password in an in-memory tenant-provisioning fixture
