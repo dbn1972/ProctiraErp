@@ -1,0 +1,2288 @@
+{
+  "source": {
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/inventory/assignment.csv",
+    "sha256": "c88e3e8aeb92cf6d43a7ae866b79934a3585544b91775249eec529420dad851a"
+  },
+  "screens": [
+    {
+      "screen": "/",
+      "module": "(home)",
+      "chapter": "01-getting-started",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/%5F%5Ftests/error-boundary",
+      "module": "%5F%5Ftests",
+      "chapter": "appendix-e-not-covered",
+      "role": "-",
+      "verification": "excluded",
+      "status": "excluded"
+    },
+    {
+      "screen": "/academic-periods",
+      "module": "academic-periods",
+      "chapter": "04-academic-periods",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/academic-periods/[id]/bell-schedules",
+      "module": "academic-periods",
+      "chapter": "04-academic-periods",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/academic-periods/[id]/calendar",
+      "module": "academic-periods",
+      "chapter": "04-academic-periods",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin/notification-rules",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin/permissions",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin/roles",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin/tenant",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admin/users",
+      "module": "admin",
+      "chapter": "22-admin",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admissions",
+      "module": "admissions",
+      "chapter": "06-admissions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admissions/[id]",
+      "module": "admissions",
+      "chapter": "06-admissions",
+      "role": "principal",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/admissions/enquiries",
+      "module": "admissions",
+      "chapter": "06-admissions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admissions/merit",
+      "module": "admissions",
+      "chapter": "06-admissions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/admissions/seat-matrix",
+      "module": "admissions",
+      "chapter": "06-admissions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/items",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/outcomes",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/report-cards",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/results",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/schemes/[id]/edit",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/assessments/schemes/new",
+      "module": "assessments",
+      "chapter": "08-assessments",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/attendance",
+      "module": "attendance",
+      "chapter": "07-attendance",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/attendance/ops",
+      "module": "attendance",
+      "chapter": "07-attendance",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/attendance/reports",
+      "module": "attendance",
+      "chapter": "07-attendance",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/audit-logs",
+      "module": "audit-logs",
+      "chapter": "22-admin",
+      "role": "super-admin (platform admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/audit-logs/dsar",
+      "module": "audit-logs",
+      "chapter": "22-admin",
+      "role": "super-admin (platform admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/auth/mfa-setup",
+      "module": "auth",
+      "chapter": "01-getting-started",
+      "role": "any signed-in user (enrolling in two-step sign-in)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/billing",
+      "module": "billing",
+      "chapter": "22-admin",
+      "role": "super-admin (platform admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/campaigns",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/campaigns/new",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/circulars",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/circulars/[id]",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/circulars/new",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/delivery",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/communication/emergency",
+      "module": "communication",
+      "chapter": "18-communication",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/data-warehouse",
+      "module": "data-warehouse",
+      "chapter": "21-data-warehouse",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/data-warehouse/field-mapping",
+      "module": "data-warehouse",
+      "chapter": "21-data-warehouse",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/data-warehouse/import",
+      "module": "data-warehouse",
+      "chapter": "21-data-warehouse",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/data-warehouse/map",
+      "module": "data-warehouse",
+      "chapter": "21-data-warehouse",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/[id]",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/[id]/candidates",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/[id]/documents",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/[id]/ops",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/[id]/results",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/board-exports",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/examinations/new",
+      "module": "examinations",
+      "chapter": "09-examinations",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/dunning",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/invoices",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/plans",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/receipts",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/reconciliation",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/reports",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/scholarship-netting",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/fees/structures",
+      "module": "fees",
+      "chapter": "12-fees",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/forgot-password",
+      "module": "forgot-password",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/[studentId]",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/allergies",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/allergies/new",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/counselling",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/counselling/new",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/incidents",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/health/incidents/new",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/phi-access",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/health/screenings",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/special-needs",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/health/vaccinations",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/health/vaccinations/new",
+      "module": "health",
+      "chapter": "17-health",
+      "role": "nurse",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/help",
+      "module": "help",
+      "chapter": "01-getting-started",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/assignments",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/attendance",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/fees",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/gate-passes",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/leaves",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/mess",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/structure",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/hostel/visitors",
+      "module": "hostel",
+      "chapter": "15-hostel",
+      "role": "warden",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/classes",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/curriculum",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/edit",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/gradebook",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/gradebook/report-cards/[jobId]",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/grades",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/infrastructure",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/overview",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/overview/report",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/schedule",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/schedule/[sectionId]",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/timetable",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/timetable/generate",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/[id]/timetable/substitutions",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/institutions/new",
+      "module": "institutions",
+      "chapter": "03-institutions",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/legal/privacy",
+      "module": "legal",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/legal/terms",
+      "module": "legal",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library/[id]",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/library/circulation",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library/fines",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library/holds",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library/opac",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/library/overdues",
+      "module": "library",
+      "chapter": "14-library",
+      "role": "librarian",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/analytics",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/assignments/[id]",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/assignments/new",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/bank",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/content",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/discussions",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/lessons",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/pal",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/lms/rubrics",
+      "module": "lms",
+      "chapter": "10-lms",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/login",
+      "module": "login",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/logout",
+      "module": "logout",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/mfa",
+      "module": "mfa",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/mfa/setup",
+      "module": "mfa",
+      "chapter": "01-getting-started",
+      "role": "any signed-in user (enrolling in two-step sign-in)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/mfa-setup",
+      "module": "mfa-setup",
+      "chapter": "01-getting-started",
+      "role": "any signed-in user (enrolling in two-step sign-in)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/notifications",
+      "module": "notifications",
+      "chapter": "01-getting-started",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/notifications/preferences",
+      "module": "notifications",
+      "chapter": "01-getting-started",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/oauth/callback",
+      "module": "oauth",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/attendance",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/calendar",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/consents",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/fees",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/grades",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/homework",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/library",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/lms",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/messages",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/messages/[threadId]",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/notices",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/offers",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/pal",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/report-cards",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/scholarships",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/parent/timetable",
+      "module": "parent",
+      "chapter": "23-parent",
+      "role": "guardian (parent)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/pipelines",
+      "module": "pipelines",
+      "chapter": "21-data-warehouse",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reports",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reports/[id]/results",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/reports/dashboard",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reports/dashboards",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reports/new",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reports/schedules",
+      "module": "reports",
+      "chapter": "20-reports",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/reset-password",
+      "module": "reset-password",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/applications",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/applications/[id]",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/apply",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/disbursements",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/programs/[id]",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/programs/[id]/edit",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/scholarships/programs/new",
+      "module": "scholarships",
+      "chapter": "13-scholarships",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/signup",
+      "module": "signup",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/[id]",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/[id]/appraisals/new",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/[id]/assignments/new",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/[id]/edit",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/attendance",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/contracts",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/import",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/leaves",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/new",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/payroll",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/staff/substitutions",
+      "module": "staff",
+      "chapter": "11-staff",
+      "role": "registrar",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/attendance",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/calendar",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/grades",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/homework",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/library",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/notices",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/pal",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/student/timetable",
+      "module": "student",
+      "chapter": "24-student",
+      "role": "student",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/[id]",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/[id]/edit",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/[id]/enroll",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/[id]/transfer",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/enroll",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/import",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/new",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "principal",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/students/records",
+      "module": "students",
+      "chapter": "05-students",
+      "role": "teacher",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/tenant-lifecycle",
+      "module": "tenant-lifecycle",
+      "chapter": "22-admin",
+      "role": "super-admin (platform admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/tenant-suspended",
+      "module": "tenant-suspended",
+      "chapter": "01-getting-started",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/track",
+      "module": "track",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (signed out)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/alerts",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/assignments",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/attendance",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/fees",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/live",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/routes",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/routes/[id]/stops",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/routes/new",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/transport/vehicles",
+      "module": "transport",
+      "chapter": "16-transport",
+      "role": "transport_officer",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/workflows",
+      "module": "workflows",
+      "chapter": "19-workflows",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/workflows/approvals",
+      "module": "workflows",
+      "chapter": "19-workflows",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/workflows/definitions/[id]",
+      "module": "workflows",
+      "chapter": "19-workflows",
+      "role": "admin (tenant admin)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "/workflows/definitions/new",
+      "module": "workflows",
+      "chapter": "19-workflows",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "/workflows/instances",
+      "module": "workflows",
+      "chapter": "19-workflows",
+      "role": "admin (tenant admin)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/schools",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/apply/[institutionType]",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/apply/[institutionType]/documents",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/apply/[institutionType]/review",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/apply/success",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/track",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/track/[trackingNumber]",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/contact",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/privacy",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "registration-portal:/terms",
+      "module": "registration-portal",
+      "chapter": "25-registration-portal",
+      "role": "anonymous (applicant)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/login",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/forbidden",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/audit",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/break-glass",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/break-glass/requests",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/health",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/plans",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/plans/[id]",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/plugins",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/plugins/[id]",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/support",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/tenants",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/tenants/[id]",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/tenants/new",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/themes",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "admin-console:/themes/[id]",
+      "module": "admin-console",
+      "chapter": "27-admin-console",
+      "role": "platform operator (no test account; screens behind sign-in are code-only)",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "install-wizard:/",
+      "module": "install-wizard",
+      "chapter": "28-install-wizard",
+      "role": "anonymous (installer)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "developer-portal:/",
+      "module": "developer-portal",
+      "chapter": "29-developer-portal",
+      "role": "anonymous (developer)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "developer-portal:/dashboard",
+      "module": "developer-portal",
+      "chapter": "29-developer-portal",
+      "role": "anonymous (developer)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "developer-portal:/docs",
+      "module": "developer-portal",
+      "chapter": "29-developer-portal",
+      "role": "anonymous (developer)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "developer-portal:/marketplace",
+      "module": "developer-portal",
+      "chapter": "29-developer-portal",
+      "role": "anonymous (developer)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/about",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/compliance",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/contact",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/cookies",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/installation",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/legal",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/privacy",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/product",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/security",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/status",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "public-website:/terms",
+      "module": "public-website",
+      "chapter": "30-public-website",
+      "role": "anonymous (visitor)",
+      "verification": "live",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/login",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/lock",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/tenant",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/parent",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/parent/messages",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/parent/consents",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/parent/fees",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/attendance",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/attendance/reports",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/students",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/students/:id",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/students/:id/enrollments",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/students/:id/documents/capture",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/institutions",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/institutions/:id",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/notifications",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/notifications/preferences",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/reports",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/reports/:id",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/assessments",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/examinations",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/examinations/results",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/scholarships",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/scholarships/status",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/scholarships/apply/:programId",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/health",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/profile",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/profile/notifications",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/profile/language",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    },
+    {
+      "screen": "mobile:/profile/theme",
+      "module": "mobile",
+      "chapter": "26-mobile",
+      "role": "as in the route guard of apps/mobile/lib/core/router/app_router.dart",
+      "verification": "code-only",
+      "status": "included"
+    }
+  ]
+}
