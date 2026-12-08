@@ -61,8 +61,8 @@ describe('loadInstitutionDirectoryContext', () => {
         if (sql.includes('COUNT(DISTINCT institution_id)')) {
           return { rows: [{ value: 4 }] };
         }
-        if (sql.includes('attendance_percent')) {
-          return { rows: [{ id: 'school-a', attendance_percent: 94 }] };
+        if (sql.includes('attended_days')) {
+          return { rows: [{ id: 'school-a', attended_days: 47, counted_days: 50 }] };
         }
         return { rows: [] };
       },
@@ -71,6 +71,7 @@ describe('loadInstitutionDirectoryContext', () => {
     const context = await loadInstitutionDirectoryContext(
       '00000000-0000-4000-8000-00000000a501',
       db,
+      '2026-11-30',
     );
 
     expect(context.organizationName).toBe('Sunrise Public School');
@@ -91,12 +92,16 @@ describe('loadInstitutionDirectoryContext', () => {
   });
 
   it('returns null metrics when the aggregate tables are absent', async () => {
-    const context: InstitutionDirectoryContext = await loadInstitutionDirectoryContext('tenant', {
-      async query(sql: string) {
-        if (sql.includes('to_regclass')) return { rows: [{ reg: null }] };
-        throw new Error('should not query missing tables');
+    const context: InstitutionDirectoryContext = await loadInstitutionDirectoryContext(
+      'tenant',
+      {
+        async query(sql: string) {
+          if (sql.includes('to_regclass')) return { rows: [{ reg: null }] };
+          throw new Error('should not query missing tables');
+        },
       },
-    });
+      '2026-11-30',
+    );
     expect(context).toEqual({
       organizationName: null,
       boardLabel: null,

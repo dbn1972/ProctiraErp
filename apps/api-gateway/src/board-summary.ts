@@ -9,7 +9,14 @@
  *
  * Without Postgres (or in forceMemory tests), uses a seedable in-memory map.
  */
+import { attendanceDayRollupSql, attendanceRatePercent } from '@proctira/common';
 import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/database';
+
+import {
+  sharedTenantTimeZoneResolver,
+  tenantAttendanceWindow,
+  type TenantTimeZoneResolver,
+} from './tenant-timezone.js';
 
 export interface BoardSchoolBreakdown {
   institutionId: string;
@@ -23,8 +30,15 @@ export interface BoardSummary {
   schools: number;
   enrolment: number;
   attendancePercent: number | null;
+  /** PRC-M465: succeeded payments minus posted refunds, attributed to the board's schools. */
   feesCollectedCents: number;
+  /**
+   * PRC-M465: share of the board's submitted LMS work that is graded or returned. Null when
+   * no submission exists. (Before the fix this field carried average skill mastery.)
+   */
   lmsCompletionPercent: number | null;
+  /** PRC-M465: average LMS skill mastery of the board's students (0-100). Null when none. */
+  lmsMasteryPercent: number | null;
   schoolsBreakdown: BoardSchoolBreakdown[];
 }
 
@@ -51,6 +65,7 @@ export function emptyBoardSummary(
     attendancePercent: null,
     feesCollectedCents: 0,
     lmsCompletionPercent: null,
+    lmsMasteryPercent: null,
     schoolsBreakdown: [],
   };
 }
@@ -113,7 +128,11 @@ async function safeNumber(
   return Number.isFinite(n) ? n : 0;
 }
 
-async function loadFromPostgres(tenantId: string, boardId: string): Promise<BoardSummary> {
+async function loadFromPostgres(
+  tenantId: string,
+  boardId: string,
+  attendanceWindow: { today: string; windowStart: string },
+): Promise<BoardSummary> {
   const pool = getSharedPgPool();
   if (!pool) throw new BoardSummaryUnavailableError(new Error('Postgres pool unavailable'));
   try {
@@ -185,12 +204,18 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
       const institutionIds = institutionRows.map((r) => r.id);
       const enrolmentByInstitution = new Map<string, number>();
 
-      if (await relationExists(client, 'enrollments')) {
+      // PRC-M465: enrolment is the board's currently enrolled students. Withdrawn or past
+      // enrolment rows do not count, and there is no tenant-wide `students` fallback: without
+      // an enrolments table the board's enrolment is unknown, so it stays 0.
+      const hasEnrollments = await relationExists(client, 'enrollments');
+      if (hasEnrollments) {
         try {
           const result = await client.query(
-            `SELECT institution_id::text AS institution_id, COUNT(*)::int AS cnt
+            `SELECT institution_id::text AS institution_id,
+                    COUNT(DISTINCT student_id)::int AS cnt
              FROM enrollments
              WHERE institution_id::text = ANY($1::text[])
+               AND status::text IN ('ENROLLED', 'enrolled')
              GROUP BY institution_id`,
             [institutionIds],
           );
@@ -200,9 +225,6 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
         } catch (error) {
           throw new BoardSummaryUnavailableError(error);
         }
-      } else if (await relationExists(client, 'students')) {
-        const total = await safeNumber(client, `SELECT COUNT(*)::int AS value FROM students`, []);
-        summary.enrolment = total;
       }
 
       let enrolmentTotal = 0;
@@ -215,26 +237,28 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
           enrolment,
         };
       });
-      if (enrolmentByInstitution.size > 0) {
-        summary.enrolment = enrolmentTotal;
-      }
+      summary.enrolment = enrolmentTotal;
 
       if (await relationExists(client, 'student_attendance')) {
         try {
+          // PRC-M008: the topic 12 formula (day level, EXCUSED out of the denominator) over
+          // the 30 days ending on the tenant's today, not every row ever recorded.
           const result = await client.query(
-            `SELECT
-               COUNT(*) FILTER (WHERE status IN ('PRESENT', 'LATE', 'EARLY_DEPARTURE'))::float AS present_like,
-               COUNT(*)::float AS total
-             FROM student_attendance
-             WHERE institution_id::text = ANY($1::text[])`,
-            [institutionIds],
+            attendanceDayRollupSql(
+              `SELECT student_id, date, status
+                 FROM student_attendance
+                WHERE institution_id::text = ANY($1::text[])
+                  AND date >= $2::date
+                  AND date <= $3::date`,
+            ),
+            [institutionIds, attendanceWindow.windowStart, attendanceWindow.today],
           );
-          const row = result.rows[0] as { present_like?: number; total?: number } | undefined;
-          const total = Number(row?.total ?? 0);
-          if (total > 0) {
-            const presentLike = Number(row?.present_like ?? 0);
-            summary.attendancePercent = Math.round((presentLike / total) * 10000) / 100;
-          }
+          const row = result.rows[0] as
+            { attended_days?: unknown; counted_days?: unknown } | undefined;
+          summary.attendancePercent = attendanceRatePercent({
+            attendedDays: Number(row?.attended_days ?? 0),
+            countedDays: Number(row?.counted_days ?? 0),
+          });
         } catch (error) {
           throw new BoardSummaryUnavailableError(error);
         }
@@ -284,7 +308,7 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
                ) en ON TRUE`
             : 'LEFT JOIN (SELECT NULL::uuid AS institution_id) en ON FALSE';
 
-          summary.feesCollectedCents = await safeNumber(
+          const collected = await safeNumber(
             client,
             `SELECT COALESCE(SUM(p.amount_cents), 0)::bigint AS value
                FROM parent_fee_payments p
@@ -295,34 +319,66 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
                 AND COALESCE(c.institution_id, en.institution_id)::text = ANY($1::text[])`,
             [institutionIds],
           );
+          // PRC-M465: net of posted refunds, attributed the same way (through the refunded
+          // payment when named, else the invoice at the refund time).
+          let refunded = 0;
+          if (await relationExists(client, 'fee_refunds')) {
+            const refundEnrolmentJoin = enrolmentJoin.replaceAll(
+              'p.paid_at',
+              'COALESCE(p.paid_at, r.created_at)',
+            );
+            refunded = await safeNumber(
+              client,
+              `SELECT COALESCE(SUM(r.amount_cents), 0)::bigint AS value
+                 FROM fee_refunds r
+                 JOIN parent_fee_invoices i ON i.id = r.invoice_id
+                 LEFT JOIN parent_fee_payments p ON p.id = r.payment_id
+                 ${classJoin}
+                 ${refundEnrolmentJoin}
+                WHERE r.status = 'posted'
+                  AND COALESCE(c.institution_id, en.institution_id)::text = ANY($1::text[])`,
+              [institutionIds],
+            );
+          }
+          summary.feesCollectedCents = collected - refunded;
         }
       }
 
+      // PRC-M465: LMS rows with no institution are attributed through the student's current
+      // enrolment, never counted for every board. Mastery and completion are separate fields.
+      const lmsScope = (alias: string) =>
+        hasEnrollments
+          ? `COALESCE(${alias}.institution_id, (
+               SELECT e.institution_id FROM enrollments e
+                WHERE e.student_id = ${alias}.student_id
+                  AND e.status::text IN ('ENROLLED', 'enrolled')
+                ORDER BY e.enrolled_at DESC NULLS LAST
+                LIMIT 1))::text = ANY($1::text[])`
+          : `${alias}.institution_id::text = ANY($1::text[])`;
       if (await relationExists(client, 'lms_skill_mastery')) {
         try {
           const result = await client.query(
-            `SELECT AVG(mastery)::float AS avg_mastery
-             FROM lms_skill_mastery
-             WHERE institution_id IS NULL
-                OR institution_id::text = ANY($1::text[])`,
+            `SELECT AVG(m.mastery)::float AS avg_mastery
+             FROM lms_skill_mastery m
+             WHERE ${lmsScope('m')}`,
             [institutionIds],
           );
           const row = result.rows[0] as { avg_mastery?: number | null } | undefined;
           if (row?.avg_mastery != null && Number.isFinite(Number(row.avg_mastery))) {
-            summary.lmsCompletionPercent = Math.round(Number(row.avg_mastery) * 10000) / 100;
+            summary.lmsMasteryPercent = Math.round(Number(row.avg_mastery) * 10000) / 100;
           }
         } catch (error) {
           throw new BoardSummaryUnavailableError(error);
         }
-      } else if (await relationExists(client, 'lms_submissions')) {
+      }
+      if (await relationExists(client, 'lms_submissions')) {
         try {
           const result = await client.query(
             `SELECT
-               COUNT(*) FILTER (WHERE status IN ('graded', 'returned'))::float AS done,
+               COUNT(*) FILTER (WHERE s.status IN ('graded', 'returned'))::float AS done,
                COUNT(*)::float AS total
-             FROM lms_submissions
-             WHERE institution_id IS NULL
-                OR institution_id::text = ANY($1::text[])`,
+             FROM lms_submissions s
+             WHERE ${lmsScope('s')}`,
             [institutionIds],
           );
           const row = result.rows[0] as { done?: number; total?: number } | undefined;
@@ -347,6 +403,10 @@ async function loadFromPostgres(tenantId: string, boardId: string): Promise<Boar
 export interface GetBoardSummaryOptions {
   /** Force in-memory path (unit tests), even when DATABASE_URL is set. */
   forceMemory?: boolean;
+  /** Tenant timezone for the attendance window (defaults to the shared Postgres resolver). */
+  timeZone?: TenantTimeZoneResolver;
+  /** Clock override (tests). */
+  now?: () => Date;
 }
 
 /**
@@ -363,7 +423,18 @@ export async function getBoardSummary(
   }
 
   if (isPgEnabled(options.forceMemory)) {
-    return loadFromPostgres(tenantId || 'default', id);
+    const tenant = tenantId || 'default';
+    let attendanceWindow: { today: string; windowStart: string };
+    try {
+      attendanceWindow = await tenantAttendanceWindow(
+        options.timeZone ?? sharedTenantTimeZoneResolver(),
+        tenant,
+        options.now?.() ?? new Date(),
+      );
+    } catch (error) {
+      throw new BoardSummaryUnavailableError(error);
+    }
+    return loadFromPostgres(tenant, id, attendanceWindow);
   }
 
   const seeded = memorySummaries.get(id);

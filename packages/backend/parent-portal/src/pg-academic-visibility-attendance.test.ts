@@ -1,18 +1,11 @@
 /**
- * PRC-M534 (failing-first): attendance percentage must be computed via a SQL `COUNT FILTER`
- * aggregate scoped to the student's full active academic period, not an app-side slice of the
- * last 30 `student_attendance` rows (which could span far less than the full period for an
- * active student and silently diverge from the true percentage).
+ * PRC-M534 (failing-first): the attendance percentage is computed in SQL over the student's
+ * full active academic period, not an app-side slice of the last 30 `student_attendance` rows,
+ * and it follows the topic 12 rule (owner decision, 2026-10-27): day level, PRESENT/LATE
+ * attended, EARLY_DEPARTURE 0.5, EXCUSED left out of the denominator.
  *
- * Investigation finding (required by FEAT-002.json step 2 before any fix was written): the
- * ledger note says the pre-fix formula "counts excused as non-attended"; the FEAT brief's own
- * wording says it "counts excused absences as if attended". A test against the CURRENT (pre-fix)
- * `summariseAttendance` — unchanged by this PRC, since the brief directs preserving its existing
- * numerator behaviour — with 10 present / 5 excused / 5 absent resolves this: the percentage is
- * 50% (10 attended / 20 marked), i.e. excused is counted in the denominator but NOT the
- * numerator. That is the ledger's framing ("non-attended"), not the brief's ("as if attended") —
- * the brief's wording does not describe what the code does. See
- * `academic-visibility.ts`'s doc comment on `attendancePercentageFromCounts` for the same note.
+ * History: before topic 12 the formula counted EXCUSED in the denominator but not the
+ * numerator (10 present / 5 excused / 5 absent = 50%). That was the open part of this finding.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -22,8 +15,8 @@ import { PgAcademicVisibilityStore } from './pg-academic-visibility-store.js';
 const TENANT_A = '00000000-0000-4000-8000-000000000001';
 const STUDENT_ID = '00000000-0000-4000-8000-000000000099';
 
-describe('summariseAttendance excused-handling investigation (PRC-M534)', () => {
-  it('a 10 present / 5 excused / 5 absent mix resolves to 50% — excused is non-attended, not as-if-attended', () => {
+describe('summariseAttendance excused handling (PRC-M534)', () => {
+  it('a 10 present / 5 excused / 5 absent mix is 66.67%: excused days leave the denominator', () => {
     const days: AttendanceDay[] = [
       ...Array.from({ length: 10 }, (_, i) => ({
         date: `2026-01-${String(i + 1).padStart(2, '0')}`,
@@ -48,9 +41,18 @@ describe('summariseAttendance excused-handling investigation (PRC-M534)', () => 
     expect(summary.present).toBe(10);
     expect(summary.excused).toBe(5);
     expect(summary.absent).toBe(5);
-    // 10 attended (present+late) / 20 marked (present+absent+late+excused+other) = 50%.
-    // If excused were counted as attended (the brief's framing), this would be 15/20 = 75%.
-    expect(summary.percentage).toBe(50);
+    // 10 attended / 15 counted days. The pre-topic-12 rule gave 10 / 20 = 50%.
+    expect(summary.percentage).toBe(66.67);
+  });
+
+  it('counts a day with two marks once', () => {
+    const summary = summariseAttendance([
+      { date: '2026-01-05', status: 'PRESENT', classId: 'c1', comment: null },
+      { date: '2026-01-05', status: 'ABSENT', classId: 'c2', comment: null },
+      { date: '2026-01-06', status: 'LATE', classId: 'c1', comment: null },
+    ]);
+    // (0.5 + 1) / 2 days; per-row counting gave 2 / 3.
+    expect(summary.percentage).toBe(75);
   });
 });
 
@@ -65,6 +67,10 @@ describe('PgAcademicVisibilityStore.getAttendance — full-period SQL aggregate 
         calls.push({ sql, values });
         if (/FROM enrollments/.test(sql)) {
           return { rows: [{ start_date: PERIOD_START, end_date: PERIOD_END }] };
+        }
+        if (/day_credit/.test(sql)) {
+          // 45 attended days of 55 counted (the 5 excused days are not counted).
+          return { rows: [{ attended_days: 45, counted_days: 55 }] };
         }
         if (/COUNT\(\*\) FILTER/.test(sql)) {
           // 40 PRESENT, 10 ABSENT, 5 LATE, 5 EXCUSED spanning the full period — a count a
@@ -94,33 +100,35 @@ describe('PgAcademicVisibilityStore.getAttendance — full-period SQL aggregate 
     return { pool, calls };
   }
 
-  it('the percentage-aggregate query uses COUNT(*) FILTER and is not LIMIT 30-bounded', async () => {
+  it('the count and rate queries cover the full period and are not LIMIT 30-bounded', async () => {
     const { pool, calls } = fakePool();
     const store = new PgAcademicVisibilityStore(pool as never);
     await store.getAttendance(TENANT_A, STUDENT_ID);
 
-    const aggregateCall = calls.find((c) => /COUNT\(\*\) FILTER/.test(c.sql));
-    expect(aggregateCall).toBeDefined();
-    expect(aggregateCall!.sql).toMatch(/COUNT\(\*\) FILTER/);
-    expect(aggregateCall!.sql).not.toMatch(/LIMIT 30/);
-    expect(aggregateCall!.sql).toMatch(/date >= \$3::date/);
-    expect(aggregateCall!.sql).toMatch(/date <= \$4::date/);
+    for (const pattern of [/COUNT\(\*\) FILTER/, /day_credit/]) {
+      const call = calls.find((c) => pattern.test(c.sql));
+      expect(call).toBeDefined();
+      expect(call!.sql).not.toMatch(/LIMIT 30/);
+      expect(call!.sql).toMatch(/date >= \$3::date/);
+      expect(call!.sql).toMatch(/date <= \$4::date/);
+      expect(call!.values).toEqual([TENANT_A, STUDENT_ID, PERIOD_START, PERIOD_END]);
+    }
   });
 
-  it('computes the percentage from the full-period aggregate, not the 30-row display slice', async () => {
-    const { pool } = fakePool();
+  it('takes the percentage from the topic 12 day-level rate, not the raw counts', async () => {
+    const { pool, calls } = fakePool();
     const store = new PgAcademicVisibilityStore(pool as never);
     const result = await store.getAttendance(TENANT_A, STUDENT_ID);
 
-    // 40 present + 5 late (no early departure) over 60 total = 75%.
-    // A last-30-rows slice (the pre-fix behaviour) could only ever see <= 30 of these 60 rows,
-    // and summariseAttendance over just the 1-row display list the fake pool returns would
-    // compute 100% (single PRESENT row) — a materially different, wrong answer.
-    expect(result.summary.percentage).toBe(75);
+    // 45 / 55 counted days. The old counts formula gave (40 + 5) / 60 = 75%.
+    expect(result.summary.percentage).toBe(81.82);
     expect(result.summary.present).toBe(40);
     expect(result.summary.absent).toBe(10);
     expect(result.summary.late).toBe(5);
     expect(result.summary.excused).toBe(5);
+    const rate = calls.find((c) => /day_credit/.test(c.sql));
+    expect(rate!.sql).toContain("WHEN 'EXCUSED' THEN NULL");
+    expect(rate!.sql).toMatch(/GROUP BY s\.student_id, s\.date/);
   });
 
   it('student_attendance.status is compared upper-case, matching the AttendanceStatus enum and the 042 CHECK constraint', async () => {

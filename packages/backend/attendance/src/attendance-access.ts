@@ -5,7 +5,8 @@
  */
 import { AppError } from '@proctira/common';
 
-export type AttendanceAction = 'attendance.read' | 'attendance.write' | 'attendance.approve';
+export type AttendanceAction =
+  'attendance.read' | 'attendance.write' | 'attendance.approve' | 'attendance.manage';
 
 const ADMIN_ROLES = [
   'admin',
@@ -36,10 +37,21 @@ const ATTENDANCE_APPROVE_ROLES = [
   ...ADMIN_ROLES,
 ] as const;
 
+/**
+ * PRC-M496: tenant attendance settings. Mirrors the gateway `{attendance: manage}` holders
+ * (packages/shared/auth/src/rbac.ts: admin, principal, attendance_officer); teachers and
+ * registrars cannot change them.
+ */
+const ATTENDANCE_MANAGE_ROLES = [
+  'attendance_officer',
+  'attendance-officer',
+  ...ADMIN_ROLES,
+] as const;
 const ACTION_ROLES: Record<AttendanceAction, readonly string[]> = {
   'attendance.read': ATTENDANCE_WRITE_ROLES,
   'attendance.write': ATTENDANCE_WRITE_ROLES,
   'attendance.approve': ATTENDANCE_APPROVE_ROLES,
+  'attendance.manage': ATTENDANCE_MANAGE_ROLES,
 };
 
 export function normalizeAttendanceRoles(roles: unknown): string[] {

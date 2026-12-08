@@ -60,6 +60,8 @@ export interface ReportCataloguePluginOptions {
    * production-like environment and no domains, recipients are refused.
    */
   allowedRecipientDomains?: readonly string[];
+  /** PRC-L145: tenant IANA timezone for schedule hours and days (default UTC). */
+  timeZone?: (tenantId: string) => string | Promise<string>;
 }
 
 declare module 'fastify' {
@@ -112,6 +114,7 @@ export const reportCataloguePlugin = fp(
         info: (message, context) => fastify.log.info(context, message),
       },
       { allowedDomains, requireAllowedDomains },
+      { timeZone: options.timeZone },
     );
     fastify.decorate('reportCatalogueService', service);
 

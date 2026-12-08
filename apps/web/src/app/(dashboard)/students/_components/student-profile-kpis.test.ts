@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  attendanceOnTrack,
   averageScore,
   gradeBadgeVariant,
   gradeOutcome,
+  gradingScaleOutcomes,
   recentGradeEntries,
   summarizeFeeStatus,
 } from './student-profile-kpis';
@@ -64,5 +66,35 @@ describe('student profile KPIs (PRC-L054)', () => {
     }
     expect(src).not.toContain("cd['recentAssessments']");
     expect(src).not.toMatch(/<Badge variant="success" className="text-xs">/);
+  });
+
+  it('PRC-L054: the on-track threshold comes from the tenant setting (default 90)', () => {
+    expect(attendanceOnTrack(80, 75)).toBe(true);
+    expect(attendanceOnTrack(80, 85)).toBe(false);
+    expect(attendanceOnTrack(89, null)).toBe(false);
+    expect(attendanceOnTrack(90, undefined)).toBe(true);
+  });
+
+  it('PRC-L054: failing grades come from the tenant grading scale', () => {
+    const outcomes = gradingScaleOutcomes([
+      {
+        bands: [
+          { label: 'A1', minPercent: 91, maxPercent: 100, gradePoints: 10 },
+          { label: 'D', minPercent: 33, maxPercent: 40.99, gradePoints: 4 },
+          { label: 'E1', minPercent: 21, maxPercent: 32.99, gradePoints: 0 },
+          { label: 'E', minPercent: 0, maxPercent: 20.99, gradePoints: 1 },
+          { label: 'X', minPercent: 0, maxPercent: 0, gradePoints: null },
+        ],
+      },
+    ]);
+    // E1 is a fail band on the scale, though not in the built-in letter list.
+    expect(gradeOutcome({ letterGrade: 'e1', metadata: {} }, outcomes)).toBe('fail');
+    // This scale gives E grade points, so it passes here.
+    expect(gradeOutcome({ letterGrade: 'E', metadata: {} }, outcomes)).toBe('pass');
+    expect(gradeOutcome({ letterGrade: 'D', metadata: {} }, outcomes)).toBe('pass');
+    // Unknown to the scale: built-in letters still apply.
+    expect(gradeOutcome({ letterGrade: 'F', metadata: {} }, outcomes)).toBe('fail');
+    // An explicit outcome wins over the scale.
+    expect(gradeOutcome({ letterGrade: 'E1', metadata: { passed: true } }, outcomes)).toBe('pass');
   });
 });

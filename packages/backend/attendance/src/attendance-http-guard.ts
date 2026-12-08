@@ -49,6 +49,10 @@ export function attendanceActionForRequest(method: string, url: string): Attenda
   if (upper === 'POST' && path.endsWith('/reports/export')) {
     return 'attendance.read';
   }
+  // PRC-M496: tenant attendance settings need attendance manage.
+  if (path.endsWith('/attendance/settings')) {
+    return 'attendance.manage';
+  }
   if (
     path.includes('/approve') ||
     path.includes('/reject') ||

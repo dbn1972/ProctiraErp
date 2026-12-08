@@ -21,13 +21,18 @@ import {
   NotFoundError,
   ValidationError,
   AttendanceStatus,
+  attendanceMarkCredit,
+  attendanceRatePercent,
   isProductionLike,
 } from '@proctira/common';
-import type { FieldError } from '@proctira/common';
+import type { AttendanceDayTotals, FieldError } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import { hasInstitutionWideAttendanceWriteRole } from './attendance-access.js';
-import { MAX_ATTENDANCE_RANGE_DAYS } from './attendance-repository.js';
+import {
+  DEFAULT_ATTENDANCE_RECORDING_MODE,
+  MAX_ATTENDANCE_RANGE_DAYS,
+} from './attendance-repository.js';
 import type {
   AttendanceClassMembershipCheck,
   AttendanceRepository,
@@ -40,6 +45,10 @@ import type {
   AttendancePercentageResult,
   ThresholdCheckResult,
 } from './attendance-repository.js';
+import {
+  effectiveAttendanceSettings,
+  type AttendanceSettingsStore,
+} from './attendance-settings.js';
 import type { AttendanceHolidayLookup } from './ops-service.js';
 import type {
   RecordStudentAttendanceInput,
@@ -169,6 +178,11 @@ export interface AttendanceServiceOptions {
    * rows on those days out. Omitted: every date is a school day (unchanged).
    */
   holidayLookup?: AttendanceHolidayLookup;
+  /**
+   * PRC-M496 (topic 12): tenant attendance settings (back-dating window). Omitted: no window
+   * (unchanged behaviour).
+   */
+  settingsStore?: AttendanceSettingsStore;
 }
 
 /**
@@ -340,9 +354,12 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
-    if (config) {
-      this.validateRecordingMode(config.recordingMode, input.subjectId, input.periodId);
-    }
+    // PRC-M169: an unconfigured institution records in the explicit default mode.
+    this.validateRecordingMode(
+      config?.recordingMode ?? DEFAULT_ATTENDANCE_RECORDING_MODE,
+      input.subjectId,
+      input.periodId,
+    );
 
     // Check for existing record (Req 9.6 - update existing, maintain audit trail)
     const existing = await this.repository.findStudentAttendance(
@@ -429,9 +446,12 @@ export class AttendanceService {
       tenantId,
       input.institutionId,
     );
-    if (config) {
-      this.validateRecordingMode(config.recordingMode, input.subjectId, input.periodId);
-    }
+    // PRC-M169: an unconfigured institution records in the explicit default mode.
+    this.validateRecordingMode(
+      config?.recordingMode ?? DEFAULT_ATTENDANCE_RECORDING_MODE,
+      input.subjectId,
+      input.periodId,
+    );
 
     const result: BulkAttendanceResult = {
       recorded: [],
@@ -601,18 +621,28 @@ export class AttendanceService {
    * Requirement 9.3: Pre-populate student list from current enrollment for
    * the active academic period, excluding students whose enrollment ended
    * before the attendance date.
+   *
+   * PRC-L275: with `slot` (subject/period-level recording) only that slot's marks are merged,
+   * so another period's mark never pre-fills this one. Without `slot` the behaviour is unchanged.
    */
   async getClassRoster(
     tenantId: string,
     classId: string,
     academicPeriodId: string,
     date: string,
+    slot?: { subjectId: string | null; periodId: string | null },
   ): Promise<RosterWithAttendance[]> {
     // Get enrolled students for the class
     const roster = await this.repository.getClassRoster(tenantId, classId, academicPeriodId, date);
 
-    // Get existing attendance records for the date
-    const existingRecords = await this.repository.listStudentAttendance(tenantId, classId, date);
+    // Get existing attendance records for the date (only the requested slot's, when given)
+    const existingRecords = (
+      await this.repository.listStudentAttendance(tenantId, classId, date)
+    ).filter(
+      (r) =>
+        !slot ||
+        ((r.subjectId ?? null) === slot.subjectId && (r.periodId ?? null) === slot.periodId),
+    );
 
     // Merge roster with existing attendance (indexed by studentId — PRC-M174)
     const byStudentId = new Map(existingRecords.map((r) => [r.studentId, r] as const));
@@ -640,15 +670,52 @@ export class AttendanceService {
   ): Promise<InstitutionAttendanceConfig> {
     const config = await this.repository.getInstitutionAttendanceConfig(tenantId, institutionId);
     if (!config) {
-      // Return default configuration if none exists
+      // PRC-M169 (topic 12): explicit defaults, flagged as not configured (no 501).
       return {
         institutionId,
         tenantId,
-        recordingMode: 'class',
+        recordingMode: DEFAULT_ATTENDANCE_RECORDING_MODE,
         leaveTypes: [],
+        configured: false,
       };
     }
-    return config;
+    return { ...config, configured: true };
+  }
+
+  /** PRC-M496: the tenant's attendance settings, or the explicit defaults (no window). */
+  async getAttendanceSettings(tenantId: string) {
+    const stored = this.options.settingsStore
+      ? await this.options.settingsStore.get(tenantId)
+      : null;
+    return effectiveAttendanceSettings(tenantId, stored);
+  }
+
+  /**
+   * PRC-M496: set (or clear with null) the tenant's back-dating window.
+   * PRC-L054: and/or its on-track attendance threshold.
+   */
+  async updateAttendanceSettings(
+    tenantId: string,
+    input: { backdatingWindowDays?: number | null; onTrackAttendancePercent?: number },
+    actorId: string | null,
+  ) {
+    if (!this.options.settingsStore) {
+      throw new AppError('Attendance settings are not available', 'SERVICE_UNAVAILABLE', 503);
+    }
+    // Fields left out of the request keep their stored value.
+    const current = await this.options.settingsStore.get(tenantId);
+    const onTrack = input.onTrackAttendancePercent ?? current?.onTrackAttendancePercent;
+    const saved = await this.options.settingsStore.put({
+      tenantId,
+      backdatingWindowDays:
+        input.backdatingWindowDays === undefined
+          ? (current?.backdatingWindowDays ?? null)
+          : input.backdatingWindowDays,
+      ...(onTrack === undefined ? {} : { onTrackAttendancePercent: onTrack }),
+      updatedAt: (this.options.now?.() ?? new Date()).toISOString(),
+      updatedBy: actorId,
+    });
+    return effectiveAttendanceSettings(tenantId, saved);
   }
 
   /**
@@ -683,6 +750,23 @@ export class AttendanceService {
       throw new BusinessRuleError(
         'Future attendance cannot be recorded. Please select the current date or a past date.',
       );
+    }
+
+    // PRC-M496 (topic 12): the tenant's back-dating window, counted back from its today.
+    if (tenantId && this.options.settingsStore) {
+      const settings = await this.options.settingsStore.get(tenantId);
+      const window = settings?.backdatingWindowDays;
+      if (typeof window === 'number') {
+        const earliest = new Date(`${today}T00:00:00Z`);
+        earliest.setUTCDate(earliest.getUTCDate() - window);
+        const earliestDate = earliest.toISOString().slice(0, 10);
+        if (date < earliestDate) {
+          throw new BusinessRuleError(
+            `Attendance older than ${window} day(s) cannot be recorded. ` +
+              `The earliest date allowed today is ${earliestDate}.`,
+          );
+        }
+      }
     }
 
     // Validate date is within academic period bounds
@@ -830,10 +914,29 @@ export class AttendanceService {
       excludeDates,
     });
 
-    type Tally = { p: number; a: number; e: number; l: number; ed: number; total: number };
-    const empty = (): Tally => ({ p: 0, a: 0, e: 0, l: 0, ed: 0, total: 0 });
+    type Tally = {
+      p: number;
+      a: number;
+      e: number;
+      l: number;
+      ed: number;
+      total: number;
+      /** PRC-L275 / topic 12: day credits and counted student-days. */
+      days: AttendanceDayTotals;
+    };
+    const empty = (): Tally => ({
+      p: 0,
+      a: 0,
+      e: 0,
+      l: 0,
+      ed: 0,
+      total: 0,
+      days: { attendedDays: 0, countedDays: 0 },
+    });
     const overall = empty();
     const byStudent = new Map<string, Tally>();
+    // Per student-day: credit sum and count of non-excused marks.
+    const dayMarks = new Map<string, { studentId: string; credit: number; marks: number }>();
     for (const b of buckets) {
       const t = byStudent.get(b.studentId) ?? empty();
       for (const target of [t, overall]) {
@@ -845,6 +948,21 @@ export class AttendanceService {
         else if (b.status === AttendanceStatus.EARLY_DEPARTURE) target.ed += b.count;
       }
       byStudent.set(b.studentId, t);
+      const credit = attendanceMarkCredit(b.status);
+      if (credit === null) continue;
+      const key = `${b.studentId}\u0000${b.date}`;
+      const day = dayMarks.get(key) ?? { studentId: b.studentId, credit: 0, marks: 0 };
+      day.credit += credit * b.count;
+      day.marks += b.count;
+      dayMarks.set(key, day);
+    }
+    for (const day of dayMarks.values()) {
+      if (day.marks === 0) continue;
+      const dayCredit = day.credit / day.marks;
+      for (const target of [byStudent.get(day.studentId)!, overall]) {
+        target.days.attendedDays += dayCredit;
+        target.days.countedDays += 1;
+      }
     }
 
     const totalRecords = overall.total;
@@ -870,10 +988,10 @@ export class AttendanceService {
     const lateCount = overall.l;
     const earlyDepartureCount = overall.ed;
 
-    // Present-partial: EARLY_DEPARTURE counts as 0.5 in the numerator (G-919).
-    const attendancePercentage =
-      Math.round(((presentCount + lateCount + 0.5 * earlyDepartureCount) / totalRecords) * 10000) /
-      100;
+    // PRC-L275: the topic 12 rate (day level, EXCUSED out of the denominator, EARLY_DEPARTURE
+    // 0.5 per G-919); 0 when no day counts. The counts above stay counts of marks, and the
+    // absence percentage stays the share of ABSENT marks.
+    const attendancePercentage = attendanceRatePercent(overall.days) ?? 0;
     const absencePercentage = Math.round((absentCount / totalRecords) * 10000) / 100;
 
     const studentRows = [...byStudent.entries()].map(([studentId, t]) => ({
@@ -884,8 +1002,7 @@ export class AttendanceService {
       lateCount: t.l,
       excusedCount: t.e,
       earlyDepartureCount: t.ed,
-      attendancePercentage:
-        t.total === 0 ? 0 : Math.round(((t.p + t.l + 0.5 * t.ed) / t.total) * 10000) / 100,
+      attendancePercentage: attendanceRatePercent(t.days) ?? 0,
     }));
 
     return {
@@ -950,6 +1067,7 @@ export class AttendanceService {
         evaluationPeriodDays: 0,
         studentId,
         institutionId,
+        configured: false,
       };
     }
 
@@ -994,6 +1112,7 @@ export class AttendanceService {
       evaluationPeriodDays: config.evaluationPeriodDays,
       studentId,
       institutionId,
+      configured: true,
     };
   }
 
