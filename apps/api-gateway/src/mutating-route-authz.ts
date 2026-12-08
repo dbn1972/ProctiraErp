@@ -14,11 +14,13 @@
  */
 
 import type { PermissionAction } from '@proctira/backend-auth';
+import { isNotificationStaffPath } from '@proctira/backend-notification';
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 
 import {
   actionForMethod,
   GATEWAY_UTILITY_SEGMENTS,
+  NOTIFICATION_SELF_RESOURCE,
   PATH_RESOURCE_MAP,
   PLATFORM_ADMIN_ROLE_IDS,
   resourceForApiPath,
@@ -71,6 +73,11 @@ export interface MutatingAuthzInventoryRule {
   pathSuffix?: string;
   /** Optional domain action annotation. */
   domainAction?: string;
+  /**
+   * When set, the rule does not match a path for which this returns true
+   * (for example the package's own staff-path predicate).
+   */
+  unless?: (path: string) => boolean;
   /**
    * Package still lacks fine domain `*-access` HTTP guards; inventory +
    * gateway exact resource/action still required. New routes under these
@@ -300,6 +307,41 @@ export const MUTATING_AUTHZ_EXACT_OVERRIDES: readonly MutatingAuthzInventoryRule
     resource: 'notification',
     deferredDomainGuard: false,
   },
+  // AIT-T01-010: the package's `notification.self` writes (own preferences,
+  // own devices, mark own notification read) are open to every authenticated
+  // principal; the package binds each one to the JWT `sub`. A staff path
+  // (send, rules, templates; the package's isNotificationStaffPath) never
+  // matches these rules, so it keeps the `notification.staff` guard above.
+  {
+    id: 'notification.self.preferences',
+    pathPrefix: '/api/v1/notifications/preferences',
+    resource: NOTIFICATION_SELF_RESOURCE,
+    action: 'update',
+    methods: ['PATCH'],
+    domainAction: 'notification.self',
+    unless: isNotificationStaffPath,
+    deferredDomainGuard: false,
+  },
+  {
+    id: 'notification.self.devices',
+    pathPrefix: '/api/v1/notifications/devices',
+    resource: NOTIFICATION_SELF_RESOURCE,
+    methods: ['POST', 'DELETE'],
+    domainAction: 'notification.self',
+    unless: isNotificationStaffPath,
+    deferredDomainGuard: false,
+  },
+  {
+    id: 'notification.self.mark-read',
+    pathPrefix: '/api/v1/notifications',
+    pathSuffix: '/read',
+    resource: NOTIFICATION_SELF_RESOURCE,
+    action: 'update',
+    methods: ['POST'],
+    domainAction: 'notification.self',
+    unless: isNotificationStaffPath,
+    deferredDomainGuard: false,
+  },
   // PRC-M027: SCIM token issue/rotate and revoke are tenant-admin directory
   // actions (`user: manage`); SCIM tokens themselves are denied here by the
   // credential-principal allow-list.
@@ -416,6 +458,7 @@ function ruleMatches(rule: MutatingAuthzInventoryRule, method: string, path: str
   const prefixMatch = path === prefix || path.startsWith(`${prefix}/`);
   if (!prefixMatch) return false;
   if (rule.pathSuffix && !path.endsWith(rule.pathSuffix)) return false;
+  if (rule.unless?.(path)) return false;
   return true;
 }
 
