@@ -115,6 +115,45 @@ describe.each(ADAPTERS)('E3C-N1: report blob keys through the %s adapter', (_nam
     ]);
   });
 
+  it("defaults to the storage package's tenant key when no buildTenantKey is passed", async () => {
+    const bucket = new FakeBucket();
+    const store = createS3ReportBlobStore(withBucket(make(), bucket));
+    const bytes = Buffer.from('default key builder');
+
+    await store.put(`${TENANT_A}/reports/d1.csv`, bytes, 'text/csv');
+
+    await expect(store.get(`${TENANT_A}/reports/d1.csv`)).resolves.toEqual(bytes);
+    expect(bucket.sent.filter((c) => c.type === 'GetObjectCommand')).toEqual([
+      { type: 'GetObjectCommand', key: `tenants/${TENANT_A}/reports/d1.csv` },
+    ]);
+  });
+
+  it('warns when the legacy doubled key serves a read, and only then', async () => {
+    const bucket = new FakeBucket();
+    const warnings: Array<{ obj: Record<string, unknown>; msg?: string }> = [];
+    const store = createS3ReportBlobStore(withBucket(make(), bucket), {
+      buildTenantKey,
+      log: { warn: (obj, msg) => warnings.push({ obj, msg }) },
+    });
+    bucket.objects.set(
+      `tenants/${TENANT_A}/tenants/${TENANT_A}/reports/old.csv`,
+      Buffer.from('legacy'),
+    );
+    await store.put(`${TENANT_A}/reports/new.csv`, Buffer.from('new'), 'text/csv');
+
+    await store.get(`${TENANT_A}/reports/new.csv`);
+    await store.get(`${TENANT_A}/reports/missing.csv`);
+    expect(warnings).toEqual([]);
+
+    await store.get(`${TENANT_A}/reports/old.csv`);
+    expect(warnings).toEqual([
+      {
+        obj: { event: 'report_blob_legacy_key_read', tenantId: TENANT_A, key: 'reports/old.csv' },
+        msg: expect.stringContaining('legacy doubled tenant key') as string,
+      },
+    ]);
+  });
+
   it("never reads another tenant's object", async () => {
     const { bucket, adapter, store } = setup();
     await store.put(`${TENANT_A}/reports/a1.csv`, Buffer.from('tenant A only'), 'text/csv');

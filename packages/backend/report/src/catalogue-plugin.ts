@@ -75,7 +75,13 @@ export const reportCataloguePlugin = fp(
     options: ReportCataloguePluginOptions = {},
   ) {
     const store = options.store ?? createReportStore().store;
-    const blobStore = options.blobStore ?? (await createReportBlobStore());
+    const blobStore =
+      options.blobStore ??
+      (await createReportBlobStore({
+        warn: (obj, msg) => {
+          fastify.log.warn(obj, msg);
+        },
+      }));
     // PRC-L337: fail-closed check of the dedicated report download signing
     // secret at boot (production-like logs an actionable error; dev mints an
     // ephemeral in-memory key once).

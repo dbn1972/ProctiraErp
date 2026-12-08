@@ -97,6 +97,10 @@ async function collectStream(stream: Readable): Promise<Buffer> {
  * Declared locally so the S3 store can be unit-tested with a fake adapter
  * without a live bucket (PRC-L342).
  */
+/** Warning sink for the S3 store; the report plugin passes the Fastify logger. */
+export interface ReportBlobStoreLog {
+  warn: (obj: Record<string, unknown>, msg?: string) => void;
+}
 export interface S3BlobStoreAdapter {
   upload(
     key: string,
@@ -157,26 +161,28 @@ function resolveReportBlobEncryption(env: NodeJS.ProcessEnv = process.env): {
  * well, so objects landed at `tenants/<tid>/tenants/<tid>/<rest>` and every
  * download was a 404. Objects written that way are still read through a
  * read-only fallback to the doubled key (same tenant namespace); nothing is
- * moved or deleted.
+ * moved or deleted. Each read served by the fallback logs a
+ * `report_blob_legacy_key_read` warning, so the fallback can be retired once
+ * no such warning appears.
+ *
+ * `buildTenantKey` defaults to `@proctira/storage`'s, the function the adapter
+ * itself checks keys against (loaded on first read, so filesystem and memory
+ * stores never load the S3 SDK).
  */
-export function createS3ReportBlobStore(
-  adapter: S3BlobStoreAdapter,
-  deps: {
-    buildTenantKey: (tenantId: string, key: string) => string;
-    env?: NodeJS.ProcessEnv;
-  },
-): ReportBlobStore;
-export function createS3ReportBlobStore(adapter: S3BlobStoreAdapter): ReportBlobStore;
 export function createS3ReportBlobStore(
   adapter: S3BlobStoreAdapter,
   deps?: {
     buildTenantKey?: (tenantId: string, key: string) => string;
     env?: NodeJS.ProcessEnv;
+    log?: ReportBlobStoreLog;
   },
 ): ReportBlobStore {
   const env = deps?.env ?? process.env;
-  const buildTenantKey =
-    deps?.buildTenantKey ?? ((tenantId: string, rest: string) => `${tenantId}/${rest}`);
+  let buildKey = deps?.buildTenantKey;
+  const buildTenantKey = async (tenantId: string, rest: string): Promise<string> => {
+    buildKey ??= (await import('@proctira/storage')).buildTenantKey;
+    return buildKey(tenantId, rest);
+  };
   const splitKey = (key: string): { tenantId: string; rest: string } => {
     const tenantId = key.split('/')[0] ?? 'unknown';
     const rest = key.split('/').slice(1).join('/') || key;
@@ -206,12 +212,19 @@ export function createS3ReportBlobStore(
     async get(key: string) {
       const { tenantId, rest } = splitKey(key);
       try {
-        const objectKey = buildTenantKey(tenantId, rest);
+        const objectKey = await buildTenantKey(tenantId, rest);
         const found = await download(objectKey, tenantId);
         if (found) return found;
         // E3C-N1 backward-compatible read: artifacts written before the fix sit
         // at the doubled key, which is still inside this tenant's namespace.
-        return await download(buildTenantKey(tenantId, objectKey), tenantId);
+        const legacy = await download(await buildTenantKey(tenantId, objectKey), tenantId);
+        if (legacy) {
+          deps?.log?.warn(
+            { event: 'report_blob_legacy_key_read', tenantId, key: rest },
+            'report artifact served from the legacy doubled tenant key (E3C-N1 fallback)',
+          );
+        }
+        return legacy;
       } catch (error) {
         // Fail closed: never mask a decrypt/permission/network fault as a 404.
         throw new ReportBlobReadError(key, error);
@@ -220,7 +233,7 @@ export function createS3ReportBlobStore(
   };
 }
 
-export async function createReportBlobStore(): Promise<ReportBlobStore> {
+export async function createReportBlobStore(log?: ReportBlobStoreLog): Promise<ReportBlobStore> {
   if (process.env.REPORT_ARTIFACT_STORE === 'memory') {
     return new InMemoryReportBlobStore();
   }
@@ -240,7 +253,10 @@ export async function createReportBlobStore(): Promise<ReportBlobStore> {
           adapter: 's3',
           config: { bucket, region, accessKeyId: accessKey, secretAccessKey: secretKey },
         });
-    return createS3ReportBlobStore(adapter as unknown as S3BlobStoreAdapter, { buildTenantKey });
+    return createS3ReportBlobStore(adapter as unknown as S3BlobStoreAdapter, {
+      buildTenantKey,
+      ...(log ? { log } : {}),
+    });
   }
   return new FilesystemReportBlobStore();
 }
