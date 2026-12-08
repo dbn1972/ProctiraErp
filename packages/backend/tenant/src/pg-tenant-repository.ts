@@ -197,7 +197,7 @@ export class PgTenantRepository implements TenantRepository {
     if (UUID_RE.test(id)) {
       const res = await withPgTenant(this.assertPool(), id, (client) =>
         client.query(
-          `DELETE FROM tenants WHERE id = $1::uuid AND status = 'provisioning' RETURNING id`,
+          `DELETE FROM tenants WHERE id = $1::uuid AND status = 'provisioning' AND NOT is_platform RETURNING id`,
           [id],
         ),
       );
@@ -294,7 +294,7 @@ export class PgTenantRepository implements TenantRepository {
         `UPDATE tenants
             SET name = $2, status = $3, config = $4::jsonb, legal_hold = $5,
                 updated_at = $6
-          WHERE id = $1::uuid AND deleted_at IS NULL`,
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform`,
         [
           tenant.id,
           tenant.name,
@@ -381,6 +381,8 @@ export class PgTenantRepository implements TenantRepository {
    */
   private async findTenantInTable(id: string): Promise<TenantEntity | null> {
     if (!UUID_RE.test(id)) return null;
+    // D36: every `tenants` statement here filters `NOT is_platform`, so the reserved
+    // platform audit tenant (db/sql/360) is never listed, resolved, renamed or deleted.
     // `tenants` has FORCE ROW LEVEL SECURITY with
     //   id::text = app.tenant_id  OR  app.platform_admin = '1'
     // so an unscoped read returns zero rows and this fallback would silently do
@@ -401,7 +403,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE id = $1::uuid AND deleted_at IS NULL`,
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform`,
         [id],
       ),
     );
@@ -514,7 +516,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE lower(slug) = lower($1) AND deleted_at IS NULL
+          WHERE lower(slug) = lower($1) AND deleted_at IS NULL AND NOT is_platform
           LIMIT 1`,
         [slug],
       ),
@@ -531,7 +533,7 @@ export class PgTenantRepository implements TenantRepository {
                 created_at AT TIME ZONE 'UTC' AS created_at,
                 updated_at AT TIME ZONE 'UTC' AS updated_at
            FROM tenants
-          WHERE deleted_at IS NULL`,
+          WHERE deleted_at IS NULL AND NOT is_platform`,
       ),
     );
     return result.rows as TenantTableRow[];
@@ -653,7 +655,7 @@ export class PgTenantRepository implements TenantRepository {
       client.query(
         `UPDATE tenants
             SET deleted_at = now(), updated_at = now()
-          WHERE id = $1::uuid AND deleted_at IS NULL
+          WHERE id = $1::uuid AND deleted_at IS NULL AND NOT is_platform
         RETURNING id`,
         [id],
       ),
@@ -887,7 +889,7 @@ export class PgTenantRepository implements TenantRepository {
                   created_at AT TIME ZONE 'UTC' AS created_at,
                   updated_at AT TIME ZONE 'UTC' AS updated_at
              FROM tenants
-            WHERE slug = $1 AND deleted_at IS NULL
+            WHERE slug = $1 AND deleted_at IS NULL AND NOT is_platform
             LIMIT 1`,
           [slug],
         ),

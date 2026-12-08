@@ -72,7 +72,9 @@ describe('#805 M6: the auth audit tenant never comes from the X-Tenant-ID header
     expect(logMessages).toContain('auth event without a tenant audit chain (UATENV-D36)');
   });
 
-  it('buildAuthAuditRecord ignores request.tenantId and falls back to "platform"', () => {
+  // D36: the fallback is `anonymous` (log-only), not `platform`, which now maps
+  // to the reserved platform audit tenant and would be stored.
+  it('buildAuthAuditRecord ignores request.tenantId and falls back to "anonymous"', () => {
     const request = {
       tenantId: CLAIMED_TENANT,
       ip: '203.0.113.9',
@@ -81,7 +83,7 @@ describe('#805 M6: the auth audit tenant never comes from the X-Tenant-ID header
       routeOptions: { url: '/api/v1/auth/new-thing' },
     } as never;
     const record = buildAuthAuditRecord(request, 'auth.other', 200, '{"ok":true}');
-    expect(record.tenantId).toBe('platform');
+    expect(record.tenantId).toBe('anonymous');
   });
 
   it('a verified JWT tenant still wins over the header', () => {

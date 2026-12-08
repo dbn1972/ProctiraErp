@@ -47,6 +47,7 @@ function allSkipped() {
     strictTenantFks: 'success',
     tenantIdIndexes: 'success',
     migrationTimeouts: 'success',
+    migrationsTools: 'success',
     codeownersGate: 'success',
     reusableCiAssets: 'success',
     runtimeTablePrivileges: 'success',
@@ -76,6 +77,7 @@ function allSucceeded() {
     strictTenantFks: 'success',
     tenantIdIndexes: 'success',
     migrationTimeouts: 'success',
+    migrationsTools: 'success',
     codeownersGate: 'success',
     reusableCiAssets: 'success',
     runtimeTablePrivileges: 'success',
@@ -430,4 +432,14 @@ test('PRC-M428 helm-template and workflow-lint succeeding passes', () => {
   assert.equal(results.workflowLint, 'success');
   const report = evaluate({ changes: codeChanges, results });
   assert.equal(report.ok, true);
+});
+
+// PRC-M425: the @proctira/migrations job is always required.
+test('migrations-tools failure or skip fails the aggregate', () => {
+  for (const value of ['failure', 'skipped', 'cancelled', undefined]) {
+    const results = allSucceeded();
+    results.migrationsTools = value;
+    const report = evaluate({ changes: noChanges, results });
+    assert.equal(report.ok, false, String(value));
+  }
 });

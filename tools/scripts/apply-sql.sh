@@ -70,12 +70,14 @@ SQL_DIR="${APPLY_SQL_DIR:-$ROOT/db/sql}"
 SEED_REBASELINE_FILE="${SEED_REBASELINE_FILE:-$ROOT/tools/scripts/seed-checksum-rebaseline.json}"
 DRY_RUN=0
 APPLY_SEEDS="${APPLY_SEEDS:-0}"
-# W1-DATA-06: production/CI default ON; explicit 0/1 always wins.
+# W1-DATA-06 / PRC-L290 / PRC-L380: strict tenant FKs default ON (CI, production
+# and any apply with NODE_ENV unset); only NODE_ENV=development|test defaults
+# OFF (local unit fixtures, see usage). An explicit APPLY_STRICT_FKS=0|1 always wins.
 if [[ -z "${APPLY_STRICT_FKS+x}" ]]; then
-  if [[ "${CI:-}" == "true" || "${NODE_ENV:-}" == "production" ]]; then
-    APPLY_STRICT_FKS=1
-  else
+  if [[ "${CI:-}" != "true" && ("${NODE_ENV:-}" == "development" || "${NODE_ENV:-}" == "test") ]]; then
     APPLY_STRICT_FKS=0
+  else
+    APPLY_STRICT_FKS=1
   fi
 fi
 APPLY_SQL_NO_TX="${APPLY_SQL_NO_TX:-0}"

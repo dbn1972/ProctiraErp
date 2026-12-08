@@ -85,6 +85,7 @@ updates:
       - /
       - /infra/observability
       - /infrastructure/docker
+      - /infrastructure/prod-rehearsal
       - /infrastructure/uat-ec2
       - /tools/aitest/stack
     schedule:

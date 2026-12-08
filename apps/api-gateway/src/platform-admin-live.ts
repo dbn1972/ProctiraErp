@@ -7,6 +7,7 @@
  * and report `unknown` / `unavailable` honestly when a source is not configured.
  */
 import type { TenantEntity } from '@proctira/backend-tenant';
+import { isPlatformAuditTenantId } from '@proctira/common';
 import { withPlatformScope, type PgPoolWithConnect } from '@proctira/database';
 
 export interface SqlPool {
@@ -101,17 +102,22 @@ export async function queryPlatformAudit(
         ? (row['metadata'] as Record<string, unknown>)
         : {};
     const occurred = row['occurred_at'];
+    // AIT-T01-001 remainder, owner "Deny" (2026-11-30): platform staff see metadata
+    // only. For school-tenant rows the actor's name and the free-text reason are
+    // personal data, so the feed shows the opaque user id and no reason. Rows of the
+    // reserved platform audit tenant (D36) are platform operators' own and kept.
+    const platformRow = isPlatformAuditTenantId(row['tenant_id']);
     return {
       id: String(row['id']),
       timestamp: occurred instanceof Date ? occurred.toISOString() : String(occurred),
-      actor: String(row['user_name'] || row['user_id']),
+      actor: platformRow ? String(row['user_name'] || row['user_id']) : String(row['user_id']),
       actorRole: typeof metadata['actorRole'] === 'string' ? metadata['actorRole'] : null,
       action: `${String(row['entity_type'])}.${String(row['operation']).toLowerCase()}`,
       resource: String(row['entity_id']),
       resourceType: String(row['entity_type']),
       tenantId: String(row['tenant_id']),
       outcome: 'success',
-      reason: typeof metadata['reason'] === 'string' ? metadata['reason'] : null,
+      reason: platformRow && typeof metadata['reason'] === 'string' ? metadata['reason'] : null,
     };
   });
 }

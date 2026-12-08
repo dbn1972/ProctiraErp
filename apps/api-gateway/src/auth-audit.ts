@@ -16,8 +16,13 @@
  * UATENV-D36: a row is written only for a tenant UUID from a verified source
  * (the verified request JWT, or the user / access token the gateway itself
  * returns). `audit_log_entries.tenant_id` is a uuid with a foreign key to
- * tenants (db/sql/100), so platform-operator (`platform`) and anonymous events
- * are written to the gateway log as one structured line instead. Successful
+ * tenants (db/sql/100). D36 (owner decision 2026-11-30): a verified `platform`
+ * tenant claim maps to the reserved platform audit tenant (db/sql/360), so
+ * platform-operator sign-in, refresh and logout rows are stored. Events with
+ * no verified tenant (failed sign-in, bad refresh, SSO callback) are
+ * `anonymous` and are written to the gateway log as one structured line
+ * instead: a `platform` claim from the request body or headers is
+ * attacker-controlled and must not reach the platform chain. Successful
  * refreshes are written at most once per user per hour across all gateway
  * replicas when REDIS_URL is set (auth-audit-throttle.ts; per replica without
  * Redis).
@@ -30,6 +35,7 @@
  * write threw), so alerting does not depend on log wording.
  */
 import type { AuditOperation } from '@proctira/backend-audit';
+import { auditTenantIdForClaim } from '@proctira/common';
 import type { MetricsRegistry } from '@proctira/observability';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -200,11 +206,14 @@ export function buildAuthAuditRecord(
     'anonymous';
   // #805 M6: verified sources only. `request.tenantId` is not used: for an
   // unauthenticated request it comes from the X-Tenant-ID header or the host.
-  const tenantId =
+  // D36: a verified `platform` claim maps to the reserved platform audit tenant;
+  // no verified tenant at all is `anonymous` (log-only).
+  const tenantId = auditTenantIdForClaim(
     str(reqUser?.['tenantId']) ??
-    str(responseUser?.['tenantId']) ??
-    claimTenant(issued) ??
-    'platform';
+      str(responseUser?.['tenantId']) ??
+      claimTenant(issued) ??
+      'anonymous',
+  );
   const errorCode = body && statusCode >= 400 ? str(body['code'], 64) : undefined;
   const outcome = authAuditOutcome(statusCode, errorCode);
 
@@ -290,7 +299,7 @@ export function registerAuthAudit(
     const record = buildAuthAuditRecord(request, action, reply.statusCode, payload);
     const outcome = record.metadata['outcome'];
     if (!isAuditTenantId(record.tenantId)) {
-      // UATENV-D36: no tenant audit chain for platform-operator or anonymous
+      // UATENV-D36 / D36: no tenant audit chain for anonymous (or non-uuid)
       // events; one structured line, no identifiers beyond user id and tenant.
       request.log.info(
         {

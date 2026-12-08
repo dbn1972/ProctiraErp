@@ -1,0 +1,225 @@
+# =============================================================================
+# ProctiraERP — single-node production posture overlay (PRC-M311, PRC-M530)
+# =============================================================================
+# Single-node production posture; the base file (root docker-compose.yml) stays
+# the dev/canonical topology. Layer this on top of it:
+#
+#   docker compose -f docker-compose.yml \
+#     -f infrastructure/docker/docker-compose.production.yml \
+#     --env-file /etc/proctira/compose.env up -d
+#
+# What this overlay changes (asserted by tools/scripts/check-compose-contract.mjs):
+#   - providers: ALLOW_SANDBOX_PROVIDERS='0'; PROVIDER_MODE defaults to live
+#   - Keycloak runs `start` (production mode) on Postgres, with KEYCLOAK_ADMIN,
+#     KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_HOSTNAME and the gateway client secret
+#     required (${VAR:?}); no admin/admin or dev client-secret defaults; it
+#     imports KEYCLOAK_REALM_FILE (operator-rendered), never the repo export
+#   - Kafka: KAFKA_AUTO_CREATE_TOPICS_ENABLE='false' plus the one-shot
+#     kafka-topics-init service that creates the topics the code uses
+#   - datastores publish no host ports at all (reach them on the compose
+#     network, or `docker compose exec`); application ports bind to 127.0.0.1
+#     literally, so BIND_ADDRESS/APP_BIND_ADDRESS cannot widen them. Put a TLS
+#     reverse proxy (owner DNS + certificate) in front of 127.0.0.1.
+#   - every application secret is required via ${VAR:?}; no :latest images
+#
+# Secrets come from an env file outside the repo (never committed). Variable
+# names: docs/operations/go-live-checklist.md ("Single-node compose").
+# `!reset` / `!override` need Docker Compose v2.24 or newer.
+# =============================================================================
+
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  rabbitmq:
+    ports: !reset []
+
+  minio:
+    ports: !reset []
+
+  kafka:
+    ports: !reset []
+    environment:
+      # PRC-M311: no implicit topic creation on a shared/production broker.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+
+  # PRC-M311: creates the topics the code publishes/consumes when the queue
+  # backend is Kafka. Queue topics are tenant-scoped ('tenant.<id>.<suffix>',
+  # constants in packages/backend/** and apps/api-gateway/src), each with a
+  # '.dlq' dead-letter topic (queue-abstraction kafka-adapter). The default
+  # QUEUE_BACKEND is RabbitMQ, so Kafka is idle unless QUEUE_BACKEND=kafka.
+  # Re-run for each new tenant:
+  #   KAFKA_INIT_TENANT_IDS=<uuid>[,<uuid>] docker compose ... run --rm kafka-topics-init
+  kafka-topics-init:
+    image: confluentinc/cp-kafka:7.6.1
+    restart: 'no'
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_INIT_TENANT_IDS: ${KAFKA_INIT_TENANT_IDS:-}
+      KAFKA_TOPIC_SUFFIXES: >-
+        report.generate,report-card.generate,workflow.escalation,webhook.delivery,student.import,privacy.anonymize,privacy.anonymization,privacy.tenant.offboard,notification.delivery,mutation.audit.persist,exam.document.generate
+    entrypoint: ['bash', '-c']
+    command:
+      - |
+        set -euo pipefail
+        if [ -z "$${KAFKA_INIT_TENANT_IDS}" ]; then
+          echo "kafka-topics-init: KAFKA_INIT_TENANT_IDS is empty; no tenant topics created"
+          exit 0
+        fi
+        IFS=',' read -ra TENANTS <<< "$${KAFKA_INIT_TENANT_IDS}"
+        IFS=',' read -ra SUFFIXES <<< "$${KAFKA_TOPIC_SUFFIXES}"
+        for t in "$${TENANTS[@]}"; do
+          [[ "$$t" =~ ^[0-9a-fA-F-]{36}$$ ]] || { echo "invalid tenant id: $$t" >&2; exit 1; }
+          for s in "$${SUFFIXES[@]}"; do
+            for topic in "tenant.$$t.$$s" "tenant.$$t.$$s.dlq"; do
+              kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists \
+                --topic "$$topic" --partitions 3 --replication-factor 1
+            done
+          done
+        done
+    networks:
+      - proctira
+
+  # PRC-M530: Keycloak's own database and role on the platform Postgres.
+  # One-shot and idempotent; runs as the bootstrap superuser.
+  keycloak-db-init:
+    image: postgis/postgis:16-3.4-alpine
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_BOOTSTRAP_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-proctira}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+    entrypoint: ['sh', '-c']
+    command:
+      - |
+        set -eu
+        psql -v ON_ERROR_STOP=1 -v kc_pw="$${KEYCLOAK_DB_PASSWORD}" <<'SQL'
+        SELECT format('CREATE ROLE keycloak LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L', :'kc_pw')
+          WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'keycloak') \gexec
+        SELECT format('ALTER ROLE keycloak PASSWORD %L', :'kc_pw') \gexec
+        SELECT 'CREATE DATABASE keycloak OWNER keycloak'
+          WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'keycloak') \gexec
+        SQL
+    networks:
+      - proctira
+
+  keycloak:
+    # PRC-M530: production mode (`start`), not start-dev; Postgres-backed.
+    command: ['start', '--import-realm', '--http-enabled=true', '--proxy-headers=xforwarded']
+    depends_on:
+      keycloak-db-init:
+        condition: service_completed_successfully
+    ports: !override
+      - '127.0.0.1:${KEYCLOAK_PORT:-8080}:8080'
+    # The base mounts the repo realm export, which carries a development client
+    # secret and the `india-admin` user with a committed password. Production
+    # imports an operator-rendered realm instead (no users; the client secret
+    # equals KEYCLOAK_CLIENT_SECRET; see docs/operations/go-live-checklist.md).
+    volumes: !override
+      - '${KEYCLOAK_REALM_FILE:?Set KEYCLOAK_REALM_FILE (operator-rendered realm, no dev users or secrets)}:/opt/keycloak/data/import/proctira-realm.json:ro'
+      - keycloak-data:/opt/keycloak/data
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Set KEYCLOAK_ADMIN (no admin default)}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:?Set KEYCLOAK_HOSTNAME (public IdP URL, owner DNS)}
+      KC_HOSTNAME_STRICT: 'true'
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+
+  api-gateway:
+    ports: !override
+      - '127.0.0.1:${GATEWAY_PORT:-3000}:3000'
+    environment:
+      NODE_ENV: production
+      # PRC-M530: no sandbox providers in production; live adapters need the
+      # owner's provider keys (docs/operations/go-live-checklist.md).
+      ALLOW_SANDBOX_PROVIDERS: '0'
+      PROVIDER_MODE: ${PROVIDER_MODE:-live}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (runtime role proctira_app)}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL (with the Redis password)}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS (enumerated web origins)}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:?Set TRUSTED_PROXY_CIDRS (reverse proxy address)}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT}
+      S3_REGION: ${S3_REGION:?Set S3_REGION}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:?Set KEYCLOAK_ISSUER}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set KEYCLOAK_CLIENT_SECRET (no dev default)}
+      KEYCLOAK_REDIRECT_URI: ${KEYCLOAK_REDIRECT_URI:?Set KEYCLOAK_REDIRECT_URI}
+      NEXT_PUBLIC_WEB_URL: ${NEXT_PUBLIC_WEB_URL:?Set NEXT_PUBLIC_WEB_URL}
+
+  etl-worker:
+    ports: !override
+      - '127.0.0.1:${ETL_WORKER_PORT:-3010}:3010'
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
+
+  exam-document-worker:
+    ports: !override
+      - '127.0.0.1:${EXAM_DOCUMENT_WORKER_PORT:-3025}:3025'
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL}
+
+  web:
+    ports: !override
+      - '127.0.0.1:${WEB_PORT:-3001}:3001'
+    environment:
+      NODE_ENV: production
+      COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET}
+      GATEWAY_URL: ${GATEWAY_URL:?Set GATEWAY_URL}
+
+  registration-portal:
+    ports: !override
+      - '127.0.0.1:${REGISTRATION_PORTAL_PORT:-3002}:3002'
+    environment:
+      NODE_ENV: production
+
+  public-website:
+    ports: !override
+      - '127.0.0.1:${PUBLIC_WEBSITE_PORT:-3003}:3003'
+    environment:
+      NODE_ENV: production
+
+  admin-console:
+    ports: !override
+      - '127.0.0.1:${ADMIN_CONSOLE_PORT:-3004}:3004'
+    environment:
+      NODE_ENV: production
+      COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET}
+
+  developer-portal:
+    ports: !override
+      - '127.0.0.1:${DEVELOPER_PORTAL_PORT:-3005}:3005'
+    environment:
+      NODE_ENV: production
+
+  install-wizard:
+    ports: !override
+      - '127.0.0.1:${INSTALL_WIZARD_PORT:-3100}:3100'
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
