@@ -128,9 +128,11 @@ import {
 } from '@proctira/backend-lms';
 import {
   createNotificationDeliveryPublisherFromEnv,
+  createNotificationRuleConsumer,
   createNotificationStack,
   notificationPlugin,
   type RecipientContactResolver,
+  ruleEventAllowListFromEnv,
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
@@ -210,6 +212,7 @@ import {
 } from './admissions-offer-policy.js';
 import { createAssessmentPortalBinding } from './assessment-portal-binding.js';
 import { createAttendanceHolidayLookup } from './attendance-holiday-lookup.js';
+import { createStaffRecipientPort } from './circular-staff-recipients.js';
 import type { GatewayConfig } from './config.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
 import { domainAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
@@ -218,6 +221,7 @@ import { createHealthUiSeed } from './health-ui-seed.js';
 import { insightsUiPlugin } from './insights-ui-plugin.js';
 import { registerInstitutionDirectoryRoutes } from './institution-directory.js';
 import { registerInstitutionOverviewRoutes } from './institution-overview.js';
+import type { MutationEventBus } from './mutation-events.js';
 import { platformAdminUiPlugin } from './platform-admin-ui-plugin.js';
 import { buildStorageAdapterConfig, readStorageEnv } from './plugins/storage-health.js';
 import { seedScholarshipDemoData } from './scholarship-demo-seed.js';
@@ -458,6 +462,8 @@ function sharedAssignmentRepository(): ReturnType<typeof createAssignmentReposit
 /** Trusted dependencies composed once by the gateway root. */
 export interface DomainPluginDependencies {
   publicTenantResolver: PublicTenantResolver;
+  /** PRC-M600: committed-mutation events emitted by the root app (optional in tests). */
+  mutationEvents?: MutationEventBus;
 }
 
 /** A registrar mounts one domain's plugin and declares the proxy prefixes it supersedes. */
@@ -1854,7 +1860,7 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
   {
     name: 'notification',
     proxyPrefixes: ['/notifications'],
-    register: async (scope) => {
+    register: async (scope, _config, dependencies) => {
       // In-memory notification records + prefs/devices (PG when DATABASE_URL).
       // W2-JOB-01: durable delivery publisher when QUEUE_BACKEND / RABBITMQ_URL set.
       const { repository, prefsStore } = createNotificationStack();
@@ -1873,8 +1879,21 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         // g7_platform-003: dedicated consumer adapter so the plugin starts the retry/delivery
         // worker (onReady/onClose). Without this, published retries are never consumed.
         deliveryWorkerQueue: deliveryHandle?.createConsumerAdapter(),
+        // PRC-M310: quiet-hours HH:MM are the school's wall-clock times.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/notifications',
       });
+      // PRC-M600: the rule engine runs only for events on NOTIFICATION_RULE_EVENTS
+      // (owner-approved list; empty by default, so nothing new is sent).
+      const allowedRuleEvents = ruleEventAllowListFromEnv(process.env);
+      if (dependencies.mutationEvents && allowedRuleEvents.size > 0) {
+        const ruleConsumer = createNotificationRuleConsumer({
+          service: scope.notificationService,
+          allowedEvents: allowedRuleEvents,
+          logger: { warn: (obj, msg) => scope.log.warn(obj, msg) },
+        });
+        dependencies.mutationEvents.subscribe((event) => ruleConsumer.handle(event));
+      }
     },
   },
   {
@@ -1895,6 +1914,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           bulkInvoiceClass: (tenantId, actorId, input) =>
             feesService.bulkInvoiceClass(tenantId, actorId, input),
         },
+        // PRC-M440: alert schedule HH:MM and the default trip date use the school's timezone.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/transport',
       });
     },
@@ -1913,6 +1934,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         prefix: '/communication',
         // Owner decision (PR #548): durable audit for admin on-behalf acks.
         circularAuditSink: circularAuditSink(),
+        // PRC-M190 (DR42): circular `roles` audiences expand to staff users only.
+        staffRecipients: createStaffRecipientPort(),
         // PRC-M188: guardians may acknowledge circulars only for linked students.
         recipientBinding: {
           listLinkedRecipientIds: async (tenantId, actorId) => {

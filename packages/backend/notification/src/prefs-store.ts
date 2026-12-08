@@ -62,6 +62,42 @@ const DEFAULT_CATEGORIES: NotificationCategory[] = [
   'system',
 ];
 
+/**
+ * PRC-L269: per-category mandatory delivery channels, enforced by the backend (the web
+ * preferences screen locks the same toggles). System and workflow alerts (account/security,
+ * approvals, mandatory notices) always deliver in-app, so a user cannot silence them
+ * entirely. Topic 14: the owner may extend this list of critical categories.
+ */
+export const MANDATORY_CATEGORY_CHANNELS: Readonly<
+  Partial<Record<NotificationCategory, readonly NotificationChannel[]>>
+> = Object.freeze({
+  system: Object.freeze(['in_app'] as const),
+  workflow: Object.freeze(['in_app'] as const),
+});
+
+export function isMandatoryChannel(
+  category: NotificationCategory,
+  channel: NotificationChannel,
+): boolean {
+  return MANDATORY_CATEGORY_CHANNELS[category]?.includes(channel) ?? false;
+}
+
+/** PRC-L269: a mandatory channel always reads (and is stored) as enabled. */
+export function applyMandatoryChannels(
+  prefs: NotificationPreferencesData,
+): NotificationPreferencesData {
+  return {
+    ...prefs,
+    categories: prefs.categories.map((pref) => {
+      const mandatory = MANDATORY_CATEGORY_CHANNELS[pref.category];
+      if (!mandatory || mandatory.every((channel) => pref.channels[channel])) return pref;
+      const channels = { ...pref.channels };
+      for (const channel of mandatory) channels[channel] = true;
+      return { ...pref, channels };
+    }),
+  };
+}
+
 export function defaultPreferences(): NotificationPreferencesData {
   return {
     categories: DEFAULT_CATEGORIES.map((category) => ({
@@ -82,11 +118,11 @@ function mergePreferences(
   base: NotificationPreferencesData,
   patch: Partial<NotificationPreferencesData>,
 ): NotificationPreferencesData {
-  return {
+  return applyMandatoryChannels({
     categories: patch.categories ?? base.categories,
     digestFrequency: patch.digestFrequency ?? base.digestFrequency,
     quietHours: patch.quietHours ?? base.quietHours,
-  };
+  });
 }
 
 export interface NotificationPrefsStore {
@@ -204,11 +240,12 @@ export function createPgNotificationPrefsStore(
           }
         | undefined;
       if (!row) return defaultPreferences();
-      return {
+      // PRC-L269: rows saved before the backend lock still report mandatory channels on.
+      return applyMandatoryChannels({
         categories: row.categories,
         digestFrequency: row.digest_frequency,
         quietHours: row.quiet_hours,
-      };
+      });
     },
 
     async updatePreferences(tenantId, userId, patch) {
