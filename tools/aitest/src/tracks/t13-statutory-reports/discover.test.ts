@@ -71,11 +71,13 @@ describe('statutory gap discovery on a fake tree', () => {
 });
 
 describe('inventory against this repository', () => {
-  it('every report family marker exists in the source tree', () => {
+  // Shape and a lower bound only: report code changes in PRs that do not run this package's
+  // tests. A family whose marker disappears is the nightly case `inventory:<id>:exists`.
+  it('lists every report family and finds most of them in the source tree', () => {
     const inv = buildInventory(repoRootFromHere());
-    expect(inv.filter((i) => !i.exists).map((i) => `${i.id}: ${i.missingCode.join('; ')}`)).toEqual(
-      [],
+    expect(inv.map((i) => i.id)).toEqual(REPORT_FAMILIES.map((f) => f.id));
+    expect(inv.filter((i) => i.exists).length).toBeGreaterThanOrEqual(
+      Math.ceil(REPORT_FAMILIES.length / 2),
     );
-    expect(inv).toHaveLength(REPORT_FAMILIES.length);
   });
 });

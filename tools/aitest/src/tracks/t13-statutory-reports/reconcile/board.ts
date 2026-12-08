@@ -74,6 +74,21 @@ async function candidates(h: T13, institutionId: string): Promise<BoardCandidate
   }));
 }
 
+/** Cases checked on a generated board export; each is recorded as skipped when generation fails. */
+export const BOARD_EXPORT_CHECKS = [
+  'header-matches-pack',
+  'cohort-complete',
+  'cells',
+  'exam-results-json',
+  'html-rows',
+  'pack-json',
+  'tenant-only',
+] as const;
+
+function skipExportChecks(h: T13, id: string, reason: string): void {
+  for (const c of BOARD_EXPORT_CHECKS) skip(h, `${id}:${c}`, reason);
+}
+
 export async function reconcileBoards(h: T13, seed: SeedResult): Promise<void> {
   // The gradebook stores requested_by as a uuid, so the principal's sub is a uuid (as Keycloak subs are).
   const officer = principalFor(CERT, 'admin', '00000000-0000-4000-8000-0000000a1301');
@@ -93,8 +108,20 @@ export async function reconcileBoards(h: T13, seed: SeedResult): Promise<void> {
   );
   for (const b of seed.board.boards) {
     const pack = packs.find((p) => p.code === b.code);
+    const variants =
+      b.code === 'CBSE'
+        ? [
+            { label: 'default', body: {} },
+            { label: 'limit500', body: { limit: 500 } },
+          ]
+        : [{ label: 'default', body: {} }];
     if (!pack) {
       check(h, `report:board:${b.code}:pack-registered`, false, `no pack for ${b.code}`);
+      const reason = `no ${b.code} board pack registered (report:board:${b.code}:pack-registered)`;
+      for (const v of variants) {
+        skip(h, `report:board:${b.code}:${v.label}:generated`, reason);
+        skipExportChecks(h, `report:board:${b.code}:${v.label}`, reason);
+      }
       continue;
     }
     const all = await candidates(h, b.institutionId);
@@ -111,13 +138,6 @@ export async function reconcileBoards(h: T13, seed: SeedResult): Promise<void> {
     const centre =
       codes.find((c) => c.code_type === 'CENTRE')?.code_value ??
       `${b.code}-CTR-${b.institutionCode}`;
-    const variants =
-      b.code === 'CBSE'
-        ? [
-            { label: 'default', body: {} },
-            { label: 'limit500', body: { limit: 500 } },
-          ]
-        : [{ label: 'default', body: {} }];
     for (const v of variants) {
       const id = `report:board:${b.code}:${v.label}`;
       // Synchronous generation of a 500-candidate pack can exceed the client's 30 s default: raw() waits 120 s.
@@ -141,6 +161,7 @@ export async function reconcileBoards(h: T13, seed: SeedResult): Promise<void> {
           `${brief(job)} after ${ms} ms`,
           /read timeout/i.test(job.text) ? 'board-export-500-timeout' : 'unexpected',
         );
+        skipExportChecks(h, id, `export not generated (${id}:generated failed)`);
         continue;
       }
       check(
