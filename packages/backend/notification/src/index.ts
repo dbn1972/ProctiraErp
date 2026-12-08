@@ -16,7 +16,7 @@ export { notificationPlugin } from './notification-plugin.js';
 export type { NotificationPluginOptions } from './notification-plugin.js';
 
 // Service
-export { NotificationService } from './notification-service.js';
+export { NotificationService, NO_EMAIL_ON_FILE, NO_PHONE_ON_FILE } from './notification-service.js';
 export type {
   EmailSender,
   PushSender,
@@ -24,6 +24,7 @@ export type {
   SmsSender,
   NotificationQueuePublisher,
   NotificationServiceConfig,
+  RecipientContactResolver,
 } from './notification-service.js';
 
 export { createSandboxEmailSender, EMAIL_SANDBOX_HONESTY_NOTE } from './sandbox-email-sender.js';

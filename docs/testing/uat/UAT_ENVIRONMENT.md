@@ -252,6 +252,8 @@ Drill result: see "Deploy evidence" below. The timer has also run unattended on 
 
 Payments cannot be exercised: with `NODE_ENV=production` the web refuses the sandbox payment method (`apps/web/src/lib/fees/validation.ts`) and no Razorpay test keys are configured.
 
+Local provider emulators for Razorpay, MSG91, SES and FCM (opt-in with `UATENV_EMULATORS=1`, results "MET (emulated)"): see [UAT_PROVIDER_EMULATORS_AND_TLS.md](UAT_PROVIDER_EMULATORS_AND_TLS.md).
+
 ## Known limitations and deviations
 
 - `RATE_LIMIT_MAX_REQUESTS=600` (production default 100): every server-side web call reaches the gateway from the web container's address through the proxy, so 100 per minute would throttle a render pass.

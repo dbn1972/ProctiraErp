@@ -24,8 +24,53 @@ export interface ChargeResult {
   reference: string;
 }
 
+/** Public checkout details for an online PSP (PR A T1.3). Never holds a secret. */
+export interface OnlineCheckoutInfo {
+  provider: 'razorpay';
+  /** Public checkout key id (Razorpay `key` for checkout.js); not a secret. */
+  keyId: string;
+}
+
+export interface ProviderRefundResult {
+  refundId: string;
+  status: string;
+  amountCents: number;
+}
+
+/**
+ * SEC-O1: the fee invoice a server-created PSP order was opened for. Read back from the
+ * provider by order id, so the webhook never trusts client-set payment notes.
+ */
+export interface OnlineOrderBinding {
+  orderId: string;
+  tenantId: string;
+  invoiceId: string;
+  /** Payer recorded when the order was opened; null when absent. */
+  payerUserId: string | null;
+  amountCents: number;
+  currency: string;
+}
+
 export interface PaymentAdapter {
   charge(input: ChargeInput): Promise<ChargeResult>;
+  /** Present only when the adapter can open an online checkout (live PSP). */
+  readonly onlineCheckout?: OnlineCheckoutInfo;
+  /**
+   * Refund a captured provider payment (live PSP only). Throws when the provider refuses.
+   * SR-A3: `idempotencyKey` makes a retried request return the first refund.
+   */
+  refundProviderPayment?(
+    providerPaymentId: string,
+    amountCents: number,
+    notes: Record<string, string>,
+    idempotencyKey?: string,
+  ): Promise<ProviderRefundResult>;
+  /**
+   * SEC-O1: the invoice binding of a server-created order (live PSP only). Null when the
+   * provider does not know the order or it carries no binding; throws when the provider
+   * cannot be asked (the caller retries later).
+   */
+  resolveOnlineOrder?(orderId: string): Promise<OnlineOrderBinding | null>;
 }
 
 /**
@@ -56,6 +101,41 @@ export class UnimplementedLivePaymentAdapter implements PaymentAdapter {
   }
 }
 
+/**
+ * PR A T1.3 (D3): in live fees mode a `cash` payment is an offline tender a staff
+ * member recorded at the counter. It never goes to the PSP (which would only open
+ * an order and leave the payment pending). Every other method is delegated, as are
+ * the online checkout details and provider refunds. Self-pay paths already refuse
+ * `cash` (PRC-M511), so only staff routes reach this branch.
+ */
+export class OfflineTenderPaymentAdapter implements PaymentAdapter {
+  readonly onlineCheckout?: OnlineCheckoutInfo;
+  readonly refundProviderPayment?: PaymentAdapter['refundProviderPayment'];
+  readonly resolveOnlineOrder?: PaymentAdapter['resolveOnlineOrder'];
+
+  constructor(private readonly inner: PaymentAdapter) {
+    if (inner.onlineCheckout) this.onlineCheckout = inner.onlineCheckout;
+    if (inner.refundProviderPayment) {
+      this.refundProviderPayment = inner.refundProviderPayment.bind(inner);
+    }
+    if (inner.resolveOnlineOrder) {
+      this.resolveOnlineOrder = inner.resolveOnlineOrder.bind(inner);
+    }
+  }
+
+  async charge(input: ChargeInput): Promise<ChargeResult> {
+    if (input.method === 'cash') {
+      return {
+        status: 'succeeded',
+        method: 'cash',
+        amountCents: input.amountCents,
+        reference: `cash-${input.invoiceId.slice(0, 8)}`,
+      };
+    }
+    return this.inner.charge(input);
+  }
+}
+
 /** Env-driven payment adapter — refuse silent live success (W2-INT-03) and silent prod sandbox (W1-ARCH-08). */
 export function createPaymentAdapterFromEnv(
   env: Record<string, string | undefined> = process.env,
@@ -64,8 +144,11 @@ export function createPaymentAdapterFromEnv(
     // PRC-M512 (DR36): Razorpay when its key id, key secret and webhook secret are all
     // configured. Its charge() only opens an order (pending); money settles from a
     // signature-verified payment.captured webhook. Missing credentials stay fail-closed.
+    // PR A T1.3: staff cash tenders are recorded offline (OfflineTenderPaymentAdapter).
     const razorpay = loadRazorpayConfigFromEnv(env);
-    return razorpay ? new RazorpayPaymentAdapter(razorpay) : new UnimplementedLivePaymentAdapter();
+    return razorpay
+      ? new OfflineTenderPaymentAdapter(new RazorpayPaymentAdapter(razorpay))
+      : new UnimplementedLivePaymentAdapter();
   }
   return new SandboxPaymentAdapter();
 }
