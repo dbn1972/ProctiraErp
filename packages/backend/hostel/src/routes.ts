@@ -10,6 +10,7 @@ import type { HostelService } from './hostel-service.js';
 import { registerHostelOpsRoutes } from './ops-routes.js';
 import { requireValidHostelQuery } from './query-guard.js';
 import {
+  ANY_UUID_RE,
   CreateAssignmentSchema,
   VacateAssignmentSchema,
   CreateBedSchema,
@@ -76,6 +77,7 @@ function formatHostel(entity: {
   address: string | null;
   capacity: number;
   status: string;
+  institutionId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -87,6 +89,7 @@ function formatHostel(entity: {
     address: entity.address,
     capacity: entity.capacity,
     status: entity.status,
+    institutionId: entity.institutionId,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
@@ -766,13 +769,19 @@ export async function registerHostelRoutes(
         typeof (request.query as { institutionId?: string }).institutionId === 'string'
           ? (request.query as { institutionId?: string }).institutionId
           : undefined;
-      let hostels = await hostelService.listHostels(tenantId);
-      if (institutionId) {
-        hostels = hostels.filter((h) => {
-          const id = (h as { institutionId?: string | null }).institutionId;
-          return id == null || id === institutionId;
+      // PRC-L118 (DR49): hostels carry an institution; the filter keeps only hostels
+      // linked to it (unlinked legacy hostels no longer match every institution).
+      if (institutionId !== undefined && !ANY_UUID_RE.test(institutionId)) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'institutionId must be a UUID',
+          statusCode: 400,
         });
       }
+      const hostels = await hostelService.listHostels(
+        tenantId,
+        institutionId ? { institutionId } : undefined,
+      );
       return reply.status(200).send({ data: hostels.map(formatHostel) });
     },
   );
