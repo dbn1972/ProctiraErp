@@ -98,11 +98,50 @@ test('the nightly backup archives the volume gpg-encrypted, with retention and n
   );
   assert.match(
     b,
-    /gpg --batch --yes --trust-model always -r "\$BACKUP_GPG_RECIPIENT" -o "\$ART_OUT"/,
+    /gpg --batch --yes --trust-model always -r "\$BACKUP_GPG_RECIPIENT" -o "\$ART_TMP"/,
   );
+  assert.match(b, /mv -f "\$ART_TMP" "\$ART_OUT"/);
   assert.match(b, /ART_OUT="\$UATENV_BACKUPS\/gateway-artifacts-\$TS\.tar\.gpg"/);
   assert.match(b, /-name 'gateway-artifacts-\*\.tar\.gpg' -mtime/);
   assert.doesNotMatch(b, /gateway-artifacts-\$TS\.tar"? *(>|$)/m, 'no plaintext archive');
+});
+
+/**
+ * Runs the backup's artifact step (from `ART_OUT=` up to its retention `find`) under
+ * `set -euo pipefail`, with `uatenv_compose` and `gpg` stubbed. The gpg stub writes its
+ * stdin to the `-o` file, as the real one does even when its input is cut short.
+ */
+function runArtifactStep(composeExit) {
+  const b = src('uatenv-backup.sh');
+  const start = b.indexOf('ART_OUT=');
+  const endMarker = "-name 'gateway-artifacts-*.tar.gpg'";
+  const end = b.indexOf('\n', b.indexOf(endMarker));
+  assert.ok(start > 0 && end > start, 'artifact step found in uatenv-backup.sh');
+  const dir = mkdtempSync(join(tmpdir(), 'uatenv-art-'));
+  const script = [
+    'set -euo pipefail',
+    `UATENV_BACKUPS=${JSON.stringify(dir)}`,
+    'TS=20261201T000000Z',
+    'BACKUP_GPG_RECIPIENT=test',
+    'BACKUP_RETENTION_DAYS=7',
+    `uatenv_compose() { printf 'partial'; return ${composeExit}; }`,
+    'uatenv_die() { echo "$*" >&2; exit 1; }',
+    'gpg() { local o=""; while (($#)); do [[ $1 == -o ]] && o=$2; shift; done; cat > "$o"; }',
+    b.slice(start, end),
+  ].join('\n');
+  const res = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+  const files = spawnSync('ls', ['-1A', dir], { encoding: 'utf8' }).stdout.trim();
+  rmSync(dir, { recursive: true, force: true });
+  return { status: res.status, files: files ? files.split('\n') : [] };
+}
+
+test('a failed artifact tar leaves no gateway-artifacts archive behind', () => {
+  const failed = runArtifactStep(1);
+  assert.notEqual(failed.status, 0, 'the backup fails');
+  assert.deepEqual(failed.files, [], 'no archive or partial file is kept');
+  const ok = runArtifactStep(0);
+  assert.equal(ok.status, 0);
+  assert.deepEqual(ok.files, ['gateway-artifacts-20261201T000000Z.tar.gpg']);
 });
 
 test('UAT_ENVIRONMENT.md documents the volume backup and its restore', () => {

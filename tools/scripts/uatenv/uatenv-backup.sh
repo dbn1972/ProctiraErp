@@ -82,8 +82,16 @@ find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'secrets-*.env.gpg' -mtime +"$B
 # of the deployed gateway image (no network) and streams straight into gpg.
 uatenv_log "gateway artifacts volume -> tar (encrypted)"
 ART_OUT="$UATENV_BACKUPS/gateway-artifacts-$TS.tar.gpg"
-uatenv_compose run --rm --no-deps -T --user fastify --entrypoint tar gateway-artifacts-init -C /var/lib/proctira/artifacts -cf - . |
-  gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$ART_OUT" --encrypt
+# gpg writes its output even when tar fails, so encrypt to a temporary name and keep the
+# archive only when the whole pipeline succeeded.
+ART_TMP="$ART_OUT.partial"
+if uatenv_compose run --rm --no-deps -T --user fastify --entrypoint tar gateway-artifacts-init -C /var/lib/proctira/artifacts -cf - . |
+  gpg --batch --yes --trust-model always -r "$BACKUP_GPG_RECIPIENT" -o "$ART_TMP" --encrypt; then
+  mv -f "$ART_TMP" "$ART_OUT"
+else
+  rm -f "$ART_TMP"
+  uatenv_die "gateway artifacts backup failed; no archive kept"
+fi
 find "$UATENV_BACKUPS" -maxdepth 1 -type f -name 'gateway-artifacts-*.tar.gpg' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
 
 chmod 600 "$UATENV_BACKUPS"/*.gpg
