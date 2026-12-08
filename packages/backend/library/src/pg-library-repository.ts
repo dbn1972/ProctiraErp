@@ -536,6 +536,23 @@ export class PgLibraryRepository implements LibraryRepository {
     return mapLoan(result.rows[0] as Record<string, unknown>);
   }
 
+  async countOpenLoans(
+    tenantId: string,
+    borrower: { studentId: string } | { patronUserId: string },
+  ): Promise<number> {
+    await this.ensureSchema();
+    const byStudent = 'studentId' in borrower;
+    const result = await this.query(
+      tenantId,
+      `SELECT count(*)::int AS open_loans FROM library_loans
+       WHERE tenant_id = $1 AND status <> 'returned' AND ${
+         byStudent ? 'student_id = $2' : 'student_id IS NULL AND patron_user_id = $2'
+       }`,
+      [tenantId, byStudent ? borrower.studentId : borrower.patronUserId],
+    );
+    return Number((result.rows[0] as { open_loans?: unknown } | undefined)?.open_loans ?? 0);
+  }
+
   async createCopy(data: NewCopy): Promise<LibraryCopyEntity> {
     await this.ensureSchema();
     const result = await this.query(

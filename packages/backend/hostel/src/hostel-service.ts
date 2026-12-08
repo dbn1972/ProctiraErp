@@ -29,6 +29,7 @@ import type {
   CreateMessSubscriptionInput,
   CreateRoomInput,
   CreateVisitorInput,
+  VacateAssignmentInput,
 } from './schemas.js';
 
 /**
@@ -181,6 +182,46 @@ export class HostelService {
       metadata: { feeStructureId: structure?.id ?? null, invoiceId: invoice?.id ?? null },
     });
     return { ...assignment, invoice };
+  }
+
+  /**
+   * PRC-M277 (DR39): checkout frees the bed. Ends the active assignment on `endDate`
+   * (default today) and marks the bed available in one repository unit.
+   */
+  async vacateAssignment(
+    tenantId: string,
+    assignmentId: string,
+    input: VacateAssignmentInput = {},
+    actorId = 'hostel-system',
+  ) {
+    const existing = await this.repository.findAssignmentById(assignmentId, tenantId);
+    if (!existing) {
+      throw new NotFoundError(`Assignment with id '${assignmentId}' not found`);
+    }
+    if (!existing.isActive) {
+      throw new ConflictError('Assignment has already been vacated');
+    }
+    const endDate = input.endDate ?? new Date().toISOString().slice(0, 10);
+    if (endDate < existing.startDate) {
+      throw new BusinessRuleError('Vacate end date cannot be before the assignment start date');
+    }
+    const released = await this.repository.releaseAssignment(assignmentId, tenantId, endDate);
+    if (!released) {
+      // Lost the compare-and-set to a concurrent vacate.
+      throw new ConflictError('Assignment has already been vacated');
+    }
+    await this.audit({
+      tenantId,
+      action: 'bed_assignment.vacate',
+      entityType: 'hostel_bed_assignment',
+      entityId: released.id,
+      actorId,
+      operation: 'UPDATE',
+      before: { isActive: true, endDate: existing.endDate },
+      after: { isActive: false, endDate: released.endDate },
+      metadata: { studentId: released.studentId, bedId: released.bedId },
+    });
+    return released;
   }
 
   async listAssignments(tenantId: string, pagination: PaginationOptions) {

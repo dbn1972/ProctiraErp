@@ -131,10 +131,34 @@ describe('decideApplicationAction (PRC-L412)', () => {
     rejectScholarshipApplication.mockRejectedValue(
       new GatewayError({ status: 409, code: 'CONFLICT', message: 'Already decided' }),
     );
-    const res = await decideApplicationAction({ applicationId: FAILED_ID, decision: 'reject' });
+    const res = await decideApplicationAction({
+      applicationId: FAILED_ID,
+      decision: 'reject',
+      comment: 'Documents expired',
+    });
     expect(res.status).toBe('error');
     expect(res.message).toMatch(/^This conflicts with an existing record\..*\(ref /);
     expect(res.message).not.toContain('Already decided');
+  });
+
+  it('refuses a reject without a reason before any gateway call (PRC-L436)', async () => {
+    for (const comment of [undefined, '', '   ']) {
+      const res = await decideApplicationAction({
+        applicationId: FAILED_ID,
+        decision: 'reject',
+        comment,
+      });
+      expect(res.status).toBe('error');
+      expect(res.message).toMatch(/reason for the rejection/i);
+    }
+    expect(rejectScholarshipApplication).not.toHaveBeenCalled();
+  });
+
+  it('approves without a comment (PRC-L436: optional when approving)', async () => {
+    approveScholarshipApplication.mockResolvedValue({ programId: 'prog-1' });
+    const res = await decideApplicationAction({ applicationId: FAILED_ID, decision: 'approve' });
+    expect(res.status).toBe('success');
+    expect(approveScholarshipApplication).toHaveBeenCalledWith(FAILED_ID, {});
   });
 
   it('rejects an over-long comment', async () => {

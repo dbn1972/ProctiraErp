@@ -11,6 +11,7 @@ import { registerHostelOpsRoutes } from './ops-routes.js';
 import { requireValidHostelQuery } from './query-guard.js';
 import {
   CreateAssignmentSchema,
+  VacateAssignmentSchema,
   CreateBedSchema,
   CreateBlockSchema,
   CreateHostelSchema,
@@ -470,6 +471,51 @@ export async function registerHostelRoutes(
           ...formatAssignment(assignment),
           invoice: assignment.invoice,
         });
+      } catch (error: unknown) {
+        if (error instanceof AppError) {
+          return reply.status(error.statusCode).send(error.toJSON());
+        }
+        throw error;
+      }
+    },
+  );
+
+  // PRC-M277: checkout (vacate) ends an active assignment and frees its bed.
+  fastify.post(
+    `${prefix}/assignments/:id/vacate`,
+    async function vacateAssignmentHandler(
+      request: FastifyRequest<{ Params: { id: string }; Body: { endDate?: string } }>,
+      reply: FastifyReply,
+    ) {
+      if (!requireHostelAction(request, reply, 'assignment.manage')) return;
+      const params = validate(HostelParamsSchema, request.params);
+      const body = validate(VacateAssignmentSchema, request.body ?? {});
+      if (!params.success || !body.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Validation failed',
+          statusCode: 400,
+          errors: [...(params.success ? [] : params.errors), ...(body.success ? [] : body.errors)],
+        });
+      }
+      const tenantId = getTenantId(request);
+      if (!tenantId) {
+        return reply.status(400).send({
+          code: 'TENANT_REQUIRED',
+          message: 'Tenant context is required',
+          statusCode: 400,
+        });
+      }
+      try {
+        const actorId =
+          (request as FastifyRequest & { user?: { sub?: string } }).user?.sub ?? 'hostel-system';
+        const assignment = await hostelService.vacateAssignment(
+          tenantId,
+          params.data.id,
+          body.data,
+          actorId,
+        );
+        return reply.status(200).send(formatAssignment(assignment));
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());

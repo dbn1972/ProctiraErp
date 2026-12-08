@@ -35,6 +35,13 @@ export const CreateAssignmentSchema = Type.Object({
 
 export type CreateAssignmentInput = Static<typeof CreateAssignmentSchema>;
 
+/** PRC-M277: checkout (vacate) of an active bed assignment; endDate defaults to today. */
+export const VacateAssignmentSchema = Type.Object({
+  endDate: Type.Optional(DateSchema),
+});
+
+export type VacateAssignmentInput = Static<typeof VacateAssignmentSchema>;
+
 export const CreateLeaveSchema = Type.Object({
   studentId: Type.String({ pattern: UUID_PATTERN }),
   hostelId: Type.String({ pattern: UUID_PATTERN }),

@@ -137,12 +137,12 @@ export async function gatewayFetch<T>(
   // ignores Authorization, so a stale or anonymous body can be reused after
   // a write (Spiral PAL plan lookup). Treat revalidate 0 as no-store and
   // drop `next` so it cannot override `cache`.
-  if (init.next?.revalidate === 0) {
+  // PRC-L266 (topic 20, Option A): an authenticated request never uses the Data Cache,
+  // whatever `next.revalidate` the caller passed (30/60 s reads would otherwise be shared
+  // across users and sessions, because the cache key ignores Authorization).
+  if (init.next?.revalidate === 0 || accessToken) {
     fetchInit.cache = 'no-store';
     delete fetchInit.next;
-  } else if (accessToken && !fetchInit.cache && !init.next) {
-    // Authenticated reads must not be served from the Next.js data cache.
-    fetchInit.cache = 'no-store';
   }
 
   let response: Response;
