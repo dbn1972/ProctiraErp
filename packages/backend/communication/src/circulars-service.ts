@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto';
 
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@proctira/common';
 
-import type { CreateCircularInput } from './circular-schemas.js';
+import { expandStaffRoleAudience, type StaffRecipientPort } from './audience-expansion.js';
+import { MAX_CIRCULAR_RECIPIENTS, type CreateCircularInput } from './circular-schemas.js';
 import type {
   CircularAckRecord,
   CircularRecord,
@@ -45,11 +46,18 @@ export interface CircularAuditEvent {
 }
 export type CircularAuditSink = (event: CircularAuditEvent) => void | Promise<void>;
 
+function audienceIdsOf(circular: CircularRecord): string[] {
+  const ids = circular.audienceJson['ids'];
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+}
+
 export class CircularsService {
   /** PRC-L287: hard cap for the in-process audit fallback ring buffer. */
   static readonly MAX_LOCAL_AUDIT_ENTRIES = 1000;
   private readonly whatsapp: WhatsAppChannelAdapter;
   private readonly auditSink: CircularAuditSink | null;
+  /** PRC-M190: expands `roles` audiences to staff recipients (absent: placeholder delivery). */
+  private readonly staffRecipients: StaffRecipientPort | null;
   /** In-process audit trail (unit tests / honesty when no durable sink is wired). */
   readonly localAuditLog: CircularAuditEvent[] = [];
 
@@ -58,11 +66,13 @@ export class CircularsService {
     options: {
       whatsappAdapter?: WhatsAppChannelAdapter;
       auditSink?: CircularAuditSink | null;
+      staffRecipients?: StaffRecipientPort | null;
     } = {},
   ) {
     // W1-ARCH-08: default via policy factory — never silent createSandboxWhatsAppAdapter().
     this.whatsapp = options.whatsappAdapter ?? createWhatsAppAdapter();
     this.auditSink = options.auditSink ?? null;
+    this.staffRecipients = options.staffRecipients ?? null;
   }
 
   async createCircular(tenantId: string, input: CreateCircularInput): Promise<CircularView> {
@@ -147,6 +157,17 @@ export class CircularsService {
     }
 
     const now = new Date();
+    // PRC-M190: a roles audience without explicit recipients expands to staff users BEFORE the
+    // claim, so an unexpandable or oversized audience leaves the draft unclaimed.
+    const expanded =
+      circular.acks.length === 0 && circular.audienceType === 'roles' && this.staffRecipients
+        ? await expandStaffRoleAudience(
+            tenantId,
+            audienceIdsOf(circular),
+            this.staffRecipients,
+            MAX_CIRCULAR_RECIPIENTS,
+          )
+        : null;
     // PRC-M502: atomically claim the draft BEFORE fanning out deliveries. A
     // concurrent send loses the compare-and-set and is rejected, so recipients
     // are never double-delivered by two racing requests.
@@ -160,7 +181,9 @@ export class CircularsService {
           id: ack.recipientId,
           label: ack.recipientLabel,
         }))
-      : [{ id: 'audience', label: circular.audienceType }];
+      : expanded
+        ? expanded.map((id) => ({ id, label: null }))
+        : [{ id: 'audience', label: circular.audienceType }];
 
     for (const recipient of recipients) {
       for (const channel of circular.channels) {

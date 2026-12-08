@@ -60,13 +60,17 @@ export function ApplicationDecisionForm({
         <label htmlFor="decision-comment" className="text-sm font-medium text-foreground">
           Comment (visible to school)
         </label>
+        <p id="decision-comment-hint" className="text-xs text-muted-foreground">
+          Required when rejecting. Optional when approving.
+        </p>
         <Textarea
           id="decision-comment"
           name="comment"
           rows={3}
           maxLength={2000}
-          placeholder="Optional note for the school coordinator…"
+          placeholder="Reason (required to reject) or note for the school coordinator…"
           value={comment}
+          aria-describedby="decision-comment-hint"
           onChange={(event) => setComment(event.target.value)}
           disabled={isPending}
           data-testid="decision-comment"
@@ -77,7 +81,17 @@ export function ApplicationDecisionForm({
           type="button"
           variant="destructive"
           disabled={isPending}
-          onClick={() => setConfirmDecision('reject')}
+          onClick={() => {
+            // PRC-L436 (DR49): a rejection needs a reason before the confirm step.
+            if (!comment.trim()) {
+              setMessage({
+                tone: 'error',
+                text: 'Give the reason for the rejection in the comment.',
+              });
+              return;
+            }
+            setConfirmDecision('reject');
+          }}
           data-testid="decision-reject"
         >
           <X className="me-1.5 h-4 w-4" aria-hidden="true" />

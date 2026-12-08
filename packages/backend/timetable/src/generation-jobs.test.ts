@@ -1,5 +1,5 @@
 /** PRC-M401: stale sweeper, bounded blob-free list, async mode, sanitized errors, cap. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryTimetableOpsStore, type GenerationJobRecord } from './generation-store.js';
 import { InMemoryTimetableRepository } from './in-memory-repository.js';
 import { TimetableService } from './timetable-service.js';
@@ -50,6 +50,24 @@ const demandInput = {
   ],
 };
 
+/**
+ * Wait until an async job (started via setImmediate) reaches a terminal status.
+ * A fixed sleep is not enough: if the test resumes in the check phase and the
+ * process stalls (loaded CI runner), the sleep timer fires before the job runs.
+ */
+async function waitForJobFinished(service: TimetableService, id: string) {
+  return vi.waitFor(
+    async () => {
+      const job = await service.getGenerationJob(tenantId, id);
+      if (job?.status !== 'done' && job?.status !== 'failed') {
+        throw new Error(`generation job ${id} is still ${job?.status ?? 'missing'}`);
+      }
+      return job;
+    },
+    { timeout: 5_000, interval: 5 },
+  );
+}
+
 describe('generation jobs (PRC-M401)', () => {
   it('sweeper marks a crashed running job failed', async () => {
     const ops = new InMemoryTimetableOpsStore();
@@ -98,20 +116,19 @@ describe('generation jobs (PRC-M401)', () => {
     const service = new TimetableService(new InMemoryTimetableRepository());
     const queued = await service.runGenerationJob(tenantId, demandInput, null, { async: true });
     expect(queued.status).toBe('queued');
-    await new Promise((r) => setTimeout(r, 20));
-    const after = await service.getGenerationJob(tenantId, queued.id);
-    expect(after?.status).toBe('failed');
+    const after = await waitForJobFinished(service, queued.id);
+    expect(after.status).toBe('failed');
   });
 
   it('concurrency cap rejects with 429 while a run is in flight', async () => {
     const service = new TimetableService(new InMemoryTimetableRepository(), undefined, {
       maxConcurrentGenerations: 1,
     });
-    await service.runGenerationJob(tenantId, demandInput, null, { async: true });
+    const inFlight = await service.runGenerationJob(tenantId, demandInput, null, { async: true });
     await expect(service.runGenerationJob(tenantId, demandInput, null)).rejects.toMatchObject({
       statusCode: 429,
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitForJobFinished(service, inFlight.id);
     await expect(service.runGenerationJob(tenantId, demandInput, null)).resolves.toBeTruthy();
   });
   it('subject codes group demands but are never persisted as meeting subject ids (#554)', async () => {

@@ -141,7 +141,17 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
         <UserPlus className="me-1.5 h-4 w-4" aria-hidden="true" />
         Invite user
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          // PRC-L257: a dismissed invite does not carry its role picks or error into the next one.
+          if (!next) {
+            setSelected([]);
+            setState(null);
+          }
+        }}
+      >
         <DialogContent className="max-h-[85vh] overflow-y-auto" data-hydrated="true">
           <form action={onSubmit} className="space-y-4">
             <DialogHeader>
@@ -215,7 +225,12 @@ export function UserRowActions({ user, roles }: { user: TenantUser; roles: Tenan
       <Button
         variant="ghost"
         size="sm"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          // PRC-L257: reopen from the user's current roles, not an unsaved earlier pick.
+          setSelected(user.roleIds);
+          setState(null);
+          setOpen(true);
+        }}
         aria-label={`Edit roles for ${user.email}`}
         data-testid={`edit-user-${user.email}`}
       >
@@ -353,7 +368,12 @@ export function RoleEditorDialog({
       <Button
         size="sm"
         variant={triggerVariant}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          // PRC-L257: reopen from the role's saved permissions, not an unsaved earlier edit.
+          setGranted(new Set((role?.permissions ?? []).map(permKey)));
+          setState(null);
+          setOpen(true);
+        }}
         disabled={role?.builtIn}
         title={role?.builtIn ? 'Built-in roles cannot be edited' : undefined}
         data-testid={
