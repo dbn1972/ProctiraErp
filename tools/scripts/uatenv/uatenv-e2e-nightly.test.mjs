@@ -141,6 +141,41 @@ test('E3C-N6: the multi-role and actor-identity cases are listed; data and timin
   }
 });
 
+test('E3C-N4b: spec 113 lists the serial steps that need SQL; W3-W5 run without W1/W2', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const spec = '113-assessments-gradebook-screens-write.spec.ts';
+  const steps = allowlist.entries
+    .filter((e) => e.spec === spec)
+    .flatMap((e) => e.tests.map((t) => `${e.class} ${t.split(' ')[0]}`))
+    .sort();
+  // W1/W2 create and rename the scheme with the board seed; W6/W7 expect its grade points.
+  assert.deepEqual(steps, [
+    'NA_DIRECT_DB W1',
+    'NA_DIRECT_DB W2',
+    'NA_DIRECT_DB W6',
+    'NA_DIRECT_DB W7',
+  ]);
+  // A serial step that stays in the run must not depend on an excluded step's state.
+  const src = readFileSync(join(ROOT, 'apps/web/e2e', spec), 'utf8');
+  assert.match(src, /if \(hasSqlSetup\(\)\) ensureGradingBoard\(\);/);
+  assert.match(src, /if \(!schemeId\) \{\s*\/\/[^\n]*\n\s*const created = await createScheme\(/);
+});
+
+test('E3C-N4b: specs whose beforeAll seeds with psql are listed whole, not only their first test', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const count = (spec) =>
+    allowlist.entries
+      .filter((e) => e.spec === spec && e.class === 'NA_DIRECT_DB')
+      .reduce((n, e) => n + e.tests.length, 0);
+  // seedReadSet / ensureTenantBBoard run in beforeAll; a failure there fails or skips every test.
+  assert.equal(count('112-assessments-gradebook-screens-read.spec.ts'), 9);
+  assert.equal(count('114-assessments-gradebook-privacy-tenancy.spec.ts'), 9);
+  assert.equal(count('115-assessments-gradebook-defect-fixes.spec.ts'), 2);
+  // seedFeesData (tenant A) marks a disbursement paid with psql in beforeAll.
+  assert.equal(count('90-fees-screens-read.spec.ts'), 10);
+  assert.equal(count('92-fees-privacy-tenancy.spec.ts'), 6);
+});
+
 test('validateAllowlist refuses unknown specs, classes, titles and short reasons', () => {
   const specs = ['e2e/a.spec.ts'];
   const src =

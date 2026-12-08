@@ -6,7 +6,7 @@
   ],
   "classes": {
     "NA_DIRECT_DB": {
-      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). The UAT host can reach the UAT database with the ops credentials, but UAT policy is that test tooling changes UAT data only through the product API, so the runner gets no database credentials. Coverage lost on UAT: 41 tests, including the parent and student portal privacy and tenancy checks (specs 59 and 61) the gradebook cross-tenant checks in specs 114 and 115, and the fees tenancy checks in spec 92. The CI nightly still runs them against its own stack. Follow-up: a read-only UAT database mode for the tests that only read, and a seed path through the API for the tests that write."
+      "reason": "The test seeds or reads its fixtures with direct SQL (DATABASE_URL or MIGRATOR_DATABASE_URL: guardian families, gradebook schemes, throwaway schools). The UAT host can reach the UAT database with the ops credentials, but UAT policy is that test tooling changes UAT data only through the product API, so the runner gets no database credentials. Coverage lost on UAT: 68 tests, including the parent and student portal privacy and tenancy checks (specs 59 and 61) the gradebook read, privacy and cross-tenant checks in specs 112, 114 and 115 (their beforeAll seeds the board and grading scale with psql, so every test in those files is listed), the spec 113 grade publish and report card steps (their GPA expectations use the psql-seeded grading scale; the serial W3-W5 steps still run because W3 creates its scheme through the API when W1 is excluded), the fees read screens in spec 90 and the fees privacy and tenancy checks in spec 92 (their beforeAll marks a disbursement paid with psql). The CI nightly still runs them against its own stack. Follow-up: a read-only UAT database mode for the tests that only read, and a seed path through the API for the tests that write."
     },
     "NA_CI_SEED_ROWS": {
       "reason": "The test addresses fixed-id rows (b1000000-... hostel and bed, d1000000-... library item and loan) from the demo seeds db/sql/008b_hostel_seed.sql and db/sql/009b_library_seed.sql. The UAT data set (Sunrise demo plus tools/e2e/seed-e2e-tenants.sql) does not contain them; they answered 404 on UAT."
@@ -40,6 +40,15 @@
       "spec": "113-assessments-gradebook-screens-write.spec.ts",
       "class": "NA_DIRECT_DB",
       "tests": ["W1 S7 /assessments/schemes/new creates a scheme; overlapping bands are refused"]
+    },
+    {
+      "spec": "113-assessments-gradebook-screens-write.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "tests": [
+        "W6 S8 /institutions/[id]/gradebook: teacher saves and submits a grade; admin publishes and ranks",
+        "W7 S8 → S9: admin generates a report card and opens its preview"
+      ],
+      "note": "W6 expects GPA/CGPA from the psql-seeded default grading scale and writes as a teacher whose staff link is set with psql (no API); W7 needs W6's published grade. W3-W5 still run: W3 creates its scheme through the API when W1/W2 are excluded (E3C-N4b review F-1)."
     },
     {
       "spec": "114-assessments-gradebook-privacy-tenancy.spec.ts",
@@ -251,6 +260,64 @@
       "spec": "115-assessments-gradebook-defect-fixes.spec.ts",
       "class": "NA_DIRECT_DB",
       "tests": ["P2 tenant B cannot queue a report card for a tenant-A student or institution"]
+    },
+    {
+      "spec": "112-assessments-gradebook-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "note": "The describe's beforeAll (seedReadSet) seeds the board, default grading scale and teacher staff link with psql; no API creates them. Without database credentials it fails, and every test in the describe fails or is skipped behind it (E3C-N4b review F-1: only the first failing test had been listed).",
+      "tests": [
+        "S3 /assessments/outcomes lists the seeded outcome for the subject",
+        "S4 /assessments/report-cards counts entries and published grades for the seeded class",
+        "S5 /assessments/results shows the seeded scores; the API grades them exactly",
+        "S8 /institutions/[id]/gradebook shows the seeded entries, rank and report card (admin)",
+        "S8 /institutions/[id]/gradebook shows the seeded entries, rank and report card (teacher)",
+        "S9 /institutions/[id]/gradebook/report-cards/[jobId] previews the seeded card"
+      ]
+    },
+    {
+      "spec": "114-assessments-gradebook-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "note": "The describe's beforeAll (seedReadSet) seeds the board, default grading scale and teacher staff link with psql; no API creates them. Without database credentials it fails, and every test in the describe fails or is skipped behind it (E3C-N4b review F-1: only the first failing test had been listed).",
+      "tests": [
+        "N1 staff on the gradebook screen gets no grade data and no grade forms",
+        "N2 student, parent and staff are refused by the assessment and gradebook APIs the screens use",
+        "N3 a parent reads only the linked child's published grades; the student and parent never read another student's",
+        "N5 a forged X-Tenant-ID header is ignored in both directions",
+        "N6 student pickers and labels carry no date of birth or guardian phone (S5, S8); S5 no national id",
+        "N7 a teacher who does not teach the section cannot save a grade on the screen or the API"
+      ]
+    },
+    {
+      "spec": "115-assessments-gradebook-defect-fixes.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "note": "The describe's beforeAll seeds a tenant-B board with psql (ensureTenantBBoard; no API creates boards). Without database credentials it fails and P3 fails behind it, as P2 does (E3C-N4b review F-1).",
+      "tests": ["P3 tenant B cannot define items or outcomes on a tenant-A subject or period"]
+    },
+    {
+      "spec": "90-fees-screens-read.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "note": "The describe's beforeAll (seedFeesData for tenant A) marks a scholarship disbursement paid with psql (markDisbursementPaidUndelivered; no API leaves a paid disbursement un-netted). Without database credentials it fails, and every test in the describe fails or is skipped behind it (E3C-N4b review F-1: only the first test had been listed).",
+      "tests": [
+        "/fees/plans lists the seeded plan with code, amount, frequency and status",
+        "/fees/invoices lists both seeded invoices with amount, student, status and number",
+        "/fees/receipts lists both seeded receipts with amount and invoice number",
+        "/fees/structures lists the seeded structure with amount, category and term",
+        "/fees/reports shows the seeded class dues and the API status totals",
+        "/fees/reconciliation shows the seeded batch, its match and its open exception",
+        "/fees/reconciliation refuses an unpaid invoice-face line on screen (PRC-M251)",
+        "/fees/scholarship-netting offers the paid disbursement and the student invoice",
+        "/fees/dunning shows both overdue invoices, the suppression and the outstanding amounts"
+      ]
+    },
+    {
+      "spec": "92-fees-privacy-tenancy.spec.ts",
+      "class": "NA_DIRECT_DB",
+      "note": "The describe's beforeAll (seedFeesData for tenant A) marks a scholarship disbursement paid with psql (markDisbursementPaidUndelivered; no API leaves a paid disbursement un-netted). Without database credentials it fails, and the three role tests of 'roles without fees access on every fees route' fails or is skipped behind it (E3C-N4b review F-1: only the first test had been listed).",
+      "tests": [
+        "teacher: access-denied screen and no fees data on all nine routes",
+        "student: access-denied screen and no fees data on all nine routes",
+        "parent: access-denied screen and no fees data on all nine routes"
+      ]
     },
     {
       "spec": "17b-health-counselling-write-smoke.spec.ts",
