@@ -8,7 +8,7 @@
 import { AppError } from '@proctira/common';
 import { describe, expect, it } from 'vitest';
 
-import { OpenLibraryIsbnLookup, StubIsbnLookup } from './isbn-lookup.js';
+import { createIsbnLookup, OpenLibraryIsbnLookup, StubIsbnLookup } from './isbn-lookup.js';
 
 describe('OpenLibraryIsbnLookup (PRC-L328)', () => {
   it('aborts a hanging upstream within the timeout and raises a 503', async () => {
@@ -70,5 +70,36 @@ describe('OpenLibraryIsbnLookup (PRC-L328)', () => {
     const stub = new StubIsbnLookup();
     const result = await stub.lookup('9780262033848');
     expect(result?.title).toBe('Clean Code');
+  });
+});
+
+describe('createIsbnLookup production gate (PRC-M293)', () => {
+  it('refuses the stub in production when no provider is configured', async () => {
+    const lookup = createIsbnLookup({ NODE_ENV: 'production' });
+    expect(lookup).not.toBeInstanceOf(StubIsbnLookup);
+    await expect(lookup.lookup('9781234567897')).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof AppError && err.statusCode === 503 && err.code === 'ISBN_LOOKUP_UNAVAILABLE',
+    );
+  });
+
+  it('keeps the stub in production only with an explicit sandbox opt-in', () => {
+    expect(
+      createIsbnLookup({ NODE_ENV: 'production', ALLOW_SANDBOX_PROVIDERS: '1' }),
+    ).toBeInstanceOf(StubIsbnLookup);
+    expect(createIsbnLookup({ NODE_ENV: 'production', PROVIDER_MODE: 'sandbox' })).toBeInstanceOf(
+      StubIsbnLookup,
+    );
+  });
+
+  it('selects OpenLibrary when configured, in any environment', () => {
+    expect(
+      createIsbnLookup({ NODE_ENV: 'production', LIBRARY_ISBN_PROVIDER: 'openlibrary' }),
+    ).toBeInstanceOf(OpenLibraryIsbnLookup);
+  });
+
+  it('keeps the offline stub outside production', () => {
+    expect(createIsbnLookup({ NODE_ENV: 'development' })).toBeInstanceOf(StubIsbnLookup);
+    expect(createIsbnLookup({ NODE_ENV: 'test' })).toBeInstanceOf(StubIsbnLookup);
   });
 });
