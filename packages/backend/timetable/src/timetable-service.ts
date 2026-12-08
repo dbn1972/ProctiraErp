@@ -105,6 +105,22 @@ function nowIso(): string {
 }
 
 /** PRC-M403: calendar date (YYYY-MM-DD) of `instant` in an IANA timezone. */
+/**
+ * PRC-L260 (topic 12): a day pattern is comma-separated ISO weekdays 1-7, each at most once.
+ * Undefined (not sent) is allowed; the default `1,2,3,4,5` applies on create.
+ */
+export function assertDayPattern(pattern: string | undefined): void {
+  if (pattern === undefined) return;
+  const days = pattern.split(',');
+  const valid = /^[1-7](,[1-7]){0,6}$/.test(pattern) && new Set(days).size === days.length;
+  if (!valid) {
+    throw new ValidationError(
+      'dayPattern must list ISO weekdays 1 (Mon) to 7 (Sun), comma-separated, each once',
+      [{ field: 'dayPattern', rule: 'pattern', message: 'Use e.g. 1,2,3,4,5' }],
+    );
+  }
+}
+
 export function calendarDateInZone(instant: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
@@ -323,6 +339,7 @@ export class TimetableService {
     input: BellScheduleInput,
     actorId: string | null = null,
   ) {
+    assertDayPattern(input.dayPattern);
     const now = nowIso();
     const code = input.code?.trim() || slugCode(input.name, 'BELL');
     const row = await this.repo.createBellSchedule({
@@ -353,6 +370,7 @@ export class TimetableService {
     opts?: UpdateConcurrencyOpts,
     actorId: string | null = null,
   ) {
+    assertDayPattern(patch.dayPattern);
     await this.assertBellScheduleUnlocked(tenantId, id);
     const row = await this.repo.updateBellSchedule(tenantId, id, patch, opts);
     if (row) {

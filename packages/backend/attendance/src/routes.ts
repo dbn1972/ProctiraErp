@@ -26,7 +26,9 @@ import {
   ClassRosterQuerySchema,
   AttendancePercentageQuerySchema,
   AbsenceThresholdCheckQuerySchema,
+  UpdateAttendanceSettingsSchema,
   isValidIsoDate,
+  type UpdateAttendanceSettingsInput,
   type RecordStudentAttendanceInput,
   type RecordBulkStudentAttendanceInput,
   type RecordStaffAttendanceInput,
@@ -412,6 +414,9 @@ export async function registerAttendanceRoutes(
           result.data.classId,
           result.data.academicPeriodId,
           result.data.date,
+          result.data.subjectId !== undefined || result.data.periodId !== undefined
+            ? { subjectId: result.data.subjectId ?? null, periodId: result.data.periodId ?? null }
+            : undefined,
         );
         return reply.status(200).send({ data: roster });
       } catch (error: unknown) {
@@ -447,6 +452,66 @@ export async function registerAttendanceRoutes(
       try {
         const config = await attendanceService.getAttendanceConfig(tenantId, institutionId);
         return reply.status(200).send(config);
+      } catch (error: unknown) {
+        if (error instanceof AppError) {
+          return reply.status(error.statusCode).send(error.toJSON());
+        }
+        throw error;
+      }
+    },
+  );
+
+  /**
+   * GET /attendance/settings — PRC-M496: the tenant's attendance settings (attendance read).
+   * PUT /attendance/settings — set the back-dating window (attendance manage; the gateway
+   * inventory rule `attendance.settings` requires `{attendance: manage}` too).
+   */
+  fastify.get(
+    `${prefix}/settings`,
+    async function getSettingsHandler(request: FastifyRequest, reply: FastifyReply) {
+      const tenantId = (request as FastifyRequest & { tenantId?: string }).tenantId;
+      if (!tenantId) {
+        return reply.status(400).send({
+          code: 'TENANT_REQUIRED',
+          message: 'Tenant context is required',
+          statusCode: 400,
+        });
+      }
+      return reply.status(200).send(await attendanceService.getAttendanceSettings(tenantId));
+    },
+  );
+
+  fastify.put(
+    `${prefix}/settings`,
+    async function putSettingsHandler(
+      request: FastifyRequest<{ Body: UpdateAttendanceSettingsInput }>,
+      reply: FastifyReply,
+    ) {
+      const result = validate(UpdateAttendanceSettingsSchema, request.body ?? {});
+      if (!result.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Validation failed',
+          statusCode: 400,
+          errors: result.errors,
+        });
+      }
+      const tenantId = (request as FastifyRequest & { tenantId?: string }).tenantId;
+      if (!tenantId) {
+        return reply.status(400).send({
+          code: 'TENANT_REQUIRED',
+          message: 'Tenant context is required',
+          statusCode: 400,
+        });
+      }
+      const actorId = (request as FastifyRequest & { user?: { sub?: string } }).user?.sub ?? null;
+      try {
+        const saved = await attendanceService.updateAttendanceSettings(
+          tenantId,
+          result.data,
+          actorId,
+        );
+        return reply.status(200).send(saved);
       } catch (error: unknown) {
         if (error instanceof AppError) {
           return reply.status(error.statusCode).send(error.toJSON());

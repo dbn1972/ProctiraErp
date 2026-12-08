@@ -19,6 +19,10 @@ import type {
 } from './attendance-repository.js';
 import { AttendanceService } from './attendance-service.js';
 import type { AttendanceTimeZoneResolver } from './attendance-service.js';
+import {
+  createAttendanceSettingsStore,
+  type AttendanceSettingsStore,
+} from './attendance-settings.js';
 import { registerAttendanceOpsRoutes } from './ops-routes.js';
 import { AttendanceOpsService, type AttendanceHolidayLookup } from './ops-service.js';
 import type { AttendanceOpsStore } from './ops-store.js';
@@ -64,6 +68,11 @@ export interface AttendancePluginOptions {
    * non-school days. Omitted: every weekday in the bounded range is marked (unchanged).
    */
   holidayLookup?: AttendanceHolidayLookup;
+  /**
+   * PRC-M496: tenant attendance settings (back-dating window). Default: the
+   * `attendance.settings` document collection (Postgres when DATABASE_URL is set).
+   */
+  settingsStore?: AttendanceSettingsStore;
 }
 
 // Extend Fastify types
@@ -86,6 +95,7 @@ export const attendancePlugin = fp(
       classMembership: options.classMembership ?? null,
       // AIT-T06-008: the same calendar lookup refuses attendance on holidays/breaks.
       holidayLookup: options.holidayLookup,
+      settingsStore: options.settingsStore ?? createAttendanceSettingsStore(),
     });
     const opsStore = options.opsStore ?? createAttendanceOpsStore();
     const opsService = new AttendanceOpsService(opsStore, repository, options.punchConfig ?? {}, {

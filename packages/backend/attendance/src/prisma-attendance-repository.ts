@@ -11,12 +11,10 @@
  *  - `getInstitutionAttendanceConfig` / `getAbsenceThresholdConfig` (PRC-M169)
  *    read `attendance_institution_config` / `attendance_absence_threshold_config`
  *    / `attendance_leave_types` (db/sql/231) via a raw pg pool bound with
- *    `withPgTenant`, since these tables are not Prisma-mapped. They still
- *    return `null` when no row exists for the institution — the service's
- *    existing "degrade to defaults" behavior (recordingMode: 'class', no
- *    alerting) is unchanged for unconfigured institutions. Surfacing a 501
- *    for an unconfigured institution instead is an explicit owner-decision
- *    flag, not implemented here.
+ *    `withPgTenant`, since these tables are not Prisma-mapped. They return
+ *    `null` when no row exists for the institution; the service then applies
+ *    the explicit topic 12 defaults (DEFAULT_ATTENDANCE_RECORDING_MODE, no
+ *    alerting) and reports `configured: false` (PRC-M169; no 501).
  *  - `attendance_audit` carries no tenant id; its RLS policy derives tenancy from
  *    the parent attendance row, so callers pass `tenantId` to bind the context.
  */
@@ -427,13 +425,15 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
       } else {
         where.institutionId = query.institutionId;
       }
+      // PRC-L275: grouped per day too, so the service rates student-days (topic 12).
       const groups = await tx.studentAttendance.groupBy({
-        by: ['studentId', 'status'],
+        by: ['studentId', 'date', 'status'],
         where,
         _count: { _all: true },
       });
       return groups.map((g) => ({
         studentId: g.studentId,
+        date: fromDateOnly(g.date),
         status: g.status as AttendanceStatus,
         count: g._count._all,
       }));
@@ -644,10 +644,8 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
 
   /**
    * Returns the configured recording mode + leave types for an institution,
-   * or `null` when no row exists — the service degrades to
-   * `recordingMode: 'class'` with no leave types in that case (unchanged
-   * behavior). Does NOT surface a 501 for an unconfigured institution; that
-   * is an explicit owner-decision flag, not part of this fix.
+   * or `null` when no row exists. The service then applies the explicit
+   * topic 12 defaults and reports `configured: false` (PRC-M169).
    */
   async getInstitutionAttendanceConfig(
     tenantId: string,

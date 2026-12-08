@@ -110,5 +110,16 @@ export type {
   ShutdownStep,
 } from './graceful-shutdown.js';
 
+// Topic 12 / PRC-M008: the one attendance-rate formula (day level, LATE attended, EXCUSED out)
+export {
+  attendanceDayCredit,
+  attendanceDayRollupSql,
+  attendanceDayTotals,
+  attendanceMarkCredit,
+  attendanceMarkCreditSql,
+  attendanceRateFromMarks,
+  attendanceRatePercent,
+} from './attendance-rate.js';
+export type { AttendanceDayTotals, AttendanceMark } from './attendance-rate.js';
 // Server-only SSRF-safe fetch lives at `@proctira/common/safe-fetch` (imports node:dns);
 // keep it out of this entry so browser bundles (apps/web) never pull Node builtins.

@@ -7,24 +7,65 @@
  */
 import type { GradeEntry } from '@/lib/gradebook/workflow-status';
 import type { FeeInvoice } from '@/lib/api/fees';
+import type { GradingScale } from '@/lib/api/gradebook';
 
-/** Attendance % at or above which the KPI reads "on track". */
+/**
+ * Attendance % at or above which the KPI reads "on track" when the tenant has not set one.
+ * PRC-L054: the tenant value comes from `GET /attendance/settings` (onTrackAttendancePercent).
+ */
 export const ATTENDANCE_ON_TRACK_PCT = 90;
 
+/** Letters treated as failing when no grading scale band names the letter. */
 const FAILING_LETTER_GRADES = new Set(['F', 'E', 'FAIL', 'FAILED', 'U', 'NG', 'AB']);
 
 export type GradeOutcome = 'pass' | 'fail' | 'unknown';
 
+/** "On track" when the rate reaches the tenant threshold (default {@link ATTENDANCE_ON_TRACK_PCT}). */
+export function attendanceOnTrack(pct: number, threshold?: number | null): boolean {
+  const limit =
+    typeof threshold === 'number' && Number.isFinite(threshold)
+      ? threshold
+      : ATTENDANCE_ON_TRACK_PCT;
+  return pct >= limit;
+}
+
 /**
- * Pass/fail for one grade entry. Explicit `metadata.passed` wins; otherwise a
- * failing letter grade means fail. Anything else is `unknown` (neutral badge).
+ * PRC-L054: pass/fail of each band label in the tenant's grading scales. A band with 0 grade
+ * points is a fail band (the seeded board scales mark E1/E2 that way); a band with points is a
+ * pass band. Bands without grade points are left out (the scale does not say).
  */
-export function gradeOutcome(entry: Pick<GradeEntry, 'letterGrade' | 'metadata'>): GradeOutcome {
+export function gradingScaleOutcomes(
+  scales: readonly Pick<GradingScale, 'bands'>[],
+): Map<string, GradeOutcome> {
+  const outcomes = new Map<string, GradeOutcome>();
+  for (const scale of scales) {
+    for (const band of scale.bands) {
+      if (typeof band.gradePoints !== 'number') continue;
+      const label = band.label.trim().toUpperCase();
+      const outcome: GradeOutcome = band.gradePoints > 0 ? 'pass' : 'fail';
+      // A label that passes on one scale and fails on another is ambiguous.
+      const seen = outcomes.get(label);
+      outcomes.set(label, seen && seen !== outcome ? 'unknown' : outcome);
+    }
+  }
+  return outcomes;
+}
+
+/**
+ * Pass/fail for one grade entry. Explicit `metadata.passed` wins; then the tenant grading
+ * scale (PRC-L054); then the built-in failing letters. Anything else is `unknown` (neutral).
+ */
+export function gradeOutcome(
+  entry: Pick<GradeEntry, 'letterGrade' | 'metadata'>,
+  scaleOutcomes?: ReadonlyMap<string, GradeOutcome>,
+): GradeOutcome {
   const passed = entry.metadata?.['passed'];
   if (passed === true) return 'pass';
   if (passed === false) return 'fail';
   const letter = entry.letterGrade?.trim().toUpperCase();
   if (!letter) return 'unknown';
+  const fromScale = scaleOutcomes?.get(letter);
+  if (fromScale) return fromScale;
   if (FAILING_LETTER_GRADES.has(letter)) return 'fail';
   return 'pass';
 }

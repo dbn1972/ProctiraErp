@@ -60,4 +60,37 @@ describe('<WelcomeBanner />', () => {
     // Greeting still renders in the empty-state-style minimal banner.
     expect(screen.getByTestId('welcome-banner-greeting')).toBeInTheDocument();
   });
+
+  it('PRC-L596: greets and dates in the tenant timezone and locale', () => {
+    // 20:00 UTC on 30 Nov is 01:30 on 1 Dec in India (an hour before 05:00 = evening).
+    render(
+      <WelcomeBanner
+        userName="Aarav"
+        now={new Date('2026-11-30T20:00:00Z')}
+        timeZone="Asia/Kolkata"
+        locale="en-IN"
+      />,
+    );
+    expect(screen.getByTestId('welcome-banner-greeting').textContent).toBe('Good evening, Aarav');
+    expect(screen.getByTestId('welcome-banner-date').textContent).toBe('Tuesday, 1 December');
+  });
+
+  it('PRC-L596: uses the tenant hour, not the runtime hour', () => {
+    // 04:00 UTC is 09:30 in India.
+    render(
+      <WelcomeBanner
+        userName="Aarav"
+        now={new Date('2026-12-01T04:00:00Z')}
+        timeZone="Asia/Kolkata"
+      />,
+    );
+    expect(screen.getByTestId('welcome-banner-greeting').textContent).toBe('Good morning, Aarav');
+  });
+
+  it('PRC-L596: without `now` the server render reads no clock (hydration-safe)', async () => {
+    const { renderToString } = await import('react-dom/server');
+    const html = renderToString(<WelcomeBanner userName="Aarav" timeZone="Asia/Kolkata" />);
+    expect(html).toContain('Hello<!-- -->, <!-- -->Aarav');
+    expect(html).not.toMatch(/Good (morning|afternoon|evening)/);
+  });
 });

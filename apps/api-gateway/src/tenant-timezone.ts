@@ -57,6 +57,48 @@ export function createTenantTimeZoneResolver(options: {
   };
 }
 
+/** Calendar date (YYYY-MM-DD) of `instant` in an IANA timezone. */
+export function calendarDateInZone(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/** `YYYY-MM-DD` moved by whole calendar days. */
+export function shiftCalendarDate(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Topic 12 / PRC-M008: dashboard attendance rates cover the 30 calendar days that end on the
+ * tenant's today (inclusive). docs/requirements/ATTENDANCE_CALENDAR_RULES.md.
+ */
+export const ATTENDANCE_RATE_WINDOW_DAYS = 30;
+
+/** The tenant's today plus the dashboard attendance window that ends on it. */
+export async function tenantAttendanceWindow(
+  resolveTimeZone: TenantTimeZoneResolver,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<{ today: string; windowStart: string }> {
+  const today = calendarDateInZone(now, await resolveTimeZone(tenantId));
+  return { today, windowStart: shiftCalendarDate(today, -(ATTENDANCE_RATE_WINDOW_DAYS - 1)) };
+}
+
+let sharedResolver: TenantTimeZoneResolver | null = null;
+/** One Postgres-backed resolver for gateway-local routes that have no injected one. */
+export function sharedTenantTimeZoneResolver(): TenantTimeZoneResolver {
+  sharedResolver ??= createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() });
+  return sharedResolver;
+}
+
 /** Postgres-backed sources (RLS-scoped reads); null when no database is configured. */
 export function pgTenantTimeZoneSources(
   pool: PgPoolWithConnect | null = getSharedPgPool(),

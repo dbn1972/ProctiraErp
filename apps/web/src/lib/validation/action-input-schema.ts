@@ -40,12 +40,37 @@ export const bulkImportInputSchema = z.object({
   async: z.boolean().optional(),
 });
 
+/**
+ * PRC-L260 (topic 12): a bell schedule's day pattern is comma-separated ISO weekdays
+ * (1 = Monday ... 7 = Sunday), each at most once, e.g. `1,2,3,4,5`.
+ */
+export const DAY_PATTERN_RE = /^[1-7](,[1-7]){0,6}$/;
+export const dayPatternSchema = z
+  .string()
+  .trim()
+  .regex(DAY_PATTERN_RE, 'Use weekday numbers 1 (Mon) to 7 (Sun), separated by commas')
+  .refine((v) => new Set(v.split(',')).size === v.split(',').length, 'List each day once');
 export const bellScheduleInputSchema = z.object({
   institutionId: actionUuid,
   academicPeriodId: actionUuid,
   name: z.string().trim().min(1, 'Name is required').max(120),
-  dayPattern: z.string().max(60).optional(),
+  dayPattern: dayPatternSchema.optional(),
 });
+/** PRC-L260: bell period times are 24-hour HH:MM and the period must end after it starts. */
+const periodTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time HH:MM');
+export const periodInputSchema = z
+  .object({
+    bellScheduleId: actionUuid,
+    academicPeriodId: actionUuid,
+    name: z.string().trim().min(1, 'Name is required').max(120),
+    periodOrder: z.number().int().min(1, 'Order must be 1 or more'),
+    startTime: periodTime,
+    endTime: periodTime,
+  })
+  .refine((v) => v.endTime > v.startTime, {
+    message: 'End time must be after start time',
+    path: ['endTime'],
+  });
 
 const OPERATING_DAYS = [
   'monday',

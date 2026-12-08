@@ -6,9 +6,20 @@
  * Missing tables or no database return nulls — never fabricated counts.
  * Board labels come only from `boards`, never from geographic area names.
  */
-import { isSchoolBoundPrincipal, principalInstitutions } from '@proctira/common';
+import {
+  attendanceDayRollupSql,
+  attendanceRatePercent,
+  isSchoolBoundPrincipal,
+  principalInstitutions,
+} from '@proctira/common';
 import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/database';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+import {
+  sharedTenantTimeZoneResolver,
+  tenantAttendanceWindow,
+  type TenantTimeZoneResolver,
+} from './tenant-timezone.js';
 
 export interface InstitutionDirectorySchool {
   studentCount: number | null;
@@ -80,9 +91,14 @@ async function scalar(client: PgQueryable, sql: string, params: unknown[]): Prom
   return asNumber(row?.['value']);
 }
 
+/**
+ * PRC-M008: `today` is the tenant's calendar date (tenant timezone), never the database's
+ * CURRENT_DATE, and the per-school rate is the topic 12 formula over that day.
+ */
 export async function loadInstitutionDirectoryContext(
   tenantId: string,
   client: PgQueryable,
+  today: string,
 ): Promise<InstitutionDirectoryContext> {
   const context: InstitutionDirectoryContext = {
     organizationName: null,
@@ -156,9 +172,9 @@ export async function loadInstitutionDirectoryContext(
          FROM staff_assignments
         WHERE tenant_id = $1::uuid
           AND status = 'ACTIVE'
-          AND (end_date IS NULL OR end_date >= CURRENT_DATE)
+          AND (end_date IS NULL OR end_date >= $2::date)
         GROUP BY institution_id`,
-      [tenantId],
+      [tenantId, today],
     );
     for (const row of result.rows as { id?: unknown; staff_count?: unknown }[]) {
       if (typeof row.id !== 'string') continue;
@@ -180,32 +196,36 @@ export async function loadInstitutionDirectoryContext(
       `SELECT COUNT(DISTINCT institution_id)::int AS value
          FROM student_attendance
         WHERE tenant_id = $1::uuid
-          AND date = CURRENT_DATE`,
-      [tenantId],
+          AND date = $2::date`,
+      [tenantId, today],
     );
     const result = await client.query(
-      `SELECT institution_id::text AS id,
-              CASE
-                WHEN COUNT(*) = 0 THEN NULL
-                ELSE ROUND(
-                  100.0 * COUNT(*) FILTER (WHERE UPPER(status) IN ('PRESENT', 'LATE'))
-                  / COUNT(*)
-                )::int
-              END AS attendance_percent
-         FROM student_attendance
-        WHERE tenant_id = $1::uuid
-          AND date = CURRENT_DATE
-        GROUP BY institution_id`,
-      [tenantId],
+      attendanceDayRollupSql(
+        `SELECT institution_id::text AS id, student_id, date, status
+           FROM student_attendance
+          WHERE tenant_id = $1::uuid
+            AND date = $2::date`,
+        ['id'],
+      ),
+      [tenantId, today],
     );
-    for (const row of result.rows as { id?: unknown; attendance_percent?: unknown }[]) {
+    for (const row of result.rows as {
+      id?: unknown;
+      attended_days?: unknown;
+      counted_days?: unknown;
+    }[]) {
       if (typeof row.id !== 'string') continue;
       const existing = context.schools[row.id] ?? {
         studentCount: null,
         staffCount: null,
         attendancePercent: null,
       };
-      existing.attendancePercent = asNumber(row.attendance_percent);
+      const rate = attendanceRatePercent({
+        attendedDays: Number(row.attended_days ?? 0),
+        countedDays: Number(row.counted_days ?? 0),
+      });
+      // Whole percent, as before (directory cards show an integer).
+      existing.attendancePercent = rate === null ? null : Math.round(rate);
       context.schools[row.id] = existing;
     }
   }
@@ -240,7 +260,10 @@ export function scopeDirectoryContextToInstitutions(
     schools,
   };
 }
-export function registerInstitutionDirectoryRoutes(fastify: FastifyInstance): void {
+export function registerInstitutionDirectoryRoutes(
+  fastify: FastifyInstance,
+  deps: { timeZone?: TenantTimeZoneResolver; now?: () => Date } = {},
+): void {
   fastify.get(
     '/institutions/directory-context',
     async function directoryContextHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -262,8 +285,13 @@ export function registerInstitutionDirectoryRoutes(fastify: FastifyInstance): vo
       }
 
       try {
+        const { today } = await tenantAttendanceWindow(
+          deps.timeZone ?? sharedTenantTimeZoneResolver(),
+          tenantId,
+          deps.now?.() ?? new Date(),
+        );
         const context = await withPgTenant(pool, tenantId, (client) =>
-          loadInstitutionDirectoryContext(tenantId, client),
+          loadInstitutionDirectoryContext(tenantId, client, today),
         );
         const user = (request as FastifyRequest & { user?: unknown }).user as
           Parameters<typeof isSchoolBoundPrincipal>[0] | undefined;
