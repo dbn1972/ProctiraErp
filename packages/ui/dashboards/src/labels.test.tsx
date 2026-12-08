@@ -10,7 +10,6 @@ import {
   DashboardLabelsProvider,
   DataTableCard,
   KpiCard,
-  MapDrillDown,
   RadarComparison,
   TaskChecklist,
   TimelineSchedule,
@@ -22,7 +21,6 @@ import {
 const FR: Partial<DashboardLabels> = {
   metricError: 'Impossible de charger cet indicateur.',
   tableError: (title) => `Impossible de charger ${title}.`,
-  mapEmpty: 'Aucune région',
   radarError: 'Impossible de charger le radar.',
   tasksEmpty: 'Aucune tâche',
   scheduleEmpty: 'Aucun événement',
@@ -40,7 +38,6 @@ describe('dashboard labels (PRC-L195)', () => {
       <DashboardLabelsProvider labels={FR}>
         <KpiCard label="Élèves" value={1} error={new Error('x')} />
         <DataTableCard title="Régions" columns={[]} rows={[]} error={new Error('x')} />
-        <MapDrillDown title="Carte" regions={[]} />
         <RadarComparison title="Radar" axes={[]} series={[]} error={new Error('x')} />
         <TaskChecklist title="Tâches" tasks={[]} />
         <TimelineSchedule
@@ -60,7 +57,6 @@ describe('dashboard labels (PRC-L195)', () => {
     expect(screen.getByTestId('data-table-card-error')).toHaveTextContent(
       'Impossible de charger Régions.',
     );
-    expect(screen.getByTestId('map-drill-down-empty')).toHaveTextContent('Aucune région');
     expect(screen.getByTestId('radar-comparison-error')).toHaveTextContent(
       'Impossible de charger le radar.',
     );
