@@ -117,7 +117,9 @@ export function hostOptions(env = process.env) {
   }
   // PR A T1.10: Keycloak mail (reset credentials) goes to the UAT SMTP sink only
   // when the emulator generator set UATENV_SMTP_HOST (Mailpit on the compose network).
-  const smtpHost = (env.UATENV_SMTP_HOST || '').trim();
+  // SR-A5: and only while the emulator overlay (which runs Mailpit) is on, so the
+  // UATENV_EMULATORS=0 rollback also takes SMTP out of the realm.
+  const smtpHost = env.UATENV_EMULATORS === '1' ? (env.UATENV_SMTP_HOST || '').trim() : '';
   const origin = (host) => `${scheme}://${host}${defaultPort ? '' : `:${port}`}`;
   return {
     tenantBase,
@@ -374,7 +376,8 @@ export function renderRealm(realm, opts, clientSecret) {
   out.passwordPolicy = 'length(14) and notUsername';
   out.registrationAllowed = false;
   // PR A T1.10: the forgot-password link on the Keycloak login page (X3).
-  out.resetPasswordAllowed = true;
+  // SR-A5: only with an SMTP sink, otherwise the link cannot deliver.
+  out.resetPasswordAllowed = Boolean(opts.smtp);
   if (opts.smtp) {
     out.smtpServer = {
       host: opts.smtp.host,
@@ -386,7 +389,9 @@ export function renderRealm(realm, opts, clientSecret) {
       auth: 'false',
     };
   } else {
-    delete out.smtpServer;
+    // SR-A5: explicit empty map, so the realm PUT (uatenv-keycloak.sh) clears a
+    // previously applied Mailpit host instead of leaving it in place.
+    out.smtpServer = {};
   }
   out.roles = out.roles ?? {};
   const realmRoles = Array.isArray(out.roles.realm) ? out.roles.realm : [];

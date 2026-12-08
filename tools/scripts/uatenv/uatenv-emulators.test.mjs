@@ -184,21 +184,23 @@ test('UATENV_PORTS lists the emulator capture ports', () => {
   for (const p of [29050, 29051, 29052, 29053, 29054]) assert.ok(ports.includes(p), `port ${p}`);
 });
 
-test('the realm renders SMTP only when UATENV_SMTP_HOST is set; reset password is allowed', () => {
+test('SR-A5: the realm renders SMTP and reset password only with the emulators on', () => {
   const realm = JSON.parse(readFileSync(join(ROOT, 'infra/keycloak/proctira-realm.json'), 'utf8'));
   const secret = 'b'.repeat(64);
-  const plain = renderRealm(realm, hostOptions({}), secret);
-  assert.equal(plain.smtpServer, undefined);
-  assert.equal(plain.resetPasswordAllowed, true);
-  const withSmtp = renderRealm(
-    realm,
-    hostOptions({
-      UATENV_SMTP_HOST: 'mailpit',
-      UATENV_SMTP_PORT: '1025',
-      UATENV_SMTP_FROM: 'no-reply@proctira-uat.test',
-    }),
-    secret,
-  );
+  const smtpEnv = {
+    UATENV_SMTP_HOST: 'mailpit',
+    UATENV_SMTP_PORT: '1025',
+    UATENV_SMTP_FROM: 'no-reply@proctira-uat.test',
+  };
+  // No SMTP sink: an explicit empty smtpServer (the realm PUT clears a stale Mailpit
+  // host) and no "Forgot password" link that cannot deliver.
+  for (const env of [{}, smtpEnv, { ...smtpEnv, UATENV_EMULATORS: '0' }]) {
+    const out = renderRealm(realm, hostOptions(env), secret);
+    assert.deepEqual(out.smtpServer, {}, JSON.stringify(env));
+    assert.equal(out.resetPasswordAllowed, false, JSON.stringify(env));
+  }
+  const withSmtp = renderRealm(realm, hostOptions({ ...smtpEnv, UATENV_EMULATORS: '1' }), secret);
+  assert.equal(withSmtp.resetPasswordAllowed, true);
   assert.deepEqual(withSmtp.smtpServer, {
     host: 'mailpit',
     port: '1025',
@@ -210,6 +212,23 @@ test('the realm renders SMTP only when UATENV_SMTP_HOST is set; reset password i
   });
   const keycloak = readFileSync(join(HERE, 'uatenv-keycloak.sh'), 'utf8');
   assert.match(keycloak, /"resetPasswordAllowed", "smtpServer"/);
+});
+
+test('SEC-O2: UAT secrets under .agents/ are git-ignored', () => {
+  for (const path of [
+    '.agents/tasks/ProctiraErp-uat-environment-ec2/secrets/uatenv.env',
+    '.agents/tasks/ProctiraErp-uat-environment-ec2/secrets/tls/proxy.key',
+    '.agents/tasks/some-task/scratch/uatenv-home/secrets/uat-users.tsv',
+  ]) {
+    // Exit 0 = ignored; --no-index so tracked state does not matter.
+    execFileSync('git', ['check-ignore', '-q', '--no-index', path], { cwd: ROOT });
+  }
+  // Task notes under .agents/ stay committable.
+  assert.throws(() =>
+    execFileSync('git', ['check-ignore', '-q', '--no-index', '.agents/tasks/x/notes.md'], {
+      cwd: ROOT,
+    }),
+  );
 });
 
 // ─── T1.11 generator ─────────────────────────────────────────────────────────
