@@ -23,6 +23,7 @@ import {
   utcDate,
   waitForReact,
 } from './fixtures/students-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Students module — every read screen shows this run's seeded values (spec 100).
@@ -205,6 +206,7 @@ test.describe('Students screens — read (E2E_BACKEND_READY)', () => {
       await openAs(page, admin);
 
       await page.goto(`/students/${free.id}/enroll`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       const form = page.getByTestId('enroll-form');
       await expect(form).toHaveCount(1);
       await expect(page.getByTestId('enroll-already-active')).toHaveCount(0);
@@ -217,6 +219,7 @@ test.describe('Students screens — read (E2E_BACKEND_READY)', () => {
       await page.keyboard.press('Escape');
 
       await page.goto(`/students/${placed.id}/enroll`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await expect(page.getByTestId('enroll-already-active')).toBeVisible();
       await expect(page.getByTestId('enroll-form')).toHaveCount(0);
       await expect(page.getByRole('link', { name: /request transfer/i })).toHaveAttribute(
@@ -243,6 +246,7 @@ test.describe('Students screens — read (E2E_BACKEND_READY)', () => {
 
       await openAs(page, admin);
       await page.goto(`/students/${s.id}/transfer`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Transfer request');
       await reloadUntil(page, async () => {
         await expect(page.locator('#sourceEnrollmentId')).toHaveText(

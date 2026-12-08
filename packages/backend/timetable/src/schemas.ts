@@ -63,12 +63,17 @@ export const BellScheduleIdParamsSchema = Type.Object({
 });
 export type BellScheduleIdParams = Static<typeof BellScheduleIdParamsSchema>;
 
+/**
+ * PRC-L260 (topic 12): comma-separated ISO weekdays, 1 = Monday ... 7 = Sunday (db/sql/003
+ * stores them as a JSON array). Repeats are refused in the service.
+ */
+export const DAY_PATTERN_PATTERN = '^[1-7](,[1-7]){0,6}$';
 export const CreateBellScheduleSchema = Type.Object({
   institutionId: Uuid(),
   academicPeriodId: Uuid(),
   name: Type.String({ minLength: 1, maxLength: 255 }),
   code: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })),
-  dayPattern: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  dayPattern: Type.Optional(Type.String({ pattern: DAY_PATTERN_PATTERN })),
   status: Type.Optional(BellScheduleStatusEnum),
 });
 export type CreateBellScheduleInput = Static<typeof CreateBellScheduleSchema>;
@@ -81,7 +86,7 @@ export const UpdateBellScheduleSchema = Type.Object(
   {
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
     code: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })),
-    dayPattern: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    dayPattern: Type.Optional(Type.String({ pattern: DAY_PATTERN_PATTERN })),
     status: Type.Optional(BellScheduleStatusEnum),
   },
   { additionalProperties: false },

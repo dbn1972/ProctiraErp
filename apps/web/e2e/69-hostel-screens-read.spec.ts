@@ -9,6 +9,7 @@ import {
   seedHostelData,
   type SeededHostelData,
 } from './fixtures/hostel-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Hostel module — every screen shows rows written through the live API (screen → API → DB).
@@ -142,6 +143,7 @@ test.describe('Hostel screens — read path (E2E_BACKEND_READY)', () => {
     await page.goto(`/hostel/attendance?blockId=${d.block.id}&onDate=${d.attendance.onDate}`, {
       waitUntil: 'domcontentloaded',
     });
+    await waitForStreamedContent(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Hostel attendance' })).toBeVisible();
     await expect(page.getByText(`Roll for ${d.attendance.onDate}`)).toBeVisible();
     const row = page.getByTestId('hostel-attendance-row');

@@ -16,6 +16,7 @@ import {
   utcDate,
   type Persona,
 } from './fixtures/hostel-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Hostel module — every write screen saves through its own form (screen → API → DB).
@@ -148,6 +149,7 @@ test.describe('Hostel screens — form saves (E2E_BACKEND_READY)', () => {
     const termLabel = `HO form term ${tag}`;
 
     await page.goto('/hostel/fees', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const form = await hydratedForm(page, 'hostel-fee-form');
     await form.locator('#fee-hostel').selectOption(hostel.id);
     await form.getByLabel('Room type').fill(roomType);
@@ -161,6 +163,7 @@ test.describe('Hostel screens — form saves (E2E_BACKEND_READY)', () => {
     const row = page.getByTestId('hostel-fee-row').filter({ hasText: roomType });
     await expect(row).toHaveCount(1);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(row).toContainText(`${roomType} · ${termLabel}`);
     await expect(row).toContainText('₹2,500.50');
     const saved = await getRows(request, admin, `/hostel/fee-structures?hostelId=${hostel.id}`);

@@ -123,7 +123,14 @@ if [[ "$(get "$U" TRUSTED_PROXY_CIDRS || true)" == "$(get "$U" UATENV_SUBNET)" ]
   sed -i '/^TRUSTED_PROXY_CIDRS=/d' "$U"
 fi
 ensure "$U" TRUSTED_PROXY_CIDRS "$(get "$U" UATENV_PROXY_IP)/32"
-ensure "$U" RATE_LIMIT_MAX_REQUESTS 600
+# UAT only (production default stays 100): per `<tenant>:<sub>` per minute. 600 throttled the
+# 1-worker nightly (E3C-N4a, UATENV-D48: 1,929 requests in its busiest minute, 723 429s);
+# 3000 = MIN_GATEWAY_RATE_LIMIT in uatenv-e2e-nightly.mjs. The old default is upgraded in
+# place; any other operator-set value is kept.
+if [[ "$(get "$U" RATE_LIMIT_MAX_REQUESTS || true)" == 600 ]]; then
+  sed -i '/^RATE_LIMIT_MAX_REQUESTS=600$/d' "$U"
+fi
+ensure "$U" RATE_LIMIT_MAX_REQUESTS 3000
 ensure "$U" TENANT_BASE_DOMAIN "$TENANT_BASE"
 ensure "$U" TENANT_FALLBACK_SLUG sunrise-public-school
 ensure "$U" ALLOW_SANDBOX_PROVIDERS 1
@@ -132,6 +139,10 @@ ensure "$U" KAFKA_AUTO_CREATE_TOPICS true
 ensure "$U" GATEWAY_URL "$SCHEME://api.$PLATFORM$PUBLIC_SUFFIX"
 ensure "$U" NEXT_PUBLIC_API_URL "$SCHEME://api.$PLATFORM$PUBLIC_SUFFIX"
 ensure "$U" AUTH_SERVICE_URL http://api-gateway:3000
+# E3C-N3 (UATENV-D47): UAT-only artifact paths on the gateway-artifacts volume, mounted at
+# /var/lib/proctira/artifacts (docker-compose.uatenv.yml) and archived by uatenv-backup.sh.
+ensure "$U" SIS_TRANSCRIPT_DIR /var/lib/proctira/artifacts/sis-transcripts
+ensure "$U" SIS_BOARD_EXPORT_DIR /var/lib/proctira/artifacts/sis-board-exports
 
 # --- Gateway-only secrets (env_file on api-gateway) ----------------------------------
 ensure "$G" AUDIT_CHAIN_HMAC_KEY "$(hex 32)"

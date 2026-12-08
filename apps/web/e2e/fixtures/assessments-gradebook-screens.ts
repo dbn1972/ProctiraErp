@@ -165,6 +165,15 @@ export async function getJson(request: APIRequestContext, p: Persona, path: stri
 
 // ─── SQL (no API exists) ─────────────────────────────────────────────────────
 
+/**
+ * True when the run has database credentials for the psql seeds. The UAT nightly runner
+ * strips them (UAT data changes only through the API), so specs skip SQL-only setup there
+ * and the tests that need it are allowlisted (NA_DIRECT_DB).
+ */
+export function hasSqlSetup(): boolean {
+  return Boolean(process.env.DATABASE_URL ?? process.env.MIGRATOR_DATABASE_URL);
+}
+
 function databaseUrl(): string {
   const url = process.env.DATABASE_URL ?? process.env.MIGRATOR_DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL or MIGRATOR_DATABASE_URL is required for SQL setup');
@@ -356,7 +365,9 @@ export async function createTeacher(
     startDate: utcDate(-1),
   });
   const sub = randomUUID();
-  linkStaffUser(staff.id, sub);
+  // No API links a staff row to a user. Without SQL (UAT nightly) the persona has no staff
+  // link, so its grade writes are refused; the tests that write as it are allowlisted.
+  if (hasSqlSetup()) linkStaffUser(staff.id, sub);
   return { persona: asTeacher(sub), staffId: staff.id };
 }
 

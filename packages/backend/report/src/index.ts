@@ -105,7 +105,7 @@ export {
   createReportBlobStore,
   createS3ReportBlobStore,
 } from './blob-store.js';
-export type { ReportBlobStore, S3BlobStoreAdapter } from './blob-store.js';
+export type { ReportBlobStore, ReportBlobStoreLog, S3BlobStoreAdapter } from './blob-store.js';
 export { computeNextRunAt, createReportScheduler } from './scheduler.js';
 export { REPORT_CATALOGUE, resolveReportKey } from './catalogue.js';
 export type { CatalogueReportKey, CatalogueReportFormat, CatalogueEntry } from './catalogue.js';

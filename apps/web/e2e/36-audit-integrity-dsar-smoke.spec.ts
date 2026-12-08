@@ -9,6 +9,7 @@
 import { expect, test } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -103,6 +104,7 @@ test.describe('Audit integrity — live (E2E_BACKEND_READY)', () => {
     expect(body.headSeq).toBeGreaterThanOrEqual(entry.chainSeq);
 
     await page.goto('/audit-logs', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     // PRC-M085: verification is an explicit action, not part of page load.
     // Wait for hydration so the click reaches the handler (not the SSR markup).
     await expect(page.getByTestId('chain-verify')).toHaveAttribute('data-hydrated', 'true');

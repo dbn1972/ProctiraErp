@@ -11,6 +11,7 @@ import {
 const TENANT = '00000000-0000-4000-8000-00000000a501';
 const OTHER = '00000000-0000-4000-8000-00000000a502';
 const SCHOOL = '00000000-0000-4000-8000-00000000a551';
+const WINDOW = { today: '2026-11-30', windowStart: '2026-11-01' };
 
 function db(rowsFor: (sql: string, params?: unknown[]) => { rows: unknown[] }) {
   return {
@@ -28,7 +29,7 @@ describe('loadInstitutionOverview', () => {
       expect(params).toEqual([OTHER, SCHOOL]);
       return { rows: [] };
     });
-    await expect(loadInstitutionOverview(OTHER, SCHOOL, client)).resolves.toBeNull();
+    await expect(loadInstitutionOverview(OTHER, SCHOOL, client, WINDOW)).resolves.toBeNull();
   });
 
   it('counts enrolled students, staff, attendance, rooms, and activity for this tenant only', async () => {
@@ -62,7 +63,9 @@ describe('loadInstitutionOverview', () => {
         };
       }
       if (sql.includes('FROM staff_assignments')) return { rows: [{ value: 84 }] };
-      if (sql.includes('FROM student_attendance')) return { rows: [{ value: 94 }] };
+      if (sql.includes('FROM student_attendance')) {
+        return { rows: [{ attended_days: 47, counted_days: 50 }] };
+      }
       if (sql.includes('FROM rooms')) return { rows: [{ value: 46 }] };
       if (sql.includes('FROM audit_log_entries')) {
         return {
@@ -78,7 +81,7 @@ describe('loadInstitutionOverview', () => {
       return { rows: [] };
     });
 
-    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client);
+    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client, WINDOW);
     expect(overview).toMatchObject({
       students: 1240,
       staff: 84,
@@ -132,7 +135,9 @@ function transactionalDb(fail: (sql: string, params?: unknown[]) => string | nul
       if (sql.includes('to_regclass')) return { rows: [{ reg: String(params?.[0] ?? '') }] };
       if (sql.includes('FROM institutions')) return { rows: [{ custom_data: {} }] };
       if (sql.includes('FROM staff_assignments')) return { rows: [{ value: 84 }] };
-      if (sql.includes('FROM student_attendance')) return { rows: [{ value: 94 }] };
+      if (sql.includes('FROM student_attendance')) {
+        return { rows: [{ attended_days: 47, counted_days: 50 }] };
+      }
       if (sql.includes('FROM rooms')) return { rows: [{ value: 46 }] };
       return { rows: [] };
     },
@@ -145,7 +150,7 @@ describe('loadInstitutionOverview inside a transaction (D1-F1, D1-F3)', () => {
         ? '42703'
         : null,
     );
-    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client);
+    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client, WINDOW);
     expect(overview?.studentsAvailable).toBe(false);
     expect(overview).toMatchObject({
       staff: 84,
@@ -160,7 +165,7 @@ describe('loadInstitutionOverview inside a transaction (D1-F1, D1-F3)', () => {
     const client = transactionalDb((sql, params) =>
       sql.includes('to_regclass') && params?.[0] === 'public.staff_assignments' ? '57014' : null,
     );
-    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client);
+    const overview = await loadInstitutionOverview(TENANT, SCHOOL, client, WINDOW);
     expect(overview?.staffAvailable).toBe(false);
     expect(overview).toMatchObject({
       attendancePercent: 94,

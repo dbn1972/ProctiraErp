@@ -28,6 +28,8 @@ import {
   utcDate,
   type Row,
 } from './fixtures/staff-screens';
+import { waitForReact } from './fixtures/students-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Staff / HR module — every write screen saves through its own form (screen → API → DB).
@@ -184,9 +186,20 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     const date = utcDate(-3);
     const comment = `ST overall comment ${tag}`;
 
-    await page.goto(`/staff/${staff.id}/appraisals/new`, { waitUntil: 'domcontentloaded' });
-    const form = await hydratedForm(page, 'staff-appraisal-form');
-    await pickRadixOption(page, 'templateId', template.name);
+    // The template list is cached by Next for 30 s (listAppraisalTemplates, revalidate: 30).
+    // Keycloak session mode reuses one token per role, so a deployed `next start` served the
+    // list an earlier test had fetched before seedTemplate ran (UAT, E3C-N6). Reload until the
+    // new template is offered; stale-while-revalidate needs two loads after the 30 s.
+    test.setTimeout(test.info().timeout + 60_000);
+    const form = page.getByTestId('staff-appraisal-form');
+    await expect(async () => {
+      await page.goto(`/staff/${staff.id}/appraisals/new`, { waitUntil: 'domcontentloaded' });
+      await hydratedForm(page, 'staff-appraisal-form');
+      await page.locator('#templateId').click();
+      await page
+        .getByRole('option', { name: template.name, exact: true })
+        .click({ timeout: 2_000 });
+    }).toPass({ timeout: 60_000, intervals: [2_000, 5_000, 10_000] });
     await expect(form.getByText(template.criteria[0]!.name)).toBeVisible();
     await form.locator('#appraisalDate').fill(date);
     await form.locator('#scores\\.0\\.score').fill('5');
@@ -349,6 +362,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     const end = utcDate(12);
 
     await page.goto('/staff/leaves', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const form = page.locator('form').filter({ has: page.locator('#leave-staff') });
     await expect(form.locator('#leave-start')).toBeEnabled({ timeout: 30_000 });
     await pickStaff(form, 'leave-staff', staff);
@@ -376,6 +390,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     });
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(row.getByTestId('leave-decided')).toHaveText('approved');
     await expect(other.getByTestId('leave-decided')).toHaveText('rejected');
 
@@ -501,9 +516,14 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     const reason = `ST form cover ${tag}`;
 
     await page.goto('/staff/substitutions', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const form = page
       .locator('form')
       .filter({ has: page.getByRole('button', { name: 'Assign substitute' }) });
+    // The fields are controlled React state. Filled before hydration, they reverted and the
+    // form saved its defaults (first meeting, first substitute, today, no reason: UAT row of
+    // 2026-11-30 17:33:40Z, E3C-N6), so wait for React first.
+    await waitForReact(form.getByRole('button', { name: 'Assign substitute' }));
     await form.getByLabel('Meeting slot').selectOption(m.meetingId);
     await form.getByTestId('substitute-staff').selectOption(m.substitute.id);
     await form.getByLabel('Date').fill(m.date);

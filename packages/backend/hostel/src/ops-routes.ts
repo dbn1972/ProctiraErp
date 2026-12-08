@@ -53,10 +53,10 @@ export async function registerHostelOpsRoutes(
   prefix: string,
 ): Promise<void> {
   fastify.get(`${prefix}/mess/plans`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'hostel.read')) return;
+    if (!requireHostelAction(request, reply, 'hostel.read')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return reply;
     const hostelId =
       typeof (request.query as { hostelId?: string }).hostelId === 'string'
         ? (request.query as { hostelId?: string }).hostelId
@@ -79,7 +79,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/mess/plans`,
     async (request: FastifyRequest<{ Body: CreateMessPlanInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateMessPlanSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -111,10 +111,10 @@ export async function registerHostelOpsRoutes(
   );
 
   fastify.get(`${prefix}/mess/menu`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'hostel.read')) return;
+    if (!requireHostelAction(request, reply, 'hostel.read')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['planId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['planId'] })) return reply;
     const planId = (request.query as { planId?: string }).planId;
     if (!planId) {
       return reply.status(400).send({
@@ -141,7 +141,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/mess/menu`,
     async (request: FastifyRequest<{ Body: CreateMessMenuItemInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateMessMenuItemSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -173,10 +173,10 @@ export async function registerHostelOpsRoutes(
   );
 
   fastify.get(`${prefix}/mess/subscriptions`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'hostel.read')) return;
+    if (!requireHostelAction(request, reply, 'hostel.read')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['planId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['planId'] })) return reply;
     const planId =
       typeof (request.query as { planId?: string }).planId === 'string'
         ? (request.query as { planId?: string }).planId
@@ -200,7 +200,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/mess/subscriptions`,
     async (request: FastifyRequest<{ Body: CreateMessSubscriptionInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateMessSubscriptionSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -233,10 +233,10 @@ export async function registerHostelOpsRoutes(
   );
 
   fastify.get(`${prefix}/gate-passes`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'hostel.read')) return;
+    if (!requireHostelAction(request, reply, 'hostel.read')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return reply;
     const hostelId =
       typeof (request.query as { hostelId?: string }).hostelId === 'string'
         ? (request.query as { hostelId?: string }).hostelId
@@ -267,7 +267,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/gate-passes`,
     async (request: FastifyRequest<{ Body: CreateGatePassInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateGatePassSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -311,7 +311,7 @@ export async function registerHostelOpsRoutes(
       request: FastifyRequest<{ Params: GatePassParams; Body: TransitionGatePassInput }>,
       reply,
     ) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const paramsResult = validate(GatePassParamsSchema, request.params);
       const bodyResult = validate(TransitionGatePassSchema, request.body);
       if (!paramsResult.success || !bodyResult.success) {
@@ -356,7 +356,7 @@ export async function registerHostelOpsRoutes(
     reply: FastifyReply,
     status: TransitionGatePassInput['status'],
   ) {
-    if (!requireHostelAction(request, reply, 'ops.write')) return;
+    if (!requireHostelAction(request, reply, 'ops.write')) return reply;
     const paramsResult = validate(GatePassParamsSchema, request.params);
     if (!paramsResult.success) {
       return reply.status(400).send({
@@ -405,10 +405,10 @@ export async function registerHostelOpsRoutes(
   }
 
   fastify.get(`${prefix}/fee-structures/summary`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'fee.manage')) return;
+    if (!requireHostelAction(request, reply, 'fee.manage')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return reply;
     const hostelId =
       typeof (request.query as { hostelId?: string }).hostelId === 'string'
         ? (request.query as { hostelId?: string }).hostelId
@@ -434,10 +434,10 @@ export async function registerHostelOpsRoutes(
   });
 
   fastify.get(`${prefix}/fee-structures`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'fee.manage')) return;
+    if (!requireHostelAction(request, reply, 'fee.manage')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['hostelId'] })) return reply;
     const hostelId =
       typeof (request.query as { hostelId?: string }).hostelId === 'string'
         ? (request.query as { hostelId?: string }).hostelId
@@ -465,7 +465,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/fee-structures`,
     async (request: FastifyRequest<{ Body: CreateFeeStructureInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'fee.manage')) return;
+      if (!requireHostelAction(request, reply, 'fee.manage')) return reply;
       const result = validate(CreateFeeStructureSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -498,10 +498,11 @@ export async function registerHostelOpsRoutes(
   );
 
   fastify.get(`${prefix}/attendance`, async (request, reply) => {
-    if (!requireHostelAction(request, reply, 'hostel.read')) return;
+    if (!requireHostelAction(request, reply, 'hostel.read')) return reply;
     const tenantId = getTenantId(request);
     if (!tenantId) return tenantRequired(reply);
-    if (!requireValidHostelQuery(request, reply, { uuid: ['blockId'], date: ['onDate'] })) return;
+    if (!requireValidHostelQuery(request, reply, { uuid: ['blockId'], date: ['onDate'] }))
+      return reply;
     const q = request.query as { blockId?: string; onDate?: string };
     if (!q.blockId || !q.onDate) {
       return reply.status(400).send({
@@ -529,7 +530,7 @@ export async function registerHostelOpsRoutes(
   fastify.post(
     `${prefix}/attendance`,
     async (request: FastifyRequest<{ Body: CreateAttendanceInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateAttendanceSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({
@@ -564,7 +565,7 @@ export async function registerHostelOpsRoutes(
   fastify.put(
     `${prefix}/attendance`,
     async (request: FastifyRequest<{ Body: CreateAttendanceInput }>, reply) => {
-      if (!requireHostelAction(request, reply, 'ops.write')) return;
+      if (!requireHostelAction(request, reply, 'ops.write')) return reply;
       const result = validate(CreateAttendanceSchema, request.body);
       if (!result.success) {
         return reply.status(400).send({

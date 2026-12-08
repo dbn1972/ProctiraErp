@@ -48,6 +48,7 @@ import {
   type StudentAssignmentRow,
   type VehicleRow,
 } from './fixtures/transport-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 
@@ -341,6 +342,7 @@ test.describe('Transport screens — form saves (E2E_BACKEND_READY)', () => {
 
     await openAs(page, principalUser(sub));
     await page.goto(`/transport/attendance?${query}`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expectScreen(page, 'Bus attendance');
     await expect(page.getByText('1 boarded · 0 alighted · 0 absent · 1 unmarked')).toBeVisible();
     await hydrated(page, 'transport-attendance-form');
@@ -354,6 +356,7 @@ test.describe('Transport screens — form saves (E2E_BACKEND_READY)', () => {
       timeout: 20_000,
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByText('1 boarded · 1 alighted · 0 absent · 0 unmarked')).toBeVisible();
 
     const api = await getJson<{
