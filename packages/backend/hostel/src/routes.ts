@@ -487,7 +487,7 @@ export async function registerHostelRoutes(
       request: FastifyRequest<{ Params: { id: string }; Body: { endDate?: string } }>,
       reply: FastifyReply,
     ) {
-      if (!requireHostelAction(request, reply, 'assignment.manage')) return;
+      if (!requireHostelAction(request, reply, 'assignment.manage')) return reply;
       const params = validate(HostelParamsSchema, request.params);
       const body = validate(VacateAssignmentSchema, request.body ?? {});
       if (!params.success || !body.success) {
