@@ -483,4 +483,29 @@ describe('Attendance Routes', () => {
       expect(response.statusCode).toBe(400);
     });
   });
+
+  describe('GET /attendance/audit/:attendanceId (AIT-T02-003)', () => {
+    // A non-UUID id reached Prisma ("Error creating UUID") and answered 500.
+    it.each(['1', 'not-a-uuid', "1' OR '1'='1"])(
+      'rejects attendanceId %j with 400 before the service runs',
+      async (bad) => {
+        repository.getAuditEntriesForAttendance = () => {
+          throw new Error('Error creating UUID');
+        };
+        const response = await app.inject({
+          method: 'GET',
+          url: `/attendance/audit/${encodeURIComponent(bad)}`,
+        });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().code).toBe('VALIDATION_ERROR');
+      },
+    );
+
+    it('returns the audit trail for a UUID id (version 5 included)', async () => {
+      const id = uuidv5('attendance-audit-record', '6ba7b810-9dad-11d1-80b4-00c04fd430c8');
+      const response = await app.inject({ method: 'GET', url: `/attendance/audit/${id}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ data: [] });
+    });
+  });
 });
