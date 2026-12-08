@@ -79,3 +79,34 @@ Set `UATENV_EMULATORS=0` in `secrets/uatenv.env` and redeploy the same (or the p
 - **Real Razorpay checkout.** The emulator copies order notes into the payment. With the real checkout, payment notes must carry `tenantId`/`invoiceId`, or the webhook must resolve the invoice by `order_id`.
 - **Refund reconciliation.** The provider refund happens inside the invoice lock before the ledger commit. If the commit fails after the provider accepted, reconcile by the refund notes (`invoiceId`, `refundRowId`).
 - Replacing the emulators with real sandbox keys is an owner action.
+
+## UAT TLS (loopback HTTPS on the proxy)
+
+Owner decision (same section, 2026-11-30): a local UAT CA and HTTPS on the UAT proxy, loopback only. This is not public exposure (see X5 below).
+
+- **CA.** The UAT-internal CA `CN=proctira-uatenv internal CA` that already signs the MinIO certificate: key `secrets/tls/ca.key` (mode 600), certificate `runtime/generated/tls/ca.crt` (public). It is trusted only by clients that are given `ca.crt`. Never install it on a production system or use it for a public host.
+- **Proxy certificate.** `tools/scripts/uatenv/uatenv-tls-secrets.sh` issues `secrets/tls/proxy.key` (600, never committed) and `runtime/generated/tls/proxy.crt` (644) for `*.<UATENV_TENANT_BASE_DOMAIN>`, `*.<UATENV_PLATFORM_DOMAIN>`, `localhost` and `127.0.0.1` (serverAuth, 397 days, never past the CA). It is idempotent: it reissues only when the certificate is missing, does not chain to the CA, expires within 30 days, has other SANs or does not match the key. It creates the CA when absent. `--check` verifies chain, SANs, expiry, key match and file modes; `--names` lists the managed keys. No key material is printed.
+- **Switch.** The script appends `UATENV_UAT_TLS=1` (an existing value, including `0`, is kept) and `UATENV_PROXY_TLS_USER` (the key owner's `uid:gid`). With the flag on, `uatenv-render.mjs` adds `listen 29443 ssl` (TLS 1.2/1.3) to every server block, HTTP 29080 stays, and `uatenv_compose` adds `infrastructure/uat-ec2/docker-compose.uatenv-tls.yml`. That overlay publishes `127.0.0.1:29043 -> 29443`, mounts the certificate and key read-only, and runs nginx as `UATENV_PROXY_TLS_USER`. The image's default uid 101 cannot read a mode-600 key owned by the host user (`nginx: [emerg] cannot load certificate key … Permission denied`), and the key mode is not widened. The container is still non-root and read-only. `UATENV_UAT_TLS=1` and `UATENV_PUBLIC_TLS=1` are exclusive; the renderer refuses both.
+- **Health.** With the flag on, `uatenv-health.sh` also probes `https://127.0.0.1:29043` (proxy health, `api.` host, tenant `/login`), verified against `ca.crt`.
+- **Checker.** `node tools/scripts/uatenv/uatenv-tls-check.mjs --target uat --out <dir>` writes `tls-results.{json,md}`. It checks the handshake to the tenant, `api.` and `auth.` hosts with the UAT CA, and that the handshake is refused without it. It confirms the HTTP listener still serves. Over HTTPS it checks the production headers: HSTS of at least one year, `nosniff`, CSP `frame-ancestors`, `X-Frame-Options`, `Referrer-Policy`, and no `X-Powered-By` on web `/login`, gateway `/health` and the authenticated t09 case `GET /api/v1/notifications/preferences`. It checks that `/docs` and `/docs/json` are hidden, and that the web sign-in as `uat-parent` sets `access_token`/`refresh_token` with `Secure`, `HttpOnly` and `SameSite`. It always writes X5 as EXTERNALLY_BLOCKED. Run it with `NODE_EXTRA_CA_CERTS` unset.
+- **Tester laptop.** Tunnel the port and trust the CA in a separate browser profile only: `ssh -L 29043:127.0.0.1:29043 <host>`, import `runtime/generated/tls/ca.crt` as an authority, then open `https://sunrise-public-school.proctira.localhost:29043/login`. `*.localhost` resolves to the loopback address in current browsers. Remove the CA from the profile when UAT ends.
+
+### Order after PR A merges (Track 5, TLS)
+
+1. `UATENV_HOME=<UAT home> bash tools/scripts/uatenv/uatenv-tls-secrets.sh`, then `--check`.
+2. The same redeploy as for the emulators (`uatenv-redeploy.sh <merged sha> --tooling-ref <merged sha>`). It renders nginx with the TLS listener and applies the TLS overlay.
+3. `bash tools/scripts/uatenv/uatenv-health.sh` (includes the three HTTPS probes).
+4. `node tools/scripts/uatenv/uatenv-tls-check.mjs --target uat --out <E3 evidence dir>/tls`.
+
+Rollback: set `UATENV_UAT_TLS=0` in `secrets/uatenv.env` and redeploy. The certificate files are inert without the overlay.
+
+## X5 public exposure (EXTERNALLY_BLOCKED)
+
+X5 stays EXTERNALLY_BLOCKED. This work makes no AWS security-group change, no public DNS change and creates no AWS account. The UAT CA is not a substitute: browsers outside the tunnel do not trust it. Owner steps to expose UAT later:
+
+1. DNS: a wildcard such as `*.uat.<domain>` for tenant hosts, plus `api.`, `auth.` and `register.` under a platform domain (for example `platform.uat.<domain>`), pointing at the instance's public IP or an ALB.
+2. Security group: inbound TCP 443 from the allowed tester CIDRs only (TCP 80 only if HTTP-01 validation is used).
+3. A publicly trusted certificate for those names (Let's Encrypt DNS-01 for the wildcard, or ACM on an ALB that forwards to the loopback proxy). Do not use the UAT CA.
+4. In `secrets/uatenv.env`: `UATENV_UAT_TLS=0`, `UATENV_PUBLIC_TLS=1`, `UATENV_PUBLIC_BIND=<interface>`, `UATENV_TLS_CERT=<fullchain path>`, `UATENV_TLS_KEY=<key path>`, `UATENV_PUBLIC_SCHEME=https`, `UATENV_PUBLIC_PORT=443`, `UATENV_TENANT_BASE_DOMAIN=…`, `UATENV_PLATFORM_DOMAIN=…`.
+5. `ensure` does not rewrite existing keys. Delete or edit by hand `KEYCLOAK_ISSUER`, `KEYCLOAK_REDIRECT_URI`, `NEXT_PUBLIC_WEB_URL`, `CORS_ORIGINS`, `GATEWAY_URL` and `NEXT_PUBLIC_API_URL`, then run `uatenv-secrets.sh` to regenerate them for the new names.
+6. `uatenv-redeploy.sh <current sha>`, `uatenv-keycloak.sh`, `uatenv-health.sh`. Replace the Keycloak bootstrap admin before opening the port. `uatenv-tls-check.mjs` checks the loopback listener with the UAT CA only. For the public names, repeat its header and cookie checks with `curl -sI https://<host>/…` from outside the instance; the checker has no public-target mode yet. Full details: `UAT_ENVIRONMENT.md`, "Public exposure".
