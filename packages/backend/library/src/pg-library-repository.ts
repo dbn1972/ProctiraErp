@@ -166,6 +166,8 @@ const UNIQUE_CONFLICT_MESSAGES: Record<string, string> = {
   library_items_tenant_barcode_uidx: 'A catalog item with this barcode already exists',
   // PRC-M206: one open fine per loan (same message as the service pre-check).
   library_fines_open_per_loan_uidx: 'An open fine already exists for this loan',
+  // PRC-M506: one open loan per physical copy (db/sql/368).
+  library_loans_open_per_copy_uidx: 'This copy is already on loan',
 };
 
 /**
@@ -440,7 +442,7 @@ export class PgLibraryRepository implements LibraryRepository {
         data.returnedAt,
         data.status,
       ],
-    );
+    ).catch(rethrowUniqueConflict);
     return mapLoan(result.rows[0] as Record<string, unknown>);
   }
 
