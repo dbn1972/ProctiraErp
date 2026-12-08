@@ -82,6 +82,10 @@ export async function decideApplicationAction(input: {
   if (comment.length > MAX_COMMENT) {
     return { status: 'error', message: `Comment must be at most ${MAX_COMMENT} characters.` };
   }
+  // PRC-L436 (DR49): a reason is mandatory when rejecting, optional when approving.
+  if (input.decision === 'reject' && !comment) {
+    return { status: 'error', message: 'Give the reason for the rejection in the comment.' };
+  }
 
   try {
     const payload = comment ? { comment } : {};

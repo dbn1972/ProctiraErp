@@ -179,6 +179,11 @@ export interface LibraryRepository {
   ): Promise<PaginatedResult<LibraryLoanEntity>>;
   /** PRC-M294: the open (not returned) loan for a copy, if any. */
   findOpenLoanByCopyId(tenantId: string, copyId: string): Promise<LibraryLoanEntity | null>;
+  /** PRC-L129: open (not returned) loans held by one borrower (student or patron user). */
+  countOpenLoans(
+    tenantId: string,
+    borrower: { studentId: string } | { patronUserId: string },
+  ): Promise<number>;
 
   createCopy(data: NewCopy): Promise<LibraryCopyEntity>;
   listCopies(tenantId: string, itemId?: string): Promise<LibraryCopyEntity[]>;

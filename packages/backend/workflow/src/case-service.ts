@@ -34,15 +34,19 @@ import type {
 /**
  * Defines valid status transitions for cases.
  * Cases follow a lifecycle: open → in_progress → pending_review → resolved → closed
- * Escalation can happen from open or in_progress states.
+ * Escalation can happen from open, in_progress or pending_review states.
+ *
+ * PRC-M460 (DR49): review cannot be skipped and a resolution record is required
+ * to close. Only a resolved case closes; an escalated case goes back to work.
+ * 'resolved' is reached through resolveCase (which records the resolution), never PUT.
  */
 const VALID_STATUS_TRANSITIONS: Record<CaseStatus, CaseStatus[]> = {
-  open: ['in_progress', 'escalated', 'closed'],
-  in_progress: ['pending_review', 'escalated', 'closed'],
+  open: ['in_progress', 'escalated'],
+  in_progress: ['pending_review', 'escalated'],
   pending_review: ['resolved', 'in_progress', 'escalated'],
   resolved: ['closed', 'in_progress'],
   closed: [],
-  escalated: ['in_progress', 'closed'],
+  escalated: ['in_progress'],
 };
 
 /**
@@ -179,6 +183,16 @@ export class CaseService {
           `Cannot transition case from '${existing.status}' to '${input.status}'. ` +
             `Valid transitions: ${validTransitions.join(', ')}`,
         );
+      }
+      // PRC-M460: the resolution record is written by resolveCase, so PUT cannot resolve.
+      if (input.status === 'resolved') {
+        throw new BusinessRuleError(
+          'Resolve the case with POST /workflows/cases/:caseId/resolve so the resolution is recorded',
+        );
+      }
+      // PRC-M460: closing needs a recorded resolution.
+      if (input.status === 'closed' && !existing.resolution) {
+        throw new BusinessRuleError('A case can only be closed after its resolution is recorded');
       }
     }
 
