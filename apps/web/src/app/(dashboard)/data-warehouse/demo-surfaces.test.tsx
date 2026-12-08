@@ -1,10 +1,10 @@
 /**
- * PRC-L038 (topic 17, owner-approved 2026-10-27: "Hide demo/placeholder
- * surfaces behind flags off by default"): the field-mapping demo, its entry
- * links and the "Currently unavailable" KPI placeholders appear only when
- * WEB_DEMO_SURFACES=true.
+ * PRC-L038 / PRC-L424 (topic 17, owner-approved 2026-10-27: "Hide
+ * demo/placeholder surfaces behind flags off by default"): the field-mapping
+ * demo, the placeholder GIS map viewer, their entry links and the "Currently
+ * unavailable" KPI placeholders appear only when WEB_DEMO_SURFACES=true.
  */
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const notFound = vi.fn(() => {
@@ -15,6 +15,7 @@ vi.mock('next/navigation', () => ({ notFound: () => notFound() }));
 vi.mock('@/lib/api/data-warehouse', () => ({
   listIndicators: vi.fn(async () => ({ indicators: [], source: 'gateway' })),
   listImportJobs: vi.fn(async () => ({ jobs: [], source: 'gateway' })),
+  listGeoFeatures: vi.fn(async () => ({ features: [], source: 'gateway' })),
 }));
 
 // Client form; its own tests cover it.
@@ -27,6 +28,7 @@ vi.mock('./import/import-source-forms', () => ({
 
 import FieldMappingPage from './field-mapping/page';
 import ImportPage from './import/page';
+import MapPage from './map/page';
 import DataWarehousePage from './page';
 
 beforeEach(() => {
@@ -61,6 +63,12 @@ describe('data-warehouse demo surfaces, flag off (default)', () => {
     render(await ImportPage());
     expect(screen.queryByRole('link', { name: 'Continue to mapping' })).not.toBeInTheDocument();
   });
+
+  it('the GIS map viewer is a 404 and the warehouse page does not link to it (PRC-L424)', async () => {
+    await expect(MapPage()).rejects.toThrow('NEXT_NOT_FOUND');
+    render(await DataWarehousePage());
+    expect(screen.queryByRole('link', { name: 'Open GIS map' })).not.toBeInTheDocument();
+  });
 });
 
 describe('data-warehouse demo surfaces, WEB_DEMO_SURFACES=true', () => {
@@ -86,5 +94,16 @@ describe('data-warehouse demo surfaces, WEB_DEMO_SURFACES=true', () => {
   it('the import page links to the mapping demo', async () => {
     render(await ImportPage());
     expect(screen.getByRole('link', { name: 'Continue to mapping' })).toBeInTheDocument();
+  });
+
+  it('the GIS map viewer renders and is linked (PRC-L424)', async () => {
+    render(await MapPage());
+    expect(screen.getByRole('heading', { name: 'GIS map viewer' })).toBeInTheDocument();
+    cleanup();
+    render(await DataWarehousePage());
+    expect(screen.getByRole('link', { name: 'Open GIS map' })).toHaveAttribute(
+      'href',
+      '/data-warehouse/map',
+    );
   });
 });

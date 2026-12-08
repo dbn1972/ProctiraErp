@@ -12,8 +12,9 @@
  *
  * Data fetching, aria labels, and test-relevant structure are unchanged.
  *
- * PRC-L038: the field-mapping link and the three "Currently unavailable" KPI
- * placeholders are demo surfaces, shown only when WEB_DEMO_SURFACES=true.
+ * PRC-L038 / PRC-L424: the field-mapping and GIS map links and the three
+ * "Currently unavailable" KPI placeholders are demo surfaces, shown only when
+ * WEB_DEMO_SURFACES=true.
  */
 import Link from 'next/link';
 import {
@@ -67,16 +68,18 @@ export default async function DataWarehousePage() {
           <Button asChild variant="outline" size="sm">
             <Link href="/pipelines">ETL pipelines</Link>
           </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/data-warehouse/map">
-              <MapIcon className="me-1.5 h-4 w-4" aria-hidden="true" />
-              Open GIS map
-            </Link>
-          </Button>
           {showDemo && (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/data-warehouse/field-mapping">Field mapping</Link>
-            </Button>
+            <>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/data-warehouse/map">
+                  <MapIcon className="me-1.5 h-4 w-4" aria-hidden="true" />
+                  Open GIS map
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/data-warehouse/field-mapping">Field mapping</Link>
+              </Button>
+            </>
           )}
           <Button asChild size="sm">
             <Link href="/data-warehouse/import">
