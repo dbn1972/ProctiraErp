@@ -73,13 +73,16 @@ export const SCORE_THRESHOLDS = Object.freeze({
 });
 
 /**
- * Mobile-3G keeps accessibility / best-practices / SEO hard gates, but
- * performance is advisory for the anonymous `/login` surface (CI typically
- * scores ~0.55–0.65 under simulated 3G). Full F-10 performance coverage
- * resumes when LHCI_AUTH_COOKIE unlocks authenticated routes.
+ * Mobile-3G keeps accessibility / best-practices / SEO at the F-10 numbers.
+ * PRC-M429: performance is gated at a measured floor. Simulated 3G scored
+ * 0.6 on a CI runner (anonymous /login, CI run 48027844866, 3 of 3 runs) and,
+ * on a slower shared dev host, 0.51 (/login), 0.52 (/) and 0.46
+ * (/attendance, authenticated). The hard floor is 0.4; the 0.80 F-10 target
+ * stays an lhci warning (apps/web/lighthouserc.cjs).
  */
 export const SCORE_THRESHOLDS_MOBILE_3G = Object.freeze({
   accessibility: 0.95,
+  performance: 0.4,
   'best-practices': 0.9,
   seo: 0.9,
 });
@@ -90,6 +93,36 @@ function thresholdsForProfile(profile) {
 /** Both Lighthouse profiles named by Requirement 39 / Design §J. */
 export const PROFILES = Object.freeze(['desktop', 'mobile-3g']);
 
+/**
+ * PRC-M429: sessions run per profile. `authenticated` audits the
+ * requiresAuth routes with the LHCI_AUTH_COOKIE session (lighthouserc.cjs).
+ * It runs whenever LHCI_AUTH_COOKIE is set; with `requireAuth` (CI passes
+ * `--require-auth`) a missing cookie is an error instead of a skip.
+ */
+export function sessionsToRun(env = process.env, { requireAuth = false } = {}) {
+  if (env.LHCI_AUTH_COOKIE) return ['anonymous', 'authenticated'];
+  if (requireAuth) {
+    throw new Error(
+      '--require-auth is set but LHCI_AUTH_COOKIE is empty: authenticated routes would not be audited',
+    );
+  }
+  return ['anonymous'];
+}
+
+/**
+ * True when a report landed on the sign-in page although an authenticated
+ * route was requested (the session cookie was not accepted). Such a report
+ * audits the login redirect, not the route, and must fail.
+ */
+export function redirectedToLogin(lhr) {
+  const finalUrl = lhr?.finalDisplayedUrl || lhr?.finalUrl || '';
+  try {
+    return new URL(finalUrl).pathname.replace(/\/+$/, '') === '/login';
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // CLI parsing
 // ---------------------------------------------------------------------------
@@ -99,11 +132,13 @@ function parseArgs(argv) {
     profile: null, // null = run both
     json: false,
     strict: false,
+    requireAuth: false,
     baseUrl: null,
   };
   for (const arg of argv) {
     if (arg === '--json') opts.json = true;
     else if (arg === '--strict') opts.strict = true;
+    else if (arg === '--require-auth') opts.requireAuth = true;
     else if (arg.startsWith('--profile=')) opts.profile = arg.slice('--profile='.length);
     else if (arg.startsWith('--base-url=')) opts.baseUrl = arg.slice('--base-url='.length);
     else if (arg === '--help' || arg === '-h') {
@@ -134,6 +169,7 @@ function printHelp() {
       '  --base-url=<url>               Override the URL the runs hit (default: http://localhost:3001)',
       '  --json                         Emit a machine-readable JSON summary',
       '  --strict                       Fail (instead of skip) when @lhci/cli is not installed',
+      '  --require-auth                 Fail when LHCI_AUTH_COOKIE is unset (authenticated routes required)',
       '  -h, --help                     Show this message',
     ].join('\n'),
   );
@@ -197,7 +233,9 @@ export function evaluateLhrAgainstThresholds(lhr, thresholds = SCORE_THRESHOLDS)
 
 /** Median of a numeric list (LHCI assert aggregation for multi-run collects). */
 export function medianScore(values) {
-  const sorted = values.filter((v) => typeof v === 'number' && !Number.isNaN(v)).sort((a, b) => a - b);
+  const sorted = values
+    .filter((v) => typeof v === 'number' && !Number.isNaN(v))
+    .sort((a, b) => a - b);
   if (sorted.length === 0) return null;
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
@@ -284,11 +322,14 @@ async function loadLhrReports(profileDir) {
  * env vars `LH_PROFILE` and `LHCI_BASE_URL` are forwarded to the lhci
  * config (`apps/web/lighthouserc.cjs`).
  */
-async function runProfile({ profile, lhciBinary, baseUrl }) {
+async function runProfile({ profile, session = 'anonymous', lhciBinary, baseUrl }) {
   const env = {
     ...process.env,
     LH_PROFILE: profile,
+    LHCI_SESSION: session,
   };
+  const authenticated = session === 'authenticated';
+  const label = authenticated ? `${profile} (authenticated)` : profile;
   if (baseUrl) env.LHCI_BASE_URL = baseUrl;
 
   // `lhci autorun` runs collect → assert → upload in one pass. Assertions
@@ -301,12 +342,12 @@ async function runProfile({ profile, lhciBinary, baseUrl }) {
 
   // Read back the JSON reports and re-evaluate independently so the
   // wrapper has its own verdict (matches the docstring contract).
-  const profileDir = join(REPORTS_ROOT, profile);
+  const profileDir = join(REPORTS_ROOT, authenticated ? `${profile}-auth` : profile);
   const reports = await loadLhrReports(profileDir);
 
   if (reports.length === 0) {
     return {
-      profile,
+      profile: label,
       passed: false,
       urls: [],
       skipped: false,
@@ -324,7 +365,7 @@ async function runProfile({ profile, lhciBinary, baseUrl }) {
   const aggregated = medianLhrByUrl(reports);
   if (aggregated.length === 0) {
     return {
-      profile,
+      profile: label,
       passed: false,
       urls: [],
       skipped: false,
@@ -343,10 +384,17 @@ async function runProfile({ profile, lhciBinary, baseUrl }) {
       });
       continue;
     }
-    const verdict = evaluateLhrAgainstThresholds(
-      report.lhr,
-      thresholdsForProfile(profile),
-    );
+    if (authenticated && redirectedToLogin(report.lhr)) {
+      allPassed = false;
+      urls.push({
+        url: report.url,
+        passed: false,
+        scores: {},
+        reason: 'redirected to /login: the LHCI_AUTH_COOKIE session was not accepted',
+      });
+      continue;
+    }
+    const verdict = evaluateLhrAgainstThresholds(report.lhr, thresholdsForProfile(profile));
     if (!verdict.passed) allPassed = false;
     urls.push({
       url: report.url,
@@ -362,7 +410,7 @@ async function runProfile({ profile, lhciBinary, baseUrl }) {
   }
 
   return {
-    profile,
+    profile: label,
     passed: allPassed,
     urls,
     skipped: false,
@@ -414,6 +462,18 @@ function formatHumanSummary(profileVerdicts) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const profilesToRun = opts.profile ? [opts.profile] : [...PROFILES];
+  let sessions;
+  try {
+    sessions = sessionsToRun(process.env, { requireAuth: opts.requireAuth });
+  } catch (err) {
+    console.error(`[check:lighthouse] ${err.message}`);
+    process.exit(1);
+  }
+  if (!sessions.includes('authenticated')) {
+    console.warn(
+      '[check:lighthouse] LHCI_AUTH_COOKIE is unset — auditing anonymous routes only (pass --require-auth to fail instead).',
+    );
+  }
 
   const lhciBinary = resolveLhciBinary();
   if (!lhciBinary) {
@@ -434,14 +494,17 @@ async function main() {
   }
 
   const verdicts = [];
-  for (const profile of profilesToRun) {
-    // eslint-disable-next-line no-await-in-loop -- profiles must run serially
-    const verdict = await runProfile({
-      profile,
-      lhciBinary,
-      baseUrl: opts.baseUrl,
-    });
-    verdicts.push(verdict);
+  for (const session of sessions) {
+    for (const profile of profilesToRun) {
+      // eslint-disable-next-line no-await-in-loop -- profiles must run serially
+      const verdict = await runProfile({
+        profile,
+        session,
+        lhciBinary,
+        baseUrl: opts.baseUrl,
+      });
+      verdicts.push(verdict);
+    }
   }
 
   if (opts.json) {
