@@ -5,24 +5,25 @@ import {
   gatewayLoggerOptions,
   redactedRequestSerializer,
   redactUrlQuerySecrets,
+  scrubQueryValues,
 } from './log-redaction.js';
 
 describe('access-log redaction (PRC-L344)', () => {
   it('redacts download tokens from logged URLs', () => {
     const out = redactUrlQuerySecrets('/api/v1/scholarships/document-downloads?token=abc.def');
-    expect(out).toBe('/api/v1/scholarships/document-downloads?token=%5BREDACTED%5D');
+    expect(out).toBe('/api/v1/scholarships/document-downloads?token=[Redacted]');
     expect(out).not.toContain('abc.def');
   });
 
   it('PRC-M331: redacts applicant DOB from status lookup URLs', () => {
     const out = redactUrlQuerySecrets('/api/v1/registrations/REG-ABCDEFGH/status?dob=2014-01-02');
     expect(out).not.toContain('2014-01-02');
-    expect(out).toContain('REDACTED');
+    expect(out).toContain('[Redacted]');
   });
 
-  it('leaves URLs without secrets unchanged', () => {
+  it('AIT-T10-007: keeps the path and the query keys only', () => {
     expect(redactUrlQuerySecrets('/api/v1/fees/invoices?page=2')).toBe(
-      '/api/v1/fees/invoices?page=2',
+      '/api/v1/fees/invoices?page=[Redacted]',
     );
     expect(redactUrlQuerySecrets('/health')).toBe('/health');
   });
@@ -35,7 +36,7 @@ describe('access-log redaction (PRC-L344)', () => {
       ip: '10.0.0.1',
     });
     expect(JSON.stringify(logged)).not.toContain('secret-value');
-    expect(logged.url).toContain('x=1');
+    expect(logged.url).toContain('x=[Redacted]');
   });
 });
 
@@ -101,10 +102,51 @@ describe('gateway logger redacts personal data (prod-readiness Track 3)', () => 
     await app.close();
     const text = s.text();
     expect(text).toContain('/api/v1/students/search');
-    // Non-personal keys keep their values for operations.
-    expect(text).toContain('page=2');
+    // AIT-T10-007: keys stay for operations; no value is logged.
+    expect(text).toContain('page=[Redacted]');
     for (const value of ['Asha', '123412341234', 'teacher.two', '9822233344', 'Ravi']) {
       expect(text).not.toContain(value);
     }
+  });
+
+  it('AIT-T10-007: a query value under any key never reaches the log', async () => {
+    const options = gatewayLoggerOptions('production', 'info');
+    const s = sink();
+    const app = Fastify({ logger: { ...(options as object), stream: s.stream } });
+    app.get('/api/v1/admissions/merit-lists', async () => ({ ok: true }));
+    // A handler that sends without returning the reply: Fastify warns with the raw URL.
+    app.get('/api/v1/parent-portal/fees/payments', async (_request, reply) => {
+      reply.send({ ok: true });
+    });
+    app.get('/api/v1/upstream', async (request) => {
+      request.log.error(
+        { target: 'http://localhost:3001/auth?studentLastName=CanaryTwo&pageSize=100' },
+        'Upstream proxy request failed',
+      );
+      request.log.warn(new Error('fetch failed for /x?surname=CanaryThree'));
+      return { ok: true };
+    });
+    for (const url of [
+      '/api/v1/admissions/merit-lists?studentLastName=CanaryOne&pageSize=100',
+      '/api/v1/parent-portal/fees/payments?term=CanaryFour&pageSize=100',
+      '/api/v1/upstream',
+    ]) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+    }
+    await app.close();
+    const text = s.text();
+    expect(text).toContain('/api/v1/admissions/merit-lists?studentLastName=[Redacted]');
+    expect(text).toContain('Upstream proxy request failed');
+    for (const value of ['CanaryOne', 'CanaryTwo', 'CanaryThree', 'CanaryFour']) {
+      expect(text).not.toContain(value);
+    }
+  });
+
+  it('scrubQueryValues leaves prose question marks alone', () => {
+    expect(scrubQueryValues('did you forget to "return reply" in "/a?x=1&y=2" (GET) route?')).toBe(
+      'did you forget to "return reply" in "/a?x=[Redacted]&y=[Redacted]" (GET) route?',
+    );
+    expect(scrubQueryValues('no url here?')).toBe('no url here?');
   });
 });
