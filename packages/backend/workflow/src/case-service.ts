@@ -171,7 +171,8 @@ export class CaseService {
   ): Promise<CaseEntity> {
     const existing = await this.loadAccessible(tenantId, caseId, principal);
 
-    if (existing.status === 'closed' && input.status !== 'closed') {
+    // AIT-T04-007: a closed case is final; an edit that repeats status 'closed' is refused too.
+    if (existing.status === 'closed') {
       throw new BusinessRuleError('Cannot modify a closed case');
     }
 

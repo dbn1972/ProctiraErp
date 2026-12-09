@@ -252,6 +252,40 @@ export async function listStudents(filters: StudentListFilters = {}): Promise<St
 }
 
 /**
+ * AIT-T12-004/005/006: the fees, library and hostel write forms' student picker for roles
+ * without a student grant (bursar, librarian, warden). Minimal rows only: id, name,
+ * admission number and class. Resolves to `null` when the gateway refuses or fails.
+ */
+export type StudentPickerScope = 'fees' | 'library' | 'hostel';
+const STUDENT_PICKER_PATHS: Record<StudentPickerScope, string> = {
+  fees: '/fees/student-picker',
+  library: '/library/student-picker',
+  hostel: '/hostel/student-picker',
+};
+export interface StudentPickerRow {
+  id: string;
+  firstName: string;
+  lastName: string;
+  admissionNumber: string | null;
+  className: string | null;
+}
+export async function listStudentPicker(
+  scope: StudentPickerScope,
+  filters: { page?: number; pageSize?: number; search?: string } = {},
+): Promise<{ data: StudentPickerRow[]; meta: StudentListMeta } | null> {
+  const params = new URLSearchParams();
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.pageSize) params.set('pageSize', String(clampPageSize(filters.pageSize)));
+  if (filters.search) params.set('search', filters.search);
+  const qs = params.toString();
+  const result = await gatewayFetch<{ data: StudentPickerRow[]; meta: StudentListMeta }>(
+    `${STUDENT_PICKER_PATHS[scope]}${qs ? `?${qs}` : ''}`,
+    { method: 'GET', throwOnError: false, next: { revalidate: 0 } },
+  );
+  if (!result.ok || !result.data) return null;
+  return result.data;
+}
+/**
  * Resolves to `null` when the student is missing (404) or the gateway is
  * unreachable (network / status 0). Ungated shells and unknown-id routes must
  * render the not-found page rather than an error boundary when the API is

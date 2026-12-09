@@ -175,6 +175,17 @@ describe('CaseService', () => {
       ).rejects.toThrow(BusinessRuleError);
     });
 
+    // AIT-T04-007: an edit form that resends the current status must not reopen the case for edits.
+    it('should refuse an edit of a closed case that repeats status closed', async () => {
+      const created = await service.createCase(TENANT_ID, createValidCaseInput());
+      await closeAfterResolution(created.id);
+      await expect(
+        service.updateCase(TENANT_ID, created.id, { title: 'New Title', status: 'closed' }),
+      ).rejects.toThrow('Cannot modify a closed case');
+      const after = await service.getCase(TENANT_ID, created.id);
+      expect(after.title).toBe(createValidCaseInput().title);
+    });
+
     it('should throw NotFoundError for non-existent case', async () => {
       await expect(service.updateCase(TENANT_ID, 'non-existent', { title: 'New' })).rejects.toThrow(
         NotFoundError,

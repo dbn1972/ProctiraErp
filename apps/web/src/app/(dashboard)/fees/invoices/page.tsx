@@ -48,7 +48,7 @@ export default async function FeesInvoicesPage({
   const [plansResult, invoicesResult, studentOptions] = await Promise.all([
     listFeePlansResult(),
     listInvoicesPageResult({ page, pageSize: FEE_LIST_PAGE_SIZE, status }),
-    loadStudentOptions(),
+    loadStudentOptions('fees'),
   ]);
   const pageMeta = invoicesResult.ok
     ? {

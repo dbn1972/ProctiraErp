@@ -6,12 +6,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   listStudents: vi.fn(),
+  listStudentPicker: vi.fn(),
   getStudent: vi.fn(),
   listStaff: vi.fn(),
   getStaff: vi.fn(),
 }));
 vi.mock('@/lib/api/students', () => ({
   listStudents: api.listStudents,
+  listStudentPicker: api.listStudentPicker,
   getStudent: api.getStudent,
 }));
 vi.mock('@/lib/api/staff', () => ({ listStaff: api.listStaff, getStaff: api.getStaff }));
@@ -36,6 +38,36 @@ const page = Array.from({ length: 100 }, (_, i) => ({
   lastName: String(i),
   nationalId: null,
 }));
+describe('AIT-T12-004/005/006 domain student picker fallback', () => {
+  it('uses the domain picker when GET /students gives nothing (no student grant)', async () => {
+    api.listStudents.mockResolvedValue({ data: [], meta: { totalItems: 0, totalPages: 0 } });
+    api.listStudentPicker.mockResolvedValue({
+      data: [
+        {
+          id: 's-1',
+          firstName: 'Asha',
+          lastName: 'Rao',
+          admissionNumber: 'ADM-7',
+          className: '8-A',
+        },
+      ],
+      meta: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+    });
+    const options = await loadStudentOptions('fees');
+    expect(api.listStudentPicker).toHaveBeenCalledWith('fees', { page: 1, pageSize: 100 });
+    expect(options).toEqual([
+      { id: 's-1', label: expect.stringContaining('Asha Rao'), searchText: 'Asha Rao ADM-7 8-A' },
+    ]);
+    expect(options[0]?.label).toContain('ADM-7');
+  });
+  it('keeps GET /students when it answers, and never calls the picker without a scope', async () => {
+    api.listStudents.mockResolvedValue({ data: page.slice(0, 2), meta: { totalPages: 1 } });
+    expect(await loadStudentOptions('library')).toHaveLength(2);
+    api.listStudents.mockResolvedValue({ data: [], meta: { totalPages: 0 } });
+    expect(await loadStudentOptions()).toEqual([]);
+    expect(api.listStudentPicker).not.toHaveBeenCalled();
+  });
+});
 describe('load-entity-labels (PRC-M083)', () => {
   it('resolves candidate N+1 beyond the capped page by id', async () => {
     api.listStudents.mockResolvedValue({ data: page, meta: { totalItems: 101 } });

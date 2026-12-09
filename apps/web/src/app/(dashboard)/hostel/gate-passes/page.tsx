@@ -29,7 +29,7 @@ export default async function HostelGatePassesPage() {
   const [hostels, passes, studentOptions, tenant] = await Promise.all([
     listHostels(),
     listHostelGatePasses(),
-    loadStudentOptions(),
+    loadStudentOptions('hostel'),
     getTenantSettings().catch(() => ({ settings: null })),
   ]);
   // PRC-M478: capture and display gate-pass times in the tenant timezone.

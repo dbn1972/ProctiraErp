@@ -228,6 +228,7 @@ import { createRecipientContactsFromEnv } from './recipient-contacts.js';
 import { seedScholarshipDemoData } from './scholarship-demo-seed.js';
 import { createScholarshipDisbursementLookup } from './scholarship-disbursement-lookup.js';
 import { createScholarshipDownloadReplayGuard } from './scholarship-download-controls.js';
+import { registerStudentPickerRoutes } from './student-picker.js';
 import { sharedTeachingScopeDirectory } from './teaching-scope.js';
 import { tenantAdminPlugin } from './tenant-admin-plugin.js';
 import { invalidateTenantCustomRoles } from './tenant-custom-roles.js';
@@ -1975,6 +1976,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         auditSink: domainAuditSink('hostel'),
         prefix: '/hostel',
       });
+      // AIT-T12-006: minimal resident picker read for the warden (no student grant, H-D2).
+      registerStudentPickerRoutes(scope, 'hostel');
     },
   },
   {
@@ -2005,6 +2008,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             parentRepo.hasActiveLink(tenantId, parentUserId, studentId),
         },
       });
+      // AIT-T12-004: minimal student picker read for the bursar (no student grant, F-D3).
+      registerStudentPickerRoutes(scope, 'fees');
     },
   },
   {
@@ -2065,6 +2070,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             : undefined,
         },
       });
+      // AIT-T12-005: minimal borrower picker read for the librarian (no student grant).
+      registerStudentPickerRoutes(scope, 'library');
     },
   },
   {

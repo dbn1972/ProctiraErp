@@ -5,6 +5,11 @@ import type { PagedRows, PageWindow } from './hr-store.js';
 export type StaffLeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export type StaffLeaveType = 'annual' | 'sick' | 'casual' | 'unpaid' | 'other';
 
+/** AIT-T04-006: GET /staff/leaves filter (school of the staff member). */
+export interface LeaveListFilter {
+  institutionId?: string;
+}
+
 export interface StaffLeaveEntity {
   id: string;
   tenantId: string;
@@ -157,8 +162,15 @@ export interface StaffLeaveRepository {
     principalId: string,
   ): Promise<boolean>;
   listLeaves(tenantId: string): Promise<StaffLeaveEntity[]>;
-  /** PRC-M379: bounded list with total for GET /staff/leaves. */
-  listLeavesPage(tenantId: string, window: PageWindow): Promise<PagedRows<StaffLeaveEntity>>;
+  /**
+   * PRC-M379: bounded list with total for GET /staff/leaves. AIT-T04-006: with
+   * `filter.institutionId`, only leaves of staff assigned to that school (staff_assignments).
+   */
+  listLeavesPage(
+    tenantId: string,
+    window: PageWindow,
+    filter?: LeaveListFilter,
+  ): Promise<PagedRows<StaffLeaveEntity>>;
   findLeaveById(id: string, tenantId: string): Promise<StaffLeaveEntity | null>;
   updateLeave(
     id: string,

@@ -36,6 +36,10 @@ variable the production overlay requires (`${VAR:?}`) must be set: `POSTGRES_PAS
 `india-admin` development user and password), the `proctira-gateway` client `secret` set to
 `KEYCLOAK_CLIENT_SECRET`, and the production redirect URI and web origins. Keep it outside the
 repo with the env file (mode 0600, readable by the Keycloak container user, uid 1000).
+Keep the realm's brute-force detection on (`bruteForceProtected: true`, `permanentLockout:
+false`, `failureFactor: 10`, as in the repo realm). Keycloak imports the file only on first
+start, so for a realm that already exists check Realm settings → Security defenses → Brute force
+detection in the admin console (AIT-T09-003).
 
 ```bash
 docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.production.yml \

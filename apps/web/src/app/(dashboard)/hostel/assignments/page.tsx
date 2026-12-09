@@ -36,7 +36,7 @@ export default async function HostelAssignmentsPage() {
     listHostelBeds(),
     listHostels(),
     listHostelFeeStructures(),
-    loadStudentOptions(),
+    loadStudentOptions('hostel'),
   ]);
   const studentLabels = new Map(studentOptions.map((option) => [option.id, option.label]));
   const bedLabels = new Map(beds.map((bed) => [bed.id, bed.bedLabel]));

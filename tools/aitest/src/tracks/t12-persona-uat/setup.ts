@@ -165,6 +165,64 @@ export async function bindTeacherToStaff(ctx: StackContext): Promise<number> {
   });
 }
 
+/**
+ * Nurse persona's staff record. In Keycloak mode the token carries no school
+ * claim, so a school-bound health role is scoped by its staff assignments
+ * (`staff.user_id`, W1-SEC-04): a nurse with no assignment may not read or
+ * write any student's health record. Setup does what a school administrator
+ * does when the nurse joins (manual chapter 11, add staff and assign to a
+ * school): a staff record for uat-nurse with an active assignment at Mayur
+ * Vihar, the school of the persona's students. The health package reads the
+ * link from `staff.custom_data.userId` (pg-actor-institution-assignments.ts),
+ * so both the column and that key are set.
+ */
+export const NURSE_STAFF_ID = '00000000-0000-4000-8000-0000000a1251';
+/** Links uat-nurse's token subject to NURSE_STAFF_ID at the teacher's school; returns 1. */
+export async function bindNurseToStaff(ctx: StackContext): Promise<number> {
+  const status = await gatewayPasswordLogin(ctx, 'uat-nurse');
+  if (status !== 200) throw new Error(`uat-nurse: gateway password sign-in HTTP ${status}`);
+  const tenant = TENANTS.S.id;
+  return withPg(ctx.db.migratorUrl(), async (c) => {
+    await c.query('BEGIN');
+    try {
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant]);
+      const ids = await c.query<{ user_id: string }>(
+        `SELECT data->>'id' AS user_id FROM control_plane_documents
+          WHERE collection = 'auth.keycloak_users' AND tenant_id::text = $1
+            AND split_part(id, ':', 2) = $2`,
+        [tenant, usernameFor('uat-nurse')],
+      );
+      const userId = ids.rows[0]?.user_id;
+      if (!userId) throw new Error('uat-nurse local identity not found');
+      await c.query(
+        `UPDATE staff SET user_id = NULL WHERE tenant_id = $1::uuid AND user_id = $2 AND id <> $3::uuid`,
+        [tenant, userId, NURSE_STAFF_ID],
+      );
+      const res = await c.query(
+        `INSERT INTO staff (id, tenant_id, first_name, last_name, date_of_birth, identity_number,
+                            custom_data, user_id)
+         VALUES ($1::uuid, $2::uuid, 'Persona', 'Nurse', DATE '1990-01-01', 'AITEST-NURSE-1',
+                 jsonb_build_object('userId', $3::text), $3::uuid)
+         ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, custom_data = EXCLUDED.custom_data`,
+        [NURSE_STAFF_ID, tenant, userId],
+      );
+      await c.query(
+        `INSERT INTO staff_assignments (tenant_id, staff_id, institution_id, role,
+                                        allocation_percentage, start_date, status)
+         SELECT $1::uuid, $2::uuid, $3::uuid, 'School nurse', 100, DATE '2026-04-01', 'ACTIVE'
+          WHERE NOT EXISTS (SELECT 1 FROM staff_assignments
+                             WHERE tenant_id = $1::uuid AND staff_id = $2::uuid
+                               AND institution_id = $3::uuid AND status = 'ACTIVE')`,
+        [tenant, NURSE_STAFF_ID, TEACHER_INSTITUTION_ID],
+      );
+      await c.query('COMMIT');
+      return res.rowCount ?? 0;
+    } catch (err) {
+      await c.query('ROLLBACK');
+      throw err;
+    }
+  });
+}
 export async function linkPortalUsers(ctx: StackContext): Promise<PortalLinks> {
   for (const prefix of ['uat-parent', 'uat-student']) {
     const status = await gatewayPasswordLogin(ctx, prefix);

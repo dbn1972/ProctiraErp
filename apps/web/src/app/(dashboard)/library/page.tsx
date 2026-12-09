@@ -33,7 +33,7 @@ export default async function LibraryCatalogPage() {
   const [t, result, studentOptions, canManage] = await Promise.all([
     getTranslations('library'),
     listLibraryItemsResult(),
-    loadStudentOptions(),
+    loadStudentOptions('library'),
     // PRC-M480: catalogue/circulation write forms only for roles with library:create.
     canWrite('library', 'create'),
   ]);

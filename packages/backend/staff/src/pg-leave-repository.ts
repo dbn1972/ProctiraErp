@@ -22,6 +22,7 @@ import {
   type CancelLeaveAtomicInput,
   type CancelLeaveResult,
   type DecideLeaveAtomicInput,
+  type LeaveListFilter,
   type StaffLeaveBalanceEntity,
   type StaffLeaveEntity,
   type StaffLeaveRepository,
@@ -130,17 +131,28 @@ export class PgStaffLeaveRepository implements StaffLeaveRepository {
     }
   }
 
-  async listLeavesPage(tenantId: string, window: PageWindow): Promise<PagedRows<StaffLeaveEntity>> {
+  async listLeavesPage(
+    tenantId: string,
+    window: PageWindow,
+    filter: LeaveListFilter = {},
+  ): Promise<PagedRows<StaffLeaveEntity>> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
+      // AIT-T04-006: school scope resolves staff -> institution through staff_assignments.
+      const school = filter.institutionId ?? null;
+      const where = `tenant_id = $1 AND ($2::uuid IS NULL OR EXISTS (
+          SELECT 1 FROM staff_assignments a
+           WHERE a.tenant_id = staff_leave_requests.tenant_id
+             AND a.staff_id = staff_leave_requests.staff_id
+             AND a.institution_id = $2::uuid))`;
       const count = await client.query(
-        `SELECT COUNT(*)::int AS total FROM staff_leave_requests WHERE tenant_id = $1`,
-        [tenantId],
+        `SELECT COUNT(*)::int AS total FROM staff_leave_requests WHERE ${where}`,
+        [tenantId, school],
       );
       const result = await client.query(
-        `SELECT * FROM staff_leave_requests WHERE tenant_id = $1
-          ORDER BY created_at DESC, id LIMIT $2 OFFSET $3`,
-        [tenantId, window.limit, window.offset],
+        `SELECT * FROM staff_leave_requests WHERE ${where}
+          ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`,
+        [tenantId, school, window.limit, window.offset],
       );
       return {
         rows: result.rows.map((row) => mapLeave(row as Record<string, unknown>)),
