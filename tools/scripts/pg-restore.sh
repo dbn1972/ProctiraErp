@@ -168,6 +168,6 @@ if [[ -n "${ERASURE_SOURCE_DATABASE_URL:-}" ]]; then
 elif [[ "${RESTORE_SKIP_ERASURE_REAPPLY:-}" != "1" ]]; then
   echo "WARNING: ERASURE_SOURCE_DATABASE_URL is not set: erasures completed after this dump" >&2
   echo "         are not re-applied. Run tools/scripts/reapply-erasures.mjs before switching" >&2
-  echo "         traffic (docs/runbooks/restore.md §4)." >&2
+  echo "         traffic (docs/runbooks/restore.md §3a)." >&2
 fi
 echo "==> Restore OK: ${DUMP_FILE} (${TABLE_COUNT} tables)"

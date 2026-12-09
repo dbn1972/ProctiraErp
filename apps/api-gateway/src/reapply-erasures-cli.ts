@@ -1,6 +1,6 @@
 /**
  * AIT-T10-003: re-apply completed erasures to a restored database before traffic is
- * switched to it (docs/runbooks/restore.md §4a, tools/scripts/reapply-erasures.mjs).
+ * switched to it (docs/runbooks/restore.md §3a, tools/scripts/reapply-erasures.mjs).
  *
  * Env:
  *   DATABASE_URL                  the restored database, runtime role (proctira_app), as the
