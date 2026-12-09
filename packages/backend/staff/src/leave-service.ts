@@ -10,6 +10,7 @@ import {
   LeaveNotCancellableError,
   LeaveNotPendingError,
   LeaveOverlapError,
+  type LeaveListFilter,
   type StaffLeaveBalanceEntity,
   type StaffLeaveEntity,
   type StaffLeaveRepository,
@@ -193,8 +194,12 @@ export class StaffLeaveService {
   }
 
   /** PRC-M379: bounded list with total. */
-  async listLeavesPage(tenantId: string, window: { limit: number; offset: number }) {
-    return this.repository.listLeavesPage(tenantId, window);
+  async listLeavesPage(
+    tenantId: string,
+    window: { limit: number; offset: number },
+    filter: LeaveListFilter = {},
+  ) {
+    return this.repository.listLeavesPage(tenantId, window, filter);
   }
 
   async listLeaves(tenantId: string) {
