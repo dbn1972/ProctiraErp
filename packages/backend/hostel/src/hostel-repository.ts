@@ -27,8 +27,15 @@ export interface HostelEntity {
   address: string | null;
   capacity: number;
   status: HostelStatus;
+  /** PRC-L118 (DR49): owning institution; null = legacy hostel not yet linked. */
+  institutionId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** PRC-L118: hostel list filter; `institutionId` matches only hostels linked to it. */
+export interface HostelListFilter {
+  institutionId?: string;
 }
 
 export interface HostelAssignmentEntity {
@@ -190,7 +197,7 @@ export type NewHostelAttendance = Omit<HostelAttendanceEntity, 'createdAt' | 'up
 
 export interface HostelRepository {
   createHostel(data: Omit<HostelEntity, 'createdAt' | 'updatedAt'>): Promise<HostelEntity>;
-  listHostels(tenantId: string): Promise<HostelEntity[]>;
+  listHostels(tenantId: string, filter?: HostelListFilter): Promise<HostelEntity[]>;
   findHostelById(id: string, tenantId: string): Promise<HostelEntity | null>;
 
   createAssignment(

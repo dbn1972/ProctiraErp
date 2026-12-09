@@ -85,6 +85,30 @@ describe('detectMeetingClashes', () => {
       ),
     ).toHaveLength(0);
   });
+
+  it('ignores archived meetings, the same rule as the db/sql/369 trigger (PRC-M396)', () => {
+    const existing = [meeting({ id: 'm1', status: 'archived' })];
+    expect(
+      detectMeetingClashes(existing, {
+        staffId: staffA,
+        sectionId: section2,
+        periodId: periodA,
+        dayOfWeek: 1,
+      }),
+    ).toHaveLength(0);
+  });
+  it('does not report an archived candidate against a live meeting (PRC-M396)', () => {
+    const existing = [meeting({ id: 'm1', status: 'active' })];
+    expect(
+      detectMeetingClashes(existing, {
+        staffId: staffA,
+        sectionId: section2,
+        periodId: periodA,
+        dayOfWeek: 1,
+        status: 'archived',
+      }),
+    ).toHaveLength(0);
+  });
 });
 
 describe('detectSubstituteClashes', () => {

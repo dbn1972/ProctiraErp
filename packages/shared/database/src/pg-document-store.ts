@@ -246,23 +246,25 @@ export class PgDocumentCollection<T extends object> {
 
   async put(id: string, data: T, tenantId: string | null = null): Promise<T> {
     const owner = canonicalizeDocumentTenantId(tenantId);
-    return this.ownershipGuard(id, () =>
-      this.run(owner, async (client) => {
-        // PRC-H116: never re-parent. An existing row owned by a different scope
-        // is left untouched and the write is refused (no RETURNING row).
-        const res = await client.query(
-          `INSERT INTO control_plane_documents (collection, id, tenant_id, data)
+    return this.uniqueGuard(() =>
+      this.ownershipGuard(id, () =>
+        this.run(owner, async (client) => {
+          // PRC-H116: never re-parent. An existing row owned by a different scope
+          // is left untouched and the write is refused (no RETURNING row).
+          const res = await client.query(
+            `INSERT INTO control_plane_documents (collection, id, tenant_id, data)
            VALUES ($1, $2, $3, $4::jsonb)
            ON CONFLICT (collection, id)
            DO UPDATE SET data = EXCLUDED.data, updated_at = now()
            WHERE control_plane_documents.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
            RETURNING *`,
-          [this.collection, id, owner, JSON.stringify(data)],
-        );
-        const row = res.rows[0] as Record<string, unknown> | undefined;
-        if (!row) throw new DocumentOwnershipConflictError(this.collection, id);
-        return this.map(row).data;
-      }),
+            [this.collection, id, owner, JSON.stringify(data)],
+          );
+          const row = res.rows[0] as Record<string, unknown> | undefined;
+          if (!row) throw new DocumentOwnershipConflictError(this.collection, id);
+          return this.map(row).data;
+        }),
+      ),
     );
   }
 
@@ -274,26 +276,28 @@ export class PgDocumentCollection<T extends object> {
    */
   async insertIfAbsent(id: string, data: T, tenantId: string | null = null): Promise<T> {
     const owner = canonicalizeDocumentTenantId(tenantId);
-    return this.ownershipGuard(id, () =>
-      this.run(owner, async (client) => {
-        const inserted = await client.query(
-          `INSERT INTO control_plane_documents (collection, id, tenant_id, data)
+    return this.uniqueGuard(() =>
+      this.ownershipGuard(id, () =>
+        this.run(owner, async (client) => {
+          const inserted = await client.query(
+            `INSERT INTO control_plane_documents (collection, id, tenant_id, data)
            VALUES ($1, $2, $3, $4::jsonb)
            ON CONFLICT (collection, id) DO NOTHING
            RETURNING *`,
-          [this.collection, id, owner, JSON.stringify(data)],
-        );
-        const row = (inserted.rows[0] ??
-          (
-            await client.query(
-              `SELECT * FROM control_plane_documents
+            [this.collection, id, owner, JSON.stringify(data)],
+          );
+          const row = (inserted.rows[0] ??
+            (
+              await client.query(
+                `SELECT * FROM control_plane_documents
                WHERE collection = $1 AND id = $2 AND tenant_id IS NOT DISTINCT FROM $3 LIMIT 1`,
-              [this.collection, id, owner],
-            )
-          ).rows[0]) as Record<string, unknown> | undefined;
-        if (!row) throw new DocumentOwnershipConflictError(this.collection, id);
-        return this.map(row).data;
-      }),
+                [this.collection, id, owner],
+              )
+            ).rows[0]) as Record<string, unknown> | undefined;
+          if (!row) throw new DocumentOwnershipConflictError(this.collection, id);
+          return this.map(row).data;
+        }),
+      ),
     );
   }
 
@@ -384,4 +388,240 @@ export class PgDocumentCollection<T extends object> {
       return Number((res.rows[0] as { c: number }).c);
     });
   }
+
+  /**
+   * PRC-L086: filter, order and page in SQL instead of loading the whole
+   * collection. Every key is a top-level JSON property validated against
+   * {@link DOC_KEY}; values are bound parameters. Returns the page and the
+   * total match count (COUNT(*) OVER ()), both from one statement.
+   */
+  async find(
+    scope: DocumentScope,
+    filter: DocumentFilter = {},
+    options: DocumentFindOptions = {},
+  ): Promise<{ rows: T[]; total: number }> {
+    const s = scopeClause(scope, 2);
+    const params: unknown[] = [this.collection, ...s.params];
+    const where = renderFilter(filter, params);
+    const order = renderOrder(options.orderBy);
+    let tail = '';
+    if (options.limit !== undefined) {
+      params.push(Math.max(0, Math.trunc(options.limit)));
+      tail += ` LIMIT $${params.length}`;
+    }
+    if (options.offset !== undefined) {
+      params.push(Math.max(0, Math.trunc(options.offset)));
+      tail += ` OFFSET $${params.length}`;
+    }
+    return this.run(scope.tenantId, async (client) => {
+      const res = await client.query(
+        `SELECT *, COUNT(*) OVER () AS __total FROM control_plane_documents
+          WHERE collection = $1${s.sql}${where} ORDER BY ${order}${tail}`,
+        params,
+      );
+      const rows = res.rows as Array<Record<string, unknown>>;
+      let total = rows.length > 0 ? Number(rows[0]!['__total']) : 0;
+      if (rows.length === 0 && (options.offset ?? 0) > 0) {
+        // An offset past the end returns no row to carry the window count.
+        const counted = await client.query(
+          `SELECT COUNT(*)::int AS c FROM control_plane_documents
+            WHERE collection = $1${s.sql}${where}`,
+          params.slice(0, params.length - (options.limit !== undefined ? 2 : 1)),
+        );
+        total = Number((counted.rows[0] as { c: number }).c);
+      }
+      return { rows: rows.map((r) => this.map(r).data), total };
+    });
+  }
+
+  /** PRC-L086: delete every matching document in one statement (one transaction). */
+  async deleteWhere(scope: DocumentScope, filter: DocumentFilter): Promise<number> {
+    const s = scopeClause(scope, 2);
+    const params: unknown[] = [this.collection, ...s.params];
+    const where = renderFilter(filter, params);
+    return this.run(scope.tenantId, async (client) => {
+      const res = await client.query(
+        `DELETE FROM control_plane_documents WHERE collection = $1${s.sql}${where}`,
+        params,
+      );
+      return Number(res.rowCount ?? 0);
+    });
+  }
+
+  /**
+   * PRC-L086: write several documents of one owner in a single transaction
+   * (same ownership rules as {@link put}); all succeed or none do.
+   */
+  async putMany(
+    items: ReadonlyArray<{ id: string; data: T }>,
+    tenantId: string | null,
+  ): Promise<T[]> {
+    const owner = canonicalizeDocumentTenantId(tenantId);
+    if (items.length === 0) return [];
+    return this.uniqueGuard(() =>
+      this.ownershipGuard(items[0]!.id, () =>
+        this.run(owner, async (client) => {
+          const out: T[] = [];
+          for (const item of items) {
+            const res = await client.query(
+              `INSERT INTO control_plane_documents (collection, id, tenant_id, data)
+               VALUES ($1, $2, $3, $4::jsonb)
+               ON CONFLICT (collection, id)
+               DO UPDATE SET data = EXCLUDED.data, updated_at = now()
+               WHERE control_plane_documents.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
+               RETURNING *`,
+              [this.collection, item.id, owner, JSON.stringify(item.data)],
+            );
+            const row = res.rows[0] as Record<string, unknown> | undefined;
+            if (!row) throw new DocumentOwnershipConflictError(this.collection, item.id);
+            out.push(this.map(row).data);
+          }
+          return out;
+        }),
+      ),
+    );
+  }
+
+  /**
+   * PRC-M184: atomic read-modify-write. In one transaction the document is
+   * locked (SELECT ... FOR UPDATE), `fn` computes the next value from the locked
+   * current value, and the result is written back. Concurrent callers on the
+   * same document serialise, so no update is lost. `fn` may throw to abort, or
+   * return `current` itself to leave the document untouched (nothing is
+   * written). Returns null when the document does not exist in `scope`.
+   */
+  async mutate(id: string, scope: DocumentScope, fn: (current: T) => T): Promise<T | null> {
+    const s = scopeClause(scope, 3);
+    return this.uniqueGuard(() =>
+      this.run(scope.tenantId, async (client) => {
+        const locked = await client.query(
+          `SELECT * FROM control_plane_documents
+            WHERE collection = $1 AND id = $2${s.sql} LIMIT 1 FOR UPDATE`,
+          [this.collection, id, ...s.params],
+        );
+        const row = locked.rows[0] as Record<string, unknown> | undefined;
+        if (!row) return null;
+        const current = this.map(row).data;
+        const next = fn(current);
+        // Returning the current value unchanged means "no change": nothing is written.
+        if (next === current) return current;
+        const res = await client.query(
+          `UPDATE control_plane_documents SET data = $3::jsonb, updated_at = now()
+            WHERE collection = $1 AND id = $2 RETURNING *`,
+          [this.collection, id, JSON.stringify(next)],
+        );
+        return this.map(res.rows[0] as Record<string, unknown>).data;
+      }),
+    );
+  }
+
+  /**
+   * PRC-M184: a write that violates one of the partial unique indexes on
+   * control_plane_documents (db/sql/370) surfaces as a typed conflict naming
+   * the index, so repositories can map it to a 409 instead of a raw 500.
+   */
+  private async uniqueGuard<R>(fn: () => Promise<R>): Promise<R> {
+    try {
+      return await fn();
+    } catch (err) {
+      const pgErr = err as { code?: unknown; constraint?: unknown } | null;
+      if (pgErr?.code === '23505' && typeof pgErr.constraint === 'string') {
+        throw new DocumentUniqueConflictError(this.collection, pgErr.constraint);
+      }
+      throw err;
+    }
+  }
+}
+
+/**
+ * PRC-M184: a control-plane document write hit a unique index (`constraint`
+ * names it), e.g. a second billing plan with the same name.
+ */
+export class DocumentUniqueConflictError extends Error {
+  readonly code = 'DOCUMENT_UNIQUE_CONFLICT';
+  constructor(
+    collection: string,
+    readonly constraint: string,
+  ) {
+    super(`control-plane document ${collection} violates ${constraint}`);
+    this.name = 'DocumentUniqueConflictError';
+  }
+}
+
+/** Top-level JSON property names usable in {@link DocumentFilter} / ordering. */
+const DOC_KEY = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+function docKey(key: string): string {
+  if (!DOC_KEY.test(key)) throw new Error(`invalid document filter key '${key}'`);
+  return key;
+}
+
+/**
+ * PRC-L086: SQL-side filter on a document's top-level JSON properties
+ * (`data->>'key'`, text comparison unless stated).
+ */
+export interface DocumentFilter {
+  /** `data->>key = value` (value rendered as text; booleans/numbers as JSON text). */
+  equals?: Record<string, string | number | boolean>;
+  /** Case-insensitive equality. */
+  iequals?: Record<string, string>;
+  /** `data->>key = ANY(values)`. */
+  in?: Record<string, readonly string[]>;
+  /** `data->>key <> ALL(values)` (a missing key never matches). */
+  notIn?: Record<string, readonly string[]>;
+  /** Case-insensitive substring match on any of `keys`. */
+  containsAny?: { keys: readonly string[]; term: string };
+  /** `(data->>key)::timestamptz >= value`. */
+  timeGte?: Record<string, Date>;
+  /** `(data->>key)::timestamptz <= value`. */
+  timeLte?: Record<string, Date>;
+}
+
+export interface DocumentFindOptions {
+  /** Default: created_at ASC, id ASC (the order `all`/`byTenant` return). */
+  orderBy?: { key: string; numeric?: boolean; direction?: 'asc' | 'desc' };
+  limit?: number;
+  offset?: number;
+}
+
+function renderFilter(filter: DocumentFilter, params: unknown[]): string {
+  let sql = '';
+  const push = (value: unknown) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  for (const [key, value] of Object.entries(filter.equals ?? {})) {
+    sql += ` AND data->>'${docKey(key)}' = ${push(String(value))}`;
+  }
+  for (const [key, value] of Object.entries(filter.iequals ?? {})) {
+    sql += ` AND lower(data->>'${docKey(key)}') = lower(${push(value)})`;
+  }
+  for (const [key, values] of Object.entries(filter.in ?? {})) {
+    sql += ` AND data->>'${docKey(key)}' = ANY(${push([...values])}::text[])`;
+  }
+  for (const [key, values] of Object.entries(filter.notIn ?? {})) {
+    sql += ` AND data->>'${docKey(key)}' <> ALL(${push([...values])}::text[])`;
+  }
+  if (filter.containsAny && filter.containsAny.keys.length > 0) {
+    const term = push(`%${filter.containsAny.term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    const ors = filter.containsAny.keys.map((k) => `data->>'${docKey(k)}' ILIKE ${term}`);
+    sql += ` AND (${ors.join(' OR ')})`;
+  }
+  for (const [key, value] of Object.entries(filter.timeGte ?? {})) {
+    sql += ` AND (data->>'${docKey(key)}')::timestamptz >= ${push(value.toISOString())}::timestamptz`;
+  }
+  for (const [key, value] of Object.entries(filter.timeLte ?? {})) {
+    sql += ` AND (data->>'${docKey(key)}')::timestamptz <= ${push(value.toISOString())}::timestamptz`;
+  }
+  return sql;
+}
+
+function renderOrder(orderBy: DocumentFindOptions['orderBy']): string {
+  if (!orderBy) return 'created_at ASC, id ASC';
+  const dir = orderBy.direction === 'desc' ? 'DESC' : 'ASC';
+  // Text keys order by code point (COLLATE "C"), the order JavaScript's `<` gives.
+  const expr = orderBy.numeric
+    ? `(data->>'${docKey(orderBy.key)}')::numeric`
+    : `(data->>'${docKey(orderBy.key)}') COLLATE "C"`;
+  return `${expr} ${dir} NULLS LAST, created_at ASC, id ASC`;
 }

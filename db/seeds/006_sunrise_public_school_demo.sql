@@ -1038,7 +1038,7 @@ SET room_name = NULL,
 WHERE id = '00000000-0000-4000-8000-00000000a563'
   AND tenant_id = '00000000-0000-4000-8000-00000000a501';
 
--- Bell, meetings, and a teacher clash so the master schedule is not an empty shell.
+-- Bell and meetings so the master schedule is not an empty shell.
 INSERT INTO bell_schedules (
   id, tenant_id, institution_id, academic_period_id, code, name, status
 )
@@ -1652,13 +1652,10 @@ FROM (
     ('g9b-wed', '00000000-0000-4000-8000-00000000a572'::uuid, 3, 4, 5, '00000000-0000-4000-8000-00000000a593'::uuid),
     ('g9b-thu', '00000000-0000-4000-8000-00000000a572'::uuid, 4, 2, NULL::int, '00000000-0000-4000-8000-00000000a593'::uuid),
     ('g9b-fri', '00000000-0000-4000-8000-00000000a572'::uuid, 5, 6, 5, '00000000-0000-4000-8000-00000000a593'::uuid),
-    -- PRC-M172 (teacher-slot clash) / PRC-M396 (visual clash preserved):
-    -- g9a-mon restored to (day=1,period=3) -- the slot the schedule-
-    -- overview E2E test expects to visibly clash with 'clash-g8c' below
-    -- (same teacher a593, day=1, period=4 -- a DIFFERENT bell_period_id,
-    -- so section_meetings_teacher_slot_uidx does not reject it, while the
-    -- app-layer clash detector (clash-helper.ts's detectMeetingClashes)
-    -- still flags any identical dayOfWeek, which both reach). g9a-wed kept
+    -- PRC-M172 (teacher-slot clash) / PRC-M396: g9a-mon sits at
+    -- (day=1,period=3), the slot G8C-HIN's archived 'clash-g8c' row below
+    -- also holds; an archived meeting is not live, so neither db/sql/232,
+    -- db/sql/369 nor clash-helper.ts counts it as a clash. g9a-wed kept
     -- off (day=3,period=5), which collides with g10-wed's teacher a595 at
     -- that slot. Room: mv-1/mv-3 are used by '8a'/'9b' above, so both
     -- g9a-mon and g9a-wed use mv-4, which has no other booking.
@@ -1688,9 +1685,7 @@ ON CONFLICT (section_id, student_id) DO UPDATE
 SET status = EXCLUDED.status, enrolled_at = EXCLUDED.enrolled_at, updated_at = now();
 
 -- Class 9-B week grid (prototype detail-timetable): six subjects, a break
--- row, Saturday half-day free slots, and a few draft meetings. The Neha
--- double-book that the schedule page calls "Teacher clash" stays on G8C-HIN
--- vs G9A-MATH (Mon · P3), outside this grid.
+-- row, Saturday half-day free slots, and a few draft meetings.
 INSERT INTO rooms (id, tenant_id, institution_id, code, name, capacity, room_type, status)
 VALUES (
   uuid_generate_v5('6ba7b810-9dad-11d1-80b4-00c04fd430c8'::uuid, 'sunrise-room-lab-c1'),
@@ -1833,24 +1828,16 @@ SET room_id = EXCLUDED.room_id,
     deleted_at = NULL,
     updated_at = now();
 
--- PRC-M396 / PRC-M396(c) follow-up: the deliberate schedule-page teacher
--- clash (Neha on G9A-MATH and G8C-HIN, Mon Period 3 -- asserted by
--- apps/web/e2e/16d-institutions-detail-live.spec.ts, which this file must
--- keep satisfying) cannot be two literally-active rows at the same
--- (teacher, day, bell_period_id) any more: db/sql/232's unique index on
--- section_meetings now rejects that outright. The index's own WHERE clause
--- is scoped to `status = 'active'` (not merely non-deleted), so a second
--- row for the same slot with any OTHER status is not a duplicate at the DB
--- level. G8C-HIN's row uses status='archived' -- it is explicitly asserted
--- as "Archived" by the same E2E test's sectionRows check -- and
--- packages/backend/timetable/src/clash-helper.ts's isActive() treats
--- 'archived' as still live for conflict-detection purposes (it only
--- excludes 'cancelled' | 'inactive' | 'deleted'), so
--- GET /timetable/conflicts still reports the staff clash the schedule
--- overview page renders. G8C-HIN keeps period 3 -- the same slot as
--- g9a-mon above -- rather than period 4, which no longer collides with
--- anything after the room/period fixes above and would make the clash
--- banner disappear.
+-- PRC-M396: G8C-HIN (an ARCHIVED section, asserted as "Archived" by
+-- apps/web/e2e/16d-institutions-detail-live.spec.ts) keeps one meeting row
+-- with status='archived' in Neha's Mon Period 3 slot, the same slot as
+-- g9a-mon above. An archived meeting is not live: db/sql/232's unique
+-- indexes (status = 'active'), db/sql/369's clash trigger and
+-- packages/backend/timetable/src/clash-helper.ts's isActive() all ignore
+-- it, so the row is not a clash and GET /timetable/conflicts reports none.
+-- The database now rejects every live teacher/section/room clash, so the
+-- demo no longer carries a deliberate one and the schedule page shows no
+-- conflict banner.
 INSERT INTO section_meetings (
   id, tenant_id, section_id, bell_period_id, day_of_week, room_id, teacher_staff_id, status
 )

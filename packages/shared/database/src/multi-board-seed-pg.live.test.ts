@@ -109,7 +109,7 @@ describe.skipIf(!live)('PRC-L497 multi-board seed Postgres adapter (live, RLS)',
   });
   it('a database error mid-seed rolls back the whole tenant (no partial rows)', async () => {
     const seed = smallSeed();
-    // Duplicate staff identity number violates staff_tenant_id_identity_number_key.
+    // Duplicate live staff identity number violates staff_tenant_identity_number_live_uidx (365).
     seed.schools[1]!.staff[0]!.identityNumber = seed.schools[0]!.staff[0]!.identityNumber;
     await expect(persistMultiBoardSeed(pool!, seed)).rejects.toThrow();
     expect(await countAs(seed.tenant.id, 'students', seed.tenant.id)).toBe(0);

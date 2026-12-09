@@ -25,6 +25,7 @@ import {
   type HostelBlockEntity,
   type HostelEntity,
   type HostelFeeStructureEntity,
+  type HostelListFilter,
   type HostelLeaveEntity,
   type HostelRepository,
   type HostelRoomEntity,
@@ -60,10 +61,14 @@ export async function ensureHostelSchema(pool: PgPoolLike = getSharedHostelPool(
 }
 
 type ParentRefs = Partial<
-  Record<'studentId' | 'hostelId' | 'blockId' | 'roomId' | 'bedId' | 'planId', string>
+  Record<
+    'studentId' | 'hostelId' | 'blockId' | 'roomId' | 'bedId' | 'planId' | 'institutionId',
+    string
+  >
 >;
 
 const PARENT_FK_COLUMNS: Record<string, [keyof ParentRefs, string]> = {
+  institution_id: ['institutionId', 'Institution'],
   student_id: ['studentId', 'Student'],
   hostel_id: ['hostelId', 'Hostel'],
   block_id: ['blockId', 'Block'],
@@ -73,7 +78,7 @@ const PARENT_FK_COLUMNS: Record<string, [keyof ParentRefs, string]> = {
 };
 
 const PARENT_FK_CONSTRAINT =
-  /_(student_id|hostel_id|block_id|room_id|bed_id|plan_id)_(fkey|tenant_fk)$/;
+  /_(institution_id|student_id|hostel_id|block_id|room_id|bed_id|plan_id)_(fkey|tenant_fk)$/;
 
 /**
  * H-D3: a parent FK violation (id-only `_fkey` or tenant-composite `_tenant_fk`)
@@ -117,6 +122,7 @@ function mapHostel(row: Record<string, unknown>): HostelEntity {
     address: row.address == null ? null : String(row.address),
     capacity: Number(row.capacity),
     status: String(row.status) as HostelStatus,
+    institutionId: row.institution_id == null ? null : String(row.institution_id),
     createdAt: toDate(row.created_at),
     updatedAt: toDate(row.updated_at),
   };
@@ -351,22 +357,40 @@ export class PgHostelRepository implements HostelRepository {
 
   async createHostel(data: Omit<HostelEntity, 'createdAt' | 'updatedAt'>): Promise<HostelEntity> {
     await this.ensureSchema();
+    // PRC-L118: an institution outside the caller's tenant (or unknown) fails the
+    // tenant-composite FK and surfaces as the same 404 as an unknown id.
     const result = await this.query(
       data.tenantId,
-      `INSERT INTO hostels (id, tenant_id, name, code, address, capacity, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [data.id, data.tenantId, data.name, data.code, data.address, data.capacity, data.status],
+      `INSERT INTO hostels (id, tenant_id, name, code, address, capacity, status, institution_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [
+        data.id,
+        data.tenantId,
+        data.name,
+        data.code,
+        data.address,
+        data.capacity,
+        data.status,
+        data.institutionId,
+      ],
+    ).catch((err: unknown) =>
+      rethrowParentFkViolation(err, { institutionId: data.institutionId ?? undefined }),
     );
     return mapHostel(result.rows[0] as Record<string, unknown>);
   }
 
-  async listHostels(tenantId: string): Promise<HostelEntity[]> {
+  async listHostels(tenantId: string, filter?: HostelListFilter): Promise<HostelEntity[]> {
     await this.ensureSchema();
-    const result = await this.query(
-      tenantId,
-      `SELECT * FROM hostels WHERE tenant_id = $1 ORDER BY name`,
-      [tenantId],
-    );
+    // PRC-L118 (DR49): the institution filter matches only hostels linked to it.
+    const result = filter?.institutionId
+      ? await this.query(
+          tenantId,
+          `SELECT * FROM hostels WHERE tenant_id = $1 AND institution_id = $2 ORDER BY name`,
+          [tenantId, filter.institutionId],
+        )
+      : await this.query(tenantId, `SELECT * FROM hostels WHERE tenant_id = $1 ORDER BY name`, [
+          tenantId,
+        ]);
     return result.rows.map((row) => mapHostel(row as Record<string, unknown>));
   }
 

@@ -90,6 +90,20 @@ export interface UsageEntity {
 // ─── Filter Types ────────────────────────────────────────────────────────────
 
 /**
+ * PRC-M184: compare-and-set precondition for {@link BillingRepository.updateSubscription}.
+ * The update applies only while the stored subscription still has these values;
+ * otherwise the repository throws a ConflictError (a concurrent change won).
+ */
+export type SubscriptionPrecondition = Partial<Pick<SubscriptionEntity, 'status' | 'planId'>>;
+
+/** PRC-M184: result of an atomic, quota-bounded usage increment. */
+export interface UsageIncrementResult {
+  allowed: boolean;
+  /** The counter after the increment when allowed, or the locked current value when not. */
+  usage: UsageEntity;
+}
+
+/**
  * Filter options for listing plans.
  */
 export interface PlanFilter {
@@ -134,10 +148,15 @@ export interface BillingRepository {
     data: Omit<SubscriptionEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<SubscriptionEntity>;
 
-  /** Update an existing subscription */
+  /**
+   * Update an existing subscription atomically (PRC-M184: the row is locked while the
+   * change is applied). With `expected`, the update applies only while the stored
+   * status/planId still match; a mismatch throws ConflictError.
+   */
   updateSubscription(
     id: string,
     data: Partial<SubscriptionEntity>,
+    expected?: SubscriptionPrecondition,
   ): Promise<SubscriptionEntity | null>;
 
   /** Find a subscription by ID */
@@ -187,8 +206,14 @@ export interface BillingRepository {
     periodEnd: Date,
   ): Promise<UsageEntity>;
 
-  /** Increment usage for a metric */
+  /** Increment usage for a metric (atomic: concurrent increments never lose an update). */
   incrementUsage(id: string, increment: number): Promise<UsageEntity>;
+
+  /**
+   * PRC-M184: increment only if `used + increment <= limit`, checked and written under one
+   * row lock, so concurrent requests cannot together exceed the quota.
+   */
+  incrementUsageWithin(id: string, increment: number, limit: number): Promise<UsageIncrementResult>;
 
   /** Get usage for a tenant and metric in a period */
   getUsage(
