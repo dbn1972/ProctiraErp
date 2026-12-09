@@ -108,7 +108,8 @@ function mapDiagnosis(row: Record<string, unknown>): DiagnosisEntity {
     assessmentId: row.assessment_id == null ? null : String(row.assessment_id),
     diagnosisDate: toDateStr(row.diagnosis_date),
     diagnosedBy: String(row.diagnosed_by),
-    condition: String(row.condition),
+    // AIT-T10-002: PHI envelope; rows written before it stay readable as plaintext.
+    condition: decryptPhi(String(row.condition)) ?? '',
     category: String(row.category),
     severity: String(row.severity),
     notes: decryptPhi(row.notes == null ? null : String(row.notes)),
@@ -347,7 +348,7 @@ export class PgSpecialNeedsStore {
           data.assessmentId,
           data.diagnosisDate,
           data.diagnosedBy,
-          data.condition,
+          encryptPhi(data.condition, scope),
           data.category,
           data.severity,
           encryptPhi(data.notes, scope),
