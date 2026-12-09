@@ -16,6 +16,7 @@ import {
   newTag,
   openAs,
   placement,
+  recordsLabel,
   reloadUntil,
   searchStudents,
   seedStudent,
@@ -24,6 +25,7 @@ import {
   waitForReact,
   type Row,
 } from './fixtures/students-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Students module — every write screen saves through its own form (spec 101).
@@ -663,12 +665,16 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
     try {
       await openAs(page, admin);
       await page.goto(`/students/records?studentId=${s.id}`, { waitUntil: 'load' });
-      await expect(page.locator('#transcriptStudent')).toHaveText(s.name);
+      await waitForStreamedContent(page);
+      // #830 (PRC-M129): the picker is a combobox text field showing the preselected
+      // student's label, "admission number · name"; the dialog and rows use the same label.
+      const label = recordsLabel(s);
+      await expect(page.locator('#transcriptStudent')).toHaveValue(label);
       const issue = page.getByRole('button', { name: 'Issue official transcript' });
       await waitForReact(issue);
       await issue.click();
       await expect(page.getByTestId('issue-transcript-confirm')).toContainText(
-        `Issue official transcript for ${s.name}?`,
+        `Issue official transcript for ${label}?`,
       );
       await page.getByTestId('issue-transcript-confirm-confirm').click();
       await expect(
@@ -685,9 +691,10 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
       const status = String(stored.data[0]!.status);
 
       await page.goto(`/students/records?studentId=${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       const issued = page.locator('table tbody tr');
       await expect(issued).toHaveCount(1);
-      await expect(issued.locator('td').nth(0)).toHaveText(s.name);
+      await expect(issued.locator('td').nth(0)).toHaveText(label);
       await expect(issued.locator('td').nth(1)).toHaveText('v1');
       // The cell shows the raw enum (defects.md M1-P10); match the stored value in any case.
       await expect(issued.locator('td').nth(2)).toHaveText(new RegExp(`^${status}$`, 'i'));

@@ -21,6 +21,7 @@ import {
   newTag,
   openAs,
   placement,
+  recordsLabel,
   searchStudents,
   seedDiscipline,
   seedStudent,
@@ -37,6 +38,7 @@ import {
   type Row,
   type SeededStudent,
 } from './fixtures/students-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Students module — privacy and tenancy negatives (spec 102).
@@ -593,11 +595,17 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
     try {
       await openAs(page, admin);
       await page.goto(`/students/records?studentId=${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
+      // #830 (PRC-M129): the picker is a combobox text field labelled "admission number ·
+      // name"; ArrowDown opens its listbox (a click only focuses it).
+      const label = recordsLabel(s);
       const picker = page.locator('#transcriptStudent');
       await waitForReact(picker);
+      await expect.soft(picker, 'records picker field label').toHaveValue(label);
       await picker.click();
-      const option = page.getByRole('option', { name: new RegExp(`^${s.firstName}`) });
-      await expect.soft(option, 'records picker option label').toHaveText(s.name);
+      await picker.press('ArrowDown');
+      const option = page.getByRole('option').filter({ hasText: s.name });
+      await expect.soft(option, 'records picker option label').toHaveText(label);
       await page.keyboard.press('Escape');
 
       // A create that fails (national ID already used) keeps the flushed draft.
