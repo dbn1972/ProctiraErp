@@ -174,5 +174,80 @@ export class FeeService {
     message: JSON.stringify(division),
   });
 
+  // PRC-M410: per-handler call graph. Audit evidence elsewhere in the
+  // package no longer covers a handler whose own path never audits.
+  const AUDITED_SERVICE = `export class FeeService {
+  constructor(private readonly auditService: any) {}
+  async create(input: any) {
+    await this.persist(input);
+    return input;
+  }
+  private async persist(input: any) {
+    await this.auditService.record({ action: 'fee.create', input });
+  }
+  async remove(id: string) { return id; }
+}
+`;
+  const mixed = await warningsFor({
+    'fees/src/fee-routes.ts': `export async function feeRoutes(app: any) {
+  app.post('/fees', async (req: any) => app.feeService.create(req.body));
+  app.delete('/fees/:id', async (req: any) => app.feeService.remove(req.params.id));
+}
+`,
+    'fees/src/fee-service.ts': AUDITED_SERVICE,
+  });
+  results.push({
+    name: 'PRC-M410: only the handler whose call graph reaches no audit call is flagged (transitive service call counts)',
+    ok: mixed.length === 1 && mixed[0].line === 3 && /DELETE \/fees\/:id/.test(mixed[0].message),
+    message: JSON.stringify(mixed),
+  });
+
+  const unrelated = await warningsFor({
+    'fees/src/fee-routes.ts': WRITE_ROUTE,
+    'fees/src/fee-service.ts': `export class FeeService {
+  constructor(private readonly auditService: any) {}
+  async create(input: any) { return input; }
+  async exportReport() { await this.auditService.record({ action: 'fee.export' }); }
+}
+`,
+  });
+  results.push({
+    name: 'PRC-M410: an audit call in an unrelated method does not cover the handler',
+    ok: unrelated.length === 1 && /POST \/fees/.test(unrelated[0].message),
+    message: JSON.stringify(unrelated),
+  });
+
+  const named = await warningsFor({
+    'fees/src/fee-routes.ts': `async function createFee(req: any) {
+  await recordAudit(req, { action: 'fee.create' });
+  return req.body;
+}
+export async function feeRoutes(app: any) {
+  app.post('/fees', { schema: {} }, createFee);
+  app.route({ method: 'PATCH', url: '/fees/:id', handler: async (req: any) => req.body });
+}
+`,
+    'fees/src/fee-service.ts': SILENT_SERVICE,
+  });
+  results.push({
+    name: 'PRC-M410: a named handler is resolved; an unaudited .route({ method }) handler is flagged',
+    ok: named.length === 1 && /PATCH \/fees\/:id/.test(named[0].message) && named[0].line === 7,
+    message: JSON.stringify(named),
+  });
+
+  const hook = await warningsFor({
+    'fees/src/fee-routes.ts': `export async function feeRoutes(app: any) {
+  app.addHook('onResponse', async (req: any) => { await app.auditService.record(req); });
+  app.post('/fees', async (req: any) => app.feeService.create(req.body));
+}
+`,
+    'fees/src/fee-service.ts': SILENT_SERVICE,
+  });
+  results.push({
+    name: 'PRC-M410: an audit hook registered in the route file covers its write routes',
+    ok: hook.length === 0,
+    message: JSON.stringify(hook),
+  });
+
   return results;
 }

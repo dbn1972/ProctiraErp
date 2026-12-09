@@ -27,6 +27,8 @@ import {
 import {
   computeClassRanks,
   computeGpaSnapshot,
+  resolveBandFromLetter,
+  resolveBandFromPercent,
   type CourseGradeInput,
   type GpaPolicy,
 } from './gpa-engine.js';
@@ -514,6 +516,96 @@ export class GradebookService {
     return this.repo.createCreditRule(row);
   }
 
+  /** AIT-T03-003: board of a grade entry, from section -> institution -> board. */
+  private async entryBoardId(tenantId: string, sectionId: string | null): Promise<string | null> {
+    if (!sectionId) return null;
+    const section = await this.repo.getSection(tenantId, sectionId);
+    if (!section) return null;
+    const institution = await this.repo.getInstitution(tenantId, section.institutionId);
+    // institutions.board_id is nullable; the row mapper turns NULL into 'null'.
+    const boardId = institution?.boardId;
+    return boardId && boardId !== 'null' ? boardId : null;
+  }
+
+  /**
+   * AIT-T03-003 / PRC-M515 letter rule (owner-delegated decision 2026-11-26). The scale is
+   * the entry board's default scale (section -> institution -> board); with no board, the
+   * tenant's only scale or only default scale. upsertGradeEntry first runs
+   * assertLetterGradeOnTenantScale, so a letter on none of the tenant's scales is already
+   * a 400. On the entry's scale:
+   *   - a supplied letter that is not a band label of that scale is refused (400), with or
+   *     without a score;
+   *   - a supplied letter that is a band label but not the band containing the score is
+   *     refused (400, naming the expected band); it is never replaced;
+   *   - a score with no letter stores the band that contains the score;
+   *   - a letter-only entry stores the band label.
+   * With no board and several default scales, no letter is derived from a score; a
+   * supplied letter is kept only if it is the score's band on a tenant scale where it is a
+   * band, and refused (400, naming the expected bands) otherwise. A tenant, or a board,
+   * with no scale bands keeps the supplied letter unchanged (no rule is invented).
+   */
+  private async resolveEntryLetter(
+    tenantId: string,
+    sectionId: string | null,
+    numericScore: number | null,
+    letterGrade: string | null,
+  ): Promise<string | null> {
+    const scales = (await this.repo.listGradingScales(tenantId)).filter(
+      (scale) => scale.bands.length > 0,
+    );
+    if (scales.length === 0) return letterGrade;
+    const boardId = await this.entryBoardId(tenantId, sectionId);
+    let scale: (typeof scales)[number] | null = null;
+    if (boardId) {
+      const boardScales = scales.filter((row) => row.boardId === boardId);
+      if (boardScales.length === 0) return letterGrade;
+      scale = boardScales.find((row) => row.isDefault) ?? boardScales[0]!;
+    } else {
+      const defaults = scales.filter((row) => row.isDefault);
+      if (scales.length === 1) scale = scales[0]!;
+      else if (defaults.length === 1) scale = defaults[0]!;
+    }
+    if (scale) {
+      const supplied = letterGrade ? resolveBandFromLetter(letterGrade, scale.bands) : null;
+      if (letterGrade && !supplied) {
+        throw new ValidationError(
+          `letterGrade '${letterGrade}' is not a band of the configured grading scale`,
+        );
+      }
+      if (numericScore == null) return supplied?.label ?? null;
+      const expected = resolveBandFromPercent(numericScore, scale.bands);
+      if (supplied && supplied.label !== expected?.label) {
+        throw new ValidationError(
+          `letterGrade '${letterGrade ?? ''}' contradicts numericScore ${numericScore}: the expected band on grading scale ${scale.code} is ${expected ? `'${expected.label}'` : 'none'}`,
+        );
+      }
+      return expected?.label ?? null;
+    }
+    if (numericScore != null) {
+      if (!letterGrade) return null;
+      const expected: string[] = [];
+      for (const candidate of scales) {
+        const supplied = resolveBandFromLetter(letterGrade, candidate.bands);
+        if (!supplied) continue;
+        const band = resolveBandFromPercent(numericScore, candidate.bands);
+        if (band?.label === supplied.label) return supplied.label;
+        expected.push(`${candidate.code} '${band?.label ?? 'none'}'`);
+      }
+      throw new ValidationError(
+        expected.length > 0
+          ? `letterGrade '${letterGrade}' contradicts numericScore ${numericScore}: the expected band is ${expected.join(', ')}`
+          : `letterGrade '${letterGrade}' is not a band of the configured grading scale`,
+      );
+    }
+    for (const candidate of scales) {
+      const band = resolveBandFromLetter(letterGrade ?? '', candidate.bands);
+      if (band) return band.label;
+    }
+    throw new ValidationError(
+      `letterGrade '${letterGrade ?? ''}' is not a band of the configured grading scale`,
+    );
+  }
+
   /**
    * PRC-M515: a letter grade must be a band label on one of the tenant's grading scales
    * when the tenant has configured any. With no scale bands the free-text behaviour is
@@ -559,6 +651,13 @@ export class GradebookService {
         throw new NotFoundError(`Section ${input.sectionId} not found`);
       }
     }
+
+    const letterGrade = await this.resolveEntryLetter(
+      tenantId,
+      input.sectionId ?? null,
+      input.numericScore ?? null,
+      input.letterGrade ?? null,
+    );
 
     const existing = await this.repo.findGradeEntry(tenantId, {
       studentId: input.studentId,
@@ -607,7 +706,7 @@ export class GradebookService {
         existing.id,
         {
           numericScore: input.numericScore ?? null,
-          letterGrade: input.letterGrade ?? null,
+          letterGrade,
           sectionId: input.sectionId ?? existing.sectionId,
           assessmentCode: input.assessmentCode ?? existing.assessmentCode,
           enteredBy: actorId(user),
@@ -652,7 +751,7 @@ export class GradebookService {
         studentId: input.studentId,
         assessmentCode: input.assessmentCode ?? null,
         numericScore: input.numericScore ?? null,
-        letterGrade: input.letterGrade ?? null,
+        letterGrade,
         enteredBy: actorId(user),
         enteredAt: now,
         lockedAt: null,

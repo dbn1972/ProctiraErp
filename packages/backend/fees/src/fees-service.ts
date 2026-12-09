@@ -24,6 +24,7 @@ import type {
   FeeReceiptEntity,
   FeeReconciliationBatchEntity,
   FeeReconciliationRowEntity,
+  FeeStructureEntity,
   FeesMoneyAuditSink,
   FeesPageRequest,
   FeesRepository,
@@ -392,6 +393,16 @@ function startOfDayInZone(date: string, timeZone: string): Date {
   return new Date(instant);
 }
 
+/**
+ * Calendar due date of an invoice `dueAt`. The service writes date-only due dates as
+ * `${date}T00:00:00.000Z`, so UTC midnight is that date; any other instant (a date-time
+ * with an offset) is read on the tenant's calendar.
+ */
+function invoiceDueDate(dueAt: Date, timeZone: string): string {
+  const iso = dueAt.toISOString();
+  return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : calendarDateInZone(dueAt, timeZone);
+}
+
 /** Whole days from calendar date `from` to `to` (YYYY-MM-DD). */
 function daysBetween(from: string, to: string): number {
   return Math.round(
@@ -497,26 +508,27 @@ export class FeesService {
 
   /**
    * AIT-T06-004/005: overdue part of an invoice's outstanding balance on `today` (the
-   * tenant-local date). With a structure instalment schedule, the instalments due before
-   * `today` (scaled to the invoice face, so a concession lowers every part alike) minus
-   * what is paid; otherwise the whole balance once the due date is before `today`. A
-   * due date is payable all that local day. `sinceDate` is the due date of the oldest
-   * unpaid past-due part (for overdueDays).
+   * tenant-local date). Nothing is overdue on or before the invoice's own due date
+   * (`dueAt`, tenant-local; an invoice with no due date is never overdue). After it,
+   * with a structure instalment schedule, the instalments due before `today` (scaled to
+   * the invoice face, so a concession lowers every part alike) minus what is paid;
+   * otherwise the whole balance. A due date is payable all that local day. `sinceDate`
+   * is the later of the invoice due date and the due date of the oldest unpaid past-due
+   * part (for overdueDays).
    */
   private overdueOn(
     invoice: FeeInvoiceEntity,
     outstanding: number,
     schedule: Array<{ dueDate: string; amountCents: number }> | undefined,
     today: string,
+    timeZone: string,
   ): { overdueCents: number; sinceDate: string | null } {
-    if (outstanding <= 0) return { overdueCents: 0, sinceDate: null };
+    if (outstanding <= 0 || !invoice.dueAt) return { overdueCents: 0, sinceDate: null };
+    const invoiceDue = invoiceDueDate(invoice.dueAt, timeZone);
+    if (invoiceDue >= today) return { overdueCents: 0, sinceDate: null };
     const total = schedule?.reduce((sum, row) => sum + row.amountCents, 0) ?? 0;
     if (!schedule || schedule.length === 0 || total <= 0) {
-      // The service writes due dates as `${date}T00:00:00.000Z`: the UTC date is the due date.
-      const dueDate = invoice.dueAt ? invoice.dueAt.toISOString().slice(0, 10) : null;
-      return dueDate && dueDate < today
-        ? { overdueCents: outstanding, sinceDate: dueDate }
-        : { overdueCents: 0, sinceDate: null };
+      return { overdueCents: outstanding, sinceDate: invoiceDue };
     }
     const paid = Math.max(0, invoice.amountCents - outstanding);
     let dueRaw = 0;
@@ -530,7 +542,8 @@ export class FeesService {
     }
     const dueToDate = Math.round((dueRaw * invoice.amountCents) / total);
     const overdueCents = Math.max(0, Math.min(outstanding, dueToDate - paid));
-    return { overdueCents, sinceDate: overdueCents > 0 ? sinceDate : null };
+    if (overdueCents === 0 || sinceDate === null) return { overdueCents: 0, sinceDate: null };
+    return { overdueCents, sinceDate: sinceDate < invoiceDue ? invoiceDue : sinceDate };
   }
 
   /** AIT-T06-004: instalment due dates per structure of the given invoices, oldest first. */
@@ -1353,7 +1366,12 @@ export class FeesService {
     const roster =
       fromInput.length > 0
         ? fromInput
-        : await repo.listStudentIdsForScope(tenantId, { classId, gradeId });
+        : await repo.listStudentIdsForScope(tenantId, {
+            classId,
+            gradeId,
+            // AIT-T06-003: bill only the structure's year when it names one.
+            academicPeriodId: structure.academicPeriodId ?? null,
+          });
     const unique = [...new Set(roster)];
     return { structure, classId, gradeId, studentIds: unique };
   }
@@ -2054,11 +2072,12 @@ export class FeesService {
   }
 
   async listOverdueForReminder(tenantId: string, asOf: Date) {
-    const [invoices, suppressions, today] = await Promise.all([
+    const [invoices, suppressions, timeZone] = await Promise.all([
       this.repository.listInvoicesForTenant(tenantId),
       this.repository.listReminderSuppressions(tenantId),
-      this.tenantLocalDate(tenantId, asOf),
+      this.timeZone(tenantId),
     ]);
+    const today = calendarDateInZone(asOf, timeZone);
     const candidates = invoices.filter(
       (invoice) => isCollectible(invoice.status) && invoice.dueAt != null,
     );
@@ -2076,7 +2095,11 @@ export class FeesService {
       .map((invoice) => {
         const outstanding = Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0));
         const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
-        return { invoice, outstanding, ...this.overdueOn(invoice, outstanding, schedule, today) };
+        return {
+          invoice,
+          outstanding,
+          ...this.overdueOn(invoice, outstanding, schedule, today, timeZone),
+        };
       })
       .filter((row) => row.overdueCents > 0);
     return openOverdue.map(({ invoice, outstanding, overdueCents, sinceDate }) => ({
@@ -2296,8 +2319,28 @@ export class FeesService {
     };
   }
 
-  async duesReport(tenantId: string, asOf: Date = new Date()) {
-    const invoices = await this.repository.listInvoicesForTenant(tenantId);
+  /**
+   * Dues by class and status. AIT-T06-006: `asOf` before now is reproducible: each
+   * invoice's outstanding balance is its receivable from the ledger legs posted before
+   * `asOf` (whatever its status today), so later payments, voids and newer invoices do
+   * not change a past month-end. Without `asOf` (or a future one) the live balances are
+   * used. The by-status counts use today's status of the invoices issued by then.
+   *
+   * Known limits of a past `asOf` (review N2/N3): the outstanding figure is exact, but
+   * the overdue split uses today's invoice face and today's structure schedule, so a
+   * concession, credit note or structure edit after `asOf` can move a past month's
+   * overdue figure (never its outstanding one). An invoice with no receivable leg in
+   * the ledger (legacy or imported rows) is not in a past report.
+   */
+  async duesReport(tenantId: string, asOfInput?: Date) {
+    const asOf = asOfInput ?? new Date();
+    const historical = asOfInput !== undefined && asOf.getTime() < Date.now();
+    const issuedBefore = historical
+      ? await this.repository.receivableByInvoiceAsOf(tenantId, asOf)
+      : null;
+    const invoices = (await this.repository.listInvoicesForTenant(tenantId)).filter(
+      (invoice) => !issuedBefore || issuedBefore.has(invoice.id),
+    );
     const byClass = new Map<
       string,
       {
@@ -2320,15 +2363,16 @@ export class FeesService {
     }> = [];
 
     // PRC-M249: outstanding = face − succeeded payments (SQL aggregate), open + overdue alike.
-    const collectible = invoices.filter((i) => isCollectible(i.status));
-    const [paid, schedules, today] = await Promise.all([
+    const collectible = invoices.filter((i) => issuedBefore !== null || isCollectible(i.status));
+    const [paid, schedules, timeZone] = await Promise.all([
       this.repository.sumSucceededPaymentsByInvoice(
         tenantId,
         collectible.map((i) => i.id),
       ),
       this.instalmentSchedules(tenantId, collectible),
-      this.tenantLocalDate(tenantId, asOf),
+      this.timeZone(tenantId),
     ]);
+    const today = calendarDateInZone(asOf, timeZone);
     for (const invoice of invoices) {
       const statusRow = byStatus.get(invoice.status) ?? {
         status: invoice.status,
@@ -2339,8 +2383,11 @@ export class FeesService {
       statusRow.amountCents += invoice.amountCents;
       byStatus.set(invoice.status, statusRow);
 
-      if (!isCollectible(invoice.status)) continue;
-      const outstanding = Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0));
+      const outstanding = issuedBefore
+        ? Math.max(0, issuedBefore.get(invoice.id) ?? 0)
+        : isCollectible(invoice.status)
+          ? Math.max(0, invoice.amountCents - (paid.get(invoice.id) ?? 0))
+          : 0;
       if (outstanding === 0) continue;
       const classKey = invoice.classId ?? 'unassigned';
       const classRow = byClass.get(classKey) ?? {
@@ -2354,7 +2401,13 @@ export class FeesService {
       classRow.openCents += outstanding;
       // AIT-T06-004/005: overdue = instalments past their tenant-local due date − payments.
       const schedule = invoice.structureId ? schedules.get(invoice.structureId) : undefined;
-      const { overdueCents, sinceDate } = this.overdueOn(invoice, outstanding, schedule, today);
+      const { overdueCents, sinceDate } = this.overdueOn(
+        invoice,
+        outstanding,
+        schedule,
+        today,
+        timeZone,
+      );
       if (overdueCents > 0) {
         classRow.overdueCount += 1;
         classRow.overdueCents += overdueCents;
@@ -2893,6 +2946,28 @@ export class FeesService {
             row.invoiceId,
             async (lockedTx, locked) => {
               const nextAmount = locked.invoice.amountCents + amount;
+              if (locked.invoice.status === 'void') {
+                // AIT-T03-001: a void invoice owes nothing (G-718, PRC-H059). Its void
+                // journal already reversed the netted face, so a DR AR / CR fee_revenue
+                // leg would re-create a receivable on a cancelled invoice. The face is
+                // restored (the netting no longer applies) but no journal is posted and
+                // the invoice stays void; the audit records no money moved.
+                const restored = await lockedTx.updateInvoice(locked.invoice.id, tenantId, {
+                  amountCents: nextAmount,
+                });
+                const rejected = await lockedTx.updateConcession(row.id, tenantId, {
+                  status: 'rejected',
+                });
+                await audit?.(lockedTx, {
+                  kind: 'scholarship_netting_reversal',
+                  entityId: row.id,
+                  invoiceId: locked.invoice.id,
+                  amountCents: 0,
+                  beforeStatus: row.status,
+                  afterStatus: 'rejected',
+                });
+                return { restored, rejected };
+              }
               const reopen =
                 locked.invoice.status === 'written_off' ||
                 (locked.invoice.status === 'paid' && nextAmount > locked.paidCents);
@@ -2941,13 +3016,30 @@ export class FeesService {
     );
   }
 
-  /** G-5 — clone fee structures (+ instalments) into a target academic period. */
+  /**
+   * G-5 — clone fee structures (+ instalments) into a target academic period.
+   * AIT-T06-010 (rollover): `targetStartDate` makes each copy start on the target year's
+   * first day. With `sourceStartDate` (the source year's first day) each instalment keeps
+   * its day of the year: its offset is rebased by (source validFrom − source start), so
+   * a mid-year structure (Term 2, a superseding version, one created after the year
+   * began) keeps its dates one year on; a due date before the source start lands on the
+   * target start (offset clamped at 0). `classIdMap` (source class id -> the
+   * target year's class; '' for a class a dry run would create) points class-level
+   * copies at the target year's section. A class-level structure with no target class is
+   * skipped and listed, never widened to grade level. Without `classIdMap` the class id
+   * is copied unchanged (standalone clone route).
+   */
   async cloneStructuresForPeriod(
     tenantId: string,
     actorId: string,
     sourcePeriodId: string,
     targetPeriodId: string,
-    options: { dryRun?: boolean } = {},
+    options: {
+      dryRun?: boolean;
+      sourceStartDate?: string;
+      targetStartDate?: string;
+      classIdMap?: ReadonlyMap<string, string>;
+    } = {},
   ) {
     if (sourcePeriodId === targetPeriodId) {
       throw new BusinessRuleError('Source and target academic periods must differ');
@@ -2956,15 +3048,24 @@ export class FeesService {
       (s) => s.academicPeriodId === sourcePeriodId && s.status === 'active',
     );
     const targetExisting = await this.repository.listFeeStructures(tenantId);
+    const classMap = options.classIdMap;
+    const skipped: Array<{ structureId: string; code: string; classId: string }> = [];
+    const unmapped = (row: FeeStructureEntity) => {
+      if (!classMap || !row.classId || classMap.has(row.classId)) return false;
+      skipped.push({ structureId: row.id, code: row.code, classId: row.classId });
+      return true;
+    };
     if (options.dryRun) {
       let planned = 0;
       for (const row of source) {
         const code = `${row.code}`.slice(0, 24) + '_R';
-        if (!targetExisting.some((x) => x.academicPeriodId === targetPeriodId && x.code === code)) {
-          planned += 1;
+        if (targetExisting.some((x) => x.academicPeriodId === targetPeriodId && x.code === code)) {
+          continue;
         }
+        if (unmapped(row)) continue;
+        planned += 1;
       }
-      return { cloned: planned, source: source.length };
+      return { cloned: planned, source: source.length, ...(classMap ? { skipped } : {}) };
     }
     const created = [];
     for (const row of source) {
@@ -2972,6 +3073,8 @@ export class FeesService {
       if (targetExisting.some((t) => t.academicPeriodId === targetPeriodId && t.code === code)) {
         continue;
       }
+      if (unmapped(row)) continue;
+      const classId = row.classId ? (classMap ? classMap.get(row.classId) : row.classId) : null;
       const cloned = await this.createFeeStructure(tenantId, actorId, {
         code,
         name: row.name,
@@ -2982,9 +3085,15 @@ export class FeesService {
         institutionId: row.institutionId ?? undefined,
         academicPeriodId: targetPeriodId,
         gradeId: row.gradeId ?? undefined,
-        classId: row.classId ?? undefined,
+        classId: classId || undefined,
+        ...(options.targetStartDate ? { validFrom: options.targetStartDate } : {}),
       });
       const instalments = await this.repository.listStructureInstalments(tenantId, row.id);
+      // AIT-T06-010: days from the source year's start to this structure's validFrom.
+      const rebaseDays =
+        options.targetStartDate && options.sourceStartDate
+          ? daysBetween(options.sourceStartDate, row.validFrom)
+          : 0;
       if (instalments.length > 0) {
         await this.repository.replaceStructureInstalments(
           tenantId,
@@ -2995,13 +3104,13 @@ export class FeesService {
             structureId: cloned.id,
             sequence: inst.sequence ?? index + 1,
             amountCents: inst.amountCents,
-            dueOffsetDays: inst.dueOffsetDays,
+            dueOffsetDays: Math.max(0, inst.dueOffsetDays + rebaseDays),
             label: inst.label,
           })),
         );
       }
       created.push(cloned);
     }
-    return { cloned: created.length, source: source.length };
+    return { cloned: created.length, source: source.length, ...(classMap ? { skipped } : {}) };
   }
 }
