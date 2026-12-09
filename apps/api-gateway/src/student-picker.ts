@@ -86,13 +86,11 @@ export function registerStudentPickerRoutes(
     async function studentPickerHandler(request: FastifyRequest, reply: FastifyReply) {
       const tenantId = (request as FastifyRequest & { tenantId?: string }).tenantId;
       if (!tenantId) {
-        return reply
-          .status(400)
-          .send({
-            code: 'TENANT_REQUIRED',
-            message: 'Tenant context is required',
-            statusCode: 400,
-          });
+        return reply.status(400).send({
+          code: 'TENANT_REQUIRED',
+          message: 'Tenant context is required',
+          statusCode: 400,
+        });
       }
       const user = (request as FastifyRequest & { user?: PickerUser }).user;
       if (!mayUseStudentPicker(user, domain, registry)) {

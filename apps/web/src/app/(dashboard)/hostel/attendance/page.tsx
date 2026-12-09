@@ -31,7 +31,10 @@ export default async function HostelAttendancePage({
   const { blockId, onDate } = await searchParams;
   const today = await getTenantToday();
   const date = onDate && onDate.length >= 10 ? onDate.slice(0, 10) : today;
-  const [blocks, studentOptions] = await Promise.all([listHostelBlocks(), loadStudentOptions('hostel')]);
+  const [blocks, studentOptions] = await Promise.all([
+    listHostelBlocks(),
+    loadStudentOptions('hostel'),
+  ]);
   const studentLabels = new Map(studentOptions.map((option) => [option.id, option.label]));
   const selectedBlock = blockId && blocks.some((b) => b.id === blockId) ? blockId : blocks[0]?.id;
   const marks = selectedBlock && date ? await listHostelAttendance(selectedBlock, date) : [];

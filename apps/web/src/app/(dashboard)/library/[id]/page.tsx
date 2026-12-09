@@ -25,7 +25,10 @@ export default async function LibraryTitlePage({ params }: { params: Promise<{ i
     return <RouteAccessDenied />;
   }
   const { id } = await params;
-  const [item, studentOptions] = await Promise.all([getLibraryItem(id), loadStudentOptions('library')]);
+  const [item, studentOptions] = await Promise.all([
+    getLibraryItem(id),
+    loadStudentOptions('library'),
+  ]);
   if (!item) notFound();
   const studentLabels = new Map(studentOptions.map((o) => [o.id, o.label]));
 
