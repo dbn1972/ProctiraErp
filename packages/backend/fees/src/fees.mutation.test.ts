@@ -213,7 +213,9 @@ describe('t14 dues report by status', () => {
         amountCents,
       } as never);
     }
-    const dues = await service.duesReport(TENANT, new Date('2024-01-01T00:00:00Z'));
+    // Live dues: a past asOf replays the receivable at that date (AIT-T06-006), and
+    // these invoices are issued today, so they did not exist on any past date.
+    const dues = await service.duesReport(TENANT);
     expect(dues.byStatus).toEqual([{ status: 'open', count: 2, amountCents: 15_000 }]);
   });
 });
