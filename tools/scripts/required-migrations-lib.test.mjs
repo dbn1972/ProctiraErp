@@ -155,6 +155,8 @@ test('target migration stage fails when 104 is missing from schema_migrations', 
     copyFileSync(join(root, 'tools/scripts', f), join(sandbox, 'tools/scripts', f));
   }
   writeFileSync(join(sandbox, 'tools/scripts/apply-sql.sh'), 'exit 0\n');
+  // PRC-L351: the stage ends with the live FORCE RLS check; stub it here.
+  writeFileSync(join(sandbox, 'tools/scripts/check-force-rls.mjs'), '');
   for (const f of readdirSync(join(root, 'db/sql'))) writeFileSync(join(sandbox, 'db/sql', f), '');
   const bin = makeStubs();
   const run = (applied) =>
