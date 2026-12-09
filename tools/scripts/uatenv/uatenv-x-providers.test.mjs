@@ -160,9 +160,23 @@ test('X3 and X4 rules', () => {
   assert.equal(decideX3(x3).result, MET);
   assert.equal(decideX3({ ...x3, updatePasswordForm: false }).result, FAIL);
   assert.equal(decideX3({ ...x3, mailId: undefined }).result, FAIL);
-  const x4 = { deviceId: 'd1', notificationStatus: 'delivered', capturedForToken: true };
+  const x4 = {
+    parentDeviceRegister: 201,
+    deviceId: 'd1',
+    notificationStatus: 'delivered',
+    capturedForToken: true,
+    otherUserDelete: 404,
+  };
   assert.equal(decideX4(x4).result, MET);
   assert.equal(decideX4({ ...x4, notificationStatus: 'sent' }).result, FAIL);
+  // UAT X4: a guardian refused (403) is a FAIL, never a pass through another role.
+  const refused = decideX4({ ...x4, parentDeviceRegister: 403 });
+  assert.equal(refused.result, FAIL);
+  assert.deepEqual(refused.failed, ['guardian registered their own device']);
+  // Another user deleting the guardian's device must be refused (404).
+  const deleted = decideX4({ ...x4, otherUserDelete: 204 });
+  assert.equal(deleted.result, FAIL);
+  assert.deepEqual(deleted.failed, ['another user cannot delete the guardian device']);
 });
 
 test('markdown table carries results, failed checks and gaps, and escapes pipes', () => {
