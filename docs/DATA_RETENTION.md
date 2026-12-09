@@ -7,6 +7,7 @@
 | Adult PHI (counselling, special-needs) |  2555 days (~7 years) | `PHI_RETENTION_DAYS`                                     |
 | Minor-linked PHI                       | 3650 days (~10 years) | `MINOR_PHI_RETENTION_DAYS`                               |
 | Database logical backups               |         30 days local | `BACKUP_RETENTION_DAYS` (Helm `dr.backup.retentionDays`) |
+| Communication logs (D5)                |             18 months | `COMMUNICATION_RETENTION_MONTHS`                         |
 
 `RETENTION_DRY_RUN` is **required**. There is no silent dry-run default:
 
@@ -46,6 +47,19 @@ Writes `summary.json` with candidate counts (and applied deletes when
 Helm: `dr.phiRetention.apply` must be an explicit bool — `true` in
 `values-production.yaml` (enforce), `false` in staging/development (dry-run).
 Unset mode refuses at `helm template` time.
+
+## Communication logs (AIT-T10-008)
+
+Decision D5 (draft, counsel to confirm) keeps communication logs 18 months. The gateway's
+privacy domain runs a daily in-process sweep
+(`packages/backend/privacy/src/communication-retention.ts`) that deletes rows older than
+`COMMUNICATION_RETENTION_MONTHS` from `notifications`, `comms_delivery_log`,
+`comms_circular_acks` and `parent_messages`, per tenant, in batches. A tenant with
+`tenants.legal_hold` or an active tenant-scope hold is skipped; a parent message stays while
+its thread's student is under a subject hold. `COMMUNICATION_RETENTION_SCHEDULER=0` turns it
+off (as `AUDIT_RETENTION_SCHEDULER=0` does for audit retention); counts are logged as
+`communication retention sweep complete`. The period is one value for the deployment, not
+per tenant yet.
 
 ## Backup / restore
 

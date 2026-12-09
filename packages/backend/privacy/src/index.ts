@@ -101,6 +101,17 @@ export type {
   PrivacyOffboardProcessor,
 } from './privacy-worker.js';
 export {
+  COMMUNICATION_RETENTION_TABLES,
+  createCommunicationRetentionScheduler,
+  DEFAULT_COMMUNICATION_RETENTION_MONTHS,
+  purgeExpiredCommunicationLogs,
+  readCommunicationRetentionMonths,
+} from './communication-retention.js';
+export type {
+  CommunicationRetentionResult,
+  CommunicationRetentionScheduler,
+} from './communication-retention.js';
+export {
   ERASURE_REAPPLY_ACTOR,
   listCompletedErasures,
   reapplyCompletedErasures,

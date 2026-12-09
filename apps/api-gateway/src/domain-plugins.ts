@@ -136,6 +136,7 @@ import {
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
+  createCommunicationRetentionScheduler,
   createPrivacyQueuePublishersFromEnv,
   createPrivacyRepository,
   PgDomainSubjectAnonymizer,
@@ -2313,6 +2314,21 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         anonymizationWorkerQueue: queueHandle?.createConsumerAdapter(),
         offboardWorkerQueue: queueHandle?.createConsumerAdapter(),
       });
+      // AIT-T10-008: D5 communication-log retention (COMMUNICATION_RETENTION_MONTHS, default
+      // 18), daily; opt out with COMMUNICATION_RETENTION_SCHEDULER=0 as for audit retention.
+      if (
+        privacyPool &&
+        process.env.COMMUNICATION_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const communicationRetention = createCommunicationRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.COMMUNICATION_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => communicationRetention.start());
+        scope.addHook('onClose', async () => communicationRetention.stop());
+      }
     },
   },
 ];
