@@ -461,6 +461,9 @@ export const SUBJECT_LINK_REGISTRY: Record<SubjectKind, readonly SubjectLink[]> 
     // PRC-M214 / DR44: who is pseudonymised by the consents anonymizer (db/sql/316).
     link('parent_consents', 'student_id', 'handled'),
     link('student_consents', 'student_id', 'handled'),
+    // AIT-T10-005: links revoked / custody ended by the guardian-links anonymizer.
+    link('guardian_student_custody', 'student_id', 'handled'),
+    link('parent_child_links', 'student_id', 'handled'),
     // Statutory retention.
     link('counselling_sessions', 'student_id', 'retained'),
     link('fee_concessions', 'student_id', 'retained'),
@@ -510,11 +513,9 @@ export const SUBJECT_LINK_REGISTRY: Record<SubjectKind, readonly SubjectLink[]> 
     link('exam_seating', 'student_id', 'unhandled'),
     link('gate_passes', 'student_id', 'unhandled'),
     link('guardian_custody_restrictions', 'student_id', 'unhandled'),
-    link('guardian_student_custody', 'student_id', 'unhandled'),
     link('hostel_leaves', 'student_id', 'unhandled'),
     link('hostel_visitors', 'student_id', 'unhandled'),
     link('lms_submissions', 'student_id', 'unhandled'),
-    link('parent_child_links', 'student_id', 'unhandled'),
     link('parent_message_threads', 'student_id', 'unhandled'),
     link('report_card_jobs', 'student_id', 'unhandled'),
     link('report_card_teacher_comments', 'student_id', 'unhandled'),

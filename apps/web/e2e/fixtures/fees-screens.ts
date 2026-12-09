@@ -28,7 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { createSignedJwt, setupGatewayTenantSession } from './fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './test-data';
 
 export const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 export const GATEWAY_URL =
@@ -243,7 +243,7 @@ export async function createClass(
   const grade = await send<{ id: string }>(request, p, 'POST', '/grades', {
     name: `FE grade ${tag}`,
     code: `FEG${tag.slice(0, 5)}`,
-    order: uniqueGradeOrder(),
+    order: await unusedGradeOrder(request, GATEWAY_URL, apiHeaders(p)),
   });
   const name = `FE class ${tag}`;
   const klass = await send<{ id: string }>(request, p, 'POST', '/classes', {

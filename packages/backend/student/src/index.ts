@@ -79,6 +79,8 @@ export {
 } from './students-360/index.js';
 export type {
   AttendanceHeatmapSource,
+  Students360AccessAuditEntry,
+  Students360AccessAuditSink,
   Students360Store,
   StudentBlobStore,
 } from './students-360/index.js';

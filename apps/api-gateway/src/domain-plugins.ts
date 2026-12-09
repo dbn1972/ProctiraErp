@@ -134,6 +134,8 @@ import {
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
+  createCommunicationRetentionScheduler,
+  createConsentRetentionScheduler,
   createPrivacyQueuePublishersFromEnv,
   createPrivacyRepository,
   PgDomainSubjectAnonymizer,
@@ -1138,6 +1140,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           const pool = getSharedPgPool();
           return pool ? createPgTeacherStudentScope(pool) : undefined;
         })(),
+        // AIT-T10-006: id-card PDF exports are read-audited in audit_log_entries.
+        studentAccessAuditSink: domainAuditSink('student'),
       });
     },
   },
@@ -2304,6 +2308,36 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         anonymizationWorkerQueue: queueHandle?.createConsumerAdapter(),
         offboardWorkerQueue: queueHandle?.createConsumerAdapter(),
       });
+      // AIT-T10-008: D5 communication-log retention (COMMUNICATION_RETENTION_MONTHS, default
+      // 18), daily; opt out with COMMUNICATION_RETENTION_SCHEDULER=0 as for audit retention.
+      if (
+        privacyPool &&
+        process.env.COMMUNICATION_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const communicationRetention = createCommunicationRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.COMMUNICATION_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => communicationRetention.start());
+        scope.addHook('onClose', async () => communicationRetention.stop());
+      }
+      // AIT-T10-009: D5 consent-record retention (CONSENT_RETENTION_YEARS after the
+      // relationship ends, default 3), daily; opt out with CONSENT_RETENTION_SCHEDULER=0.
+      if (
+        privacyPool &&
+        process.env.CONSENT_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const consentRetention = createConsentRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.CONSENT_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => consentRetention.start());
+        scope.addHook('onClose', async () => consentRetention.stop());
+      }
     },
   },
 ];

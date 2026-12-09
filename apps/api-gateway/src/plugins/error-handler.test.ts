@@ -419,4 +419,22 @@ describe('errorHandlerPlugin', () => {
       }
     });
   });
+  describe('AIT-T10-007 error log', () => {
+    it('logs the URL with query values redacted on the request log', async () => {
+      const logged: unknown[] = [];
+      app.addHook('onRequest', async (request) => {
+        (request as unknown as { requestLog: unknown }).requestLog = {
+          error: (...args: unknown[]) => logged.push(args[0]),
+        };
+      });
+      app.get('/test', async () => {
+        throw new Error('Oops');
+      });
+      const response = await app.inject({ method: 'GET', url: '/test?search=CanarySix&page=2' });
+      expect(response.statusCode).toBe(500);
+      expect(logged).toHaveLength(1);
+      expect((logged[0] as { url?: string }).url).toBe('/test?search=[Redacted]&page=[Redacted]');
+      expect(JSON.stringify(logged[0])).not.toContain('CanarySix');
+    });
+  });
 });

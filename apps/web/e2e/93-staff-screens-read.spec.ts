@@ -24,6 +24,7 @@ import {
   type SeededSubstitution,
   type SeededTemplate,
 } from './fixtures/staff-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Staff / HR module — every screen shows rows written through the live API
@@ -146,6 +147,7 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     page,
   }) => {
     await page.goto(`/staff/${d.staff.id}`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByRole('heading', { level: 1, name: d.staff.name })).toBeVisible();
     const details = page.getByRole('complementary', { name: 'Staff details sidebar' });
     await expect(details).toContainText(`Employee ID${d.staff.identityNumber}`);
@@ -155,7 +157,13 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     await expect(usage).toContainText('Casual0 days approved · 1 pending');
     await expect(usage).toContainText('Sick1 day approved');
     await expect(details).toContainText(`4.0 / 5${x.appraisal.status}${x.appraisal.date}`);
-    await expect(page.getByText(x.school.subject.label, { exact: true })).toBeVisible();
+    // The subject is on the teaching-assignment card and, since #826 (PRC-L048), also as a
+    // badge in the sidebar's "Subjects" fact.
+    await expect(
+      page.locator('p').and(page.getByText(x.school.subject.label, { exact: true })),
+    ).toBeVisible();
+    await expect(details.getByText(x.school.subject.label, { exact: true })).toBeVisible();
+    await expect(details).toContainText(`Subjects${x.school.subject.label}`);
 
     await page.goto(`/staff/${d.staff.id}?tab=assignments`, { waitUntil: 'domcontentloaded' });
     const assignment = page
@@ -247,6 +255,7 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     await page.goto(`/staff/attendance?date=${d.attendance.date}`, {
       waitUntil: 'domcontentloaded',
     });
+    await waitForStreamedContent(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Staff attendance' })).toBeVisible();
     await expect(page.getByText(`Mark ${d.attendance.date}`)).toBeVisible();
     const grid = await hydratedForm(page, 'staff-attendance-grid');

@@ -101,12 +101,41 @@ export type {
   PrivacyOffboardProcessor,
 } from './privacy-worker.js';
 export {
+  COMMUNICATION_RETENTION_TABLES,
+  createCommunicationRetentionScheduler,
+  DEFAULT_COMMUNICATION_RETENTION_MONTHS,
+  purgeExpiredCommunicationLogs,
+  readCommunicationRetentionMonths,
+} from './communication-retention.js';
+export type {
+  CommunicationRetentionResult,
+  CommunicationRetentionScheduler,
+} from './communication-retention.js';
+export {
+  createConsentRetentionScheduler,
+  DEFAULT_CONSENT_RETENTION_YEARS,
+  purgeExpiredConsentRecords,
+  readConsentRetentionYears,
+} from './consent-retention.js';
+export type { ConsentRetentionResult, ConsentRetentionScheduler } from './consent-retention.js';
+export {
+  ERASURE_REAPPLY_ACTOR,
+  listCompletedErasures,
+  reapplyCompletedErasures,
+} from './erasure-reapply.js';
+export type {
+  AnonymizationJobRunner,
+  CompletedErasure,
+  ErasureReapplyOutcome,
+} from './erasure-reapply.js';
+export {
   PgDomainSubjectAnonymizer,
   PgTenantWipeExecutor,
   classifyWipeTable,
   createStudentPhotoAnonymizer,
   defaultDomainAnonymizers,
   readFinanceHealthErasureMode,
+  studentGuardianLinksAnonymizer,
   studentSiblingsAnonymizer,
   examinationRegistrationsAnonymizer,
 } from './domain-anonymizers.js';

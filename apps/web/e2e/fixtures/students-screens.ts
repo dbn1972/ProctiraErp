@@ -180,6 +180,15 @@ export async function seedStudent(
   };
 }
 
+/**
+ * The student's label on Student Records (transcript picker, empty-state copy and issued
+ * rows): "admission number · First Last", never the national ID. Since #830 (PRC-M129) the
+ * page labels students with `toStudentOption`, so the label carries the display code.
+ */
+export function recordsLabel(s: Pick<SeededStudent, 'admissionNo' | 'name'>): string {
+  return `${s.admissionNo} · ${s.name}`;
+}
+
 async function gatewayJson<T>(request: APIRequestContext, p: Persona, path: string): Promise<T> {
   const res = await request.get(`${GATEWAY_URL}/api/v1${path}`, { headers: apiHeaders(p) });
   expect(res.status(), `GET ${path}: ${await res.text()}`).toBe(200);

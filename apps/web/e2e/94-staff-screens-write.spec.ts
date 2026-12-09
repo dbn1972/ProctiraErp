@@ -382,17 +382,23 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
       timeout: SAVE_TIMEOUT,
     });
 
+    // #826 (PRC-L056): rejecting needs a decision reason; the row then shows it after the
+    // status badge.
+    const decisionReason = `ST rejection note ${tag}`;
     const other = page.getByTestId('staff-leave-row').filter({ hasText: rejectReason });
     await other.getByTestId('leave-reject').click();
+    await page.getByTestId('leave-reject-reason').fill(decisionReason);
     await page.getByTestId('staff-leave-reject-confirm-confirm').click();
-    await expect(other.getByTestId('leave-decided')).toHaveText('rejected', {
+    const rejected = other.getByTestId('leave-decided');
+    await expect(rejected.getByTestId('leave-status')).toHaveText('rejected', {
       timeout: SAVE_TIMEOUT,
     });
+    await expect(rejected).toHaveText(`rejectedReason: ${decisionReason}`);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForStreamedContent(page);
     await expect(row.getByTestId('leave-decided')).toHaveText('approved');
-    await expect(other.getByTestId('leave-decided')).toHaveText('rejected');
+    await expect(rejected).toHaveText(`rejectedReason: ${decisionReason}`);
 
     const mine = (await getAllPages(request, admin, '/staff/leaves')).filter(
       (l) => l.staffId === staff.id,
@@ -406,6 +412,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
       ['unpaid', day, day, rejectReason, 'rejected'],
     ]);
     expect(mine.find((l) => l.id === toReject.id)?.decidedBy).toBe(admin.sub);
+    expect(mine.find((l) => l.id === toReject.id)?.decisionReason).toBe(decisionReason);
   });
 
   test('/staff/attendance: the mark grid saves a mark shown after reload and in the summary', async ({

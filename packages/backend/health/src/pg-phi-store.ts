@@ -111,7 +111,8 @@ function mapCondition(row: Record<string, unknown>): HealthConditionEntity {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     studentId: String(row.student_id),
-    conditionName: String(row.condition_name),
+    // AIT-T10-002: PHI envelope; rows written before it stay readable as plaintext.
+    conditionName: decryptPhi(String(row.condition_name)) ?? '',
     conditionType: String(row.condition_type),
     diagnosedDate: toDateOrNull(row.diagnosed_date),
     status: String(row.status),
@@ -511,7 +512,7 @@ export class PgPhiStore {
           data.id,
           data.tenantId,
           data.studentId,
-          data.conditionName,
+          encryptPhi(data.conditionName, scope),
           data.conditionType,
           data.diagnosedDate,
           data.status,
@@ -561,7 +562,7 @@ export class PgPhiStore {
         [
           id,
           tenantId,
-          merged.conditionName,
+          encryptPhi(merged.conditionName, scope),
           merged.conditionType,
           merged.diagnosedDate,
           merged.status,
