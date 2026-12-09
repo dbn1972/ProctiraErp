@@ -93,13 +93,23 @@ function rowCount(res: unknown): number {
 
 export async function purgeExpiredCommunicationLogs(
   pool: PgPoolWithConnect,
-  options: { months?: number; now?: Date; batchSize?: number } = {},
+  options: {
+    months?: number;
+    now?: Date;
+    batchSize?: number;
+    /** Sweep only these existing tenants (a one-tenant rerun or a live test); default all. */
+    tenantIds?: readonly string[];
+  } = {},
 ): Promise<CommunicationRetentionResult> {
   const months = options.months ?? readCommunicationRetentionMonths();
   const cutoff = communicationRetentionCutoff(months, options.now);
   const batch = options.batchSize ?? BATCH;
+  const only = options.tenantIds ? [...options.tenantIds] : null;
   const tenants = await withPlatformScope(pool, async (client) => {
-    const res = await client.query(`SELECT id::text AS id FROM tenants ORDER BY id`);
+    const res = await client.query(
+      `SELECT id::text AS id FROM tenants WHERE $1::uuid[] IS NULL OR id = ANY ($1::uuid[]) ORDER BY id`,
+      [only],
+    );
     return (res.rows as Array<{ id: string }>).map((r) => r.id);
   });
   const result: CommunicationRetentionResult = {

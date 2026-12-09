@@ -23,7 +23,10 @@ function fakePool(opts: { held?: string[]; busy?: string[]; perTable?: number } 
       if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim()) || sql.includes('set_config')) {
         return { rows: [] };
       }
-      if (sql.includes('FROM tenants ORDER BY id')) return { rows: [{ id: T1 }, { id: T2 }] };
+      if (sql.includes('id = ANY ($1::uuid[]) ORDER BY id')) {
+        const only = values[0] as string[] | null;
+        return { rows: [{ id: T1 }, { id: T2 }].filter((r) => !only || only.includes(r.id)) };
+      }
       if (sql.includes('AS held'))
         return { rows: [{ held: opts.held?.includes(tenant) ?? false }] };
       if (sql.includes('pg_try_advisory_xact_lock')) {
@@ -95,6 +98,12 @@ describe('communication log retention (AIT-T10-008)', () => {
     expect(pm?.sql).toContain('h.subject_id = m.sender_user_id');
   });
 
+  it('sweeps only the given tenants when tenantIds is set', async () => {
+    const { pool, deletes } = fakePool();
+    const r = await purgeExpiredCommunicationLogs(pool as never, { months: 18, tenantIds: [T2] });
+    expect(r.tenants).toBe(1);
+    expect(deletes).toHaveLength(4);
+  });
   it('stops a table after a batch shorter than the limit', async () => {
     const { pool, deletes } = fakePool({ held: [T2], perTable: 3 });
     const r = await purgeExpiredCommunicationLogs(pool as never, { months: 18, batchSize: 5 });

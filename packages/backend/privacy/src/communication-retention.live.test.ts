@@ -110,8 +110,12 @@ describe.skipIf(!live)('AIT-T10-008 communication retention under legal hold (li
        VALUES ($1, 'subject', 'parent', 'guardian-held', 'live probe', 'live-test')`,
       [tenantId],
     );
-    const r = await purgeExpiredCommunicationLogs(runtimePool!, { months: 18 });
-    expect(r.failures.filter((f) => f.tenantId === tenantId)).toEqual([]);
+    const r = await purgeExpiredCommunicationLogs(runtimePool!, {
+      months: 18,
+      tenantIds: [tenantId],
+    });
+    expect(r.tenants).toBe(1);
+    expect(r.failures).toEqual([]);
     expect(await counts(tenantId)).toEqual({
       notifications: 0,
       delivery: 0,
