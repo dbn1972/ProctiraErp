@@ -107,6 +107,7 @@ export {
   createStudentPhotoAnonymizer,
   defaultDomainAnonymizers,
   readFinanceHealthErasureMode,
+  studentGuardianLinksAnonymizer,
   studentSiblingsAnonymizer,
   examinationRegistrationsAnonymizer,
 } from './domain-anonymizers.js';

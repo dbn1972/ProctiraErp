@@ -227,6 +227,44 @@ export const guardianAnonymizer: DomainSubjectAnonymizer = {
   },
 };
 
+/**
+ * AIT-T10-005: the erased student's guardian links. The rows carry only ids and statuses,
+ * so they stay, but the access they grant ends: parent-child links are revoked and active
+ * custody rows ended (effective_to = now() when the custody had already started; the
+ * range check needs effective_to > effective_from).
+ */
+export const studentGuardianLinksAnonymizer: DomainSubjectAnonymizer = {
+  domain: 'guardian_links',
+  covers: ['parent_child_links.student_id', 'guardian_student_custody.student_id'],
+  appliesTo: isType('student'),
+  async anonymize(client, input) {
+    await client.query(
+      `UPDATE parent_child_links SET status = 'revoked', updated_at = now()
+        WHERE student_id::text = $1 AND tenant_id::text = $2 AND status <> 'revoked'`,
+      [input.subjectId, input.tenantId],
+    );
+    await client.query(
+      `UPDATE guardian_student_custody
+          SET status = 'ended',
+              effective_to = CASE
+                WHEN effective_from < now() AND (effective_to IS NULL OR effective_to > now())
+                  THEN now()
+                ELSE effective_to
+              END,
+              updated_at = now()
+        WHERE student_id::text = $1 AND tenant_id::text = $2 AND status = 'active'`,
+      [input.subjectId, input.tenantId],
+    );
+    return {
+      fieldsTouched: [
+        'parent_child_links.status',
+        'guardian_student_custody.status',
+        'guardian_student_custody.effective_to',
+      ],
+    };
+  },
+};
+
 /** Student files: object bytes erased via ObjectEraser, then registry rows deleted. */
 export function createStudentFilesAnonymizer(objectEraser?: ObjectEraser): DomainSubjectAnonymizer {
   return {
@@ -386,6 +424,7 @@ export function defaultDomainAnonymizers(
   const mode = options.financeHealthMode ?? 'retain';
   return [
     studentAnonymizer,
+    studentGuardianLinksAnonymizer,
     guardianAnonymizer,
     staffAnonymizer,
     createStudentFilesAnonymizer(options.objectEraser),
