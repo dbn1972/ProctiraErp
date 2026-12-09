@@ -1,0 +1,18 @@
+[
+  {
+    "id": "t14-mutation-testing",
+    "title": "Mutation testing (StrykerJS + vitest) of the critical packages: auth/RBAC, tenancy/RLS helpers, fees, payroll, grading, privacy",
+    "cadence": ["weekly"],
+    "reason": "Mutation runs take hours of CPU (every mutant reruns the covering unit tests); weekly keeps the per-package score and the targets.json ratchet floors checked without spending PR or nightly capacity.",
+    "unit": "t14-mutation-testing",
+    "profile": "none",
+    "runner": "node",
+    "entry": "src/tracks/t14-mutation-testing/run-mutation.ts",
+    "timeoutMinutes": 270,
+    "env": {
+      "AITEST_STRYKER_CONCURRENCY": "3",
+      "AITEST_T14_TARGETS": "all",
+      "AITEST_T14_TOTAL_BUDGET_MIN": "240"
+    }
+  }
+]

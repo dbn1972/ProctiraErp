@@ -155,6 +155,71 @@ test('nginx renders a TLS listener only in public TLS mode with a certificate', 
   );
 });
 
+test('nginx renders the loopback UAT TLS listener only with UATENV_UAT_TLS=1 (PR A T2.3)', () => {
+  const plain = renderNginxConf(hostOptions({}), []);
+  assert.doesNotMatch(plain, /29443/);
+  assert.doesNotMatch(plain, /uat-tls/);
+  assert.doesNotMatch(renderNginxConf(hostOptions({ UATENV_UAT_TLS: '0' }), []), /29443/);
+  const conf = renderNginxConf(hostOptions({ UATENV_UAT_TLS: '1' }), []);
+  const blocks = conf.split('\nserver {').slice(1);
+  assert.ok(blocks.length >= 8, 'expected every server block');
+  for (const block of blocks) {
+    assert.match(block, /listen 29080( default_server)?;/, 'HTTP 29080 stays');
+    assert.equal((block.match(/listen 29443 ssl/g) ?? []).length, 1);
+    assert.match(block, /ssl_certificate \/etc\/nginx\/uat-tls\/proxy\.crt;/);
+    assert.match(block, /ssl_certificate_key \/etc\/nginx\/uat-tls\/proxy\.key;/);
+    assert.match(block, /ssl_protocols TLSv1\.2 TLSv1\.3;/);
+    assert.doesNotMatch(block, /listen 29090/);
+  }
+  assert.match(conf, /listen 29443 ssl default_server;/);
+  // X-Forwarded-Port is the published host port; 29443 is not the public listener.
+  assert.match(conf, /map \$server_port \$uatenv_port \{\s*29443 29043;\s*default 29080;/);
+  assert.match(conf, /map \$server_port \$uatenv_public_listener \{\s*29090\s+1;\s*default 0;/);
+  assert.throws(
+    () =>
+      hostOptions({
+        UATENV_UAT_TLS: '1',
+        UATENV_PUBLIC_TLS: '1',
+        UATENV_TLS_CERT: '/c',
+        UATENV_TLS_KEY: '/k',
+      }),
+    /exclusive/,
+  );
+});
+test('scratch render overrides change only listen and upstream lines (PR A T2.3)', () => {
+  const env = { UATENV_UAT_TLS: '1' };
+  const scratchEnv = {
+    ...env,
+    UATENV_RENDER_HTTP_LISTEN: '127.0.0.1:36080',
+    UATENV_RENDER_UAT_TLS_LISTEN: '127.0.0.1:36443',
+    UATENV_UAT_TLS_PORT: '36443',
+    UATENV_RENDER_UPSTREAMS: JSON.stringify({
+      web: 'http://127.0.0.1:36031',
+      gateway: 'http://127.0.0.1:36030',
+      keycloak: 'http://127.0.0.1:36020',
+    }),
+  };
+  const a = renderNginxConf(hostOptions(env), []).split('\n');
+  const b = renderNginxConf(hostOptions(scratchEnv), []).split('\n');
+  assert.equal(a.length, b.length);
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] === b[i]) continue;
+    assert.match(
+      `${a[i]}\n${b[i]}`,
+      /^ {4}(listen |set \$up_(web|gateway|keycloak) |29443 29043;)[^\n]*\n {4}(listen 127\.0\.0\.1:|set \$up_|36443 36443;)/,
+      `unexpected change: ${a[i]} -> ${b[i]}`,
+    );
+  }
+  assert.ok(b.some((l) => l === '    listen 127.0.0.1:36443 ssl default_server;'));
+  for (const bad of [
+    { UATENV_RENDER_HTTP_LISTEN: '0.0.0.0:36080' },
+    { UATENV_RENDER_UAT_TLS_LISTEN: '36443; include /etc/passwd' },
+    { UATENV_RENDER_UPSTREAMS: JSON.stringify({ web: 'http://x:1; return 200' }) },
+    { UATENV_RENDER_UPSTREAMS: JSON.stringify({ evil: 'http://x:1' }) },
+  ]) {
+    assert.throws(() => hostOptions({ ...env, ...bad }), Error, JSON.stringify(bad));
+  }
+});
 test('the proxy overwrites X-Forwarded-For and is the only trusted proxy (SEM-6)', () => {
   const conf = renderNginxConf(hostOptions({}), []);
   assert.match(conf, /proxy_set_header X-Forwarded-For \$remote_addr;/);
@@ -264,6 +329,10 @@ test('rendered realm drops committed users and the dev secret, adds the UAT role
   const out = renderRealm(realm, hostOptions({}), secret);
   assert.equal(out.users, undefined);
   assert.equal(out.bruteForceProtected, true);
+  // PR A T1.10 / SR-A5: without the emulators' SMTP sink, forgot-password is off and
+  // smtpServer is explicitly empty (so the realm PUT clears it).
+  assert.equal(out.resetPasswordAllowed, false);
+  assert.deepEqual(out.smtpServer, {});
   const client = out.clients.find((c) => c.clientId === 'proctira-gateway');
   assert.equal(client.secret, secret);
   assert.deepEqual(client.redirectUris, [

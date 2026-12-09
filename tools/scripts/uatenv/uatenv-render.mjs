@@ -17,6 +17,8 @@
  * UATENV_PUBLIC_SCHEME, UATENV_PUBLIC_PORT and UATENV_TENANT_SLUGS, so public
  * exposure is a configuration change (see the doc's "Public exposure"). The TLS
  * listener needs UATENV_PUBLIC_TLS=1 plus UATENV_TLS_CERT / UATENV_TLS_KEY.
+ * The loopback UAT TLS listener (29443, published on 127.0.0.1:29043) needs
+ * UATENV_UAT_TLS=1 (uatenv-tls-secrets.sh issues its certificate).
  */
 import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -45,6 +47,49 @@ export const UAT_REALM_ROLES = Object.freeze([
 /** Client secrets committed for local development; never rendered. */
 const DEV_CLIENT_SECRETS = new Set(['proctira-gateway-dev-secret']);
 
+/** Default upstreams: compose service names on the UAT network. */
+export const DEFAULT_UPSTREAMS = Object.freeze({
+  web: 'http://web:3001',
+  gateway: 'http://api-gateway:3000',
+  keycloak: 'http://keycloak:8080',
+  registration: 'http://registration-portal:3002',
+  admin: 'http://admin-console:3004',
+  www: 'http://public-website:3003',
+  developers: 'http://developer-portal:3005',
+});
+
+function portValue(value, name) {
+  const s = String(value).trim();
+  if (!/^\d{1,5}$/.test(s) || Number(s) < 1 || Number(s) > 65535) {
+    throw new Error(`${name} must be a port number`);
+  }
+  return s;
+}
+
+/** A listen value is a bare port or 127.0.0.1:<port> (loopback only). */
+function listenValue(value, name) {
+  const s = String(value).trim();
+  const m = /^(127\.0\.0\.1:)?(\d{1,5})$/.exec(s);
+  if (!m) throw new Error(`${name} must be <port> or 127.0.0.1:<port>`);
+  portValue(m[2], name);
+  return s;
+}
+
+/** UATENV_RENDER_UPSTREAMS: JSON {name: "http://host:port"} over the defaults. */
+function upstreamValues(json) {
+  const out = { ...DEFAULT_UPSTREAMS };
+  if (!json) return out;
+  const parsed = JSON.parse(json);
+  for (const [name, url] of Object.entries(parsed)) {
+    if (!(name in DEFAULT_UPSTREAMS)) throw new Error(`UATENV_RENDER_UPSTREAMS: unknown ${name}`);
+    if (typeof url !== 'string' || !/^http:\/\/[A-Za-z0-9.-]+:\d{1,5}$/.test(url)) {
+      throw new Error(`UATENV_RENDER_UPSTREAMS: ${name} must be http://<host>:<port>`);
+    }
+    out[name] = url;
+  }
+  return out;
+}
+
 export function hostOptions(env = process.env) {
   const tenantBase = env.UATENV_TENANT_BASE_DOMAIN || 'proctira.localhost';
   const platform = env.UATENV_PLATFORM_DOMAIN || 'proctira-uat.localhost';
@@ -61,6 +106,20 @@ export function hostOptions(env = process.env) {
   const defaultPort =
     (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80');
   const publicTls = env.UATENV_PUBLIC_TLS === '1';
+  // PR A T2.3: loopback-only HTTPS with the UAT-internal CA (uatenv-tls-secrets.sh).
+  // The TLS overlay publishes container 29443 on 127.0.0.1:29043 and mounts the
+  // certificate at the fixed paths below; uatenv_compose reads the same flag.
+  const uatTls = env.UATENV_UAT_TLS === '1';
+  if (uatTls && publicTls) {
+    throw new Error(
+      'UATENV_UAT_TLS=1 and UATENV_PUBLIC_TLS=1 are exclusive (one certificate per server block); set UATENV_UAT_TLS=0 for public exposure',
+    );
+  }
+  // PR A T1.10: Keycloak mail (reset credentials) goes to the UAT SMTP sink only
+  // when the emulator generator set UATENV_SMTP_HOST (Mailpit on the compose network).
+  // SR-A5: and only while the emulator overlay (which runs Mailpit) is on, so the
+  // UATENV_EMULATORS=0 rollback also takes SMTP out of the realm.
+  const smtpHost = env.UATENV_EMULATORS === '1' ? (env.UATENV_SMTP_HOST || '').trim() : '';
   const origin = (host) => `${scheme}://${host}${defaultPort ? '' : `:${port}`}`;
   return {
     tenantBase,
@@ -81,6 +140,26 @@ export function hostOptions(env = process.env) {
     // UATENV_PUBLIC_TLS from secrets/uatenv.env).
     tlsCert: publicTls && env.UATENV_TLS_CERT ? '/etc/nginx/tls/fullchain.pem' : '',
     tlsKey: publicTls && env.UATENV_TLS_KEY ? '/etc/nginx/tls/privkey.pem' : '',
+    uatTls,
+    uatTlsCert: '/etc/nginx/uat-tls/proxy.crt',
+    uatTlsKey: '/etc/nginx/uat-tls/proxy.key',
+    // Host port the TLS listener is published on (X-Forwarded-Port).
+    uatTlsPort: portValue(env.UATENV_UAT_TLS_PORT || '29043', 'UATENV_UAT_TLS_PORT'),
+    // Scratch-only overrides (a host-network proxy on other loopback ports and
+    // host-run upstreams). UAT never sets them: defaults are the compose values.
+    httpListen: listenValue(env.UATENV_RENDER_HTTP_LISTEN || '29080', 'UATENV_RENDER_HTTP_LISTEN'),
+    uatTlsListen: listenValue(
+      env.UATENV_RENDER_UAT_TLS_LISTEN || '29443',
+      'UATENV_RENDER_UAT_TLS_LISTEN',
+    ),
+    upstreams: upstreamValues(env.UATENV_RENDER_UPSTREAMS),
+    smtp: smtpHost
+      ? {
+          host: smtpHost,
+          port: String(env.UATENV_SMTP_PORT || '1025'),
+          from: env.UATENV_SMTP_FROM || 'no-reply@proctira-uat.test',
+        }
+      : null,
   };
 }
 
@@ -146,7 +225,16 @@ const proxyCommon = `
 
 function listen(opts, isDefault) {
   const def = isDefault ? ' default_server' : '';
-  const lines = [`    listen 29080${def};`];
+  const lines = [`    listen ${opts.httpListen}${def};`];
+  if (opts.uatTls) {
+    // Loopback UAT TLS (not the public listener: Keycloak /admin stays reachable).
+    lines.push(
+      `    listen ${opts.uatTlsListen} ssl${def};`,
+      `    ssl_certificate ${opts.uatTlsCert};`,
+      `    ssl_certificate_key ${opts.uatTlsKey};`,
+      '    ssl_protocols TLSv1.2 TLSv1.3;',
+    );
+  }
   if (opts.tlsCert && opts.tlsKey) {
     lines.push(
       `    listen 29090 ssl${def};`,
@@ -196,14 +284,16 @@ const HEALTH_LOCATION = `
         return 200 'ok';
     }`;
 
-const UPSTREAMS = `
-    set $up_web http://web:3001;
-    set $up_gateway http://api-gateway:3000;
-    set $up_keycloak http://keycloak:8080;
-    set $up_registration http://registration-portal:3002;
-    set $up_admin http://admin-console:3004;
-    set $up_www http://public-website:3003;
-    set $up_developers http://developer-portal:3005;`;
+function upstreamLines(upstreams) {
+  return Object.keys(DEFAULT_UPSTREAMS)
+    .map((name) => `\n    set $up_${name} ${upstreams[name]};`)
+    .join('');
+}
+
+/** `$server_port` of the TLS listener (bare port or the port after 127.0.0.1:). */
+function listenPort(listenSpec) {
+  return listenSpec.split(':').pop();
+}
 
 /**
  * Render the nginx server config. Upstreams are variables resolved through
@@ -217,7 +307,7 @@ export function renderNginxConf(opts, webV1Routes) {
   const server = (names, body, isDefault = false) => `
 server {
 ${listen(opts, isDefault)}
-    server_name ${names};${UPSTREAMS}
+    server_name ${names};${upstreamLines(opts.upstreams)}
 ${body}
 }`;
   const tenant = tenantLocations(webV1Routes);
@@ -242,7 +332,7 @@ map $http_upgrade $uatenv_connection {
     ''      '';
 }
 map $server_port $uatenv_port {
-    default ${opts.port};
+${opts.uatTls ? `    ${listenPort(opts.uatTlsListen)} ${opts.uatTlsPort};\n` : ''}    default ${opts.port};
 }
 map $server_port $uatenv_public_listener {
     29090   1;
@@ -285,6 +375,24 @@ export function renderRealm(realm, opts, clientSecret) {
   out.failureFactor = 10;
   out.passwordPolicy = 'length(14) and notUsername';
   out.registrationAllowed = false;
+  // PR A T1.10: the forgot-password link on the Keycloak login page (X3).
+  // SR-A5: only with an SMTP sink, otherwise the link cannot deliver.
+  out.resetPasswordAllowed = Boolean(opts.smtp);
+  if (opts.smtp) {
+    out.smtpServer = {
+      host: opts.smtp.host,
+      port: opts.smtp.port,
+      from: opts.smtp.from,
+      fromDisplayName: 'Proctira UAT',
+      ssl: 'false',
+      starttls: 'false',
+      auth: 'false',
+    };
+  } else {
+    // SR-A5: explicit empty map, so the realm PUT (uatenv-keycloak.sh) clears a
+    // previously applied Mailpit host instead of leaving it in place.
+    out.smtpServer = {};
+  }
   out.roles = out.roles ?? {};
   const realmRoles = Array.isArray(out.roles.realm) ? out.roles.realm : [];
   const names = new Set(realmRoles.map((r) => r.name));

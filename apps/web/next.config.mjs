@@ -8,9 +8,14 @@ const withBundleAnalyzer = bundleAnalyzer({
   openAnalyzer: false,
 });
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+/**
+ * Exported (unwrapped) for src/lib/next-config.test.ts.
+ * @type {import('next').NextConfig}
+ */
+export const nextConfig = {
   reactStrictMode: true,
+  // AIT-T09-002: do not advertise the stack with `X-Powered-By: Next.js`.
+  poweredByHeader: false,
   output: 'standalone',
   eslint: {
     // Pre-existing lint warnings/errors are tracked separately; do not

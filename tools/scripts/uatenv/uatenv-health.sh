@@ -23,10 +23,11 @@ record() { # name kind target result detail
   printf '%-34s %-8s %-70s %s %s\n' "$1" "$2" "$3" "$4" "$5"
 }
 
-http_probe() { # name url [resolve-host] [expected-code-regex]
-  local name="$1" url="$2" host="${3:-}" want="${4:-^2..$}" code args=(-s -o /dev/null -w '%{http_code}' --max-time 15)
-  [[ -n "$host" ]] && args+=(--resolve "$host:$P:127.0.0.1")
-  [[ "$url" == https://127.0.0.1:* ]] && args+=(--cacert "$UATENV_RT/generated/tls/ca.crt")
+http_probe() { # name url [resolve-host] [expected-code-regex] [resolve-port]
+  local name="$1" url="$2" host="${3:-}" want="${4:-^2..$}" port="${5:-$P}" code args=(-s -o /dev/null -w '%{http_code}' --max-time 15)
+  [[ -n "$host" ]] && args+=(--resolve "$host:$port:127.0.0.1")
+  # Every UAT https endpoint (MinIO, the UAT TLS proxy) uses the UAT-internal CA.
+  [[ "$url" == https://* ]] && args+=(--cacert "$UATENV_RT/generated/tls/ca.crt")
   code="$(curl "${args[@]}" "$url" 2>/dev/null)"
   if [[ "$code" =~ $want ]]; then record "$name" http "$url" ok "$code"; else record "$name" http "$url" FAIL "${code:-no-response}"; fi
 }
@@ -70,6 +71,12 @@ http_probe proxy-web-localhost "http://localhost:$P/api/health" localhost
 http_probe proxy-web-login-page "http://sunrise-public-school.$TENANT_BASE:$P/login" "sunrise-public-school.$TENANT_BASE"
 http_probe proxy-registration "http://register.$PLATFORM:$P/api/health" "register.$PLATFORM"
 http_probe proxy-unknown-host-421 "http://unknown.example:$P/" unknown.example '^421$'
+# PR A Track 2: loopback HTTPS (UATENV_UAT_TLS=1), verified against the UAT CA only.
+if [[ "${UATENV_UAT_TLS:-0}" == "1" ]]; then
+  http_probe proxy-tls-health "https://127.0.0.1:29043/__uatenv_proxy_health"
+  http_probe proxy-tls-gateway "https://api.$PLATFORM:29043/health/ready" "api.$PLATFORM" '^2..$' 29043
+  http_probe proxy-tls-web-login "https://sunrise-public-school.$TENANT_BASE:29043/login" "sunrise-public-school.$TENANT_BASE" '^2..$' 29043
+fi
 
 # Datastores from inside their containers (credentials stay in the container env)
 if uatenv_compose exec -T postgres pg_isready -U postgres -d proctira >/dev/null 2>&1; then record postgres-ready exec pg_isready ok accepting; else record postgres-ready exec pg_isready FAIL no; fi

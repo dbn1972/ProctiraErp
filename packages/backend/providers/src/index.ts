@@ -8,14 +8,15 @@
  * (@proctira/backend-notification). A channel reports live only when
  * PROVIDER_MODE=live AND that adapter's full credential set is configured; any
  * other credential (Twilio, SMTP, legacy FCM server key) still reports sandbox.
- * PSP stays liveReady=false until the Razorpay webhook route is mounted.
+ * PSP stays liveReady=false unless the gateway reports the Razorpay webhook route
+ * as mounted (PR A T1.7: `pspWebhookMounted`).
  * IdP may report issuer URL presence only.
  *
  * W1-ARCH-08: production refuses silent sandbox defaults — callers must pass an
  * env that either sets PROVIDER_MODE=live or explicitly opts into sandbox.
  */
 
-import { resolveProviderDeliveryMode } from '@proctira/common';
+import { isProviderEmulatorOverride, resolveProviderDeliveryMode } from '@proctira/common';
 
 export type ProviderMode = 'sandbox' | 'live';
 
@@ -109,11 +110,32 @@ function liveConfigured(
   return LIVE_ADAPTER_ENV[channel].every((name) => Boolean(env[name]?.trim()));
 }
 
-function liveCapability(channel: keyof typeof LIVE_ADAPTER_ENV): ProviderCapability {
+/** PR A T1.1/T1.2: endpoint override variables per channel (UAT emulators only). */
+const LIVE_ADAPTER_OVERRIDE_ENV: Record<keyof typeof LIVE_ADAPTER_ENV, readonly string[]> = {
+  psp: ['RAZORPAY_API_BASE_URL'],
+  sms: ['MSG91_API_BASE_URL'],
+  email: ['SES_API_BASE_URL'],
+  push: ['FCM_API_BASE_URL', 'FCM_TOKEN_URL'],
+};
+/** PR A T1.7: provider-mode domain each channel's adapter reads (PROVIDER_MODE_<DOMAIN>). */
+const LIVE_ADAPTER_MODE_DOMAIN: Record<keyof typeof LIVE_ADAPTER_ENV, string> = {
+  psp: 'fees',
+  sms: 'notification',
+  email: 'notification',
+  push: 'notification',
+};
+function liveCapability(
+  channel: keyof typeof LIVE_ADAPTER_ENV,
+  env: Record<string, string | undefined>,
+  pspWebhookMounted: boolean,
+): ProviderCapability {
   // PSP: RazorpayPaymentAdapter.charge() returns 'pending' and only the Razorpay
-  // webhook can settle it. No gateway route mounts that webhook yet (PRC-M512), so
-  // credentials alone must not report the PSP as ready (W2-INT-03).
-  const pspWebhookUnmounted = channel === 'psp';
+  // webhook can settle it, so credentials alone must not report the PSP as ready
+  // (W2-INT-03). The gateway reports whether it mounted that route (PR A T1.7).
+  const pspWebhookUnmounted = channel === 'psp' && !pspWebhookMounted;
+  const overrides = LIVE_ADAPTER_OVERRIDE_ENV[channel].filter((name) =>
+    isProviderEmulatorOverride(env, name),
+  );
   return {
     channel,
     mode: 'live',
@@ -124,13 +146,19 @@ function liveCapability(channel: keyof typeof LIVE_ADAPTER_ENV): ProviderCapabil
       'Built and contract-tested against a stubbed provider; delivery against the real ' +
       'provider is verified only by a run with these credentials.' +
       (channel === 'push' ? ' Push also needs the notification device store.' : '') +
+      (channel === 'psp' && pspWebhookMounted
+        ? ' The signed Razorpay webhook route is mounted.'
+        : '') +
       (pspWebhookUnmounted
         ? ' Not ready: the Razorpay webhook route is not mounted in the gateway, so no ' +
           'pending charge can settle.'
+        : '') +
+      (overrides.length > 0
+        ? ` Endpoint overridden by ${overrides.join(', ')} (UAT emulator); not certified ` +
+          'against the real provider.'
         : ''),
   };
 }
-
 /**
  * Capability discovery for install / ops consoles.
  *
@@ -142,14 +170,27 @@ function liveCapability(channel: keyof typeof LIVE_ADAPTER_ENV): ProviderCapabil
  * W1-ARCH-08: throws in production when sandbox would be the silent default.
  */
 
+export interface ListProviderCapabilitiesOptions {
+  /** PR A T1.7: the gateway mounted the signed Razorpay webhook route. */
+  pspWebhookMounted?: boolean;
+}
+
 export function listProviderCapabilities(
   env: Record<string, string | undefined> = {},
+  options: ListProviderCapabilitiesOptions = {},
 ): ProviderCapability[] {
   const deliveryMode = resolveProviderDeliveryMode('providers', env);
   const wantsLive = deliveryMode === 'live';
   const idpConfigured = Boolean(env.KEYCLOAK_URL || env.OIDC_ISSUER);
+  const pspWebhookMounted = options.pspWebhookMounted === true;
+  // PR A T1.7: each channel follows the mode its adapter reads (PROVIDER_MODE_FEES for
+  // the PSP, PROVIDER_MODE_NOTIFICATION for sms/email/push, else PROVIDER_MODE).
+  const channelWantsLive = (channel: keyof typeof LIVE_ADAPTER_ENV) =>
+    resolveProviderDeliveryMode(LIVE_ADAPTER_MODE_DOMAIN[channel], env) === 'live';
   const live = (channel: keyof typeof LIVE_ADAPTER_ENV) =>
-    wantsLive && liveConfigured(channel, env) ? liveCapability(channel) : null;
+    channelWantsLive(channel) && liveConfigured(channel, env)
+      ? liveCapability(channel, env, pspWebhookMounted)
+      : null;
 
   return [
     {
@@ -167,7 +208,7 @@ export function listProviderCapabilities(
       mode: 'sandbox',
       adapter: 'SandboxPaymentAdapter',
       liveReady: false,
-      notes: wantsLive
+      notes: channelWantsLive('psp')
         ? 'PROVIDER_MODE=live requested but Razorpay credentials are not configured — sandbox stub only (G-202); refuse silent live success.'
         : 'Fees uses SandboxPaymentAdapter when sandbox is allowed (G-202); production requires explicit opt-in (W1-ARCH-08).',
     },
@@ -177,7 +218,7 @@ export function listProviderCapabilities(
       adapter: 'SandboxSmsSender',
       liveReady: false,
       notes:
-        wantsLive || env.TWILIO_AUTH_TOKEN
+        channelWantsLive('sms') || env.TWILIO_AUTH_TOKEN
           ? 'PROVIDER_MODE=live or Twilio credentials detected but MSG91 is not configured (the only live SMS adapter) — sandbox stub only; refuse silent live success.'
           : 'Notification package sandbox SMS (G-709); production requires explicit opt-in (W1-ARCH-08).',
     },
@@ -187,7 +228,7 @@ export function listProviderCapabilities(
       adapter: 'SandboxEmailSender',
       liveReady: false,
       notes:
-        wantsLive || env.SMTP_URL || env.SES_REGION
+        channelWantsLive('email') || env.SMTP_URL || env.SES_REGION
           ? 'SMTP/SES/PROVIDER_MODE=live detected but the SES credential set is incomplete — sandbox stub only; refuse silent live success.'
           : 'Sandbox email unless a live adapter is wired; production requires explicit opt-in (W1-ARCH-08).',
     },
@@ -197,7 +238,7 @@ export function listProviderCapabilities(
       adapter: 'SandboxPushSender',
       liveReady: false,
       notes:
-        wantsLive || env.FCM_SERVER_KEY
+        channelWantsLive('push') || env.FCM_SERVER_KEY
           ? 'FCM/PROVIDER_MODE=live detected but the FCM service-account set is incomplete — sandbox stub only; refuse silent live success.'
           : 'Push remains sandbox without a live FCM adapter; production requires explicit opt-in (W1-ARCH-08).',
     },

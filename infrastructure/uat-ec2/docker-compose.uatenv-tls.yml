@@ -1,0 +1,29 @@
+# =============================================================================
+# ProctiraERP UAT — loopback HTTPS on the proxy (UAT only, PR A Track 2)
+# =============================================================================
+# Added by uatenv_compose only when UATENV_UAT_TLS=1 is set in
+# secrets/uatenv.env (tools/scripts/uatenv/uatenv-tls-secrets.sh writes it and
+# issues the certificate from the UAT-internal CA). uatenv-render.mjs emits
+# `listen 29443 ssl` in every server block under the same flag; HTTP 29080 stays.
+#
+# Owner decision (OWNER_DELEGATED_DECISIONS_2026-11-26.md, 2026-11-30): a local
+# UAT CA and HTTPS on the UAT proxy, loopback only. This is NOT public exposure:
+# the port is bound to UATENV_PROXY_BIND (127.0.0.1); no security-group or DNS
+# change is made (X5 stays EXTERNALLY_BLOCKED, see
+# docs/testing/uat/UAT_PROVIDER_EMULATORS_AND_TLS.md).
+#
+# The private key stays mode 600 on the host. The unprivileged nginx therefore
+# runs as the key owner's uid:gid (UATENV_PROXY_TLS_USER, kept in sync by
+# uatenv-tls-secrets.sh) instead of the image's uid 101; it is still non-root,
+# read-only and limited as in docker-compose.uatenv.yml.
+#
+# Rollback: set UATENV_UAT_TLS=0 and redeploy.
+# =============================================================================
+services:
+  proxy:
+    user: '${UATENV_PROXY_TLS_USER:?Set UATENV_PROXY_TLS_USER (uatenv-tls-secrets.sh)}'
+    ports:
+      - '${UATENV_PROXY_BIND:-127.0.0.1}:29043:29443'
+    volumes:
+      - ${UATENV_RUNTIME_DIR:?Set UATENV_RUNTIME_DIR}/generated/tls/proxy.crt:/etc/nginx/uat-tls/proxy.crt:ro
+      - ${UATENV_SECRETS_DIR:?Set UATENV_SECRETS_DIR}/tls/proxy.key:/etc/nginx/uat-tls/proxy.key:ro
