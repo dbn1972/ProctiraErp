@@ -14,7 +14,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
 import { parentPortalJwtHeaders } from './fixtures/parent-portal-auth';
-import { uniqueFarFutureYearWindow, uniqueGradeOrder } from './fixtures/test-data';
+import { postFarFutureYear, unusedGradeOrder } from './fixtures/test-data';
 import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
@@ -113,24 +113,23 @@ async function createPeriodAndGrade(request: APIRequestContext): Promise<{
   // PRC-L122: a fixed far-future window collided with itself across this
   // function's own 4 call sites and with 43-curriculum-coverage's identical
   // hardcoded window on the same shared tenant. Draw a unique one instead
-  // (see uniqueFarFutureYearWindow's doc comment).
-  const window = uniqueFarFutureYearWindow();
-  const periodRes = await request.post(`${GATEWAY_URL}/api/v1/academic-periods`, {
-    headers: headers(),
-    data: {
-      name: `E2E Adm Year ${tag}`,
-      code: `AY-ADM-${tag}`,
-      startDate: window.startDate,
-      endDate: window.endDate,
-      status: 'inactive',
-    },
+  // (see uniqueFarFutureYearWindow's doc comment). On a persistent stack the draw is
+  // repeated when an earlier run's year overlaps it (postFarFutureYear).
+  const periodRes = await postFarFutureYear(request, GATEWAY_URL, headers(), {
+    name: `E2E Adm Year ${tag}`,
+    code: `AY-ADM-${tag}`,
+    status: 'inactive',
   });
   const period = (await jsonStatus(periodRes, 201)) as { id: string; name: string };
 
   const gradeCode = `AG${tag}`;
   const gradeRes = await request.post(`${GATEWAY_URL}/api/v1/grades`, {
     headers: headers(),
-    data: { name: `Grade ${gradeCode}`, code: gradeCode, order: uniqueGradeOrder() },
+    data: {
+      name: `Grade ${gradeCode}`,
+      code: gradeCode,
+      order: await unusedGradeOrder(request, GATEWAY_URL, headers()),
+    },
   });
   const grade = (await jsonStatus(gradeRes, 201)) as { id: string; name: string };
 

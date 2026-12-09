@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
+import { waitForStreamedContentOnNavigation } from '../helpers/streamed-content';
 import { isKeycloakSessionMode, keycloakSessionFor, type HarnessRole } from './keycloak-session';
 
 /**
@@ -71,6 +72,7 @@ export async function setupFakeTenantSession(
     roles: Array<{ roleId: string; roleName: string; areaId: string | null }>;
   }> = {},
 ): Promise<void> {
+  waitForStreamedContentOnNavigation(page);
   const now = Math.floor(Date.now() / 1000);
   const token = createFakeJwt({
     sub: overrides.sub ?? 'e2e-user',
@@ -109,6 +111,8 @@ export async function setupGatewayTenantSession(
     roles: Array<{ roleId: string; roleName: string; areaId: string | null }>;
   }> = {},
 ): Promise<void> {
+  // S3-1: every later page.goto/page.reload waits for React's streamed content.
+  waitForStreamedContentOnNavigation(page);
   const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3001';
   if (isKeycloakSessionMode()) {
     const session = keycloakSessionFor({
