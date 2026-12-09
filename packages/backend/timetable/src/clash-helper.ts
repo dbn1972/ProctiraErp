@@ -87,6 +87,8 @@ export function detectMeetingClashes(
   periodTimes?: ReadonlyMap<string, PeriodWindow>,
 ): ClashConflict[] {
   const conflicts: ClashConflict[] = [];
+  // A non-live candidate (e.g. an archived meeting) cannot clash, matching db/sql/369.
+  if (!isActive(candidate.status)) return conflicts;
 
   for (const slot of existing) {
     if (excludeMeetingId && slot.id === excludeMeetingId) continue;
