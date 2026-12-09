@@ -533,6 +533,95 @@ describe('WorkflowService', () => {
     });
   });
 
+  // AIT-T04-001 / AIT-T04-002: a send-back starts a new review round.
+  describe('approval rounds after a send-back', () => {
+    async function twoApproverInstance() {
+      const definition = await service.createDefinition(TENANT_ID, {
+        name: 'Two approver review',
+        entityType: 'request',
+        states: [
+          { id: 'draft', name: 'Draft', type: 'INITIAL', assigneeType: 'user', assigneeId: 'c' },
+          {
+            id: 'review',
+            name: 'Review',
+            type: 'INTERMEDIATE',
+            assigneeType: 'role',
+            assigneeId: 'principal',
+          },
+          {
+            id: 'approved',
+            name: 'Approved',
+            type: 'FINAL',
+            assigneeType: 'role',
+            assigneeId: 'p',
+          },
+        ],
+        transitions: [
+          { id: 't1', fromStateId: 'draft', toStateId: 'review', action: 'submit' },
+          {
+            id: 't2',
+            fromStateId: 'review',
+            toStateId: 'approved',
+            action: 'approve',
+            requiredApprovals: 2,
+          },
+          { id: 't3', fromStateId: 'review', toStateId: 'draft', action: 'send_back' },
+        ],
+      });
+      return service.createInstance(TENANT_ID, {
+        workflowDefinitionId: definition.id,
+        entityType: 'request',
+        entityId: 'request-001',
+      });
+    }
+
+    it('approvals from the earlier round do not count towards the next one', async () => {
+      const instance = await twoApproverInstance();
+      await service.transition(TENANT_ID, instance.id, { action: 'submit', actorId: 'teacher-1' });
+      await service.transition(TENANT_ID, instance.id, { action: 'approve', actorId: 'pa' });
+      await service.transition(TENANT_ID, instance.id, { action: 'send_back', actorId: 'pb' });
+      const resubmitted = await service.transition(TENANT_ID, instance.id, {
+        action: 'submit',
+        actorId: 'teacher-2',
+      });
+      expect(resubmitted.approvals.filter((a) => a.stateId === 'review')).toEqual([]);
+
+      const afterB = await service.transition(TENANT_ID, instance.id, {
+        action: 'approve',
+        actorId: 'pb',
+      });
+      expect(afterB.currentStateId).toBe('review');
+      expect(afterB.status).toBe('ACTIVE');
+
+      const afterA = await service.transition(TENANT_ID, instance.id, {
+        action: 'approve',
+        actorId: 'pa',
+      });
+      expect(afterA.currentStateId).toBe('approved');
+      expect(afterA.status).toBe('COMPLETED');
+    });
+
+    it('the submitter can resubmit after a send-back', async () => {
+      const instance = await twoApproverInstance();
+      await service.transition(TENANT_ID, instance.id, { action: 'submit', actorId: 'teacher-1' });
+      await service.transition(TENANT_ID, instance.id, { action: 'send_back', actorId: 'pb' });
+      const again = await service.transition(TENANT_ID, instance.id, {
+        action: 'submit',
+        actorId: 'teacher-1',
+      });
+      expect(again.currentStateId).toBe('review');
+    });
+
+    it('one actor still cannot approve twice within one round', async () => {
+      const instance = await twoApproverInstance();
+      await service.transition(TENANT_ID, instance.id, { action: 'submit', actorId: 'teacher-1' });
+      await service.transition(TENANT_ID, instance.id, { action: 'approve', actorId: 'pa' });
+      await expect(
+        service.transition(TENANT_ID, instance.id, { action: 'approve', actorId: 'pa' }),
+      ).rejects.toThrow(/already recorded/);
+    });
+  });
+
   // ─── Audit History (Requirement 13.3) ────────────────────────────────────
 
   describe('getAuditHistory', () => {
