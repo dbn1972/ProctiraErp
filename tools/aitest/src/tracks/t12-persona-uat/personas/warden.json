@@ -421,10 +421,19 @@
             "role": "button",
             "name": "Mark in"
           }
+        },
+        {
+          "n": 6,
+          "manualText": "When the student returns, select Mark in.",
+          "action": "expect",
+          "target": {
+            "text": "in",
+            "exact": true
+          }
         }
       ],
       "outcome": {
-        "expectText": "returned",
+        "expectUrl": "/hostel/gate-passes",
         "manualResult": "The pass status changes at each step. A pass not back by its expected time shows \"overdue return\" (from the application code)."
       }
     }
