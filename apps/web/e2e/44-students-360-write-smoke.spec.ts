@@ -8,7 +8,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './fixtures/test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './fixtures/test-data';
 import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
@@ -180,7 +180,7 @@ test.describe('Students 360 — live chain (E2E_BACKEND_READY)', () => {
       data: {
         name: `G914-${stamp()}`,
         code: `G9${stamp().slice(0, 4)}`,
-        order: uniqueGradeOrder(),
+        order: await unusedGradeOrder(request, GATEWAY_URL, headers()),
       },
     });
     expect(grade.status(), await grade.text()).toBe(201);

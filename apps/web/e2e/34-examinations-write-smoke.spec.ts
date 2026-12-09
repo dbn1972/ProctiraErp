@@ -14,7 +14,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './fixtures/test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './fixtures/test-data';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -83,7 +83,7 @@ async function buildExam(request: APIRequestContext): Promise<ExamFixture> {
     {
       name: `Exam Grade ${stamp}`,
       code: `EG${stamp.slice(-4).toUpperCase()}`,
-      order: uniqueGradeOrder(),
+      order: await unusedGradeOrder(request, GATEWAY_URL, headers()),
     },
     201,
   );

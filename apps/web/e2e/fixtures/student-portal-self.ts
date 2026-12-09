@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './test-data';
 
 export const TENANT_A = '00000000-0000-4000-8000-000000000001';
 export const TENANT_B = '00000000-0000-4000-8000-0000000000bb';
@@ -323,7 +323,11 @@ export async function enrolInSharedYear(
     request,
     'post',
     '/grades',
-    { name: `SP Grade ${tag}`, code: `S${tag.slice(0, 6)}`, order: uniqueGradeOrder() },
+    {
+      name: `SP Grade ${tag}`,
+      code: `S${tag.slice(0, 6)}`,
+      order: await unusedGradeOrder(request, GATEWAY_URL, adminHeaders()),
+    },
     201,
   );
   const cls = await send(
