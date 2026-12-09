@@ -255,6 +255,7 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     await page.goto(`/staff/attendance?date=${d.attendance.date}`, {
       waitUntil: 'domcontentloaded',
     });
+    await waitForStreamedContent(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Staff attendance' })).toBeVisible();
     await expect(page.getByText(`Mark ${d.attendance.date}`)).toBeVisible();
     const grid = await hydratedForm(page, 'staff-attendance-grid');

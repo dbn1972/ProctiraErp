@@ -194,6 +194,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
         await page.context().clearCookies();
         await openAs(page, p);
         await page.goto(`/students?search=${s.firstName}`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         const row = page
           .getByRole('row')
           .filter({ has: page.getByRole('link', { name: s.name, exact: true }) });
@@ -202,6 +203,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
         await expectNotInPage(page, `${roleId} /students`, masked);
 
         await page.goto(`/students/${s.id}`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         await expect
           .soft(page.getByTestId('student-profile-heading'), `${roleId} profile`)
           .toHaveText(s.name);
@@ -209,6 +211,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
 
         // Holds whether the route renders the form (today) or access denied (M1-R3).
         await page.goto(`/students/${s.id}/edit`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         await expect
           .soft(page.locator('[id="identityDocuments.0.number"]'), `${roleId} edit documents`)
           .toHaveCount(0);

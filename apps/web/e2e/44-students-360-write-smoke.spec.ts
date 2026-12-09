@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
 import { ensureSharedAcademicYear, uniqueGradeOrder } from './fixtures/test-data';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -121,6 +122,7 @@ test.describe('Students 360 — live chain (E2E_BACKEND_READY)', () => {
     const studentId = await createStudent(request);
 
     await page.goto(`/students/${studentId}`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByTestId('student-profile-heading')).toBeVisible();
     await hydrated(page, 'student-360');
 
@@ -223,6 +225,7 @@ test.describe('Students 360 — live chain (E2E_BACKEND_READY)', () => {
     expect(heat.days.find((d) => d.date === todayIso())?.slot).toBe('present');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const cell = page.locator(`[data-testid="heatmap-day"][data-date="${todayIso()}"]`);
     await expect(cell).toHaveAttribute('data-slot', 'present', { timeout: 15_000 });
 

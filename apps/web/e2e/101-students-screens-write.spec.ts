@@ -482,6 +482,7 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
       ]);
       await openAs(page, admin);
       await page.goto('/students/import', { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await waitForReact(page.locator('#import-file'));
       await chooseOption(page, 'duplicateResolution', 'Update existing records');
       await page.locator('#import-file').setInputFiles({
@@ -502,6 +503,7 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
         .soft((stored.customData as Row).admissionNo, 'admission number kept')
         .toBe(s.admissionNo);
       await page.goto(`/students/${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await expect.soft(page.getByText(`Adm. ${s.admissionNo}`, { exact: true })).toBeVisible();
     } finally {
       await deleteStudents(request, admin, [s.id]);
@@ -594,6 +596,7 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
     try {
       await openAs(page, admin);
       await page.goto(`/students/${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       const panel = page.getByTestId('student-360');
       await expect(panel).toHaveAttribute('data-hydrated', 'true');
       await expect(panel.getByTestId('discipline-empty')).toBeVisible();
@@ -634,6 +637,7 @@ test.describe('Students screens — write (E2E_BACKEND_READY)', () => {
 
       // Fresh load so the removal's refresh cannot race the toggle.
       await page.goto(`/students/${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await expect(panel.getByTestId('student-consents')).toHaveAttribute('data-hydrated', 'true');
       const toggle = panel.getByTestId('consent-toggle-trips');
       await expect(toggle).toHaveAttribute('aria-checked', 'false');

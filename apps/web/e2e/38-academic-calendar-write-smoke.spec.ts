@@ -12,6 +12,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
 import { uniqueFarFutureStartYear, unusedGradeOrder } from './fixtures/test-data';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -239,6 +240,7 @@ test.describe('Academic calendar — live chain (E2E_BACKEND_READY)', () => {
     } = await createYears(request, ['C']);
 
     await page.goto(`/academic-periods/${year.id}/calendar`, { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByTestId('calendar-period-name')).toHaveText(year.name);
     await expect(page.getByTestId('calendar-empty')).toBeVisible();
 
