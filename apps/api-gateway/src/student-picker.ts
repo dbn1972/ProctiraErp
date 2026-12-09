@@ -12,9 +12,12 @@
  * Who may call it: the gateway RBAC hook first requires `<domain>:read` (the path maps to
  * the domain resource); the handler then requires a role whose base registry grant includes
  * `<domain>:create` (the people who write those records). Portal principals hold
- * `<domain>:read` but no create, so they are refused. School-bound callers see only
- * students with an ENROLLED enrolment at their schools; board and tenant admins see the
- * tenant's students. Every query runs under the JWT tenant (RLS).
+ * `<domain>:read` but no create, so they are refused. School-bound callers (a non-empty
+ * `institutions` claim, isSchoolBoundPrincipal) see only students with an ENROLLED
+ * enrolment at their schools; board and tenant admins, and staff whose token carries no
+ * `institutions` claim (Keycloak tokens today), see the tenant's students, as the other
+ * institution-scope checks treat them (REV-SEC-105). Every query runs under the JWT tenant
+ * (RLS).
  */
 import type { PermissionAction } from '@proctira/auth';
 import { isSchoolBoundPrincipal, principalInstitutions, principalRoleIds } from '@proctira/common';
