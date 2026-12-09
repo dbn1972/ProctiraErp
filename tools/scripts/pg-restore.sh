@@ -22,6 +22,18 @@
 #                         (apply-runtime-table-privileges.sh, BACKUP_RESTORE.md
 #                         §3.5) as that role, because the restore runs --no-acl.
 #                         Set 0 to skip.
+# Env (erasures, AIT-T10-003):
+#   ERASURE_SOURCE_DATABASE_URL  database holding the newest erasure history (the
+#                         damaged database kept for forensics, or the one this
+#                         restore replaces). When set, every erasure completed
+#                         there is re-applied to the restored database
+#                         (tools/scripts/reapply-erasures.mjs) and a failed
+#                         re-apply fails the restore. Needs a repo checkout with
+#                         dependencies installed (not the dr-tools image).
+#   RESTORE_REAPPLY_DATABASE_URL  restored database URL for the re-apply, as the
+#                         runtime role (default: DATABASE_URL).
+#   RESTORE_SKIP_ERASURE_REAPPLY=1  silence the warning when no source is given
+#                         (restore drills into a disposable database).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -147,4 +159,15 @@ SQL
   fi
 fi
 
+# AIT-T10-003: a dump taken before an erasure brings the erased subject back
+# (DPDP s.12(3)); re-apply the erasures completed after it before any traffic.
+if [[ -n "${ERASURE_SOURCE_DATABASE_URL:-}" ]]; then
+  echo "==> re-applying erasures completed in the source database"
+  DATABASE_URL="${RESTORE_REAPPLY_DATABASE_URL:-$DB_URL}" \
+    node "$ROOT/tools/scripts/reapply-erasures.mjs"
+elif [[ "${RESTORE_SKIP_ERASURE_REAPPLY:-}" != "1" ]]; then
+  echo "WARNING: ERASURE_SOURCE_DATABASE_URL is not set: erasures completed after this dump" >&2
+  echo "         are not re-applied. Run tools/scripts/reapply-erasures.mjs before switching" >&2
+  echo "         traffic (docs/runbooks/restore.md §4)." >&2
+fi
 echo "==> Restore OK: ${DUMP_FILE} (${TABLE_COUNT} tables)"

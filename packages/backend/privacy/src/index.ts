@@ -101,6 +101,16 @@ export type {
   PrivacyOffboardProcessor,
 } from './privacy-worker.js';
 export {
+  ERASURE_REAPPLY_ACTOR,
+  listCompletedErasures,
+  reapplyCompletedErasures,
+} from './erasure-reapply.js';
+export type {
+  AnonymizationJobRunner,
+  CompletedErasure,
+  ErasureReapplyOutcome,
+} from './erasure-reapply.js';
+export {
   PgDomainSubjectAnonymizer,
   PgTenantWipeExecutor,
   classifyWipeTable,
