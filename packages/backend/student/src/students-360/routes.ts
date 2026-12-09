@@ -29,6 +29,7 @@ import {
   isRegistrarOrAdmin,
   isSectionScopedDisciplineStaff,
   isStudentReadStaff,
+  mayViewNationalId,
   resolveStudentReadScope,
   type StudentPortalBinding,
   type TeacherStudentScope,
@@ -430,7 +431,9 @@ export async function registerStudents360Routes(
         });
       }
       try {
-        const pdf = await service.renderIdCardPdf(tenantId, params.data.id);
+        // AIT-T10-001 (PRC-C010): only registrar/admin roles get the national ID on the card.
+        const includeNationalId = mayViewNationalId(rolesOf(request));
+        const pdf = await service.renderIdCardPdf(tenantId, params.data.id, { includeNationalId });
         return reply
           .status(200)
           .header('content-type', 'application/pdf')
