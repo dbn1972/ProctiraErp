@@ -21,6 +21,7 @@ import {
   newTag,
   openAs,
   placement,
+  recordsLabel,
   searchStudents,
   seedDiscipline,
   seedStudent,
@@ -37,6 +38,7 @@ import {
   type Row,
   type SeededStudent,
 } from './fixtures/students-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Students module — privacy and tenancy negatives (spec 102).
@@ -192,6 +194,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
         await page.context().clearCookies();
         await openAs(page, p);
         await page.goto(`/students?search=${s.firstName}`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         const row = page
           .getByRole('row')
           .filter({ has: page.getByRole('link', { name: s.name, exact: true }) });
@@ -200,6 +203,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
         await expectNotInPage(page, `${roleId} /students`, masked);
 
         await page.goto(`/students/${s.id}`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         await expect
           .soft(page.getByTestId('student-profile-heading'), `${roleId} profile`)
           .toHaveText(s.name);
@@ -207,6 +211,7 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
 
         // Holds whether the route renders the form (today) or access denied (M1-R3).
         await page.goto(`/students/${s.id}/edit`, { waitUntil: 'load' });
+        await waitForStreamedContent(page);
         await expect
           .soft(page.locator('[id="identityDocuments.0.number"]'), `${roleId} edit documents`)
           .toHaveCount(0);
@@ -593,11 +598,17 @@ test.describe('Students privacy and tenancy — live (E2E_BACKEND_READY)', () =>
     try {
       await openAs(page, admin);
       await page.goto(`/students/records?studentId=${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
+      // #830 (PRC-M129): the picker is a combobox text field labelled "admission number ·
+      // name"; ArrowDown opens its listbox (a click only focuses it).
+      const label = recordsLabel(s);
       const picker = page.locator('#transcriptStudent');
       await waitForReact(picker);
+      await expect.soft(picker, 'records picker field label').toHaveValue(label);
       await picker.click();
-      const option = page.getByRole('option', { name: new RegExp(`^${s.firstName}`) });
-      await expect.soft(option, 'records picker option label').toHaveText(s.name);
+      await picker.press('ArrowDown');
+      const option = page.getByRole('option').filter({ hasText: s.name });
+      await expect.soft(option, 'records picker option label').toHaveText(label);
       await page.keyboard.press('Escape');
 
       // A create that fails (national ID already used) keeps the flushed draft.

@@ -32,7 +32,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fake-session';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './test-data';
 
 export const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 export const GATEWAY_URL =
@@ -344,7 +344,7 @@ export async function seedClassAndSubject(
   const grade = await postOk(request, p, '/grades', {
     name: `ST grade ${tag}`,
     code: `STG${tag}`,
-    order: uniqueGradeOrder(),
+    order: await unusedGradeOrder(request, GATEWAY_URL, apiHeaders(p)),
   });
   const className = `ST class ${tag}`;
   const klass = await postOk(request, p, '/classes', {
