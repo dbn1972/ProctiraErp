@@ -271,8 +271,7 @@ describe('GradebookService G-303 workflow + signing', () => {
 });
 
 describe('GradebookService G-907 rank / comments / publish / audit', () => {
-  function setup() {
-    const repo = new InMemoryGradebookRepository();
+  function setup(repo = new InMemoryGradebookRepository()) {
     repo.seedSection({
       id: SECTION,
       tenantId: TENANT,
@@ -354,5 +353,73 @@ describe('GradebookService G-907 rank / comments / publish / audit', () => {
     expect(ranked.ranks[1]!.classRank).toBe(2);
     const stored = await service.listClassRanks(TENANT, SECTION);
     expect(stored).toHaveLength(2);
+  });
+
+  describe('AIT-T03-003: the stored letter follows the configured scale', () => {
+    it('refuses a supplied letter that contradicts the score, naming the score band', async () => {
+      const service = setup();
+      await expect(
+        service.upsertGradeEntry(TENANT, {
+          sectionId: SECTION,
+          studentId: STUDENT,
+          assessmentCode: 'MATH',
+          numericScore: 0,
+          letterGrade: 'A1',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(/contradicts numericScore 0: .*'E'/),
+      });
+    });
+
+    it('derives the letter from the score when none is supplied', async () => {
+      const service = setup();
+      const entry = await service.upsertGradeEntry(TENANT, {
+        sectionId: SECTION,
+        studentId: STUDENT,
+        assessmentCode: 'MATH',
+        numericScore: 85,
+      });
+      expect(entry.letterGrade).toBe('A2');
+    });
+
+    it('accepts a letter-only entry that is a band label and refuses an unknown one', async () => {
+      const service = setup();
+      const known = await service.upsertGradeEntry(TENANT, {
+        sectionId: SECTION,
+        studentId: STUDENT,
+        assessmentCode: 'ART',
+        letterGrade: 'a2',
+      });
+      expect(known.letterGrade).toBe('A2');
+      await expect(
+        service.upsertGradeEntry(TENANT, {
+          sectionId: SECTION,
+          studentId: STUDENT,
+          assessmentCode: 'MUSIC',
+          letterGrade: 'ZZ',
+        }),
+      ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    });
+
+    it('computes GPA from the score band, not a contradicting letter', async () => {
+      // The write path now refuses a contradicting letter, so this is a row stored
+      // before that rule: the letter is patched in through the repository.
+      const repo = new InMemoryGradebookRepository();
+      const service = setup(repo);
+      const entry = await upsertApprovedGrade(service, TENANT, {
+        sectionId: SECTION,
+        studentId: STUDENT,
+        assessmentCode: 'MATH',
+        numericScore: 0,
+      });
+      await repo.updateGradeEntry(TENANT, entry.id, { letterGrade: 'A1' });
+      const { snapshot } = await service.computeGpa(TENANT, {
+        studentId: STUDENT,
+        boardId: BOARD,
+      });
+      expect(snapshot.unweightedGpa).toBe(0);
+    });
   });
 });
