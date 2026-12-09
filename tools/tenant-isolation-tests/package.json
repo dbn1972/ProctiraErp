@@ -33,11 +33,11 @@
     "@proctira/backend-report": "workspace:*",
     "@proctira/cache": "workspace:*",
     "@proctira/database": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^20.12.0",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
-    "fast-check": "^4.10.3",
+    "fast-check": "^4.11.0",
     "tsx": "^4.23.15",
     "typescript": "^5.4.0",
     "vitest": "^3.2.7"

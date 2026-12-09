@@ -96,6 +96,7 @@ async function openInvoiceRow(
 ): Promise<Locator> {
   const { page: n } = await pageOf(request, p, '/fees/invoices', invoice.id);
   await page.goto(`/fees/invoices?page=${n}`, { waitUntil: 'domcontentloaded' });
+  await waitForStreamedContent(page);
   const row = listItem(page, 'fee-invoice-row', invoice.invoiceNumber);
   await expect(row).toHaveCount(1, SLOW_UI);
   return row;
@@ -213,6 +214,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
 
     // Issue from a plan.
     await page.goto('/fees/invoices', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await ready(page.locator('#invoice-plan'));
     await pick(page, 'invoice-student', student.label, student.id);
     await page.locator('#invoice-plan').selectOption(plan.id);
@@ -284,6 +286,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     )) {
       const { page: n } = await pageOf(request, admin, '/fees/receipts', receipt.id);
       await page.goto(`/fees/receipts?page=${n}`, { waitUntil: 'domcontentloaded' });
+      await waitForStreamedContent(page);
       await expect(listItem(page, 'fee-receipt-row', receipt.receiptNumber)).toContainText(
         `${amount} · ${adhoc.invoiceNumber} · `,
       );
@@ -304,6 +307,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     form = await submitRefund(page, row, 'cash · ', '50.05', `FE balance ${tag}`);
     await expect(form).toHaveCount(0);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(listItem(page, 'fee-invoice-row', adhoc.invoiceNumber)).toContainText('Paid');
 
     const entries = await ledger(request, admin, adhoc.id);
@@ -372,6 +376,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     const code = `FE-LB${tag}`;
     await openAs(page, admin);
     await page.goto('/fees/structures', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await (await hydrated(page, 'new-structure')).click();
     const form = await hydrated(page, 'structure-form');
     await form.locator('#st-name').fill(name);
@@ -388,6 +393,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     await expect(row).toContainText(`${name} (${code})`);
     await expect(row).toContainText(`₹1,000.00 · lab · T2-${tag}`);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(row).toContainText(`₹1,000.00 · lab · T2-${tag}`);
 
     const structures = await send<{
@@ -434,6 +440,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
 
     // Running it again bills nobody twice.
     await page.goto('/fees/structures', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     const again = await hydrated(page, 'bulk-invoice-form');
     await again.locator('#bi-structure').selectOption(structure.id);
     await again.locator('#bi-students-pick').selectOption(student.id);

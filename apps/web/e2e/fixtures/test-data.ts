@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, APIResponse } from '@playwright/test';
 
 /**
  * Generates a unique student-name suffix so that concurrent test runs don't
@@ -89,6 +89,28 @@ export function uniqueFarFutureStartYear(span = 1): number {
   // (today - 180 .. today + 184 days, SP-R2). The last window ends in March of
   // start + span, and the gateway's `format: 'date'` accepts 4-digit years only.
   return 2040 + (randomBytes(2).readUInt16BE(0) % (7960 - span));
+}
+
+/**
+ * `POST /academic-periods` for one year with `data` in a fresh
+ * {@link uniqueFarFutureYearWindow}. A persistent stack (UAT) keeps every year earlier runs
+ * created, so a blind draw can overlap one and answer 409 CONFLICT; draw a new window and post
+ * again (up to 5 attempts, like spec 38's `createYears`) instead of failing a nightly that has
+ * no retries (E3C-N4b review S3-2). Returns the last response; the caller checks its status.
+ */
+export async function postFarFutureYear(
+  request: APIRequestContext,
+  gatewayUrl: string,
+  headers: Record<string, string>,
+  data: Record<string, unknown>,
+): Promise<APIResponse> {
+  for (let attempt = 1; ; attempt += 1) {
+    const res = await request.post(`${gatewayUrl}/api/v1/academic-periods`, {
+      headers,
+      data: { ...data, ...uniqueFarFutureYearWindow() },
+    });
+    if (res.status() !== 409 || attempt >= 5) return res;
+  }
 }
 
 export interface TestStudent {

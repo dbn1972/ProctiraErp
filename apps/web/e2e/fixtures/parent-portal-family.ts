@@ -18,7 +18,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fake-session';
 import { parentPortalJwtHeaders } from './parent-portal-auth';
-import { ensureSharedAcademicYear, uniqueGradeOrder } from './test-data';
+import { ensureSharedAcademicYear, unusedGradeOrder } from './test-data';
 
 export const TENANT_A = '00000000-0000-4000-8000-000000000001';
 export const TENANT_B = '00000000-0000-4000-8000-0000000000bb';
@@ -235,7 +235,7 @@ export async function enrolInSharedYear(
   const gradeId = await adminPost(request, '/grades', {
     name: `PP Grade ${tag}`,
     code: `P${tag.slice(0, 6)}`,
-    order: uniqueGradeOrder(),
+    order: await unusedGradeOrder(request, GATEWAY_URL, adminHeaders()),
   });
   const classId = await adminPost(request, '/classes', {
     institutionId: INSTITUTION_A,

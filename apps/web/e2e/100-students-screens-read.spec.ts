@@ -15,6 +15,7 @@ import {
   newTag,
   openAs,
   placement,
+  recordsLabel,
   reloadUntil,
   seedDiscipline,
   seedStudent,
@@ -335,10 +336,14 @@ test.describe('Students screens — read (E2E_BACKEND_READY)', () => {
     try {
       await openAs(page, admin);
       await page.goto(`/students/records?studentId=${s.id}`, { waitUntil: 'load' });
+      await waitForStreamedContent(page);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Student Records');
       await expect(page.getByText('Records API unavailable')).toHaveCount(0);
-      await expect(page.locator('#transcriptStudent')).toHaveText(s.name);
-      await expect(page.getByText(`No transcripts yet for ${s.name}.`)).toBeVisible();
+      // #830 (PRC-M129): the picker is a combobox text field showing the preselected
+      // student's label, "admission number · name".
+      const label = recordsLabel(s);
+      await expect(page.locator('#transcriptStudent')).toHaveValue(label);
+      await expect(page.getByText(`No transcripts yet for ${label}.`)).toBeVisible();
       await expect(page.getByText('No GPA snapshots for this student.')).toBeVisible();
     } finally {
       await deleteStudents(request, admin, [s.id]);
