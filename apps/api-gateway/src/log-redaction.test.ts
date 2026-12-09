@@ -143,6 +143,26 @@ describe('gateway logger redacts personal data (prod-readiness Track 3)', () => 
     }
   });
 
+  it('AIT-T10-007: the "Reply was already sent" warning with an err object logs no query value', async () => {
+    const options = gatewayLoggerOptions('production', 'info');
+    const s = sink();
+    const app = Fastify({ logger: { ...(options as object), stream: s.stream } });
+    // Fastify (reply.js) logs warn({ err: FST_ERR_REP_ALREADY_SENT(url) }) with no message, so
+    // pino takes err.message, which names the raw URL, as the msg.
+    app.get('/api/v1/parent-portal/fees/plans', async (request) => {
+      request.log.warn({
+        err: new Error(
+          `Reply was already sent, did you forget to "return reply" in "${request.url}" (GET)?`,
+        ),
+      });
+      return { ok: true };
+    });
+    await app.inject({ method: 'GET', url: '/api/v1/parent-portal/fees/plans?search=CanaryFive' });
+    await app.close();
+    const text = s.text();
+    expect(text).toContain('Reply was already sent');
+    expect(text).not.toContain('CanaryFive');
+  });
   it('scrubQueryValues leaves prose question marks alone', () => {
     expect(scrubQueryValues('did you forget to "return reply" in "/a?x=1&y=2" (GET) route?')).toBe(
       'did you forget to "return reply" in "/a?x=[Redacted]&y=[Redacted]" (GET) route?',

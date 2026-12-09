@@ -95,6 +95,19 @@ function scrubLogMethod(
     method.apply(this, [{ err: first }, scrubQueryValues(first.message)]);
     return;
   }
+  // log.warn({ err }) (Fastify's "Reply was already sent" warning) also makes err.message
+  // the msg, after this hook: pass that msg scrubbed.
+  const err = (first as { err?: unknown } | null)?.err;
+  if (
+    first &&
+    typeof first === 'object' &&
+    !(first instanceof Error) &&
+    err instanceof Error &&
+    typeof rest[0] !== 'string'
+  ) {
+    method.apply(this, [scrubShallow(first), scrubQueryValues(err.message), ...rest]);
+    return;
+  }
   method.apply(this, args.map(scrubShallow));
 }
 
