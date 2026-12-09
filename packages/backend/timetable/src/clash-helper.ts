@@ -40,10 +40,14 @@ export interface SubstitutionSlotLike {
   status?: string;
 }
 
+/**
+ * Live = not cancelled / inactive / deleted / archived (case-insensitive). The same
+ * rule is enforced by db/sql/369's section_meetings_no_clash trigger (PRC-M396).
+ */
 function isActive(status?: string): boolean {
   if (!status) return true;
   const s = status.toLowerCase();
-  return s !== 'cancelled' && s !== 'inactive' && s !== 'deleted';
+  return s !== 'cancelled' && s !== 'inactive' && s !== 'deleted' && s !== 'archived';
 }
 
 /** Period wall-clock window ("HH:MM" or "HH:MM:SS"). */

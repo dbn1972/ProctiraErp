@@ -20,7 +20,10 @@
 --   same period or their [start_time, end_time) windows overlap (both periods
 --   not deleted), and they share the teacher (both non-null), the section, or
 --   the room (both non-null).
--- Active = status not in cancelled / inactive / deleted (case-insensitive).
+-- Active = status not in cancelled / inactive / deleted / archived
+-- (case-insensitive). The API accepts only active / inactive / cancelled for a
+-- meeting; 'archived' exists only in demo seed data (db/seeds/006 keeps an
+-- archived meeting in an ARCHIVED section), and an archived meeting is not live.
 --
 -- Concurrency: the trigger takes pg_advisory_xact_lock on (tenant, institution)
 -- before reading, so two writers in one school serialise; under READ COMMITTED
@@ -62,8 +65,8 @@ BEGIN
     JOIN sections sb ON sb.id = b.section_id
     JOIN bell_periods pb ON pb.id = b.bell_period_id
    WHERE a.deleted_at IS NULL AND b.deleted_at IS NULL
-     AND lower(a.status) NOT IN ('cancelled', 'inactive', 'deleted')
-     AND lower(b.status) NOT IN ('cancelled', 'inactive', 'deleted')
+     AND lower(a.status) NOT IN ('cancelled', 'inactive', 'deleted', 'archived')
+     AND lower(b.status) NOT IN ('cancelled', 'inactive', 'deleted', 'archived')
      AND sb.institution_id = sa.institution_id
      AND sb.academic_period_id = sa.academic_period_id
      AND (a.bell_period_id = b.bell_period_id
@@ -94,7 +97,7 @@ DECLARE
   v_period uuid;
   v_clash uuid;
 BEGIN
-  IF NEW.deleted_at IS NOT NULL OR lower(NEW.status) IN ('cancelled', 'inactive', 'deleted') THEN
+  IF NEW.deleted_at IS NOT NULL OR lower(NEW.status) IN ('cancelled', 'inactive', 'deleted', 'archived') THEN
     RETURN NULL;
   END IF;
   SELECT s.institution_id, s.academic_period_id INTO v_institution, v_period
@@ -114,7 +117,7 @@ BEGIN
      AND m.id <> NEW.id
      AND m.day_of_week = NEW.day_of_week
      AND m.deleted_at IS NULL
-     AND lower(m.status) NOT IN ('cancelled', 'inactive', 'deleted')
+     AND lower(m.status) NOT IN ('cancelled', 'inactive', 'deleted', 'archived')
      AND s.institution_id = v_institution
      AND s.academic_period_id = v_period
      AND (m.bell_period_id = NEW.bell_period_id

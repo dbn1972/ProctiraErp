@@ -201,6 +201,34 @@ describe('PRC-M396 cross-bell-schedule clash guard (live)', () => {
     ).rejects.toMatchObject({ code: '23P01', constraint: 'section_meetings_no_clash' });
   });
 
+  it.skipIf(!live)(
+    'an archived meeting is not live: it neither clashes nor blocks (db/seeds/006 shape)',
+    async () => {
+      const f = await seed();
+      const morning = await f.schedule('MORN', f.academicPeriodId, '08:00', '08:45');
+      const shifted = await f.schedule('SHIFT', f.academicPeriodId, '08:30', '09:15');
+      const sectionA = await f.section('A');
+      const sectionB = await f.section('B');
+      const sectionC = await f.section('C');
+      await f.repo.createMeeting(meeting(f, sectionA, morning));
+      const insert = (sectionId: string, periodId: string, status: string) =>
+        withPgTenant(pool!, f.tenantId, (client) =>
+          client.query(
+            `INSERT INTO section_meetings (tenant_id, section_id, bell_period_id, day_of_week, teacher_staff_id, status)
+             VALUES ($1, $2, $3, 1, $4, $5)`,
+            [f.tenantId, sectionId, periodId, f.staffId, status],
+          ),
+        );
+      // Same teacher, same bell period as the active meeting (232 is scoped to 'active').
+      await expect(insert(sectionB, morning, 'archived')).resolves.toBeDefined();
+      // An overlapping active meeting is checked against the active one only.
+      await expect(insert(sectionC, shifted, 'active')).rejects.toMatchObject({
+        code: '23P01',
+        constraint: 'section_meetings_no_clash',
+      });
+    },
+  );
+
   it.skipIf(!live)('adjacent periods and another academic period are not clashes', async () => {
     const f = await seed();
     const first = await f.schedule('P1', f.academicPeriodId, '08:00', '08:45');

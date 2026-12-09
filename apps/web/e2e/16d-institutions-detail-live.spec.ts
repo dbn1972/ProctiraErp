@@ -102,9 +102,9 @@ test.describe('Institutions detail — Sunrise live', () => {
         .filter({ visible: true })
         .first(),
     ).toBeVisible();
-    await expect(schedule.getByText('Teacher clash', { exact: true })).toBeVisible();
-    await expect(schedule.getByText(/Period 3 \(09:20–10:00\)/)).toBeVisible();
-    await expect(schedule.getByText('Neha Verma').first()).toBeVisible();
+    // PRC-M396: db/sql/369 rejects every live teacher/section/room clash, and
+    // G8C-HIN's archived meeting is not live, so the seeded grid has no conflicts.
+    await expect(schedule.getByTestId('schedule-conflicts')).toHaveCount(0);
 
     const sectionPath = `/institutions/${MAYUR}/schedule/${SECTION_9B}`;
     await page.goto(sectionPath, { waitUntil: 'domcontentloaded' });
