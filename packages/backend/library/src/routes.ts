@@ -12,6 +12,7 @@ import {
   AssessFineSchema,
   BarcodeQuerySchema,
   CheckoutSchema,
+  ANY_UUID_RE,
   CreateLibraryItemSchema,
   FineParamsSchema,
   FinePolicySchema,
@@ -205,6 +206,7 @@ function formatItem(entity: {
   accessionNo: string | null;
   publisher: string | null;
   publishedYear: number | null;
+  institutionId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -220,6 +222,7 @@ function formatItem(entity: {
     accessionNo: entity.accessionNo,
     publisher: entity.publisher,
     publishedYear: entity.publishedYear,
+    institutionId: entity.institutionId,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
@@ -364,11 +367,24 @@ export async function registerLibraryRoutes(
         });
       }
 
-      // PRC-M294: `library_items` has no institution_id column (db/sql/009_library_schema.sql),
-      // so the former `institutionId` query filter matched every item; it is ignored.
+      // PRC-L327 (DR49): items carry an institution (db/sql/364); the filter keeps only
+      // items linked to it (unlinked legacy items never match an institution).
+      const rawInstitution = (request.query as { institutionId?: unknown }).institutionId;
+      const institutionId = typeof rawInstitution === 'string' ? rawInstitution : undefined;
+      if (institutionId !== undefined && !ANY_UUID_RE.test(institutionId)) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'institutionId must be a UUID',
+          statusCode: 400,
+        });
+      }
       const paging = resolveListPaging(request, reply);
       if (!paging) return reply;
-      const items = await libraryService.listItemsPage(tenantId, paging);
+      const items = await libraryService.listItemsPage(
+        tenantId,
+        paging,
+        institutionId ? { institutionId } : undefined,
+      );
       return reply.status(200).send({ data: items.data.map(formatItem), meta: items.meta });
     },
   );
@@ -909,6 +925,7 @@ export async function registerLibraryRoutes(
           tenantId,
           result.data.isbn,
           result.data.copies ?? 1,
+          result.data.institutionId,
         );
         return reply.status(201).send(formatItem(item));
       } catch (error: unknown) {
