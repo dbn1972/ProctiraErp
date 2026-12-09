@@ -6,8 +6,14 @@
  * usage are tenant-scoped so RLS applies. Filtering/sorting semantics mirror
  * InMemoryBillingRepository so the service layer is unchanged.
  */
+import { ConflictError } from '@proctira/common';
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
-import { PgDocumentCollection, type PgPoolWithConnect, type PgQueryable } from '@proctira/database';
+import {
+  DocumentUniqueConflictError,
+  PgDocumentCollection,
+  type PgPoolWithConnect,
+  type PgQueryable,
+} from '@proctira/database';
 
 import type {
   BillingRepository,
@@ -15,8 +21,45 @@ import type {
   PlanEntity,
   PlanFilter,
   SubscriptionEntity,
+  SubscriptionPrecondition,
   UsageEntity,
+  UsageIncrementResult,
 } from './billing-repository.js';
+
+/** PRC-L086: plan properties stored as JSON numbers (ordered numerically). */
+const NUMERIC_PLAN_KEYS = new Set(['sortOrder', 'priceMonthly', 'priceYearly', 'trialDays']);
+
+/** PRC-M184: db/sql/370 partial unique indexes on control_plane_documents. */
+const PLAN_NAME_UIDX = 'control_plane_documents_billing_plan_name_uidx';
+const LIVE_SUBSCRIPTION_UIDX = 'control_plane_documents_billing_live_sub_uidx';
+const USAGE_PERIOD_UIDX = 'control_plane_documents_billing_usage_period_uidx';
+
+function isUniqueConflict(err: unknown, constraint: string): boolean {
+  return err instanceof DocumentUniqueConflictError && err.constraint === constraint;
+}
+
+/** Map a plan-name / live-subscription index violation to the service's 409. */
+function rethrowBillingConflict(err: unknown, planName?: string): never {
+  if (isUniqueConflict(err, PLAN_NAME_UIDX)) {
+    throw new ConflictError(`Plan with name '${planName ?? ''}' already exists`);
+  }
+  if (isUniqueConflict(err, LIVE_SUBSCRIPTION_UIDX)) {
+    throw new ConflictError(
+      'Tenant already has an active subscription. Use upgrade/downgrade to change plans.',
+    );
+  }
+  throw err;
+}
+
+function assertPrecondition(current: SubscriptionEntity, expected?: SubscriptionPrecondition) {
+  if (!expected) return;
+  if (
+    (expected.status !== undefined && current.status !== expected.status) ||
+    (expected.planId !== undefined && current.planId !== expected.planId)
+  ) {
+    throw new ConflictError('Subscription was changed by a concurrent request; reload and retry');
+  }
+}
 
 export class PgBillingRepository implements BillingRepository {
   private readonly plans: PgDocumentCollection<PlanEntity>;
@@ -39,29 +82,33 @@ export class PgBillingRepository implements BillingRepository {
   async createPlan(data: Omit<PlanEntity, 'createdAt' | 'updatedAt'>): Promise<PlanEntity> {
     const now = new Date();
     const entity: PlanEntity = { ...data, createdAt: now, updatedAt: now };
-    return this.plans.put(entity.id, entity, null);
+    // PRC-M184: a concurrent create with the same name loses on the unique index.
+    return this.plans
+      .insertIfAbsent(entity.id, entity, null)
+      .catch((err: unknown) => rethrowBillingConflict(err, entity.name));
   }
 
   async updatePlan(id: string, data: Partial<PlanEntity>): Promise<PlanEntity | null> {
-    const existing = await this.plans.get(id, { platform: true });
-    if (!existing) return null;
-    const updated: PlanEntity = {
-      id: existing.id,
-      name: data.name ?? existing.name,
-      description: data.description !== undefined ? data.description : existing.description,
-      tier: data.tier ?? existing.tier,
-      status: data.status ?? existing.status,
-      features: data.features ?? existing.features,
-      quotas: data.quotas ?? existing.quotas,
-      priceMonthly: data.priceMonthly !== undefined ? data.priceMonthly : existing.priceMonthly,
-      priceYearly: data.priceYearly !== undefined ? data.priceYearly : existing.priceYearly,
-      currency: data.currency ?? existing.currency,
-      trialDays: data.trialDays ?? existing.trialDays,
-      sortOrder: data.sortOrder ?? existing.sortOrder,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
-    };
-    return this.plans.put(id, updated, null);
+    // PRC-M184: read-modify-write under a row lock (no lost update); a rename onto an
+    // existing name loses on the unique index.
+    return this.plans
+      .mutate(id, { platform: true }, (existing) => ({
+        id: existing.id,
+        name: data.name ?? existing.name,
+        description: data.description !== undefined ? data.description : existing.description,
+        tier: data.tier ?? existing.tier,
+        status: data.status ?? existing.status,
+        features: data.features ?? existing.features,
+        quotas: data.quotas ?? existing.quotas,
+        priceMonthly: data.priceMonthly !== undefined ? data.priceMonthly : existing.priceMonthly,
+        priceYearly: data.priceYearly !== undefined ? data.priceYearly : existing.priceYearly,
+        currency: data.currency ?? existing.currency,
+        trialDays: data.trialDays ?? existing.trialDays,
+        sortOrder: data.sortOrder ?? existing.sortOrder,
+        createdAt: existing.createdAt,
+        updatedAt: new Date(),
+      }))
+      .catch((err: unknown) => rethrowBillingConflict(err, data.name));
   }
 
   findPlanById(id: string): Promise<PlanEntity | null> {
@@ -69,40 +116,41 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async findPlanByName(name: string): Promise<PlanEntity | null> {
-    const all = await this.plans.all({ platform: true });
-    return all.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null;
+    // PRC-L086: case-insensitive lookup in SQL (one row), not a full collection scan.
+    const { rows } = await this.plans.find({ platform: true }, { iequals: { name } }, { limit: 1 });
+    return rows[0] ?? null;
   }
 
   async listPlans(
     filter: PlanFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<PlanEntity>> {
-    let filtered = await this.plans.all({ platform: true });
-    if (filter.tier) filtered = filtered.filter((p) => p.tier === filter.tier);
-    if (filter.status) filtered = filtered.filter((p) => p.status === filter.status);
-    if (filter.search) {
-      const search = filter.search.toLowerCase();
-      filtered = filtered.filter(
-        (p) =>
-          p.name.toLowerCase().includes(search) ||
-          (p.description !== null && p.description.toLowerCase().includes(search)),
-      );
-    }
+    // PRC-L086: filter, sort and page in SQL; same semantics as the in-memory repository
+    // (nulls last in both directions, ties in creation order).
     const sortBy = pagination.sortBy ?? 'sortOrder';
-    const sortOrder = pagination.sortOrder ?? 'asc';
-    filtered.sort((a, b) => {
-      const aVal = (a as unknown as Record<string, unknown>)[sortBy];
-      const bVal = (b as unknown as Record<string, unknown>)[sortBy];
-      if (aVal === bVal) return 0;
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-      const cmp = (aVal as number) < (bVal as number) ? -1 : 1;
-      return sortOrder === 'asc' ? cmp : -cmp;
-    });
-    const totalItems = filtered.length;
-    const start = (pagination.page - 1) * pagination.pageSize;
+    const { rows, total: totalItems } = await this.plans.find(
+      { platform: true },
+      {
+        equals: {
+          ...(filter.tier ? { tier: filter.tier } : {}),
+          ...(filter.status ? { status: filter.status } : {}),
+        },
+        ...(filter.search
+          ? { containsAny: { keys: ['name', 'description'], term: filter.search } }
+          : {}),
+      },
+      {
+        orderBy: {
+          key: sortBy,
+          numeric: NUMERIC_PLAN_KEYS.has(sortBy),
+          direction: pagination.sortOrder ?? 'asc',
+        },
+        limit: pagination.pageSize,
+        offset: (pagination.page - 1) * pagination.pageSize,
+      },
+    );
     return {
-      data: filtered.slice(start, start + pagination.pageSize),
+      data: rows,
       meta: {
         page: pagination.page,
         pageSize: pagination.pageSize,
@@ -123,30 +171,38 @@ export class PgBillingRepository implements BillingRepository {
   ): Promise<SubscriptionEntity> {
     const now = new Date();
     const entity: SubscriptionEntity = { ...data, createdAt: now, updatedAt: now };
-    return this.subscriptions.put(entity.id, entity, entity.tenantId);
+    // PRC-M184: a second live subscription for the tenant loses on the unique index.
+    return this.subscriptions
+      .insertIfAbsent(entity.id, entity, entity.tenantId)
+      .catch((err: unknown) => rethrowBillingConflict(err));
   }
 
   async updateSubscription(
     id: string,
     data: Partial<SubscriptionEntity>,
+    expected?: SubscriptionPrecondition,
   ): Promise<SubscriptionEntity | null> {
-    const existing = await this.subscriptions.get(id, { platformAdmin: true });
-    if (!existing) return null;
-    const updated: SubscriptionEntity = {
-      id: existing.id,
-      tenantId: existing.tenantId,
-      planId: data.planId ?? existing.planId,
-      status: data.status ?? existing.status,
-      trialEndsAt: data.trialEndsAt !== undefined ? data.trialEndsAt : existing.trialEndsAt,
-      currentPeriodStart: data.currentPeriodStart ?? existing.currentPeriodStart,
-      currentPeriodEnd: data.currentPeriodEnd ?? existing.currentPeriodEnd,
-      cancelledAt: data.cancelledAt !== undefined ? data.cancelledAt : existing.cancelledAt,
-      previousPlanId:
-        data.previousPlanId !== undefined ? data.previousPlanId : existing.previousPlanId,
-      createdAt: existing.createdAt,
-      updatedAt: new Date(),
-    };
-    return this.subscriptions.put(id, updated, updated.tenantId);
+    // PRC-M184: locked read-modify-write; `expected` makes plan changes and lifecycle
+    // transitions compare-and-set, so two concurrent changes cannot both apply.
+    return this.subscriptions
+      .mutate(id, { platformAdmin: true }, (existing) => {
+        assertPrecondition(existing, expected);
+        return {
+          id: existing.id,
+          tenantId: existing.tenantId,
+          planId: data.planId ?? existing.planId,
+          status: data.status ?? existing.status,
+          trialEndsAt: data.trialEndsAt !== undefined ? data.trialEndsAt : existing.trialEndsAt,
+          currentPeriodStart: data.currentPeriodStart ?? existing.currentPeriodStart,
+          currentPeriodEnd: data.currentPeriodEnd ?? existing.currentPeriodEnd,
+          cancelledAt: data.cancelledAt !== undefined ? data.cancelledAt : existing.cancelledAt,
+          previousPlanId:
+            data.previousPlanId !== undefined ? data.previousPlanId : existing.previousPlanId,
+          createdAt: existing.createdAt,
+          updatedAt: new Date(),
+        };
+      })
+      .catch((err: unknown) => rethrowBillingConflict(err));
   }
 
   findSubscriptionById(id: string): Promise<SubscriptionEntity | null> {
@@ -154,11 +210,13 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async findActiveSubscription(tenantId: string): Promise<SubscriptionEntity | null> {
-    const subs = await this.subscriptions.byTenant(tenantId);
-    return (
-      subs.find((s) => s.status === 'active' || s.status === 'trial' || s.status === 'suspended') ??
-      null
+    // PRC-L086: status filter in SQL (first in creation order, as before).
+    const { rows } = await this.subscriptions.find(
+      { tenantId },
+      { in: { status: ['active', 'trial', 'suspended'] } },
+      { limit: 1 },
     );
+    return rows[0] ?? null;
   }
 
   findSubscriptionsByTenant(tenantId: string): Promise<SubscriptionEntity[]> {
@@ -169,10 +227,12 @@ export class PgBillingRepository implements BillingRepository {
     statuses: SubscriptionEntity['status'][],
     planId?: string,
   ): Promise<SubscriptionEntity[]> {
-    const all = await this.subscriptions.all({ platformAdmin: true });
-    return all.filter(
-      (s) => statuses.includes(s.status) && (planId === undefined || s.planId === planId),
+    if (statuses.length === 0) return [];
+    const { rows } = await this.subscriptions.find(
+      { platformAdmin: true },
+      { in: { status: statuses }, equals: planId === undefined ? {} : { planId } },
     );
+    return rows;
   }
 
   // ─── Entitlements ────────────────────────────────────────────────────────
@@ -184,21 +244,37 @@ export class PgBillingRepository implements BillingRepository {
   async upsertEntitlements(
     entitlements: Omit<EntitlementEntity, 'createdAt' | 'updatedAt'>[],
   ): Promise<EntitlementEntity[]> {
+    // PRC-L086: one read and one transaction per tenant instead of a get + put
+    // transaction per entitlement.
     const now = new Date();
     const results: EntitlementEntity[] = [];
+    const byTenant = new Map<string, Omit<EntitlementEntity, 'createdAt' | 'updatedAt'>[]>();
     for (const data of entitlements) {
-      const key = this.entitlementKey(data.tenantId, data.featureKey);
-      const existing = await this.entitlements.get(key, { tenantId: data.tenantId });
-      const entity: EntitlementEntity = existing
-        ? {
-            ...existing,
-            subscriptionId: data.subscriptionId,
-            enabled: data.enabled,
-            quotaLimit: data.quotaLimit,
-            updatedAt: now,
-          }
-        : { ...data, createdAt: now, updatedAt: now };
-      results.push(await this.entitlements.put(key, entity, entity.tenantId));
+      byTenant.set(data.tenantId, [...(byTenant.get(data.tenantId) ?? []), data]);
+    }
+    for (const [tenantId, rows] of byTenant) {
+      const existing = new Map(
+        (
+          await this.entitlements.find(
+            { tenantId },
+            { in: { featureKey: rows.map((r) => r.featureKey) } },
+          )
+        ).rows.map((e) => [e.featureKey, e]),
+      );
+      const items = rows.map((data) => {
+        const prior = existing.get(data.featureKey);
+        const entity: EntitlementEntity = prior
+          ? {
+              ...prior,
+              subscriptionId: data.subscriptionId,
+              enabled: data.enabled,
+              quotaLimit: data.quotaLimit,
+              updatedAt: now,
+            }
+          : { ...data, createdAt: now, updatedAt: now };
+        return { id: this.entitlementKey(tenantId, data.featureKey), data: entity };
+      });
+      results.push(...(await this.entitlements.putMany(items, tenantId)));
     }
     return results;
   }
@@ -212,34 +288,19 @@ export class PgBillingRepository implements BillingRepository {
   }
 
   async deleteEntitlementsByTenant(tenantId: string): Promise<void> {
-    const rows = await this.entitlements.where({ tenantId } as Partial<EntitlementEntity>, null);
-    for (const row of rows) {
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    // PRC-L086: one DELETE statement (one transaction).
+    await this.entitlements.deleteWhere({ tenantId }, {});
   }
 
   async pruneEntitlements(tenantId: string, keepFeatureKeys: readonly string[]): Promise<void> {
-    const keep = new Set(keepFeatureKeys);
-    const rows = await this.entitlements.byTenant(tenantId);
-    for (const row of rows) {
-      if (keep.has(row.featureKey)) continue;
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    await this.entitlements.deleteWhere(
+      { tenantId },
+      keepFeatureKeys.length > 0 ? { notIn: { featureKey: keepFeatureKeys } } : {},
+    );
   }
   async deleteEntitlementsBySubscription(subscriptionId: string): Promise<void> {
-    const rows = await this.entitlements.where(
-      { subscriptionId } as Partial<EntitlementEntity>,
-      null,
-    );
-    for (const row of rows) {
-      await this.entitlements.delete(this.entitlementKey(row.tenantId, row.featureKey), {
-        tenantId: row.tenantId,
-      });
-    }
+    // Platform-admin path (no tenant in the signature), as before.
+    await this.entitlements.deleteWhere({ platformAdmin: true }, { equals: { subscriptionId } });
   }
 
   // ─── Usage ───────────────────────────────────────────────────────────────
@@ -251,13 +312,7 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity> {
-    const rows = await this.usage.byTenant(tenantId);
-    const existing = rows.find(
-      (u) =>
-        u.metric === metric &&
-        u.periodStart.getTime() === periodStart.getTime() &&
-        u.periodEnd.getTime() === periodEnd.getTime(),
-    );
+    const existing = await this.findUsageCounter(tenantId, metric, periodStart, periodEnd);
     if (existing) return existing;
     const now = new Date();
     const entity: UsageEntity = {
@@ -271,18 +326,65 @@ export class PgBillingRepository implements BillingRepository {
       createdAt: now,
       updatedAt: now,
     };
-    return this.usage.put(entity.id, entity, tenantId);
+    try {
+      return await this.usage.insertIfAbsent(entity.id, entity, tenantId);
+    } catch (err) {
+      // PRC-M184: a concurrent first request created the period's counter; use it.
+      if (!isUniqueConflict(err, USAGE_PERIOD_UIDX)) throw err;
+      const winner = await this.findUsageCounter(tenantId, metric, periodStart, periodEnd);
+      if (!winner) throw err;
+      return winner;
+    }
+  }
+
+  /** PRC-L086: the period's counter by its db/sql/370 key, looked up in SQL. */
+  private async findUsageCounter(
+    tenantId: string,
+    metric: string,
+    periodStart: Date,
+    periodEnd: Date,
+  ): Promise<UsageEntity | null> {
+    const { rows } = await this.usage.find(
+      { tenantId },
+      {
+        equals: {
+          metric,
+          periodStart: periodStart.toISOString(),
+          periodEnd: periodEnd.toISOString(),
+        },
+      },
+      { limit: 1 },
+    );
+    return rows[0] ?? null;
   }
 
   async incrementUsage(id: string, increment: number): Promise<UsageEntity> {
-    const existing = await this.usage.get(id, { platformAdmin: true });
-    if (!existing) throw new Error(`Usage record with id '${id}' not found`);
-    const updated: UsageEntity = {
+    // PRC-M184: locked read-modify-write; concurrent increments never lose an update.
+    const updated = await this.usage.mutate(id, { platformAdmin: true }, (existing) => ({
       ...existing,
       used: existing.used + increment,
       updatedAt: new Date(),
-    };
-    return this.usage.put(id, updated, updated.tenantId);
+    }));
+    if (!updated) throw new Error(`Usage record with id '${id}' not found`);
+    return updated;
+  }
+
+  async incrementUsageWithin(
+    id: string,
+    increment: number,
+    limit: number,
+  ): Promise<UsageIncrementResult> {
+    let allowed = true;
+    // PRC-M184: the quota check and the write happen under one row lock.
+    const usage = await this.usage.mutate(id, { platformAdmin: true }, (existing) => {
+      if (existing.used + increment > limit) {
+        allowed = false;
+        return existing;
+      }
+      return { ...existing, used: existing.used + increment, updatedAt: new Date() };
+    });
+    if (!usage) throw new Error(`Usage record with id '${id}' not found`);
+    return { allowed, usage };
   }
 
   async getUsage(
@@ -291,15 +393,16 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity | null> {
-    const rows = await this.usage.byTenant(tenantId);
-    return (
-      rows.find(
-        (u) =>
-          u.metric === metric &&
-          u.periodStart.getTime() >= periodStart.getTime() &&
-          u.periodEnd.getTime() <= periodEnd.getTime(),
-      ) ?? null
+    const { rows } = await this.usage.find(
+      { tenantId },
+      {
+        equals: { metric },
+        timeGte: { periodStart },
+        timeLte: { periodEnd },
+      },
+      { limit: 1 },
     );
+    return rows[0] ?? null;
   }
 
   async getUsageByTenant(
@@ -307,11 +410,10 @@ export class PgBillingRepository implements BillingRepository {
     periodStart: Date,
     periodEnd: Date,
   ): Promise<UsageEntity[]> {
-    const rows = await this.usage.byTenant(tenantId);
-    return rows.filter(
-      (u) =>
-        u.periodStart.getTime() >= periodStart.getTime() &&
-        u.periodEnd.getTime() <= periodEnd.getTime(),
+    const { rows } = await this.usage.find(
+      { tenantId },
+      { timeGte: { periodStart }, timeLte: { periodEnd } },
     );
+    return rows;
   }
 }

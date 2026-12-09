@@ -124,9 +124,16 @@ export class InMemoryStaffRepository implements StaffRepository {
     return entity;
   }
 
-  async findByIdentityNumber(identityNumber: string): Promise<StaffEntity | null> {
+  async findByIdentityNumber(
+    identityNumber: string,
+    tenantId: string,
+  ): Promise<StaffEntity | null> {
     for (const entity of this.staff.values()) {
-      if (entity.identityNumber === identityNumber) {
+      if (
+        entity.tenantId === tenantId &&
+        entity.identityNumber === identityNumber &&
+        !this.deletedIds.has(entity.id)
+      ) {
         return entity;
       }
     }

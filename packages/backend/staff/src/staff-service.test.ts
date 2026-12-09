@@ -109,15 +109,19 @@ describe('StaffService', () => {
       );
     });
 
-    it('should enforce unique identity number across different tenants', async () => {
+    it('scopes identity-number uniqueness to the tenant (PRC-L152, same as Postgres)', async () => {
       const identityNumber = 'GLOBAL-ID-001';
       const input1 = validCreateInput({ identityNumber });
       await service.create(TENANT_ID, input1);
 
-      // Same identity number in a different tenant should also fail (global uniqueness)
+      // The database unique index is per tenant (db/sql/365); a cross-tenant match
+      // would also leak another tenant's records through a 409.
       const otherTenantId = uuid();
       const input2 = validCreateInput({ identityNumber });
-      await expect(service.create(otherTenantId, input2)).rejects.toThrow(ConflictError);
+      await expect(service.create(otherTenantId, input2)).resolves.toMatchObject({
+        tenantId: otherTenantId,
+        identityNumber,
+      });
     });
 
     it('should allow different identity numbers for different staff', async () => {

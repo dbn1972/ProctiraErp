@@ -312,10 +312,12 @@ export class BillingService {
       throw new BusinessRuleError('Only trial subscriptions can be activated');
     }
 
-    const updated = await this.repository.updateSubscription(subscriptionId, {
-      status: 'active',
-      trialEndsAt: null,
-    });
+    // PRC-M184: compare-and-set on the status this decision was made from.
+    const updated = await this.repository.updateSubscription(
+      subscriptionId,
+      { status: 'active', trialEndsAt: null },
+      { status: subscription.status },
+    );
 
     return updated!;
   }
@@ -336,9 +338,11 @@ export class BillingService {
       throw new BusinessRuleError('Only active or trial subscriptions can be suspended');
     }
 
-    const updated = await this.repository.updateSubscription(subscriptionId, {
-      status: 'suspended',
-    });
+    const updated = await this.repository.updateSubscription(
+      subscriptionId,
+      { status: 'suspended' },
+      { status: subscription.status },
+    );
 
     return updated!;
   }
@@ -359,10 +363,11 @@ export class BillingService {
       throw new BusinessRuleError('Subscription is already cancelled');
     }
 
-    const updated = await this.repository.updateSubscription(subscriptionId, {
-      status: 'cancelled',
-      cancelledAt: new Date(),
-    });
+    const updated = await this.repository.updateSubscription(
+      subscriptionId,
+      { status: 'cancelled', cancelledAt: new Date() },
+      { status: subscription.status },
+    );
     // PRC-M186: a cancelled subscription grants nothing.
     await this.repository.deleteEntitlementsBySubscription(subscriptionId);
     return updated!;
@@ -384,11 +389,15 @@ export class BillingService {
       throw new BusinessRuleError('Only suspended subscriptions can be reactivated');
     }
 
-    const updated = await this.repository.updateSubscription(subscriptionId, {
-      status: 'active',
-      // A reactivated lapsed trial is a paid subscription now; don't keep reporting the trial.
-      ...(isLapsedTrial(subscription) ? { trialEndsAt: null } : {}),
-    });
+    const updated = await this.repository.updateSubscription(
+      subscriptionId,
+      {
+        status: 'active',
+        // A reactivated lapsed trial is a paid subscription now; don't keep reporting the trial.
+        ...(isLapsedTrial(subscription) ? { trialEndsAt: null } : {}),
+      },
+      { status: subscription.status },
+    );
 
     return updated!;
   }
@@ -503,10 +512,13 @@ export class BillingService {
 
     const previousPlanId = subscription.planId;
 
-    const updated = await this.repository.updateSubscription(subscription.id, {
-      planId: input.newPlanId,
-      previousPlanId,
-    });
+    // PRC-M184: compare-and-set on the plan and status the tier check was made against,
+    // so two concurrent plan changes cannot both apply (and previousPlanId stays true).
+    const updated = await this.repository.updateSubscription(
+      subscription.id,
+      { planId: input.newPlanId, previousPlanId },
+      { planId: subscription.planId, status: subscription.status },
+    );
 
     // Re-provision entitlements from the new plan
     await this.provisionEntitlements(tenantId, subscription.id, newPlan);
@@ -572,10 +584,13 @@ export class BillingService {
 
     const previousPlanId = subscription.planId;
 
-    const updated = await this.repository.updateSubscription(subscription.id, {
-      planId: input.newPlanId,
-      previousPlanId,
-    });
+    // PRC-M184: compare-and-set on the plan and status the tier check was made against,
+    // so two concurrent plan changes cannot both apply (and previousPlanId stays true).
+    const updated = await this.repository.updateSubscription(
+      subscription.id,
+      { planId: input.newPlanId, previousPlanId },
+      { planId: subscription.planId, status: subscription.status },
+    );
 
     // Re-provision entitlements from the new plan
     await this.provisionEntitlements(tenantId, subscription.id, newPlan);
@@ -779,23 +794,23 @@ export class BillingService {
       };
     }
 
-    // Check if increment would exceed quota
-    if (usage.used + increment > limit) {
+    // PRC-M184: check and increment under one row lock, so concurrent requests cannot
+    // together push usage past the limit.
+    const result = await this.repository.incrementUsageWithin(usage.id, increment, limit);
+    if (!result.allowed) {
       return {
         allowed: false,
-        used: usage.used,
+        used: result.usage.used,
         limit,
-        remaining: Math.max(0, limit - usage.used),
-        reason: `Quota would be exceeded: ${usage.used + increment} > ${limit}`,
+        remaining: Math.max(0, limit - result.usage.used),
+        reason: `Quota would be exceeded: ${result.usage.used + increment} > ${limit}`,
       };
     }
-
-    const updated = await this.repository.incrementUsage(usage.id, increment);
     return {
       allowed: true,
-      used: updated.used,
+      used: result.usage.used,
       limit,
-      remaining: Math.max(0, limit - updated.used),
+      remaining: Math.max(0, limit - result.usage.used),
     };
   }
 
@@ -879,7 +894,17 @@ export class BillingService {
     ) {
       return attempt < 2 ? this.refreshLifecycle(fresh, now, attempt + 1) : fresh;
     }
-    const updated = await this.repository.updateSubscription(subscription.id, changes);
+    let updated: SubscriptionEntity | null;
+    try {
+      // PRC-M184: compare-and-set on the status read above.
+      updated = await this.repository.updateSubscription(subscription.id, changes, {
+        status: fresh.status,
+      });
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+      // A concurrent lifecycle change won; report the row as it is now.
+      return (await this.repository.findSubscriptionById(subscription.id)) ?? fresh;
+    }
     return updated ?? { ...subscription, ...changes, status };
   }
 

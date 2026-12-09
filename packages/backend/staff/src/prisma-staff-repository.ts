@@ -10,10 +10,9 @@
  * contactEmail/position/status are persisted inside `custom_data` under a
  * reserved `__profile` envelope and stripped back out on read.
  *
- * Global uniqueness: `findByIdentityNumber` (no tenantId in the interface)
- * cannot run under RLS, so it returns null; the database
- * `@@unique([tenantId, identityNumber])` constraint is the authoritative guard
- * (a duplicate create surfaces as P2002 → 409).
+ * Identity numbers (PRC-L152): `findByIdentityNumber` pre-checks the tenant's live
+ * staff under RLS; the partial unique index staff_tenant_identity_number_live_uidx
+ * (db/sql/365, live rows only) is the race backstop (P2002 -> 409).
  */
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 import { withTenantTransaction } from '@proctira/database';
@@ -368,13 +367,17 @@ export class PrismaStaffRepository implements StaffRepository {
     });
   }
 
-  /**
-   * Not supported under RLS (no tenant context in the signature). The database
-   * `@@unique([tenantId, identityNumber])` constraint is the authoritative
-   * duplicate guard; a duplicate create surfaces as a P2002 conflict.
-   */
-  async findByIdentityNumber(_identityNumber: string): Promise<StaffEntity | null> {
-    return null;
+  /** PRC-L152: the tenant's live staff row with this identity number (archived rows ignored). */
+  async findByIdentityNumber(
+    identityNumber: string,
+    tenantId: string,
+  ): Promise<StaffEntity | null> {
+    return withTenantTransaction(this.prisma, tenantId, async (tx) => {
+      const row = (await tx.staff.findFirst({
+        where: { tenantId, identityNumber, deletedAt: null },
+      })) as StaffRow | null;
+      return row ? toEntity(row) : null;
+    });
   }
 
   async list(
