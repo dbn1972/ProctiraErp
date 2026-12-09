@@ -117,13 +117,33 @@ describe('AIT-T03-003: the stored letter follows the scale of the entry board', 
     ).toBe('First');
   });
 
-  it('replaces another board letter with the entry board band', async () => {
+  // PRC-M515 (owner-delegated decision 2026-11-26): a supplied letter is checked, never
+  // replaced. Off the entry board's scale is a 400 even with a score; on the scale but
+  // not the score's band is a 400 that names the expected band.
+  it('refuses another board letter even when a score is sent', async () => {
     const service = setup();
-    const icse = await entry(service, BOARDS.ICSE.section, 'SCI', {
+    await expect(
+      entry(service, BOARDS.ICSE.section, 'SCI', { numericScore: 85, letterGrade: 'A2' }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+  });
+
+  it('refuses an on-scale letter that contradicts the score band and names the band', async () => {
+    const service = setup();
+    const refused = entry(service, BOARDS.ICSE.section, 'SCI', {
       numericScore: 85,
-      letterGrade: 'A2',
+      letterGrade: '3',
     });
-    expect(icse.letterGrade).toBe('2');
+    await expect(refused).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+    await expect(refused).rejects.toThrow(/expected band .*'2'/);
+    expect(await service.listGradeEntries(TENANT, { studentId: STUDENT })).toHaveLength(0);
+  });
+
+  it('keeps a supplied letter that is the score band of the entry board', async () => {
+    const service = setup();
+    expect(
+      (await entry(service, BOARDS.MH.section, 'SCI', { numericScore: 60, letterGrade: 'first' }))
+        .letterGrade,
+    ).toBe('First');
   });
 
   it('accepts a letter-only entry only when it is a band of the entry board', async () => {
@@ -139,9 +159,10 @@ describe('AIT-T03-003: the stored letter follows the scale of the entry board', 
   it('derives no letter when the entry has no board and several boards have a default scale', async () => {
     const service = setup();
     expect((await entry(service, undefined, 'MATH', { numericScore: 85 })).letterGrade).toBeNull();
-    expect(
-      (await entry(service, undefined, 'SCI', { numericScore: 85, letterGrade: 'A1' })).letterGrade,
-    ).toBeNull();
+    // 'A1' is a CBSE band and 85 is CBSE 'A2': refused, not silently dropped.
+    await expect(
+      entry(service, undefined, 'SCI', { numericScore: 85, letterGrade: 'A1' }),
+    ).rejects.toThrow(/contradicts numericScore 85: the expected band is CBSE-STD 'A2'/);
     expect(
       (await entry(service, undefined, 'ENG', { numericScore: 85, letterGrade: '2' })).letterGrade,
     ).toBe('2');

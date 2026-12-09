@@ -271,8 +271,7 @@ describe('GradebookService G-303 workflow + signing', () => {
 });
 
 describe('GradebookService G-907 rank / comments / publish / audit', () => {
-  function setup() {
-    const repo = new InMemoryGradebookRepository();
+  function setup(repo = new InMemoryGradebookRepository()) {
     repo.seedSection({
       id: SECTION,
       tenantId: TENANT,
@@ -357,16 +356,21 @@ describe('GradebookService G-907 rank / comments / publish / audit', () => {
   });
 
   describe('AIT-T03-003: the stored letter follows the configured scale', () => {
-    it('replaces a supplied letter that contradicts the score with the score band', async () => {
+    it('refuses a supplied letter that contradicts the score, naming the score band', async () => {
       const service = setup();
-      const entry = await service.upsertGradeEntry(TENANT, {
-        sectionId: SECTION,
-        studentId: STUDENT,
-        assessmentCode: 'MATH',
-        numericScore: 0,
-        letterGrade: 'A1',
+      await expect(
+        service.upsertGradeEntry(TENANT, {
+          sectionId: SECTION,
+          studentId: STUDENT,
+          assessmentCode: 'MATH',
+          numericScore: 0,
+          letterGrade: 'A1',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(/contradicts numericScore 0: .*'E'/),
       });
-      expect(entry.letterGrade).toBe('E');
     });
 
     it('derives the letter from the score when none is supplied', async () => {
@@ -400,14 +404,17 @@ describe('GradebookService G-907 rank / comments / publish / audit', () => {
     });
 
     it('computes GPA from the score band, not a contradicting letter', async () => {
-      const service = setup();
-      await upsertApprovedGrade(service, TENANT, {
+      // The write path now refuses a contradicting letter, so this is a row stored
+      // before that rule: the letter is patched in through the repository.
+      const repo = new InMemoryGradebookRepository();
+      const service = setup(repo);
+      const entry = await upsertApprovedGrade(service, TENANT, {
         sectionId: SECTION,
         studentId: STUDENT,
         assessmentCode: 'MATH',
         numericScore: 0,
-        letterGrade: 'A1',
       });
+      await repo.updateGradeEntry(TENANT, entry.id, { letterGrade: 'A1' });
       const { snapshot } = await service.computeGpa(TENANT, {
         studentId: STUDENT,
         boardId: BOARD,

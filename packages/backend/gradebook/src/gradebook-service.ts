@@ -528,14 +528,21 @@ export class GradebookService {
   }
 
   /**
-   * AIT-T03-003 (PRC-M515 letter part): the stored letter follows the grading scale of
-   * the entry's board (section -> institution -> board; the board's default scale).
-   * With a score, the letter is the band that contains the score (a differing supplied
-   * letter is replaced); a letter-only entry must be a band label of that scale (400
-   * otherwise). With no board, the tenant's only scale (or only default scale) is used.
-   * When several boards have a default scale and the entry has no board, no letter is
-   * derived: a supplied letter is kept only if it is the score's band in some tenant
-   * scale. A tenant, or a board, with no scale bands keeps the supplied letter unchanged.
+   * AIT-T03-003 / PRC-M515 letter rule (owner-delegated decision 2026-11-26). The scale is
+   * the entry board's default scale (section -> institution -> board); with no board, the
+   * tenant's only scale or only default scale. upsertGradeEntry first runs
+   * assertLetterGradeOnTenantScale, so a letter on none of the tenant's scales is already
+   * a 400. On the entry's scale:
+   *   - a supplied letter that is not a band label of that scale is refused (400), with or
+   *     without a score;
+   *   - a supplied letter that is a band label but not the band containing the score is
+   *     refused (400, naming the expected band); it is never replaced;
+   *   - a score with no letter stores the band that contains the score;
+   *   - a letter-only entry stores the band label.
+   * With no board and several default scales, no letter is derived from a score; a
+   * supplied letter is kept only if it is the score's band on a tenant scale where it is a
+   * band, and refused (400, naming the expected bands) otherwise. A tenant, or a board,
+   * with no scale bands keeps the supplied letter unchanged (no rule is invented).
    */
   private async resolveEntryLetter(
     tenantId: string,
@@ -559,28 +566,36 @@ export class GradebookService {
       else if (defaults.length === 1) scale = defaults[0]!;
     }
     if (scale) {
-      if (numericScore != null) {
-        return resolveBandFromPercent(numericScore, scale.bands)?.label ?? null;
+      const supplied = letterGrade ? resolveBandFromLetter(letterGrade, scale.bands) : null;
+      if (letterGrade && !supplied) {
+        throw new ValidationError(
+          `letterGrade '${letterGrade}' is not a band of the configured grading scale`,
+        );
       }
-      const band = resolveBandFromLetter(letterGrade ?? '', scale.bands);
-      if (band) return band.label;
-      throw new ValidationError(
-        `letterGrade '${letterGrade ?? ''}' is not a band of the configured grading scale`,
-      );
+      if (numericScore == null) return supplied?.label ?? null;
+      const expected = resolveBandFromPercent(numericScore, scale.bands);
+      if (supplied && supplied.label !== expected?.label) {
+        throw new ValidationError(
+          `letterGrade '${letterGrade ?? ''}' contradicts numericScore ${numericScore}: the expected band on grading scale ${scale.code} is ${expected ? `'${expected.label}'` : 'none'}`,
+        );
+      }
+      return expected?.label ?? null;
     }
     if (numericScore != null) {
-      if (letterGrade) {
-        for (const candidate of scales) {
-          const supplied = resolveBandFromLetter(letterGrade, candidate.bands);
-          if (
-            supplied &&
-            resolveBandFromPercent(numericScore, candidate.bands)?.label === supplied.label
-          ) {
-            return supplied.label;
-          }
-        }
+      if (!letterGrade) return null;
+      const expected: string[] = [];
+      for (const candidate of scales) {
+        const supplied = resolveBandFromLetter(letterGrade, candidate.bands);
+        if (!supplied) continue;
+        const band = resolveBandFromPercent(numericScore, candidate.bands);
+        if (band?.label === supplied.label) return supplied.label;
+        expected.push(`${candidate.code} '${band?.label ?? 'none'}'`);
       }
-      return null;
+      throw new ValidationError(
+        expected.length > 0
+          ? `letterGrade '${letterGrade}' contradicts numericScore ${numericScore}: the expected band is ${expected.join(', ')}`
+          : `letterGrade '${letterGrade}' is not a band of the configured grading scale`,
+      );
     }
     for (const candidate of scales) {
       const band = resolveBandFromLetter(letterGrade ?? '', candidate.bands);
