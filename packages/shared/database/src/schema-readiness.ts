@@ -46,6 +46,9 @@ export const PERMANENT_RUNTIME_INTEGRITY_MIGRATIONS = [
   // required so a later marker bump (e.g. #598 → 192) still verifies them.
   '150_report_schedules_platform_claim_policy.sql',
   '170_developer_portal_account_owner.sql',
+  // AIT-T03-002: payroll reverse-and-replace needs the current-chain indexes (334).
+  // It merged after 360/361, so the latest marker does not imply it; keep it required.
+  '334_payroll_posted_current_chain.sql',
   // D36: platform-operator audit rows need the reserved platform audit tenant row
   // (360), and that tenant must never satisfy school-data RLS (361). Keep both
   // required so a later marker bump cannot stop verifying them.

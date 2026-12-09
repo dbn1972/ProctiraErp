@@ -156,11 +156,12 @@ export class InMemoryFeesRepository implements FeesRepository {
   /** Test helper — students billed when bulk-invoicing a class/grade. */
   seedClassRoster(
     tenantId: string,
-    scope: { classId?: string | null; gradeId?: string | null },
+    scope: { classId?: string | null; gradeId?: string | null; academicPeriodId?: string | null },
     studentIds: string[],
   ): void {
     if (scope.classId) this.knownClasses.add(`${tenantId}:${scope.classId}`);
-    this.classRoster.set(`${tenantId}:${scope.classId ?? ''}:${scope.gradeId ?? ''}`, [
+    const key = `${tenantId}:${scope.classId ?? ''}:${scope.gradeId ?? ''}`;
+    this.classRoster.set(scope.academicPeriodId ? `${key}:${scope.academicPeriodId}` : key, [
       ...studentIds,
     ]);
   }
@@ -316,9 +317,16 @@ export class InMemoryFeesRepository implements FeesRepository {
 
   async listStudentIdsForScope(
     tenantId: string,
-    scope: { classId?: string | null; gradeId?: string | null },
+    scope: { classId?: string | null; gradeId?: string | null; academicPeriodId?: string | null },
   ): Promise<string[]> {
-    return this.classRoster.get(`${tenantId}:${scope.classId ?? ''}:${scope.gradeId ?? ''}`) ?? [];
+    const key = `${tenantId}:${scope.classId ?? ''}:${scope.gradeId ?? ''}`;
+    // AIT-T06-003: a roster seeded for the period wins; a roster seeded without a
+    // period stands for enrolments whose period the test does not model.
+    if (scope.academicPeriodId) {
+      const forPeriod = this.classRoster.get(`${key}:${scope.academicPeriodId}`);
+      if (forPeriod) return forPeriod;
+    }
+    return this.classRoster.get(key) ?? [];
   }
 
   async createFeeStructure(
@@ -778,6 +786,17 @@ export class InMemoryFeesRepository implements FeesRepository {
     for (const p of this.payments) {
       if (p.tenantId !== tenantId || p.status !== 'succeeded' || !ids.has(p.invoiceId)) continue;
       out.set(p.invoiceId, (out.get(p.invoiceId) ?? 0) + p.amountCents);
+    }
+    return out;
+  }
+
+  async receivableByInvoiceAsOf(tenantId: string, asOf: Date) {
+    const out = new Map<string, number>();
+    for (const e of this.ledger) {
+      if (e.tenantId !== tenantId || e.account !== 'accounts_receivable') continue;
+      if (e.postedAt.getTime() >= asOf.getTime()) continue;
+      const signed = e.side === 'debit' ? e.amountCents : -e.amountCents;
+      out.set(e.invoiceId, (out.get(e.invoiceId) ?? 0) + signed);
     }
     return out;
   }
