@@ -106,4 +106,9 @@ END
 $verify_target_schema$;
 SQL
 
+# PRC-L351: the migrator owns every table, so an RLS table without FORCE ROW
+# LEVEL SECURITY is readable across tenants by owner sessions. 051 FORCEs every
+# RLS table on this apply; refuse rollout if the target catalog still holds an
+# un-FORCEd RLS table (for example one added by a Prisma-only migration).
+node "$ROOT/tools/scripts/check-force-rls.mjs" --live --require-live
 echo "run-target-database-migrations: PASS — target schema is ready for rollout (${REQUIRED_SQL_MIGRATIONS_COUNT} db/sql migrations verified)"
