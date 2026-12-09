@@ -1154,6 +1154,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           const pool = getSharedPgPool();
           return pool ? createPgTeacherStudentScope(pool) : undefined;
         })(),
+        // AIT-T10-006: id-card PDF exports are read-audited in audit_log_entries.
+        studentAccessAuditSink: domainAuditSink('student'),
       });
     },
   },
