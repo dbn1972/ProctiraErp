@@ -1,10 +1,502 @@
 {
-  "description": "W3-TEST-04 coverage gate floors. CI must emit coverage-summary.json artifacts and meet these aggregate minimums. Raise floors as suites expand; do not regress below baselines.",
+  "description": "W3-TEST-04 / PRC-M558 coverage gate floors. CI must emit coverage artifacts and meet these minimums. packageMinimum holds measured per-package floors: floor(measured %) minus 5 points, measured from the coverage-reports artifact of CI run 48009778385 (main, 2026-12-08, 103 artifacts covering all 82 workspaces whose test script runs Vitest). Each affected package must meet its own floor; a package with no entry must meet globalMinimum. globalMinimum applies to the affected-package aggregate and is the lowest per-package floor (lines/statements keep the earlier 5). Raise floors as suites expand; never lower them.",
   "globalMinimum": {
     "lines": 5,
     "statements": 5,
-    "functions": 5,
-    "branches": 3
+    "functions": 47,
+    "branches": 58
+  },
+  "packageMinimum": {
+    "apps/admin-console": {
+      "lines": 39,
+      "statements": 39,
+      "functions": 76,
+      "branches": 73
+    },
+    "apps/api-gateway": {
+      "lines": 77,
+      "statements": 77,
+      "functions": 78,
+      "branches": 76
+    },
+    "apps/developer-portal": {
+      "lines": 4,
+      "statements": 4,
+      "functions": 77,
+      "branches": 79
+    },
+    "apps/etl-worker": {
+      "lines": 84,
+      "statements": 84,
+      "functions": 80,
+      "branches": 77
+    },
+    "apps/install-wizard": {
+      "lines": 23,
+      "statements": 23,
+      "functions": 87,
+      "branches": 74
+    },
+    "apps/public-website": {
+      "lines": 41,
+      "statements": 41,
+      "functions": 79,
+      "branches": 78
+    },
+    "apps/registration-portal": {
+      "lines": 34,
+      "statements": 34,
+      "functions": 65,
+      "branches": 72
+    },
+    "apps/web": {
+      "lines": 48,
+      "statements": 48,
+      "functions": 59,
+      "branches": 67
+    },
+    "packages/backend/admin-dashboard": {
+      "lines": 83,
+      "statements": 83,
+      "functions": 95,
+      "branches": 95
+    },
+    "packages/backend/assessment": {
+      "lines": 68,
+      "statements": 68,
+      "functions": 70,
+      "branches": 76
+    },
+    "packages/backend/attendance": {
+      "lines": 63,
+      "statements": 63,
+      "functions": 61,
+      "branches": 77
+    },
+    "packages/backend/audit": {
+      "lines": 66,
+      "statements": 66,
+      "functions": 70,
+      "branches": 70
+    },
+    "packages/backend/auth": {
+      "lines": 78,
+      "statements": 78,
+      "functions": 85,
+      "branches": 77
+    },
+    "packages/backend/billing": {
+      "lines": 66,
+      "statements": 66,
+      "functions": 82,
+      "branches": 74
+    },
+    "packages/backend/communication": {
+      "lines": 60,
+      "statements": 60,
+      "functions": 61,
+      "branches": 70
+    },
+    "packages/backend/curriculum": {
+      "lines": 56,
+      "statements": 56,
+      "functions": 59,
+      "branches": 63
+    },
+    "packages/backend/custom-field": {
+      "lines": 78,
+      "statements": 78,
+      "functions": 88,
+      "branches": 78
+    },
+    "packages/backend/dashboards": {
+      "lines": 86,
+      "statements": 86,
+      "functions": 90,
+      "branches": 78
+    },
+    "packages/backend/data-warehouse": {
+      "lines": 74,
+      "statements": 74,
+      "functions": 81,
+      "branches": 77
+    },
+    "packages/backend/developer-portal": {
+      "lines": 59,
+      "statements": 59,
+      "functions": 61,
+      "branches": 68
+    },
+    "packages/backend/etl": {
+      "lines": 79,
+      "statements": 79,
+      "functions": 84,
+      "branches": 77
+    },
+    "packages/backend/examination": {
+      "lines": 88,
+      "statements": 88,
+      "functions": 89,
+      "branches": 81
+    },
+    "packages/backend/fees": {
+      "lines": 60,
+      "statements": 60,
+      "functions": 64,
+      "branches": 71
+    },
+    "packages/backend/gradebook": {
+      "lines": 65,
+      "statements": 65,
+      "functions": 67,
+      "branches": 68
+    },
+    "packages/backend/health": {
+      "lines": 60,
+      "statements": 60,
+      "functions": 58,
+      "branches": 66
+    },
+    "packages/backend/hostel": {
+      "lines": 51,
+      "statements": 51,
+      "functions": 55,
+      "branches": 64
+    },
+    "packages/backend/install": {
+      "lines": 73,
+      "statements": 73,
+      "functions": 78,
+      "branches": 76
+    },
+    "packages/backend/institution": {
+      "lines": 71,
+      "statements": 71,
+      "functions": 69,
+      "branches": 75
+    },
+    "packages/backend/library": {
+      "lines": 51,
+      "statements": 51,
+      "functions": 59,
+      "branches": 68
+    },
+    "packages/backend/lms": {
+      "lines": 58,
+      "statements": 58,
+      "functions": 59,
+      "branches": 68
+    },
+    "packages/backend/notification": {
+      "lines": 75,
+      "statements": 75,
+      "functions": 80,
+      "branches": 74
+    },
+    "packages/backend/parent-portal": {
+      "lines": 64,
+      "statements": 64,
+      "functions": 72,
+      "branches": 69
+    },
+    "packages/backend/plugin": {
+      "lines": 77,
+      "statements": 77,
+      "functions": 79,
+      "branches": 73
+    },
+    "packages/backend/policy": {
+      "lines": 79,
+      "statements": 79,
+      "functions": 89,
+      "branches": 74
+    },
+    "packages/backend/privacy": {
+      "lines": 71,
+      "statements": 71,
+      "functions": 67,
+      "branches": 80
+    },
+    "packages/backend/providers": {
+      "lines": 95,
+      "statements": 95,
+      "functions": 95,
+      "branches": 79
+    },
+    "packages/backend/registration": {
+      "lines": 65,
+      "statements": 65,
+      "functions": 69,
+      "branches": 76
+    },
+    "packages/backend/report": {
+      "lines": 65,
+      "statements": 65,
+      "functions": 72,
+      "branches": 72
+    },
+    "packages/backend/scholarship": {
+      "lines": 62,
+      "statements": 62,
+      "functions": 65,
+      "branches": 70
+    },
+    "packages/backend/staff": {
+      "lines": 67,
+      "statements": 67,
+      "functions": 69,
+      "branches": 77
+    },
+    "packages/backend/student": {
+      "lines": 68,
+      "statements": 68,
+      "functions": 75,
+      "branches": 75
+    },
+    "packages/backend/survey": {
+      "lines": 72,
+      "statements": 72,
+      "functions": 88,
+      "branches": 73
+    },
+    "packages/backend/tenant": {
+      "lines": 63,
+      "statements": 63,
+      "functions": 76,
+      "branches": 72
+    },
+    "packages/backend/theme": {
+      "lines": 77,
+      "statements": 77,
+      "functions": 89,
+      "branches": 75
+    },
+    "packages/backend/timetable": {
+      "lines": 55,
+      "statements": 55,
+      "functions": 59,
+      "branches": 70
+    },
+    "packages/backend/transport": {
+      "lines": 54,
+      "statements": 54,
+      "functions": 57,
+      "branches": 69
+    },
+    "packages/backend/workflow": {
+      "lines": 66,
+      "statements": 66,
+      "functions": 69,
+      "branches": 75
+    },
+    "packages/shared/auth": {
+      "lines": 92,
+      "statements": 92,
+      "functions": 95,
+      "branches": 86
+    },
+    "packages/shared/cache": {
+      "lines": 82,
+      "statements": 82,
+      "functions": 87,
+      "branches": 83
+    },
+    "packages/shared/cdn": {
+      "lines": 81,
+      "statements": 81,
+      "functions": 95,
+      "branches": 79
+    },
+    "packages/shared/common": {
+      "lines": 82,
+      "statements": 82,
+      "functions": 85,
+      "branches": 83
+    },
+    "packages/shared/database": {
+      "lines": 82,
+      "statements": 82,
+      "functions": 86,
+      "branches": 86
+    },
+    "packages/shared/events": {
+      "lines": 90,
+      "statements": 90,
+      "functions": 91,
+      "branches": 76
+    },
+    "packages/shared/i18n": {
+      "lines": 93,
+      "statements": 93,
+      "functions": 95,
+      "branches": 93
+    },
+    "packages/shared/logging": {
+      "lines": 85,
+      "statements": 85,
+      "functions": 95,
+      "branches": 85
+    },
+    "packages/shared/observability": {
+      "lines": 85,
+      "statements": 85,
+      "functions": 80,
+      "branches": 78
+    },
+    "packages/shared/pdf-lite": {
+      "lines": 90,
+      "statements": 90,
+      "functions": 83,
+      "branches": 85
+    },
+    "packages/shared/queue-abstraction": {
+      "lines": 76,
+      "statements": 76,
+      "functions": 82,
+      "branches": 78
+    },
+    "packages/shared/search-index": {
+      "lines": 80,
+      "statements": 80,
+      "functions": 88,
+      "branches": 81
+    },
+    "packages/shared/secrets": {
+      "lines": 87,
+      "statements": 87,
+      "functions": 89,
+      "branches": 84
+    },
+    "packages/shared/storage": {
+      "lines": 91,
+      "statements": 91,
+      "functions": 92,
+      "branches": 80
+    },
+    "packages/shared/tenant": {
+      "lines": 70,
+      "statements": 70,
+      "functions": 90,
+      "branches": 83
+    },
+    "packages/shared/testing": {
+      "lines": 68,
+      "statements": 68,
+      "functions": 68,
+      "branches": 77
+    },
+    "packages/shared/validation": {
+      "lines": 85,
+      "statements": 85,
+      "functions": 89,
+      "branches": 77
+    },
+    "packages/ui/area-picker": {
+      "lines": 87,
+      "statements": 87,
+      "functions": 81,
+      "branches": 82
+    },
+    "packages/ui/bulk-import": {
+      "lines": 90,
+      "statements": 90,
+      "functions": 87,
+      "branches": 77
+    },
+    "packages/ui/components": {
+      "lines": 66,
+      "statements": 66,
+      "functions": 78,
+      "branches": 83
+    },
+    "packages/ui/dashboards": {
+      "lines": 93,
+      "statements": 93,
+      "functions": 92,
+      "branches": 83
+    },
+    "packages/ui/data-grid": {
+      "lines": 93,
+      "statements": 93,
+      "functions": 72,
+      "branches": 82
+    },
+    "packages/ui/file-upload": {
+      "lines": 89,
+      "statements": 89,
+      "functions": 90,
+      "branches": 84
+    },
+    "packages/ui/form-builder": {
+      "lines": 90,
+      "statements": 90,
+      "functions": 95,
+      "branches": 80
+    },
+    "packages/ui/language-switcher": {
+      "lines": 91,
+      "statements": 91,
+      "functions": 75,
+      "branches": 82
+    },
+    "packages/ui/motion-gate": {
+      "lines": 95,
+      "statements": 95,
+      "functions": 95,
+      "branches": 95
+    },
+    "packages/ui/notification-bell": {
+      "lines": 86,
+      "statements": 86,
+      "functions": 65,
+      "branches": 77
+    },
+    "plugins/plugin-sdk": {
+      "lines": 82,
+      "statements": 82,
+      "functions": 74,
+      "branches": 84
+    },
+    "themes/default-theme": {
+      "lines": 95,
+      "statements": 95
+    },
+    "themes/theme-sdk": {
+      "lines": 83,
+      "statements": 83,
+      "functions": 72,
+      "branches": 78
+    },
+    "tools/aitest": {
+      "lines": 31,
+      "statements": 31,
+      "functions": 53,
+      "branches": 79
+    },
+    "tools/install-cli": {
+      "lines": 32,
+      "statements": 32,
+      "functions": 47,
+      "branches": 58
+    },
+    "tools/migrations": {
+      "lines": 46,
+      "statements": 46,
+      "functions": 76,
+      "branches": 75
+    },
+    "tools/tenant-isolation-tests": {
+      "lines": 37,
+      "statements": 37,
+      "functions": 70,
+      "branches": 63
+    },
+    "workers/exam-document": {
+      "lines": 71,
+      "statements": 71,
+      "functions": 82,
+      "branches": 79
+    }
   },
   "requireArtifacts": true
 }
