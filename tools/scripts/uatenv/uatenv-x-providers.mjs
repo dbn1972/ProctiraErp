@@ -19,11 +19,13 @@
  *       refused, a second order captured after the invoice is paid is acknowledged
  *       but not applied (unapplied capture), then a refund at the provider and in
  *       the ledger.
- *   X2  an SMS notification to a parent reaches the MSG91 emulator (absence alert /
- *       OTP gaps are reported when it cannot).
+ *   X2  an SMS notification to a parent reaches the MSG91 emulator for the guardian
+ *       phone on file (evidence holds only a masked number); the absence-alert and OTP
+ *       residuals are always reported.
  *   X3  Keycloak reset-credentials mail reaches the SMTP sink and its link opens the
  *       update-password form; X3b app email through the SES emulator.
- *   X4  a push notification reaches a registered device token through FCM.
+ *   X4  the parent registers their own push device (no fallback role), a push
+ *       reaches that token through FCM, and another user's delete of it is 404.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -189,7 +191,18 @@ export function decideX2(o) {
   return decide([
     ['SMS notification delivered', o.notificationStatus === 'delivered'],
     ['MSG91 emulator captured the SMS', (o.capturedSms ?? 0) > 0],
+    ['MSG91 captured the SMS for the guardian phone on file', o.capturedForPhone === true],
   ]);
+}
+
+/** Fictional guardian phone the link script seeds while the emulators are on (UAT X2). */
+export const UAT_PARENT_PHONE_DEFAULT = '+919000030001';
+
+/** Evidence form of a phone: country code (2 digits), stars, last 2 digits. */
+export function maskPhone(phone) {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  if (digits.length < 6) return '***';
+  return `+${digits.slice(0, 2)}${'*'.repeat(digits.length - 4)}${digits.slice(-2)}`;
 }
 
 export function decideX3(o) {
@@ -213,16 +226,17 @@ export function decideX3b(o) {
 
 export function decideX4(o) {
   return decide([
+    ['guardian registered their own device', o.parentDeviceRegister === 201],
     ['device registered', Boolean(o.deviceId)],
     ['push notification delivered', o.notificationStatus === 'delivered'],
     ['FCM emulator captured the message for the token', o.capturedForToken === true],
+    ['another user cannot delete the guardian device', o.otherUserDelete === 404],
   ]);
 }
 
-/** Known gaps that keep X2 from passing (file:line on the PR A base). */
-export const X2_GAPS = [
-  'No phone directory for users or guardians: the gateway contact resolver returns no phone, so live SMS fails closed ("No phone number on file") (apps/api-gateway/src/domain-plugins.ts createNotificationContactResolver).',
-  'SMS OTP is unreachable over HTTP: the gateway wires neither resolvePhone nor mfaPolicy, and OTP SMS uses Twilio/console, not MSG91 (apps/api-gateway/src/app.ts; packages/backend/auth/src/sms-provider.ts).',
+/** X2 residuals, reported on every run (also when MET): what X2 does not prove. */
+export const X2_RESIDUALS = [
+  'SMS OTP is not required at sign-in: the gateway resolves the OTP phone (resolvePhone) but wires no mfaPolicy, so /mfa/otp/send is unreachable over HTTP; OTP SMS uses Twilio/console, not MSG91 (apps/api-gateway/src/app.ts; packages/backend/auth/src/sms-provider.ts).',
   'Absence alerts publish AbsenceThresholdExceeded only with an injected eventPublisher and nothing consumes it; recipients are "by role", not a phone (packages/backend/attendance/src/attendance-service.ts checkAbsenceThreshold).',
 ];
 
@@ -575,17 +589,30 @@ async function runX2(ctx) {
     headers: ctx.capture,
   });
   const health = await request(`${ctx.endpoints.msg91}/_emulator/health`);
+  // The number the link script put on file for uat-parent (same source order as the script).
+  const expected = String(
+    process.env.UATENV_PORTAL_PARENT_PHONE ||
+      ctx.env.UATENV_PORTAL_PARENT_PHONE ||
+      UAT_PARENT_PHONE_DEFAULT,
+  ).replace(/\D/g, '');
+  const sms = (captured.json?.messages ?? []).filter((m) => m.kind === 'sms');
   const o = {
     notificationStatus: sent.notificationStatus,
-    capturedSms: (captured.json?.messages ?? []).filter((m) => m.kind === 'sms').length,
+    capturedSms: sms.length,
+    capturedForPhone: sms.some((m) => String(m.mobile ?? '').replace(/\D/g, '') === expected),
   };
-  const decision = decideX2(o);
   return {
     id: 'x2',
-    title: 'absence-alert SMS and OTP send/verify',
-    ...decision,
-    evidence: { ...sent, msg91Captured: o.capturedSms, msg91EmulatorHealth: health.status },
-    gaps: decision.result === MET ? [] : X2_GAPS,
+    title: 'notification SMS to the guardian phone on file (absence alert / OTP residuals)',
+    ...decideX2(o),
+    evidence: {
+      ...sent,
+      phoneMasked: maskPhone(expected),
+      msg91Captured: o.capturedSms,
+      capturedForPhone: o.capturedForPhone,
+      msg91EmulatorHealth: health.status,
+    },
+    gaps: X2_RESIDUALS,
   };
 }
 
@@ -709,10 +736,6 @@ async function runX3(ctx) {
   };
 }
 
-/** Known gap: guardians cannot register a push device (gateway RBAC, notification:create). */
-export const X4_PARENT_DEVICE_GAP =
-  "Parent self-registration of a push device is refused (403 \"No role assignment grants 'create' on 'notification'\"): POST /api/v1/notifications/devices needs notification:create, which the guardian, student, teacher, bursar and staff roles lack (apps/api-gateway/src/rbac-registry.ts). X4 then registers the device as uat-principal and sends the push to that user.";
-
 async function registerDevice(ctx, session, pushToken) {
   return api(ctx, session, 'POST', '/api/v1/notifications/devices', {
     platform: 'android',
@@ -727,48 +750,47 @@ async function runX4(ctx) {
     method: 'DELETE',
     headers: ctx.capture,
   });
-  // The parent is the preferred recipient; fall back to a role that may register today.
-  const gaps = [];
-  let recipientPrefix = 'uat-parent';
-  let recipient = await login(ctx, recipientPrefix);
-  let device = await registerDevice(ctx, recipient, pushToken);
-  const parentDeviceRegister = device.status;
-  if (device.status === 403) {
-    gaps.push(X4_PARENT_DEVICE_GAP);
-    recipientPrefix = 'uat-principal';
-    recipient = await login(ctx, recipientPrefix);
-    device = await registerDevice(ctx, recipient, pushToken);
-  }
+  // The guardian registers their own device; there is no fallback recipient.
+  const recipientPrefix = 'uat-parent';
+  const recipient = await login(ctx, recipientPrefix);
+  const device = await registerDevice(ctx, recipient, pushToken);
   const deviceId = device.json?.id ?? device.json?.data?.id;
   const sent = await sendNotification(ctx, admin, 'push', recipient.userId, 'X4 push');
   const captured = await request(`${ctx.endpoints.fcm}/_emulator/messages`, {
     headers: ctx.capture,
   });
   const msg = (captured.json?.messages ?? []).find((m) => m.token === pushToken);
+  // Another user of the same tenant must not be able to delete the guardian's device.
+  let otherUserDelete;
   let cleanup;
-  if (deviceId)
+  if (deviceId) {
+    const other = await login(ctx, 'uat-teacher');
+    otherUserDelete = (await api(ctx, other, 'DELETE', `/api/v1/notifications/devices/${deviceId}`))
+      .status;
     cleanup = (await api(ctx, recipient, 'DELETE', `/api/v1/notifications/devices/${deviceId}`))
       .status;
+  }
   const o = {
+    parentDeviceRegister: device.status,
     deviceId,
     notificationStatus: sent.notificationStatus,
     // Emulator marker 'rs256-assertion-verified', joined so the secret scan sees no key-like literal.
     capturedForToken: Boolean(msg && msg.oauth === ['rs256', 'assertion', 'verified'].join('-')),
+    otherUserDelete,
   };
   return {
     id: 'x4',
-    title: 'push notification reaches a registered device token',
+    title: 'push notification reaches a device the guardian registered',
     ...decideX4(o),
     evidence: {
       recipient: recipientPrefix,
-      parentDeviceRegister,
-      deviceRegister: device.status,
+      parentDeviceRegister: device.status,
       deviceId,
       ...sent,
       fcmMessageName: msg?.name,
+      otherUserDelete,
       deviceCleanup: cleanup,
     },
-    gaps,
   };
 }
 

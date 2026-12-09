@@ -164,6 +164,7 @@ import {
   SELF_SERVICE_WRITE_RESOURCES,
   UNMAPPED_API_RESOURCE,
 } from './rbac-registry.js';
+import { createRecipientContactsFromEnv } from './recipient-contacts.js';
 import {
   createScimTokenStore,
   resolveScimTokenPepper,
@@ -691,8 +692,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   // PRC-M497: the Keycloak /password step mints the pre-MFA ticket (above); /auth/mfa/verify
   // answers with a completion ticket that /auth/password/mfa redeems for the held tokens.
+  // UAT X2: the OTP phone is resolved server-side from the staff / guardian contact
+  // phone on file (E.164 or none). No mfaPolicy is wired, so SMS OTP is not yet
+  // required at sign-in.
+  const recipientContacts = createRecipientContactsFromEnv(process.env, {
+    warn: (obj, msg) => app.log.warn(obj, msg),
+  });
   const mfaRouteOptions = {
     otpService,
+    resolvePhone: async ({ userId, tenantId }: { userId?: string; tenantId: string }) =>
+      userId ? recipientContacts.lookupPhone(tenantId, userId) : null,
     ...(preMfaTicket
       ? {
           preMfaTicket,

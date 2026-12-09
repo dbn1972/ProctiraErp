@@ -13,6 +13,11 @@
 #   4. UATENV-D39: sets staff.user_id of the UAT teacher staff row (UAT-only seed,
 #      uatenv-detail-records.sql) to the uat-teacher local id, then checks the PRC-M172
 #      predicate: that row holds an ACTIVE, current assignment for at least one class.
+#   5. UAT X2: only while the provider emulators are on (UATENV_EMULATORS=1), puts a guardian
+#      entry for uat-parent's login email with phone UATENV_PORTAL_PARENT_PHONE (E.164,
+#      default a fictional +91 number) on the portal student, so SMS to uat-parent has a
+#      phone on file. Without emulators the entry is removed, so real MSG91 keys never text
+#      the fictional number. The phone is never printed.
 # Idempotent. Run after the apps are healthy (deploy apps stage, reset-data) and after the
 # UAT seed (uatenv-seed.sh or uatenv-seed-detail-records.sh).
 set -euo pipefail
@@ -24,6 +29,11 @@ STUDENT_ID="${UATENV_PORTAL_STUDENT_ID:-00000000-0000-4000-8000-00000000a5b1}"
 GATEWAY="${UATENV_GATEWAY_DIRECT:-http://127.0.0.1:29030}"
 USERS_FILE="$UATENV_SEC/uat-users.tsv"
 [[ -r "$USERS_FILE" ]] || uatenv_die "missing $USERS_FILE (run the keycloak stage first)"
+PARENT_PHONE="${UATENV_PORTAL_PARENT_PHONE:-+919000030001}"
+[[ "$PARENT_PHONE" =~ ^\+[1-9][0-9]{7,14}$ ]] ||
+  uatenv_die "UATENV_PORTAL_PARENT_PHONE must be E.164 (+ then 8-15 digits)"
+EMULATORS="${UATENV_EMULATORS:-$(env_file_get "$UATENV_SEC/uatenv.env" UATENV_EMULATORS 2>/dev/null || true)}"
+[[ "$EMULATORS" == "1" ]] || EMULATORS=0
 
 uatenv_log "provisioning local identities for uat-parent, uat-student and uat-teacher (gateway password login)"
 USERS_FILE="$USERS_FILE" GATEWAY="$GATEWAY" python3 - <<'PY'
@@ -48,7 +58,8 @@ for prefix in ("uat-parent@", "uat-student@", "uat-teacher@"):
 PY
 
 uatenv_psql "$MIGRATOR_DATABASE_URL" -q -At -v ON_ERROR_STOP=1 \
-  -v tenant_id="$TENANT_ID" -v student_id="$STUDENT_ID" <<'SQL'
+  -v tenant_id="$TENANT_ID" -v student_id="$STUDENT_ID" \
+  -v parent_phone="$PARENT_PHONE" -v emulators="$EMULATORS" <<'SQL'
 BEGIN;
 SELECT set_config('app.tenant_id', :'tenant_id', true) \g /dev/null
 CREATE TEMP TABLE uatenv_portal_ids ON COMMIT DROP AS
@@ -98,6 +109,32 @@ SELECT 'parent links: ' || count(*) FROM parent_child_links l JOIN uatenv_portal
     ON p.user_id = l.parent_user_id WHERE l.status = 'active';
 SELECT 'student self-binding rows: ' || count(*) FROM students s JOIN uatenv_portal_ids p
     ON s.custom_data->>'user_id' = p.user_id WHERE s.tenant_id = :'tenant_id'::uuid;
+-- UAT X2: the gateway SMS phone lookup reads a guardian entry on an actively linked student
+-- whose contactEmail is the login email. Replace the fixed-id UAT entry: drop it, then add it
+-- back only while the emulators are on (fictional number; no real SMS can reach it).
+UPDATE students s
+   SET custom_data = coalesce(s.custom_data, '{}'::jsonb) || jsonb_build_object('__profile',
+         coalesce(s.custom_data->'__profile', '{}'::jsonb) || jsonb_build_object('guardians',
+           coalesce((SELECT jsonb_agg(g)
+                       FROM jsonb_array_elements(
+                              CASE WHEN jsonb_typeof(s.custom_data->'__profile'->'guardians') = 'array'
+                                   THEN s.custom_data->'__profile'->'guardians'
+                                   ELSE '[]'::jsonb END) AS g
+                      WHERE g->>'id' IS DISTINCT FROM '00000000-0000-4000-8000-00000000a5c1'),
+                    '[]'::jsonb)
+           || CASE WHEN :'emulators' = '1' THEN jsonb_build_array(jsonb_build_object(
+                'id', '00000000-0000-4000-8000-00000000a5c1', 'firstName', 'UAT',
+                'lastName', 'Parent', 'relationship', 'guardian',
+                'contactEmail', 'uat-parent@proctira-uat.test', 'contactPhone', :'parent_phone'))
+              ELSE '[]'::jsonb END)),
+       updated_at = now()
+ WHERE s.tenant_id = :'tenant_id'::uuid AND s.id = :'student_id'::uuid;
+SELECT 'guardian contact rows: ' || count(*) FROM students s
+ CROSS JOIN LATERAL jsonb_array_elements(
+   CASE WHEN jsonb_typeof(s.custom_data->'__profile'->'guardians') = 'array'
+        THEN s.custom_data->'__profile'->'guardians' ELSE '[]'::jsonb END) AS g
+ WHERE s.tenant_id = :'tenant_id'::uuid AND s.id = :'student_id'::uuid
+   AND g->>'id' = '00000000-0000-4000-8000-00000000a5c1';
 -- UATENV-D39: PRC-M172 matches the caller's local user id against staff.user_id (one staff row
 -- per user per tenant, uq_staff_user_id_per_tenant). Link uat-teacher to the UAT teacher row
 -- only (fixed id 00000d390001 from uatenv-detail-records.sql); a different staff row already
