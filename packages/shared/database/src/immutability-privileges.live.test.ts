@@ -228,13 +228,15 @@ describe.skipIf(!DATABASE_URL)('W1-DATA-08 immutability privileges (live)', () =
   });
 
   it('W1-DATA-08 COMPLETE: transcript_signing_keys registry exists with kms_key_ref', async () => {
+    // PRC-L463 (362) retired the table: the runtime role has no privilege on it,
+    // so information_schema.columns hides it. pg_attribute still shows the shape.
     const { rows } = await pool.query<{ column_name: string }>(`
-      SELECT column_name
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name = 'transcript_signing_keys'
-        AND column_name IN ('kms_key_ref', 'key_id', 'tenant_id', 'institution_id', 'status')
-      ORDER BY column_name
+      SELECT a.attname AS column_name
+      FROM pg_attribute a
+      WHERE a.attrelid = to_regclass('public.transcript_signing_keys')
+        AND NOT a.attisdropped
+        AND a.attname IN ('kms_key_ref', 'key_id', 'tenant_id', 'institution_id', 'status')
+      ORDER BY a.attname
     `);
     expect(rows.map((r) => r.column_name)).toEqual([
       'institution_id',

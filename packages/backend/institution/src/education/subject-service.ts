@@ -33,9 +33,10 @@ export class SubjectService {
    * Create a new subject for a tenant.
    */
   async create(tenantId: string, dto: CreateSubjectDto): Promise<Subject> {
-    // Check unique code within tenant
-    const existing = await this.prisma.subject.findUnique({
-      where: { tenantId_code: { tenantId, code: dto.code } },
+    // PRC-M206: codes are unique among the tenant's live subjects (db/sql/366
+    // subjects_tenant_code_live_uidx); an archived subject does not block.
+    const existing = await this.prisma.subject.findFirst({
+      where: { tenantId, code: dto.code, deletedAt: null },
     });
 
     if (existing) {
@@ -65,10 +66,10 @@ export class SubjectService {
 
     // Check unique code if changing
     if (dto.code && dto.code !== subject.code) {
-      const existing = await this.prisma.subject.findUnique({
-        where: { tenantId_code: { tenantId, code: dto.code } },
+      const existing = await this.prisma.subject.findFirst({
+        where: { tenantId, code: dto.code, deletedAt: null },
       });
-      if (existing) {
+      if (existing && existing.id !== id) {
         throw new ConflictError(`Subject with code '${dto.code}' already exists`);
       }
     }

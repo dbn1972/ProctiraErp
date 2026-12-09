@@ -11,6 +11,7 @@ import {
   BedAssignmentConflictError,
   type GatePassStatus,
   type HostelAttendanceStatus,
+  type HostelListFilter,
   type HostelRepository,
   type LeaveStatus,
   type VisitorStatus,
@@ -79,11 +80,12 @@ export class HostelService {
       address: input.address ?? null,
       capacity: input.capacity ?? 0,
       status: 'active',
+      institutionId: input.institutionId ?? null,
     });
   }
 
-  async listHostels(tenantId: string) {
-    return this.repository.listHostels(tenantId);
+  async listHostels(tenantId: string, filter?: HostelListFilter) {
+    return this.repository.listHostels(tenantId, filter);
   }
 
   async getHostel(tenantId: string, id: string) {

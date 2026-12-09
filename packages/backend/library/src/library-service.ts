@@ -20,6 +20,7 @@ import {
   type LibraryHoldEntity,
   type LibraryHoldFilter,
   type LibraryItemEntity,
+  type LibraryItemFilter,
   type LibraryRepository,
 } from './library-repository.js';
 import type { AssessFineInput, CheckoutInput, CreateLibraryItemInput } from './schemas.js';
@@ -139,12 +140,13 @@ export class LibraryService implements LibraryFinesPort {
       accessionNo: input.accessionNo ?? null,
       publisher: input.publisher ?? null,
       publishedYear: input.publishedYear ?? null,
+      institutionId: input.institutionId ?? null,
     });
     await this.ensureCopies(item, copies);
     return item;
   }
 
-  async importFromIsbn(tenantId: string, isbn: string, copies = 1) {
+  async importFromIsbn(tenantId: string, isbn: string, copies = 1, institutionId?: string) {
     const meta = await this.lookupIsbn(isbn);
     return this.createItem(tenantId, {
       isbn: meta.isbn,
@@ -153,6 +155,7 @@ export class LibraryService implements LibraryFinesPort {
       copies,
       publisher: meta.publisher ?? undefined,
       publishedYear: meta.publishedYear ?? undefined,
+      institutionId,
     });
   }
 
@@ -161,8 +164,8 @@ export class LibraryService implements LibraryFinesPort {
   }
 
   /** PRC-M294: one page of the catalog. */
-  async listItemsPage(tenantId: string, pagination: PaginationOptions) {
-    return this.repository.listItemsPage(tenantId, pagination);
+  async listItemsPage(tenantId: string, pagination: PaginationOptions, filter?: LibraryItemFilter) {
+    return this.repository.listItemsPage(tenantId, pagination, filter);
   }
 
   async getItem(tenantId: string, id: string) {
@@ -585,21 +588,12 @@ export class LibraryService implements LibraryFinesPort {
       input.description ??
       `Overdue loan ${loan.id} (${days} day(s) past due ${loan.dueAt.toISOString()})`;
 
-    let invoiceId: string | null = null;
-    let invoice: Awaited<ReturnType<FeesLedgerPort['postFineInvoice']>> | null = null;
-    if (this.feesLedger) {
-      invoice = await this.feesLedger.postFineInvoice(tenantId, actorId, {
-        studentId: loan.studentId,
-        title,
-        description,
-        amountCents,
-        currency,
-        loanId: loan.id,
-      });
-      invoiceId = invoice.id;
-    }
-
-    const fine = await this.repository.createFine({
+    // PRC-M206: claim the loan's single open-fine slot (db/sql/266
+    // library_fines_open_per_loan_uidx) BEFORE posting money. A concurrent second
+    // assessment now gets its 409 here, before any fee-ledger invoice exists;
+    // previously it posted an invoice first and then hit the unique index, leaving
+    // an orphan invoice on the student's ledger.
+    let fine = await this.repository.createFine({
       id: uuidv4(),
       tenantId,
       loanId: loan.id,
@@ -608,9 +602,31 @@ export class LibraryService implements LibraryFinesPort {
       currency,
       overdueDays: days,
       status: 'open',
-      invoiceId,
+      invoiceId: null,
       paidAt: null,
     });
+
+    let invoice: Awaited<ReturnType<FeesLedgerPort['postFineInvoice']>> | null = null;
+    if (this.feesLedger) {
+      try {
+        invoice = await this.feesLedger.postFineInvoice(tenantId, actorId, {
+          studentId: loan.studentId,
+          title,
+          description,
+          amountCents,
+          currency,
+          loanId: loan.id,
+        });
+      } catch (error) {
+        // No invoice was posted: release the claim so the loan can be assessed again.
+        await this.repository.deleteUninvoicedOpenFine(fine.id, tenantId);
+        throw error;
+      }
+      fine = (await this.repository.updateFine(fine.id, tenantId, { invoiceId: invoice.id })) ?? {
+        ...fine,
+        invoiceId: invoice.id,
+      };
+    }
 
     return {
       loanId: loan.id,

@@ -48,7 +48,7 @@ services:
   # Renders alertmanager.yml from alertmanager.yml.tpl with receiver
   # credentials taken from the environment (G-725). Runs once, then exits.
   alertmanager-config:
-    image: alpine:3.20
+    image: alpine:3.25
     container_name: proctira-alertmanager-config
     command:
       [

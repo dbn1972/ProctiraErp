@@ -4,7 +4,7 @@
  * Catalog/loans: db/sql/009_library_schema.sql
  * Copies/holds/fines: db/sql/039_library_ops_schema.sql
  */
-import { ConflictError } from '@proctira/common';
+import { ConflictError, NotFoundError } from '@proctira/common';
 import type { PaginatedResult, PaginationOptions } from '@proctira/common';
 import {
   createDatabaseSchemaReadinessCheck,
@@ -24,6 +24,7 @@ import type {
   LibraryHoldEntity,
   LibraryHoldFilter,
   LibraryItemEntity,
+  LibraryItemFilter,
   LibraryLoanEntity,
   LibraryLoanFilter,
   LibraryRepository,
@@ -74,6 +75,7 @@ function mapItem(row: Record<string, unknown>): LibraryItemEntity {
     accessionNo: row.accession_no == null ? null : String(row.accession_no),
     publisher: row.publisher == null ? null : String(row.publisher),
     publishedYear: row.published_year == null ? null : Number(row.published_year),
+    institutionId: row.institution_id == null ? null : String(row.institution_id),
     createdAt: toDate(row.created_at),
     updatedAt: toDate(row.updated_at),
   };
@@ -164,7 +166,26 @@ const UNIQUE_CONFLICT_MESSAGES: Record<string, string> = {
   library_items_tenant_barcode_uidx: 'A catalog item with this barcode already exists',
   // PRC-M206: one open fine per loan (same message as the service pre-check).
   library_fines_open_per_loan_uidx: 'An open fine already exists for this loan',
+  // PRC-M506: one open loan per physical copy (db/sql/368).
+  library_loans_open_per_copy_uidx: 'This copy is already on loan',
 };
+
+/**
+ * PRC-L327: an institution outside the caller's tenant (or unknown) fails
+ * library_items_institution_id_tenant_fk; report it as the same 404 an unknown
+ * id gives (no existence oracle).
+ */
+function rethrowInstitutionFk(error: unknown, institutionId: string | null): never {
+  const pgError = error as { code?: unknown; constraint?: unknown } | null;
+  if (
+    pgError?.code === '23503' &&
+    pgError.constraint === 'library_items_institution_id_tenant_fk' &&
+    institutionId
+  ) {
+    throw new NotFoundError(`Institution with id '${institutionId}' not found`);
+  }
+  throw error;
+}
 
 function rethrowUniqueConflict(error: unknown): never {
   const pgError = error as { code?: unknown; constraint?: unknown } | null;
@@ -235,8 +256,8 @@ export class PgLibraryRepository implements LibraryRepository {
       data.tenantId,
       `INSERT INTO library_items (
          id, tenant_id, isbn, title, author, copies, available,
-         barcode, accession_no, publisher, published_year
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+         barcode, accession_no, publisher, published_year, institution_id
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [
         data.id,
         data.tenantId,
@@ -249,8 +270,11 @@ export class PgLibraryRepository implements LibraryRepository {
         data.accessionNo,
         data.publisher,
         data.publishedYear,
+        data.institutionId,
       ],
-    ).catch(rethrowUniqueConflict);
+    )
+      .catch((err: unknown) => rethrowInstitutionFk(err, data.institutionId))
+      .catch(rethrowUniqueConflict);
     return mapItem(result.rows[0] as Record<string, unknown>);
   }
 
@@ -267,13 +291,16 @@ export class PgLibraryRepository implements LibraryRepository {
   async listItemsPage(
     tenantId: string,
     pagination: PaginationOptions,
+    filter?: LibraryItemFilter,
   ): Promise<PaginatedResult<LibraryItemEntity>> {
     await this.ensureSchema();
+    // PRC-L327 (DR49): the institution filter matches only items linked to it.
+    const byInstitution = filter?.institutionId !== undefined;
     return this.page(
       tenantId,
       'library_items',
-      'tenant_id = $1',
-      [tenantId],
+      byInstitution ? 'tenant_id = $1 AND institution_id = $2' : 'tenant_id = $1',
+      byInstitution ? [tenantId, filter.institutionId] : [tenantId],
       'title, id',
       pagination,
       mapItem,
@@ -415,7 +442,7 @@ export class PgLibraryRepository implements LibraryRepository {
         data.returnedAt,
         data.status,
       ],
-    );
+    ).catch(rethrowUniqueConflict);
     return mapLoan(result.rows[0] as Record<string, unknown>);
   }
 
@@ -858,6 +885,17 @@ export class PgLibraryRepository implements LibraryRepository {
     );
     if (!result.rows[0]) return null;
     return mapFine(result.rows[0] as Record<string, unknown>);
+  }
+
+  async deleteUninvoicedOpenFine(id: string, tenantId: string): Promise<boolean> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `DELETE FROM library_fines
+        WHERE id = $1 AND tenant_id = $2 AND status = 'open' AND invoice_id IS NULL`,
+      [id, tenantId],
+    );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async updateFine(
