@@ -4,13 +4,16 @@
  * Used for testing and development. Stores plans, subscriptions, entitlements,
  * and usage records in memory with full interface compliance.
  */
+import { ConflictError } from '@proctira/common';
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 
 import type {
   PlanEntity,
   SubscriptionEntity,
+  SubscriptionPrecondition,
   EntitlementEntity,
   UsageEntity,
+  UsageIncrementResult,
   PlanFilter,
   BillingRepository,
 } from './billing-repository.js';
@@ -142,11 +145,19 @@ export class InMemoryBillingRepository implements BillingRepository {
   async updateSubscription(
     id: string,
     data: Partial<SubscriptionEntity>,
+    expected?: SubscriptionPrecondition,
   ): Promise<SubscriptionEntity | null> {
     const index = this.subscriptions.findIndex((s) => s.id === id);
     if (index === -1) return null;
 
     const existing = this.subscriptions[index]!;
+    // PRC-M184: compare-and-set, same contract as PgBillingRepository.
+    if (
+      (expected?.status !== undefined && existing.status !== expected.status) ||
+      (expected?.planId !== undefined && existing.planId !== expected.planId)
+    ) {
+      throw new ConflictError('Subscription was changed by a concurrent request; reload and retry');
+    }
     const updated: SubscriptionEntity = {
       id: existing.id,
       tenantId: existing.tenantId,
@@ -304,6 +315,19 @@ export class InMemoryBillingRepository implements BillingRepository {
     };
     this.usageRecords[index] = updated;
     return updated;
+  }
+
+  async incrementUsageWithin(
+    id: string,
+    increment: number,
+    limit: number,
+  ): Promise<UsageIncrementResult> {
+    const existing = this.usageRecords.find((u) => u.id === id);
+    if (!existing) {
+      throw new Error(`Usage record with id '${id}' not found`);
+    }
+    if (existing.used + increment > limit) return { allowed: false, usage: existing };
+    return { allowed: true, usage: await this.incrementUsage(id, increment) };
   }
 
   async getUsage(

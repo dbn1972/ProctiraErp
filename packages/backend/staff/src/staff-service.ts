@@ -127,7 +127,7 @@ export class StaffService {
    * Create a new staff record.
    *
    * Validates:
-   * - Identity number is globally unique across all staff records
+   * - Identity number is unique among the tenant's live staff (PRC-L152)
    *
    * @throws ConflictError if identity number already exists
    */
@@ -168,8 +168,11 @@ export class StaffService {
   ): Promise<Omit<StaffEntity, 'createdAt' | 'updatedAt'>> {
     // PRC-M371: applies to single create and transactional (import) create alike.
     assertNoReservedCustomDataKeys(input.customData);
-    // Check global uniqueness of identity number
-    const existingByIdentity = await this.repository.findByIdentityNumber(input.identityNumber);
+    // PRC-L152: identity numbers are unique among the tenant's live staff.
+    const existingByIdentity = await this.repository.findByIdentityNumber(
+      input.identityNumber,
+      tenantId,
+    );
     if (existingByIdentity) {
       throw new ConflictError(
         `Staff with identity number '${input.identityNumber}' already exists`,
@@ -195,7 +198,7 @@ export class StaffService {
    *
    * Validates:
    * - Staff exists and belongs to the tenant
-   * - If identity number is changed, new identity number is globally unique
+   * - If identity number is changed, it is unique among the tenant's live staff
    *
    * @throws NotFoundError if staff not found
    * @throws ConflictError if identity number uniqueness violated
@@ -214,8 +217,11 @@ export class StaffService {
 
     // Check identity number uniqueness if being changed
     if (input.identityNumber && input.identityNumber !== existing.identityNumber) {
-      const existingByIdentity = await this.repository.findByIdentityNumber(input.identityNumber);
-      if (existingByIdentity) {
+      const existingByIdentity = await this.repository.findByIdentityNumber(
+        input.identityNumber,
+        tenantId,
+      );
+      if (existingByIdentity && existingByIdentity.id !== id) {
         throw new ConflictError(
           `Staff with identity number '${input.identityNumber}' already exists`,
         );

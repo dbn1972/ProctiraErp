@@ -30,9 +30,14 @@ const MIGRATOR_DATABASE_URL = process.env['MIGRATOR_DATABASE_URL'];
 const MIGRATION_240 = '240_rls_malformed_guc_safe_deny.sql';
 
 // Spans different FOR-clause shapes: fee_credit_notes is FOR ALL with USING
-// only; fee_reminder_send_audits and student_merges are FOR ALL with both
-// USING and WITH CHECK.
-const PROBE_TABLES = ['fee_credit_notes', 'fee_reminder_send_audits', 'student_merges'] as const;
+// only; fee_reminder_send_audits and student_admission_counters are FOR ALL
+// with both USING and WITH CHECK. (student_merges was a probe until PRC-L463
+// retired it: the runtime role has no privileges on it since 362.)
+const PROBE_TABLES = [
+  'fee_credit_notes',
+  'fee_reminder_send_audits',
+  'student_admission_counters',
+] as const;
 
 const PRE_240_POLICY_SQL: Record<(typeof PROBE_TABLES)[number], string> = {
   fee_credit_notes: `
@@ -47,9 +52,9 @@ const PRE_240_POLICY_SQL: Record<(typeof PROBE_TABLES)[number], string> = {
       USING (tenant_id = (NULLIF(current_setting('app.tenant_id', true), ''))::uuid)
       WITH CHECK (tenant_id = (NULLIF(current_setting('app.tenant_id', true), ''))::uuid);
   `,
-  student_merges: `
-    DROP POLICY IF EXISTS tenant_isolation ON student_merges;
-    CREATE POLICY tenant_isolation ON student_merges AS PERMISSIVE FOR ALL TO PUBLIC
+  student_admission_counters: `
+    DROP POLICY IF EXISTS tenant_isolation ON student_admission_counters;
+    CREATE POLICY tenant_isolation ON student_admission_counters AS PERMISSIVE FOR ALL TO PUBLIC
       USING (tenant_id = (NULLIF(current_setting('app.tenant_id', true), ''))::uuid)
       WITH CHECK (tenant_id = (NULLIF(current_setting('app.tenant_id', true), ''))::uuid);
   `,

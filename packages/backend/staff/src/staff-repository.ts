@@ -147,8 +147,12 @@ export interface StaffRepository {
   /** Find a staff record by ID within a tenant */
   findById(id: string, tenantId: string): Promise<StaffEntity | null>;
 
-  /** Find a staff record by identity number (globally unique across all staff) */
-  findByIdentityNumber(identityNumber: string): Promise<StaffEntity | null>;
+  /**
+   * PRC-L152: the tenant's live (not soft-deleted) staff record holding this identity
+   * number. Identity numbers are unique per tenant among live staff
+   * (db/sql/365 staff_tenant_identity_number_live_uidx); archived rows do not block.
+   */
+  findByIdentityNumber(identityNumber: string, tenantId: string): Promise<StaffEntity | null>;
 
   /** List staff with pagination and filtering */
   list(

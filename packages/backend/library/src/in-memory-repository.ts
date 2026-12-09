@@ -11,6 +11,7 @@ import type {
   LibraryHoldEntity,
   LibraryHoldFilter,
   LibraryItemEntity,
+  LibraryItemFilter,
   LibraryLoanEntity,
   LibraryLoanFilter,
   LibraryRepository,
@@ -61,9 +62,14 @@ export class InMemoryLibraryRepository implements LibraryRepository {
   async listItemsPage(
     tenantId: string,
     pagination: PaginationOptions,
+    filter?: LibraryItemFilter,
   ): Promise<PaginatedResult<LibraryItemEntity>> {
     const rows = this.items
-      .filter((i) => i.tenantId === tenantId)
+      .filter(
+        (i) =>
+          i.tenantId === tenantId &&
+          (filter?.institutionId === undefined || i.institutionId === filter.institutionId),
+      )
       .sort((a, b) => byText(a.title, b.title) || byText(a.id, b.id));
     return pageOf(rows, pagination);
   }
@@ -360,6 +366,15 @@ export class InMemoryLibraryRepository implements LibraryRepository {
         (f) => f.tenantId === tenantId && f.loanId === loanId && f.status === 'open',
       ) ?? null
     );
+  }
+
+  async deleteUninvoicedOpenFine(id: string, tenantId: string): Promise<boolean> {
+    const index = this.fines.findIndex(
+      (f) => f.id === id && f.tenantId === tenantId && f.status === 'open' && f.invoiceId === null,
+    );
+    if (index === -1) return false;
+    this.fines.splice(index, 1);
+    return true;
   }
 
   async updateFine(
