@@ -137,6 +137,7 @@ import {
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
   createCommunicationRetentionScheduler,
+  createConsentRetentionScheduler,
   createPrivacyQueuePublishersFromEnv,
   createPrivacyRepository,
   PgDomainSubjectAnonymizer,
@@ -2328,6 +2329,21 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         });
         scope.addHook('onReady', async () => communicationRetention.start());
         scope.addHook('onClose', async () => communicationRetention.stop());
+      }
+      // AIT-T10-009: D5 consent-record retention (CONSENT_RETENTION_YEARS after the
+      // relationship ends, default 3), daily; opt out with CONSENT_RETENTION_SCHEDULER=0.
+      if (
+        privacyPool &&
+        process.env.CONSENT_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const consentRetention = createConsentRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.CONSENT_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => consentRetention.start());
+        scope.addHook('onClose', async () => consentRetention.stop());
       }
     },
   },

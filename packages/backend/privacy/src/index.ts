@@ -112,6 +112,13 @@ export type {
   CommunicationRetentionScheduler,
 } from './communication-retention.js';
 export {
+  createConsentRetentionScheduler,
+  DEFAULT_CONSENT_RETENTION_YEARS,
+  purgeExpiredConsentRecords,
+  readConsentRetentionYears,
+} from './consent-retention.js';
+export type { ConsentRetentionResult, ConsentRetentionScheduler } from './consent-retention.js';
+export {
   ERASURE_REAPPLY_ACTOR,
   listCompletedErasures,
   reapplyCompletedErasures,
