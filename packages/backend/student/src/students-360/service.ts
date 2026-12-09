@@ -266,7 +266,15 @@ export class Students360Service {
     return { bytes: bytes ?? Buffer.alloc(0), mimeType: photo.mimeType, signedUrl };
   }
 
-  async renderIdCardPdf(tenantId: string, studentId: string): Promise<Buffer> {
+  /**
+   * AIT-T10-001: the national ID is printed only when the caller may view it
+   * (`mayViewNationalId`, PRC-C010); otherwise the card omits it.
+   */
+  async renderIdCardPdf(
+    tenantId: string,
+    studentId: string,
+    options: { includeNationalId: boolean } = { includeNationalId: false },
+  ): Promise<Buffer> {
     const student = await this.requireStudent(tenantId, studentId);
     return renderStudentIdCardPdf({
       id: student.id,
@@ -274,7 +282,7 @@ export class Students360Service {
       lastName: student.lastName,
       dateOfBirth: student.dateOfBirth,
       gender: student.gender,
-      nationalId: student.nationalId,
+      nationalId: options.includeNationalId ? student.nationalId : null,
     });
   }
 

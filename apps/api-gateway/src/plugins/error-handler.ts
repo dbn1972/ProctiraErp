@@ -27,6 +27,8 @@ import {
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 
+import { redactUrlQuerySecrets } from '../log-redaction.js';
+
 export interface ErrorHandlerOptions {
   /** Whether to include detailed error messages for unexpected errors (default: false) */
   includeStackTrace?: boolean;
@@ -146,7 +148,9 @@ const errorHandlerPluginImpl: FastifyPluginAsync<ErrorHandlerOptions> = async (
     log.error(
       {
         err: error,
-        url: request.url,
+        // AIT-T10-007: requestLog is not the Fastify logger, so its lines skip the
+        // gateway's query-value scrubbing; keep the path and query keys only.
+        url: redactUrlQuerySecrets(request.url),
         method: request.method,
         ...(pgError
           ? {

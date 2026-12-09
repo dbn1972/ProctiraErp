@@ -29,6 +29,7 @@ import {
   isRegistrarOrAdmin,
   isSectionScopedDisciplineStaff,
   isStudentReadStaff,
+  mayViewNationalId,
   resolveStudentReadScope,
   type StudentPortalBinding,
   type TeacherStudentScope,
@@ -62,6 +63,19 @@ import type {
   SiblingRecord,
 } from './store.js';
 
+/** AIT-T10-006: one read-audit row per id-card export (shape of the gateway domainAuditSink). */
+export interface Students360AccessAuditEntry {
+  tenantId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  actorId: string | null;
+  operation: 'CREATE';
+  metadata?: Record<string, unknown>;
+}
+
+export type Students360AccessAuditSink = (entry: Students360AccessAuditEntry) => Promise<void>;
+
 export interface Students360RoutesOptions {
   service: Students360Service;
   prefix?: string;
@@ -72,6 +86,11 @@ export interface Students360RoutesOptions {
    * discipline records (fail closed).
    */
   teacherStudentScope?: TeacherStudentScope;
+  /**
+   * AIT-T10-006: audit sink for exports that carry identifiers (id-card PDF). When set, the
+   * PDF is sent only after its audit row is written; a failed write answers 503.
+   */
+  accessAuditSink?: Students360AccessAuditSink | null;
 }
 
 function tenantOf(request: FastifyRequest): string | null {
@@ -216,7 +235,13 @@ export async function registerStudents360Routes(
   fastify: FastifyInstance,
   options: Students360RoutesOptions,
 ): Promise<void> {
-  const { service, prefix = '/students', studentBinding, teacherStudentScope } = options;
+  const {
+    service,
+    prefix = '/students',
+    studentBinding,
+    teacherStudentScope,
+    accessAuditSink = null,
+  } = options;
 
   /**
    * PRC-C011: central authorization for every students-360 route. These routes were previously
@@ -430,7 +455,37 @@ export async function registerStudents360Routes(
         });
       }
       try {
-        const pdf = await service.renderIdCardPdf(tenantId, params.data.id);
+        // AIT-T10-001 (PRC-C010): only registrar/admin roles get the national ID on the card.
+        const includeNationalId = mayViewNationalId(rolesOf(request));
+        const pdf = await service.renderIdCardPdf(tenantId, params.data.id, { includeNationalId });
+        // AIT-T10-006: no audit row, no card (read audit as report downloads do).
+        if (accessAuditSink) {
+          try {
+            await accessAuditSink({
+              tenantId,
+              action: 'id_card.export',
+              entityType: 'student',
+              entityId: params.data.id,
+              actorId: actorOf(request),
+              operation: 'CREATE',
+              metadata: {
+                read: true,
+                export: 'id-card.pdf',
+                nationalIdIncluded: includeNationalId,
+              },
+            });
+          } catch (auditError) {
+            request.log.error(
+              { err: auditError, tenantId, studentId: params.data.id },
+              'student id-card export audit failed',
+            );
+            return reply.status(503).send({
+              code: 'AUDIT_UNAVAILABLE',
+              message: 'ID card download is temporarily unavailable',
+              statusCode: 503,
+            });
+          }
+        }
         return reply
           .status(200)
           .header('content-type', 'application/pdf')

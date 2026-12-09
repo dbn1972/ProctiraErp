@@ -36,7 +36,10 @@ import { StudentService, type AssertDestructiveDeleteAllowed } from './student-s
 import { getBoundAttendanceHeatmapSource } from './students-360/attendance-bridge.js';
 import { createStudentBlobStore, type StudentBlobStore } from './students-360/blob-store.js';
 import { createStudents360Store } from './students-360/create-store.js';
-import { registerStudents360Routes } from './students-360/routes.js';
+import {
+  registerStudents360Routes,
+  type Students360AccessAuditSink,
+} from './students-360/routes.js';
 import { Students360Service, type AttendanceHeatmapSource } from './students-360/service.js';
 import type { Students360Store } from './students-360/store.js';
 
@@ -87,6 +90,11 @@ export interface StudentPluginOptions {
    * teacher-only roles are denied discipline (fail closed).
    */
   teacherStudentScope?: TeacherStudentScope;
+  /**
+   * AIT-T10-006 — audit sink for id-card PDF exports. When set, every export writes an audit
+   * row before the PDF is sent (503 when the write fails).
+   */
+  studentAccessAuditSink?: Students360AccessAuditSink | null;
 }
 
 // Extend Fastify types
@@ -168,6 +176,7 @@ export const studentPlugin = fp(
       prefix,
       studentBinding: options.studentBinding,
       teacherStudentScope: options.teacherStudentScope,
+      accessAuditSink: options.studentAccessAuditSink ?? null,
     });
 
     if (!registerEnrollmentAndImport) return;

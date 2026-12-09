@@ -142,6 +142,14 @@ These encrypt or sign stored data. There is no re-encryption tool in the repo.
   every existing PHI ciphertext unreadable; do not do it without a reviewed
   re-encryption plan (`docs/audits/SEC_W1_SEC_04_COMPLETE.md` lists that
   playbook as a residual).
+- Condition names (`health_conditions.condition_name`) and diagnosis conditions
+  (`health_diagnoses.condition`) are PHI free text encrypted on write since
+  AIT-T10-002; reads accept the older plaintext rows. To move those rows under the
+  envelope, run the backfill once per environment with the gateway's PHI envelope
+  env and the runtime `DATABASE_URL`, first as a dry run (counts only), then with
+  `PHI_BACKFILL_APPLY=1`:
+  `pnpm --filter @proctira/api-gateway exec tsx src/phi-name-backfill-cli.ts`.
+  It encrypts plaintext rows only (compare-and-set) and never re-encrypts.
 - ETL connector credentials (`packages/backend/etl/src/connector-secret-crypto.ts`,
   `etlsec:v1`, one key): a new `ETL_CONNECTOR_SECRET_KEY` cannot open stored
   pipeline credentials. If the key leaks, set the new key and have each tenant
