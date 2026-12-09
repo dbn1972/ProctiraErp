@@ -8,6 +8,11 @@
 # tools/scripts/lint-ratchet-baseline.json or a new file has errors. The
 # baseline may only shrink (--write-baseline refuses growth).
 #
+# The same nightly run checks Prettier over every tracked file against
+# tools/scripts/format-ratchet-baseline.json (format-ratchet.mjs; the list of
+# unformatted files may only shrink) and runs `flutter analyze` over the whole
+# of apps/mobile, so mobile lint is enforced even when no PR touches it.
+#
 # Watched by scheduled-gates-watchdog.yml (tools/scripts/scheduled-gates.json).
 # Residual: runs on the default-branch checkout, not on PR merge refs.
 # =============================================================================
@@ -55,3 +60,29 @@ jobs:
 
       - name: ESLint every tracked file against the baseline
         run: node tools/scripts/lint-ratchet.mjs --check
+      - name: Unit-test format ratchet compare logic
+        if: always()
+        run: node --test tools/scripts/format-ratchet.test.mjs
+      - name: Prettier every tracked file against the baseline
+        if: always()
+        run: node tools/scripts/format-ratchet.mjs --check
+  mobile-analyze:
+    name: Full apps/mobile flutter analyze (PRC-L309)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Same pin as mobile-flutter.yml (3.50.x fails analyze on unchanged code).
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Analyze (fail closed)
+        run: flutter analyze

@@ -6,11 +6,18 @@
  * Istanbul format) and aggregates totals. Fails closed in CI when no artifacts
  * are found or aggregate percentages fall below tools/scripts/coverage-gate-baseline.json.
  *
+ * PRC-M558: CI only runs turbo-affected packages, so one global floor has to
+ * sit below the weakest package. The baseline therefore also holds measured
+ * per-package floors (`packageMinimum`, keyed by the directory that owns the
+ * `coverage/` folder). Each affected package must meet its own floor; a
+ * package with no entry must meet `globalMinimum`. A metric with no measured
+ * code (total 0) is not checked.
+ *
  * Usage:
  *   node tools/scripts/assert-coverage-gate.mjs [repo-root]
  */
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_BASELINE = {
@@ -142,7 +149,54 @@ export function aggregateCoverage(summary) {
   return { totals, pct };
 }
 
-export function evaluateCoverage({ artifactPaths, aggregates, baseline, env = process.env }) {
+/**
+ * Package directory that owns a coverage artifact, as a repo-relative POSIX
+ * path (`packages/backend/fees/coverage/coverage-final.json` →
+ * `packages/backend/fees`).
+ */
+export function packageKeyForArtifact(artifactPath, root = '') {
+  const rel = (root ? relative(root, artifactPath) : artifactPath).split('\\').join('/');
+  const idx = rel.lastIndexOf('/coverage/');
+  if (idx >= 0) return rel.slice(0, idx);
+  return rel.startsWith('coverage/') ? '.' : rel;
+}
+
+/**
+ * Per-package aggregate: `{ [packageKey]: { totals, pct } }`. A package's
+ * coverage-final.json and coverage-summary.json are summed; both describe the
+ * same files, so the percentages do not change.
+ */
+export function aggregateByPackage(artifactPaths, aggregates, root = '') {
+  const keys = ['lines', 'statements', 'functions', 'branches'];
+  const out = {};
+  artifactPaths.forEach((path, index) => {
+    const agg = aggregates[index];
+    if (!agg) return;
+    const key = packageKeyForArtifact(path, root);
+    out[key] ??= { totals: Object.fromEntries(keys.map((k) => [k, { covered: 0, total: 0 }])) };
+    for (const metric of keys) {
+      out[key].totals[metric].covered += agg.totals[metric].covered;
+      out[key].totals[metric].total += agg.totals[metric].total;
+    }
+  });
+  for (const entry of Object.values(out)) {
+    entry.pct = Object.fromEntries(
+      keys.map((k) => [
+        k,
+        entry.totals[k].total > 0 ? (entry.totals[k].covered / entry.totals[k].total) * 100 : 0,
+      ]),
+    );
+  }
+  return out;
+}
+
+export function evaluateCoverage({
+  artifactPaths,
+  aggregates,
+  baseline,
+  env = process.env,
+  root = '',
+}) {
   const errors = [];
   const required = coverageGateRequired(env);
 
@@ -202,7 +256,33 @@ export function evaluateCoverage({ artifactPaths, aggregates, baseline, env = pr
     }
   }
 
-  return { ok: errors.length === 0, errors, aggregate, artifactCount: artifactPaths.length };
+  // PRC-M558: measured per-package floors. Only active when the baseline
+  // carries packageMinimum, so a baseline without it keeps the global check.
+  const packageFloors = baseline.packageMinimum;
+  const packages = aggregateByPackage(artifactPaths, aggregates, root);
+  if (packageFloors && typeof packageFloors === 'object') {
+    for (const [pkg, entry] of Object.entries(packages).sort(([a], [b]) => a.localeCompare(b))) {
+      const pkgFloor = packageFloors[pkg] ?? floor;
+      const source = packageFloors[pkg] ? 'its measured floor' : 'the global floor (no entry)';
+      for (const key of Object.keys(pkgFloor)) {
+        if (entry.totals[key]?.total === 0) continue;
+        const minimum = Number(pkgFloor[key] ?? 0);
+        const actual = entry.pct[key] ?? 0;
+        if (actual + 1e-6 < minimum) {
+          errors.push(
+            `Package ${pkg} ${key} coverage ${actual.toFixed(2)}% is below ${source} ${minimum}% (PRC-M558)`,
+          );
+        }
+      }
+    }
+  }
+  return {
+    ok: errors.length === 0,
+    errors,
+    aggregate,
+    packages,
+    artifactCount: artifactPaths.length,
+  };
 }
 
 export function main(argv = process.argv.slice(2), env = process.env) {
@@ -216,7 +296,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const artifactPaths = walkCoverageArtifacts(root);
   const aggregates = artifactPaths.map((p) => loadArtifactAggregate(p));
 
-  const result = evaluateCoverage({ artifactPaths, aggregates, baseline, env });
+  const result = evaluateCoverage({ artifactPaths, aggregates, baseline, env, root });
 
   if (result.skipped) {
     console.warn(

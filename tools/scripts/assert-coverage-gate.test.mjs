@@ -150,6 +150,86 @@ test('PRC-M558 local runs stay optional', () => {
   assert.equal(coverageGateRequired({ ALLOW_COVERAGE_SKIP: '1' }), false);
 });
 
+function metricSummary(pct) {
+  const m = { total: 100, covered: pct, skipped: 0, pct };
+  return { 'x.ts': { lines: m, statements: m, functions: m, branches: m } };
+}
+
+test('PRC-M558 a package below its measured floor fails even when the aggregate passes', () => {
+  const root = '/repo';
+  const result = evaluateCoverage({
+    artifactPaths: [
+      '/repo/packages/backend/fees/coverage/coverage-summary.json',
+      '/repo/apps/web/coverage/coverage-final.json',
+    ],
+    aggregates: [aggregateCoverage(metricSummary(40)), aggregateCoverage(metricSummary(95))],
+    baseline: {
+      requireArtifacts: true,
+      globalMinimum: { lines: 5, statements: 5, functions: 5, branches: 3 },
+      packageMinimum: {
+        'packages/backend/fees': { lines: 60, statements: 60, functions: 60, branches: 60 },
+        'apps/web': { lines: 50, statements: 50, functions: 50, branches: 50 },
+      },
+    },
+    env: { CI: 'true' },
+    root,
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join('\n'), /Package packages\/backend\/fees lines coverage 40\.00%/);
+  assert.doesNotMatch(result.errors.join('\n'), /apps\/web/);
+});
+
+test('PRC-M558 a package with no measured entry must meet the global floor', () => {
+  const result = evaluateCoverage({
+    artifactPaths: ['/repo/packages/backend/new-pkg/coverage/coverage-summary.json'],
+    aggregates: [aggregateCoverage(metricSummary(30))],
+    baseline: {
+      requireArtifacts: true,
+      globalMinimum: { lines: 5, statements: 5, functions: 47, branches: 58 },
+      packageMinimum: {},
+    },
+    env: { CI: 'true' },
+    root: '/repo',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join('\n'), /new-pkg functions .* global floor/);
+});
+
+test('PRC-M558 a metric with no measured code (total 0) is not checked', () => {
+  const zeroFns = {
+    'x.ts': {
+      lines: { total: 10, covered: 10, skipped: 0, pct: 100 },
+      statements: { total: 10, covered: 10, skipped: 0, pct: 100 },
+      functions: { total: 0, covered: 0, skipped: 0, pct: 100 },
+      branches: { total: 0, covered: 0, skipped: 0, pct: 100 },
+    },
+  };
+  const result = evaluateCoverage({
+    artifactPaths: ['/repo/themes/default-theme/coverage/coverage-summary.json'],
+    aggregates: [aggregateCoverage(zeroFns)],
+    baseline: {
+      requireArtifacts: true,
+      globalMinimum: { lines: 5, statements: 5, functions: 0, branches: 0 },
+      packageMinimum: { 'themes/default-theme': { lines: 95, statements: 95, functions: 50 } },
+    },
+    env: { CI: 'true' },
+    root: '/repo',
+  });
+  assert.equal(result.ok, true, result.errors.join('\n'));
+});
+
+test('PRC-M558 committed baseline holds measured per-package floors above the old 5/3', async () => {
+  const { readFileSync } = await import('node:fs');
+  const baseline = JSON.parse(
+    readFileSync(new URL('./coverage-gate-baseline.json', import.meta.url), 'utf8'),
+  );
+  assert.ok(baseline.globalMinimum.functions > 5);
+  assert.ok(baseline.globalMinimum.branches > 3);
+  const packages = Object.keys(baseline.packageMinimum ?? {});
+  assert.ok(packages.length >= 80, `expected measured floors, got ${packages.length}`);
+  assert.ok(baseline.packageMinimum['apps/api-gateway'].lines >= 70);
+});
+
 test('PRC-M558 CI with ALLOW_COVERAGE_SKIP=1 and no artifacts still fails closed', () => {
   const result = evaluateCoverage({
     artifactPaths: [],

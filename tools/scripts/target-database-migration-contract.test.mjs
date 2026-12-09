@@ -29,6 +29,19 @@ test('target migration stage applies both tracks with strict FKs and verifies ma
   assert.doesNotMatch(source, /\|\|\s*true|continue-on-error/);
 });
 
+test('PRC-L351 target migration stage refuses rollout when an RLS table is not FORCEd', () => {
+  const source = readFileSync(migrateScript, 'utf8');
+  const applySql = source.indexOf('bash tools/scripts/apply-sql.sh');
+  const forceRls = source.search(/check-force-rls\.mjs" --live --require-live\s*$/m);
+  const pass = source.indexOf('run-target-database-migrations: PASS');
+  assert.ok(applySql >= 0, 'apply-sql step not found');
+  assert.ok(forceRls > applySql, 'FORCE RLS catalog gate must run after the SQL apply');
+  assert.ok(pass > forceRls, 'FORCE RLS catalog gate must run before the PASS line');
+  // The gate reads MIGRATOR_DATABASE_URL (the same target) and has no soft-pass.
+  const line = source.slice(forceRls, source.indexOf('\n', forceRls));
+  assert.doesNotMatch(line, /\|\||continue-on-error|--database-url/);
+});
+
 test('runtime schema gate uses only the app-role URL and required migration function', () => {
   const source = readFileSync(runtimeScript, 'utf8');
   assert.match(source, /proctira_runtime_migration_status/);
