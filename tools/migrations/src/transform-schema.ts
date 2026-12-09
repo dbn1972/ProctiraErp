@@ -184,7 +184,9 @@ export async function transformTable(
   // Genuine data loss: source rows whose primary key is not present in the
   // target after the insert. A skipped-but-already-present row (idempotent
   // re-run) is NOT counted. We resolve the key from the column mapping: the
-  // source column that maps to the target `id`.
+  // source column that maps to the target `id`. PRC-M425: compared as text,
+  // because the legacy key is an integer and the target key is the text column
+  // generate-uuids later rewrites to a UUID (text = integer has no operator).
   const idColumn = mapping.columns.find((c) => c.target === 'id');
   if (!idColumn) {
     // No id key to verify against; fall back to the conservative count.
@@ -201,7 +203,7 @@ export async function transformTable(
     ${filterClause}
     ${filterClause ? 'AND' : 'WHERE'} NOT EXISTS (
       SELECT 1 FROM "${targetSchema}"."${mapping.targetTable}" t
-      WHERE t."id" = s."${idColumn.source}"
+      WHERE t."id"::text = s."${idColumn.source}"::text
     )`;
   const dropped = Number((await client.query<{ c: number }>(missingSql)).rows[0]?.c ?? 0);
   return { inserted, dropped };
