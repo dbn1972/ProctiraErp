@@ -168,15 +168,10 @@ export interface HealthAccessOptions {
   studentInstitutionId?: string | null;
 }
 
-/**
- * Roles that are authorized to access health records. AIT-T12-001: `nurse` is the role id
- * of the catalogue (DEFAULT_ROLES, gateway health:manage) and of the UAT "School Nurse"
- * user; it is school-bound like `school_nurse` (not tenant-wide).
- */
+/** Roles that are authorized to access health records */
 const HEALTH_AUTHORIZED_ROLES = [
   'health_officer',
   'school_nurse',
-  'nurse',
   'health_admin',
   'system_admin',
   'counsellor',

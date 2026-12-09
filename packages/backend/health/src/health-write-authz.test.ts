@@ -21,7 +21,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ForbiddenError } from '@proctira/common';
 
-import { HealthService, hasHealthWriteAccess, isSchoolBoundHealthActor } from './health-service.js';
+import { HealthService, hasHealthWriteAccess } from './health-service.js';
 import type { HealthAccessContext } from './health-service.js';
 import { InMemoryHealthRepository } from './in-memory-repository.js';
 import { PHI_FIELD_COUNSELLING_CASE_NOTES } from './phi-field-acl.js';
@@ -66,34 +66,6 @@ describe('PRC-L314/L311 health write-access gate', () => {
     });
   });
 
-  describe('AIT-T12-001 catalogue nurse role', () => {
-    const nurse = (institutionIds: string[]): HealthAccessContext => ({
-      userId: 'user-uat-nurse',
-      roles: ['nurse'],
-      guardianOfStudentIds: [],
-      authoritativeInstitutionIds: institutionIds,
-    });
-    it('records an allergy for a student of the nurse school', async () => {
-      const created = await service.createAllergy(
-        tenantId,
-        { studentId, allergyType: 'food', description: 'Peanuts', severity: 'high' },
-        nurse([institutionId]),
-      );
-      expect(created.studentId).toBe(studentId);
-    });
-    it('is school-bound: another school and no school are refused', async () => {
-      expect(isSchoolBoundHealthActor(nurse([institutionId]))).toBe(true);
-      for (const scope of [['inst-2'], []]) {
-        await expect(
-          service.createAllergy(
-            tenantId,
-            { studentId, allergyType: 'food', description: 'Peanuts', severity: 'high' },
-            nurse(scope),
-          ),
-        ).rejects.toThrow(ForbiddenError);
-      }
-    });
-  });
   describe('write methods reject a guardian-only context', () => {
     it('createMeasurement rejects', async () => {
       await expect(
