@@ -133,6 +133,7 @@
     "coverage",
     "*.js",
     "*.mjs",
+    "*.cjs",
     "vitest.config.ts",
     "vitest.*.config.ts",
     "**/*.test.ts",
