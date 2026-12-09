@@ -119,7 +119,7 @@ apply_realm_deltas() {
   REALM_FILE="$RENDERED_REALM" json_body "$TMP/realm.json" '
 import json, os
 r = json.load(open(os.environ["REALM_FILE"]))
-keys = ["sslRequired", "bruteForceProtected", "permanentLockout", "failureFactor", "passwordPolicy", "registrationAllowed"]
+keys = ["sslRequired", "bruteForceProtected", "permanentLockout", "failureFactor", "passwordPolicy", "registrationAllowed", "resetPasswordAllowed", "smtpServer"]
 print(json.dumps({k: r[k] for k in keys if k in r}))'
   kc PUT "" "$TMP/realm.json" >/dev/null
 

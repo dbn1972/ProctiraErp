@@ -156,6 +156,21 @@ export interface NotificationQueuePublisher {
   queueForDelivery(notification: NotificationEntity, delayMs: number): Promise<void>;
 }
 
+// ─── Recipient contacts ──────────────────────────────────────────────────────
+
+/**
+ * PR A T1.8 (D8): resolves a recipient user's delivery address. Live email/SMS use
+ * only these results; the recipient user id is never used as an address. `null`
+ * means "nothing on file" and the delivery fails closed.
+ */
+export interface RecipientContactResolver {
+  email(tenantId: string, userId: string): Promise<string | null>;
+  phone(tenantId: string, userId: string): Promise<string | null>;
+}
+
+export const NO_EMAIL_ON_FILE = 'No email address on file';
+export const NO_PHONE_ON_FILE = 'No phone number on file';
+
 // ─── Service Configuration ───────────────────────────────────────────────────
 
 export interface NotificationServiceConfig {
@@ -171,6 +186,8 @@ export interface NotificationServiceConfig {
   smsMaxRetries: number;
   /** PRC-L576: a delivery claim older than this is abandoned and may be re-claimed (default: 5 min) */
   deliveryClaimLeaseMs: number;
+  /** PR A T1.8: recipient address lookup for live email/SMS (absent -> live sends fail closed). */
+  contactResolver?: RecipientContactResolver;
   /**
    * PRC-M529: a send resolving to more recipients than this is rejected before any row is
    * written. `null` (default) enforces no cap, which is today's behaviour; the owner sets the
@@ -440,12 +457,22 @@ export class NotificationService {
     // PRC-M308: a sandbox sender, or no sender at all, accepts the message without
     // handing it to a provider. That is not a delivery: the row stays 'sent'.
     let confirmed = false;
+    // PR A T1.8: live delivery addresses resolved contacts only (never the user id).
+    const live = wantsLiveDelivery(process.env);
     try {
       switch (notification.channel) {
         case 'email':
           if (this.emailSender) {
+            const to = live
+              ? await this.resolveContact('email', notification)
+              : notification.recipientUserId;
+            if (to === null) {
+              success = false;
+              errorMessage = NO_EMAIL_ON_FILE;
+              break;
+            }
             const result = await this.emailSender.send({
-              to: notification.recipientUserId,
+              to,
               subject: renderedSubject ?? 'Notification',
               body: renderedBody,
               tenantId: notification.tenantId,
@@ -512,8 +539,16 @@ export class NotificationService {
 
         case 'sms':
           if (this.smsSender) {
+            const to = live
+              ? await this.resolveContact('phone', notification)
+              : notification.recipientUserId;
+            if (to === null) {
+              success = false;
+              errorMessage = NO_PHONE_ON_FILE;
+              break;
+            }
             const result = await this.smsSender.send({
-              to: notification.recipientUserId,
+              to,
               body: renderedBody,
               tenantId: notification.tenantId,
             });
@@ -549,6 +584,18 @@ export class NotificationService {
     } else {
       await this.handleDeliveryFailure(notification, errorMessage ?? 'Delivery failed', claimToken);
     }
+  }
+
+  /** PR A T1.8: resolved, non-blank contact for live delivery, or null (fail closed). */
+  private async resolveContact(
+    kind: 'email' | 'phone',
+    notification: NotificationEntity,
+  ): Promise<string | null> {
+    const resolver = this.config.contactResolver;
+    if (!resolver) return null;
+    const value = await resolver[kind](notification.tenantId, notification.recipientUserId);
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
   }
 
   /**

@@ -90,8 +90,15 @@ export {
   readProviderModeEnv,
   resolveProviderDeliveryMode,
   isSandboxProvidersExplicitlyAllowed,
+  providerModeVariableForDomain,
 } from './provider-mode-policy.js';
 export type { ProviderDeliveryMode, ProviderModeEnv } from './provider-mode-policy.js';
+// PR A T1.1: provider API base-URL overrides (UAT emulators), fail closed in production
+export {
+  isProviderEmulatorOverride,
+  ProviderBaseUrlOverrideRefused,
+  resolveProviderApiBaseUrl,
+} from './provider-base-url-policy.js';
 
 // PRC-L579: shared NODE_ENV interpretation for fail-closed guards
 export { isProductionLike, isProductionNodeEnv, normalizeNodeEnv } from './node-env.js';

@@ -1,0 +1,479 @@
+/**
+ * Expected report rows recomputed from source rows, written from the rules the
+ * code and its owner decisions state (not by calling the code under test):
+ * - attendance %: (PRESENT + LATE + 0.5 × EARLY_DEPARTURE) / total, 2 decimals
+ *   (G-919), holiday/break days excluded (AIT-T06-008);
+ * - fee dues: outstanding = face − succeeded payments (PRC-M249); overdue on the
+ *   tenant-local date (AIT-T06-004/005), with instalments scaled to the face;
+ * - payroll LOP (PRC-M370): a date counts once at its highest weight (absent or
+ *   approved unpaid leave = 1, half day = 0.5), deduction = gross × LOP days /
+ *   divisor days rounded to the nearest rupee and capped at gross;
+ * - board packs: the field maps, required subjects, pass marks and bands of
+ *   board-pack-registry.ts (PRC-H064).
+ */
+
+export type Row = Record<string, unknown>;
+
+export interface RowDiff {
+  missing: string[];
+  extra: string[];
+  mismatched: Array<{ key: string; column: string; expected: unknown; actual: unknown }>;
+  duplicates: string[];
+}
+
+export function diffRows(
+  expected: readonly Row[],
+  actual: readonly Row[],
+  keyOf: (r: Row) => string,
+  columns: readonly string[],
+  eq: (a: unknown, b: unknown) => boolean = (a, b) => String(a ?? '') === String(b ?? ''),
+): RowDiff {
+  const exp = new Map<string, Row>();
+  const duplicates: string[] = [];
+  for (const r of expected) exp.set(keyOf(r), r);
+  const act = new Map<string, Row>();
+  for (const r of actual) {
+    const k = keyOf(r);
+    if (act.has(k)) duplicates.push(k);
+    act.set(k, r);
+  }
+  const missing = [...exp.keys()].filter((k) => !act.has(k));
+  const extra = [...act.keys()].filter((k) => !exp.has(k));
+  const mismatched: RowDiff['mismatched'] = [];
+  for (const [k, e] of exp) {
+    const a = act.get(k);
+    if (!a) continue;
+    for (const c of columns) {
+      if (!eq(e[c], a[c])) mismatched.push({ key: k, column: c, expected: e[c], actual: a[c] });
+    }
+  }
+  return { missing, extra, mismatched, duplicates };
+}
+
+/**
+ * Rows whose natural key repeats (e.g. two invoices with the same title for one
+ * student) get `key#n` in a stable order (key, then the row's columns), so a
+ * duplicate key is paired instead of collapsing.
+ */
+export function occurrenceKeyed(
+  rows: readonly Row[],
+  keyOf: (r: Row) => string,
+  columns: readonly string[],
+): Row[] {
+  const sorted = [...rows].sort((a, b) => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    if (ka !== kb) return ka < kb ? -1 : 1;
+    const va = columns.map((c) => String(a[c] ?? '')).join('\u0001');
+    const vb = columns.map((c) => String(b[c] ?? '')).join('\u0001');
+    return va < vb ? -1 : va > vb ? 1 : 0;
+  });
+  const seen = new Map<string, number>();
+  return sorted.map((r) => {
+    const k = keyOf(r);
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return { ...r, __key: `${k}#${n}` };
+  });
+}
+
+export function diffOk(d: RowDiff): boolean {
+  return (
+    d.missing.length === 0 &&
+    d.extra.length === 0 &&
+    d.mismatched.length === 0 &&
+    d.duplicates.length === 0
+  );
+}
+
+export function describeDiff(d: RowDiff, n = 5): string {
+  const parts: string[] = [];
+  if (d.missing.length)
+    parts.push(`${d.missing.length} missing (${d.missing.slice(0, n).join(', ')})`);
+  if (d.extra.length) parts.push(`${d.extra.length} extra (${d.extra.slice(0, n).join(', ')})`);
+  if (d.duplicates.length) parts.push(`${d.duplicates.length} duplicate keys`);
+  if (d.mismatched.length) {
+    parts.push(
+      `${d.mismatched.length} cell mismatches (${d.mismatched
+        .slice(0, n)
+        .map((m) => `${m.key}.${m.column}: want ${String(m.expected)} got ${String(m.actual)}`)
+        .join('; ')})`,
+    );
+  }
+  return parts.join('; ') || 'rows, keys and cells equal';
+}
+
+// ─── Attendance ─────────────────────────────────────────────────────────────
+
+export type AttendanceBucket = { studentId: string; status: string; count: number };
+
+export interface AttendanceTally {
+  totalRecords: number;
+  presentCount: number;
+  absentCount: number;
+  excusedCount: number;
+  lateCount: number;
+  earlyDepartureCount: number;
+  attendancePercentage: number;
+  absencePercentage: number;
+}
+
+export const pct2 = (num: number, den: number): number =>
+  den === 0 ? 0 : Math.round((num / den) * 10000) / 100;
+
+export function tally(buckets: readonly AttendanceBucket[]): AttendanceTally {
+  const t = { p: 0, a: 0, e: 0, l: 0, ed: 0, total: 0 };
+  for (const b of buckets) {
+    t.total += b.count;
+    if (b.status === 'PRESENT') t.p += b.count;
+    else if (b.status === 'ABSENT') t.a += b.count;
+    else if (b.status === 'EXCUSED') t.e += b.count;
+    else if (b.status === 'LATE') t.l += b.count;
+    else if (b.status === 'EARLY_DEPARTURE') t.ed += b.count;
+  }
+  return {
+    totalRecords: t.total,
+    presentCount: t.p,
+    absentCount: t.a,
+    excusedCount: t.e,
+    lateCount: t.l,
+    earlyDepartureCount: t.ed,
+    attendancePercentage: pct2(t.p + t.l + 0.5 * t.ed, t.total),
+    absencePercentage: pct2(t.a, t.total),
+  };
+}
+
+export function tallyByStudent(buckets: readonly AttendanceBucket[]): Map<string, AttendanceTally> {
+  const by = new Map<string, AttendanceBucket[]>();
+  for (const b of buckets) by.set(b.studentId, [...(by.get(b.studentId) ?? []), b]);
+  return new Map([...by].map(([k, v]) => [k, tally(v)]));
+}
+
+/** Days in [from, to] covered by holiday/break events (inclusive ranges, ISO dates). */
+export function nonSchoolDays(
+  events: ReadonlyArray<{ start: string; end: string }>,
+  from: string,
+  to: string,
+): Set<string> {
+  const out = new Set<string>();
+  for (const e of events) {
+    let d = e.start > from ? e.start : from;
+    const end = e.end < to ? e.end : to;
+    while (d <= end) {
+      out.add(d);
+      d = addDays(d, 1);
+    }
+  }
+  return out;
+}
+
+export function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000,
+  );
+}
+
+/** Calendar date of an instant in an IANA zone. */
+export function dateInZone(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+// ─── Fees ───────────────────────────────────────────────────────────────────
+
+export interface SourceInvoice {
+  id: string;
+  invoiceNumber: string | null;
+  studentId: string;
+  classId: string | null;
+  status: string;
+  amountCents: number;
+  /** Tenant-local due date (YYYY-MM-DD) or null. */
+  dueDate: string | null;
+  paidCents: number;
+  /** Instalment schedule (tenant-local due dates) when the invoice has a structure with instalments. */
+  schedule?: Array<{ dueDate: string; amountCents: number }>;
+}
+
+export interface DuesExpectation {
+  byClass: Array<{
+    classId: string;
+    openCount: number;
+    overdueCount: number;
+    openCents: number;
+    overdueCents: number;
+  }>;
+  byStatus: Array<{ status: string; count: number; amountCents: number }>;
+  overdue: Array<{
+    invoiceId: string;
+    invoiceNumber: string | null;
+    studentId: string;
+    classId: string | null;
+    amountCents: number;
+    overdueCents: number;
+    overdueDays: number;
+  }>;
+}
+
+const collectible = (s: string) => s === 'open' || s === 'overdue';
+
+export function overdueOf(
+  inv: SourceInvoice,
+  outstanding: number,
+  today: string,
+): { overdueCents: number; since: string | null } {
+  if (outstanding <= 0) return { overdueCents: 0, since: null };
+  const sched = [...(inv.schedule ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const total = sched.reduce((s, r) => s + r.amountCents, 0);
+  if (sched.length === 0 || total <= 0) {
+    return inv.dueDate && inv.dueDate < today
+      ? { overdueCents: outstanding, since: inv.dueDate }
+      : { overdueCents: 0, since: null };
+  }
+  const paid = Math.max(0, inv.amountCents - outstanding);
+  let dueRaw = 0;
+  let since: string | null = null;
+  for (const r of sched) {
+    if (r.dueDate >= today) break;
+    dueRaw += r.amountCents;
+    if (since === null && Math.round((dueRaw * inv.amountCents) / total) > paid) since = r.dueDate;
+  }
+  const dueToDate = Math.round((dueRaw * inv.amountCents) / total);
+  const overdueCents = Math.max(0, Math.min(outstanding, dueToDate - paid));
+  return { overdueCents, since: overdueCents > 0 ? since : null };
+}
+
+export function expectedDues(invoices: readonly SourceInvoice[], today: string): DuesExpectation {
+  const byClass = new Map<string, DuesExpectation['byClass'][number]>();
+  const byStatus = new Map<string, DuesExpectation['byStatus'][number]>();
+  const overdue: DuesExpectation['overdue'] = [];
+  for (const inv of invoices) {
+    const s = byStatus.get(inv.status) ?? { status: inv.status, count: 0, amountCents: 0 };
+    s.count += 1;
+    s.amountCents += inv.amountCents;
+    byStatus.set(inv.status, s);
+    if (!collectible(inv.status)) continue;
+    const outstanding = Math.max(0, inv.amountCents - inv.paidCents);
+    if (outstanding === 0) continue;
+    const key = inv.classId ?? 'unassigned';
+    const c = byClass.get(key) ?? {
+      classId: key,
+      openCount: 0,
+      overdueCount: 0,
+      openCents: 0,
+      overdueCents: 0,
+    };
+    c.openCount += 1;
+    c.openCents += outstanding;
+    const o = overdueOf(inv, outstanding, today);
+    if (o.overdueCents > 0) {
+      c.overdueCount += 1;
+      c.overdueCents += o.overdueCents;
+      overdue.push({
+        invoiceId: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        studentId: inv.studentId,
+        classId: inv.classId,
+        amountCents: outstanding,
+        overdueCents: o.overdueCents,
+        overdueDays: Math.max(1, daysBetween(o.since!, today)),
+      });
+    }
+    byClass.set(key, c);
+  }
+  return { byClass: [...byClass.values()], byStatus: [...byStatus.values()], overdue };
+}
+
+// ─── Payroll ────────────────────────────────────────────────────────────────
+
+export function daysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+export interface PayrollSource {
+  staffId: string;
+  monthlyGrossCents: number;
+  /** Attendance status per date in the month (present | absent | leave | half_day). */
+  attendance: ReadonlyArray<{ date: string; status: string }>;
+  /** Approved unpaid-leave dates inside the month. */
+  unpaidLeaveDates?: readonly string[];
+}
+
+export interface PayrollExpectation {
+  staffId: string;
+  daysPresent: number;
+  leaveDays: number;
+  absentDays: number;
+  lopDays: number;
+  grossCents: number;
+  deductionsCents: number;
+  netCents: number;
+  /** Days in the month minus LOP days. */
+  payableDays: number;
+}
+
+export function expectedPayroll(src: PayrollSource, month: string): PayrollExpectation {
+  const days = daysInMonth(month);
+  const weight = new Map<string, number>();
+  const bump = (d: string, w: number) => weight.set(d, Math.max(weight.get(d) ?? 0, w));
+  let present = 0;
+  let leave = 0;
+  let absent = 0;
+  for (const a of src.attendance) {
+    if (!a.date.startsWith(`${month}-`)) continue;
+    if (a.status === 'present') present += 1;
+    else if (a.status === 'leave') leave += 1;
+    else if (a.status === 'absent') {
+      absent += 1;
+      bump(a.date, 2);
+    } else if (a.status === 'half_day') bump(a.date, 1);
+  }
+  for (const d of src.unpaidLeaveDates ?? []) if (d.startsWith(`${month}-`)) bump(d, 2);
+  const halfDays = [...weight.values()].reduce((s, w) => s + w, 0);
+  const gross = src.monthlyGrossCents;
+  const deduction =
+    gross === 0 || halfDays === 0
+      ? 0
+      : Math.min(gross, Math.round((gross * halfDays) / (2 * days) / 100) * 100);
+  return {
+    staffId: src.staffId,
+    daysPresent: present,
+    leaveDays: leave,
+    absentDays: absent,
+    lopDays: halfDays / 2,
+    grossCents: gross,
+    deductionsCents: deduction,
+    netCents: gross - deduction,
+    payableDays: days - halfDays / 2,
+  };
+}
+
+// ─── Board packs ────────────────────────────────────────────────────────────
+
+export interface PackSpec {
+  code: string;
+  requiredSubjects: readonly string[];
+  optionalSubjects: readonly string[];
+  passMark: number;
+  marksheetFields: ReadonlyArray<{ source: string; exportKey: string }>;
+  examResultFields: ReadonlyArray<{ source: string; exportKey: string }>;
+  securityMark: string;
+}
+
+export interface BoardCandidateSource {
+  studentId: string;
+  name: string;
+  nationalId: string | null;
+  /** Eligible (locked/published) grade per subject code. */
+  grades: Record<string, { marks: number | null; grade: string | null }>;
+}
+
+export function boardBand(code: string, v: number): string {
+  if (code === 'MH-STATE') {
+    if (v >= 75) return 'Distinction';
+    if (v >= 60) return 'First';
+    if (v >= 45) return 'Second';
+    if (v >= 35) return 'Pass';
+    return 'Fail';
+  }
+  if (code === 'ICSE') {
+    for (const [min, band] of [
+      [90, '1'],
+      [80, '2'],
+      [70, '3'],
+      [60, '4'],
+      [50, '5'],
+      [40, '6'],
+      [35, '7'],
+    ] as const)
+      if (v >= min) return band;
+    return 'Fail';
+  }
+  for (const [min, band] of [
+    [91, 'A1'],
+    [81, 'A2'],
+    [71, 'B1'],
+    [61, 'B2'],
+    [51, 'C1'],
+    [41, 'C2'],
+    [33, 'D'],
+  ] as const)
+    if (v >= min) return band;
+  return 'E';
+}
+
+export function boardResult(pack: PackSpec, c: BoardCandidateSource): string {
+  const pass = pack.code === 'ICSE' ? 'Pass' : 'PASS';
+  const fail = pack.code === 'ICSE' ? 'Fail' : 'FAIL';
+  let failed = false;
+  for (const s of pack.requiredSubjects) {
+    const g = c.grades[s];
+    if (!g) return 'INCOMPLETE';
+    if (g.marks != null && g.marks < pack.passMark) failed = true;
+  }
+  return failed ? fail : pass;
+}
+
+export function boardGradeCell(
+  pack: PackSpec,
+  g: { marks: number | null; grade: string | null } | undefined,
+) {
+  if (!g) return '';
+  if (g.grade) return g.grade;
+  return g.marks != null ? boardBand(pack.code, g.marks) : '';
+}
+
+export function marksheetHeader(pack: PackSpec): string[] {
+  const key = (src: string) =>
+    pack.marksheetFields.find((f) => f.source === src)?.exportKey ?? `?${src}`;
+  return [
+    key('nationalId'),
+    key('studentName'),
+    key('affiliationCode'),
+    key('centreCode'),
+    ...pack.requiredSubjects.flatMap((s) => [`${s}_marks`, `${s}_grade`]),
+    key('result'),
+    'security_mark',
+  ];
+}
+
+export function expectedMarksheetRow(
+  pack: PackSpec,
+  c: BoardCandidateSource,
+  affiliation: string,
+  centre: string,
+): string[] {
+  return [
+    c.nationalId ?? c.studentId,
+    c.name,
+    affiliation,
+    centre,
+    ...pack.requiredSubjects.flatMap((s) => [
+      c.grades[s]?.marks != null ? String(c.grades[s].marks) : '',
+      boardGradeCell(pack, c.grades[s]),
+    ]),
+    boardResult(pack, c),
+    pack.securityMark,
+  ];
+}
+
+/** A candidate is board-ready when every required subject has an eligible grade. */
+export function boardReady(pack: PackSpec, c: BoardCandidateSource): boolean {
+  return pack.requiredSubjects.every((s) => {
+    const g = c.grades[s];
+    return Boolean(g && (g.marks != null || (g.grade != null && g.grade !== '')));
+  });
+}
