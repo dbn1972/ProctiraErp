@@ -8,12 +8,18 @@ import { Type, type Static } from '@sinclair/typebox';
 // so 2026-02-31 or 'xxxxxxxxxx' is a 400 instead of a PG date error.
 
 const UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
+/** PRC-L118: any-version uuid (institution ids are not always RFC 4122 v1-8). */
+const ANY_UUID_PATTERN =
+  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+export const ANY_UUID_RE = new RegExp(ANY_UUID_PATTERN);
 
 export const CreateHostelSchema = Type.Object({
   name: Type.String({ minLength: 1, maxLength: 255 }),
   code: Type.String({ minLength: 1, maxLength: 32 }),
   address: Type.Optional(Type.String({ maxLength: 500 })),
   capacity: Type.Optional(Type.Number({ minimum: 0 })),
+  /** PRC-L118 (DR49): institution the hostel belongs to (same tenant). */
+  institutionId: Type.Optional(Type.String({ pattern: ANY_UUID_PATTERN })),
 });
 
 export type CreateHostelInput = Static<typeof CreateHostelSchema>;

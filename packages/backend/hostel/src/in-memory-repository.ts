@@ -13,6 +13,7 @@ import {
   type HostelBlockEntity,
   type HostelEntity,
   type HostelFeeStructureEntity,
+  type HostelListFilter,
   type HostelLeaveEntity,
   type HostelRepository,
   type HostelRoomEntity,
@@ -65,8 +66,12 @@ export class InMemoryHostelRepository implements HostelRepository {
     return entity;
   }
 
-  async listHostels(tenantId: string): Promise<HostelEntity[]> {
-    return this.hostels.filter((h) => h.tenantId === tenantId);
+  async listHostels(tenantId: string, filter?: HostelListFilter): Promise<HostelEntity[]> {
+    return this.hostels.filter(
+      (h) =>
+        h.tenantId === tenantId &&
+        (filter?.institutionId === undefined || h.institutionId === filter.institutionId),
+    );
   }
 
   async findHostelById(id: string, tenantId: string): Promise<HostelEntity | null> {

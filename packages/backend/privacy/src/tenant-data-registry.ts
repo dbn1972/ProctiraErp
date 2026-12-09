@@ -23,7 +23,11 @@
 export type RetainedDomain = 'fees' | 'payroll' | 'health';
 /** Evidence kept by policy regardless of retention mode. */
 export type PreservedDomain =
-  'audit_archives' | 'privacy_evidence' | 'control_plane' | 'retained_dependencies';
+  | 'audit_archives'
+  | 'privacy_evidence'
+  | 'control_plane'
+  | 'retained_dependencies'
+  | 'retired_tables';
 
 export type TenantWipeDisposition =
   | { action: 'wipe'; domain: string }
@@ -39,6 +43,8 @@ const HEALTH_BASIS = 'Health records retained under statutory retention';
 const AUDIT_BASIS = 'Audit and immutable ledger evidence preserved by policy';
 const PRIVACY_BASIS = 'Privacy request and legal-hold evidence preserved by policy';
 const CONTROL_BASIS = 'Platform control-plane state, not tenant business data';
+const RETIRED_BASIS =
+  'Retired table (PRC-L463, db/sql/362): runtime role holds no privileges and the migration proved it empty';
 const DEPENDENCY_BASIS =
   'Referenced by retained/preserved records through a cascading foreign key; deleting would destroy them';
 
@@ -144,6 +150,8 @@ const PRESERVED: Record<PreservedDomain, readonly string[]> = {
     'transport_student_assignments',
     'workflow_instances',
   ],
+  // PRC-L463 (362): no consumer, runtime privileges revoked (`denied`), proven empty.
+  retired_tables: ['search_index_documents', 'student_merges'],
 };
 
 /** Not deleted by the generic executor; the owning service must purge (residual). */
@@ -316,13 +324,7 @@ const WIPE: Record<string, readonly string[]> = {
     'lms_skills',
     'lms_submissions',
   ],
-  reporting: [
-    'report_artifacts',
-    'report_definitions',
-    'report_runs',
-    'report_schedules',
-    'search_index_documents',
-  ],
+  reporting: ['report_artifacts', 'report_definitions', 'report_runs', 'report_schedules'],
   staff: [
     'hr_appraisal_templates',
     'hr_appraisals',
@@ -352,7 +354,6 @@ const WIPE: Record<string, readonly string[]> = {
     'student_import_jobs',
     // 130: durable lifecycle certificates (bonafide/transfer/character/leaving).
     'student_lifecycle_certificates',
-    'student_merges',
     'student_siblings',
     'students',
     'transfer_records',
@@ -396,6 +397,7 @@ function buildWipeRegistry(): ReadonlyMap<string, TenantWipeDisposition> {
     privacy_evidence: PRIVACY_BASIS,
     control_plane: CONTROL_BASIS,
     retained_dependencies: DEPENDENCY_BASIS,
+    retired_tables: RETIRED_BASIS,
   };
   for (const [domain, tables] of Object.entries(PRESERVED) as Array<[PreservedDomain, string[]]>) {
     for (const t of tables) put(t, { action: 'preserve', domain, basis: preservedBasis[domain] });

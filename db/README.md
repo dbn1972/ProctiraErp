@@ -192,7 +192,9 @@ so runtime cannot mutate rows or disable guards even if connected with broad DML
 
 `076_transcript_authenticity_complete.sql` closes the residual: migrator
 backfill of every ISSUED row, `VALIDATE CONSTRAINT` on the authenticity CHECK,
-and `transcript_signing_keys` (rotated KMS/PKI refs). App signing uses
+and `transcript_signing_keys` (rotated KMS/PKI refs; retired by
+`362_retire_unconsumed_registry_tables.sql`, PRC-L463: no consumer, runtime
+role has no privilege on it). App signing uses
 `TRANSCRIPT_SIGNING_SECRET` + `TRANSCRIPT_SIGNING_KMS_KEY_REF` only — never
 `JWT_SECRET` / board-export secrets, and never a private key committed to the
 repo. Production refuses issuance (HTTP 503 `TRANSCRIPT_SIGNING_KEY_MISSING`)
