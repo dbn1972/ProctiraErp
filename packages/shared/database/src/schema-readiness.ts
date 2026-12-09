@@ -49,6 +49,9 @@ export const PERMANENT_RUNTIME_INTEGRITY_MIGRATIONS = [
   // AIT-T03-002: payroll reverse-and-replace needs the current-chain indexes (334).
   // It merged after 360/361, so the latest marker does not imply it; keep it required.
   '334_payroll_posted_current_chain.sql',
+  // AIT-T10-009: the consent retention sweep calls privacy_purge_expired_consents (350).
+  // It also lands after 360/361, so the latest marker does not imply it; keep it required.
+  '350_privacy_consent_retention_purge.sql',
   // D36: platform-operator audit rows need the reserved platform audit tenant row
   // (360), and that tenant must never satisfy school-data RLS (361). Keep both
   // required so a later marker bump cannot stop verifying them.
