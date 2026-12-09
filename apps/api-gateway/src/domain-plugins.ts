@@ -52,6 +52,7 @@ import {
 } from '@proctira/backend-assessment';
 import { attendancePlugin, createAttendanceRepository } from '@proctira/backend-attendance';
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
+import { createKeycloakIdentityStore, loadKeycloakAuthConfig } from '@proctira/backend-auth';
 import {
   communicationPlugin,
   createCommunicationRepository,
@@ -89,6 +90,7 @@ import {
   FeesService,
   feesPlugin,
   majorUnitsToCents,
+  resolveRazorpayWebhookConfig,
 } from '@proctira/backend-fees';
 import {
   createGradebookRepository,
@@ -126,8 +128,11 @@ import {
 } from '@proctira/backend-lms';
 import {
   createNotificationDeliveryPublisherFromEnv,
+  createNotificationRuleConsumer,
   createNotificationStack,
   notificationPlugin,
+  type RecipientContactResolver,
+  ruleEventAllowListFromEnv,
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
@@ -207,6 +212,7 @@ import {
 } from './admissions-offer-policy.js';
 import { createAssessmentPortalBinding } from './assessment-portal-binding.js';
 import { createAttendanceHolidayLookup } from './attendance-holiday-lookup.js';
+import { createStaffRecipientPort } from './circular-staff-recipients.js';
 import type { GatewayConfig } from './config.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
 import { domainAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
@@ -215,6 +221,7 @@ import { createHealthUiSeed } from './health-ui-seed.js';
 import { insightsUiPlugin } from './insights-ui-plugin.js';
 import { registerInstitutionDirectoryRoutes } from './institution-directory.js';
 import { registerInstitutionOverviewRoutes } from './institution-overview.js';
+import type { MutationEventBus } from './mutation-events.js';
 import { platformAdminUiPlugin } from './platform-admin-ui-plugin.js';
 import { buildStorageAdapterConfig, readStorageEnv } from './plugins/storage-health.js';
 import { seedScholarshipDemoData } from './scholarship-demo-seed.js';
@@ -227,6 +234,22 @@ import { createTenantTimeZoneResolver, pgTenantTimeZoneSources } from './tenant-
 import { createWebhookSigningSecretsFromEnv } from './webhook-signing-secrets-wiring.js';
 import { EngineBackedWorkflowUiStore } from './workflow-ui-engine-store.js';
 import { workflowUiPlugin } from './workflow-ui-plugin.js';
+
+/**
+ * PR A T1.8 (D8): recipient contacts for live notification delivery.
+ * Email comes from the Keycloak identity projection (auth.keycloak_users, tenant
+ * scoped) when Keycloak is configured; otherwise there is no address source and live
+ * email fails closed. Phone: no phone directory exists for users or guardians, so live
+ * SMS fails closed ("No phone number on file") until one is added (product decision).
+ */
+function createNotificationContactResolver(): RecipientContactResolver {
+  const identityStore = loadKeycloakAuthConfig(process.env) ? createKeycloakIdentityStore() : null;
+  return {
+    email: async (tenantId, userId) =>
+      (await identityStore?.findUserById?.(userId, tenantId))?.email ?? null,
+    phone: async () => null,
+  };
+}
 
 /** Single shared privacy repository for hold gates + /privacy HTTP (W1-SEC-06). */
 const sharedPrivacyRepository = createPrivacyRepository();
@@ -439,6 +462,8 @@ function sharedAssignmentRepository(): ReturnType<typeof createAssignmentReposit
 /** Trusted dependencies composed once by the gateway root. */
 export interface DomainPluginDependencies {
   publicTenantResolver: PublicTenantResolver;
+  /** PRC-M600: committed-mutation events emitted by the root app (optional in tests). */
+  mutationEvents?: MutationEventBus;
 }
 
 /** A registrar mounts one domain's plugin and declares the proxy prefixes it supersedes. */
@@ -1583,6 +1608,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             : undefined,
           // PRC-H084: status + outbox row in one txn; hooks delivered/retried from the outbox.
           feeOutbox: createScholarshipFeeOutbox(),
+          // PRC-M349: application windows open and close on the school's (tenant) calendar day.
+          timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
           onDisbursementPaid: async (input) => {
             // W2-FIN-08: prefer reconciled amountCents from scholarship domain.
             const amountCents = input.amountCents ?? majorUnitsToCents(input.amount);
@@ -1668,7 +1695,11 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     register: async (scope) => {
       // UAT-SEC-001 / PRC-L340: generate, download, download-denied and schedule events go
       // to the keyed audit_log_entries chain (no-op only without a shared pool).
-      await scope.register(reportCataloguePlugin, { audit: reportCatalogueAuditPort() });
+      await scope.register(reportCataloguePlugin, {
+        audit: reportCatalogueAuditPort(),
+        // PRC-L145: schedule hours and monthly days are the school's (tenant) local ones.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
+      });
     },
   },
   {
@@ -1835,7 +1866,7 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
   {
     name: 'notification',
     proxyPrefixes: ['/notifications'],
-    register: async (scope) => {
+    register: async (scope, _config, dependencies) => {
       // In-memory notification records + prefs/devices (PG when DATABASE_URL).
       // W2-JOB-01: durable delivery publisher when QUEUE_BACKEND / RABBITMQ_URL set.
       const { repository, prefsStore } = createNotificationStack();
@@ -1848,12 +1879,27 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       await scope.register(notificationPlugin, {
         repository,
         prefsStore,
+        // PR A T1.8: live email/SMS address resolved contacts, never the user id.
+        contactResolver: createNotificationContactResolver(),
         queuePublisher: deliveryHandle?.publisher,
         // g7_platform-003: dedicated consumer adapter so the plugin starts the retry/delivery
         // worker (onReady/onClose). Without this, published retries are never consumed.
         deliveryWorkerQueue: deliveryHandle?.createConsumerAdapter(),
+        // PRC-M310: quiet-hours HH:MM are the school's wall-clock times.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/notifications',
       });
+      // PRC-M600: the rule engine runs only for events on NOTIFICATION_RULE_EVENTS
+      // (owner-approved list; empty by default, so nothing new is sent).
+      const allowedRuleEvents = ruleEventAllowListFromEnv(process.env);
+      if (dependencies.mutationEvents && allowedRuleEvents.size > 0) {
+        const ruleConsumer = createNotificationRuleConsumer({
+          service: scope.notificationService,
+          allowedEvents: allowedRuleEvents,
+          logger: { warn: (obj, msg) => scope.log.warn(obj, msg) },
+        });
+        dependencies.mutationEvents.subscribe((event) => ruleConsumer.handle(event));
+      }
     },
   },
   {
@@ -1874,6 +1920,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           bulkInvoiceClass: (tenantId, actorId, input) =>
             feesService.bulkInvoiceClass(tenantId, actorId, input),
         },
+        // PRC-M440: alert schedule HH:MM and the default trip date use the school's timezone.
+        timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         prefix: '/transport',
       });
     },
@@ -1892,6 +1940,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         prefix: '/communication',
         // Owner decision (PR #548): durable audit for admin on-behalf acks.
         circularAuditSink: circularAuditSink(),
+        // PRC-M190 (DR42): circular `roles` audiences expand to staff users only.
+        staffRecipients: createStaffRecipientPort(),
         // PRC-M188: guardians may acknowledge circulars only for linked students.
         recipientBinding: {
           listLinkedRecipientIds: async (tenantId, actorId) => {
@@ -1942,13 +1992,17 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
     proxyPrefixes: ['/fees'],
     register: async (scope) => {
       // Pg when DATABASE_URL (db/sql/010 + 011_fees_finance_schema.sql + 031); else in-memory.
-      // Sandbox PaymentAdapter only — live PSP waived (G-202).
+      // Payment adapter from env (sandbox unless fees run live with Razorpay config).
+      // PR A T1.7: the signed Razorpay webhook is mounted only when fees run live with
+      // the full Razorpay config (resolveRazorpayWebhookConfig); otherwise no route.
       // Registered before library so fines can share createFeesRepository().
       const repository = createFeesRepository();
       const parentRepo = createParentPortalRepository();
+      const razorpayWebhook = resolveRazorpayWebhookConfig(process.env);
       await scope.register(feesPlugin, {
         repository,
         prefix: '/fees',
+        ...(razorpayWebhook ? { razorpayWebhook } : {}),
         // AIT-T06-004/005: dues and overdue follow the school's (tenant) calendar day.
         timeZone: createTenantTimeZoneResolver({ sources: pgTenantTimeZoneSources() }),
         scholarshipDisbursements: createScholarshipDisbursementLookup(scholarshipRepositoryForFees),

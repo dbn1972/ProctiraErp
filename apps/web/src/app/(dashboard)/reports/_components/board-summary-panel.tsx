@@ -126,6 +126,12 @@ export function BoardSummaryPanel({ boardOptions = [] }: { boardOptions?: Entity
             </dd>
           </div>
           <div>
+            <dt className="text-muted-foreground">LMS mastery</dt>
+            <dd className="font-medium tabular-nums">
+              {summary.lmsMasteryPercent == null ? '—' : `${summary.lmsMasteryPercent}%`}
+            </dd>
+          </div>
+          <div>
             <dt className="text-muted-foreground">Generated</dt>
             <dd className="font-medium">{new Date(summary.generatedAt).toLocaleString()}</dd>
           </div>

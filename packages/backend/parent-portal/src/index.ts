@@ -5,9 +5,9 @@
 export { parentPortalPlugin } from './parent-portal-plugin.js';
 export type { ParentPortalPluginOptions } from './parent-portal-plugin.js';
 
-export { ParentPortalService } from './parent-portal-service.js';
+export { ParentPortalService, OnlinePaymentUnavailableError } from './parent-portal-service.js';
 export type { StudentActor } from './parent-portal-service.js';
-export type { FeesLedgerPort } from './parent-portal-service.js';
+export type { FeesLedgerPort, OnlinePaymentOrderView } from './parent-portal-service.js';
 
 export type {
   ParentChildLinkEntity,
@@ -37,7 +37,6 @@ export {
 } from './pg-parent-portal-repository.js';
 
 export {
-  attendancePercentageFromCounts,
   EmptyAcademicVisibilityStore,
   InMemoryAcademicVisibilityStore,
   STUDENT_SELF_BINDING_ASSUMPTION,

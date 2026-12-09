@@ -1,0 +1,175 @@
+# =============================================================================
+# ProctiraERP UAT — local provider emulators (UAT only, PR A Track 1)
+# =============================================================================
+# Added by uatenv_compose only when UATENV_EMULATORS=1 is set in
+# secrets/uatenv.env (tools/scripts/uatenv/uatenv-emulator-secrets.sh writes it
+# with the generated UAT-only test secrets). Rollback: set UATENV_EMULATORS=0
+# and redeploy; the generated keys are inert without this overlay.
+#
+# Owner decision (OWNER_DELEGATED_DECISIONS_2026-11-26.md, 2026-11-30): real
+# Razorpay / MSG91 / SES / FCM sandbox accounts need sign-up and KYC, so UAT
+# runs emulators that follow each provider's documented protocol. Results are
+# "MET (emulated)", never certification against the real provider.
+#
+#   razorpay-emulator  Orders / Refunds API + test checkout + signed webhooks
+#   msg91-emulator     Flow SMS + SendOTP
+#   ses-emulator       SES v2 SendEmail with SigV4 verification
+#   fcm-emulator       OAuth2 jwt-bearer token exchange + HTTP v1 messages:send
+#   mailpit            SMTP sink for Keycloak reset-credentials mail
+#
+# Every emulator listens on the compose network (HOST=0.0.0.0 inside the
+# container). Its whole port, provider API and capture API, is also published on
+# loopback only (29050-29054). Provider endpoints need the provider credentials;
+# captures need EMULATOR_CAPTURE_TOKEN (Mailpit: MAILPIT_UI_AUTH basic auth). The gateway reaches the emulators via
+# the *_API_BASE_URL / FCM_TOKEN_URL overrides, which the app refuses in
+# production unless ALLOW_PROVIDER_EMULATORS=1 (resolveProviderApiBaseUrl).
+# No secret values live here: they come from secrets/uatenv.env (--env-file).
+# =============================================================================
+x-uatenv-logging: &uatenv-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+x-uatenv-emulator: &uatenv-emulator
+  image: ${UATENV_EMULATOR_IMAGE:?Set UATENV_EMULATOR_IMAGE (digest-pinned node:20-alpine)}
+  restart: unless-stopped
+  user: node
+  read_only: true
+  tmpfs:
+    - /tmp
+  command: ['node', '/emulators/provider-emulator.mjs']
+  volumes:
+    - ${UATENV_RUNTIME_DIR:?Set UATENV_RUNTIME_DIR}/tooling/infrastructure/uat-ec2/emulators:/emulators:ro
+  healthcheck:
+    test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:4000/_emulator/health']
+    interval: 15s
+    timeout: 5s
+    retries: 5
+  deploy:
+    resources:
+      limits:
+        cpus: '0.1'
+        memory: 96m
+  logging: *uatenv-logging
+  networks:
+    - proctira
+services:
+  razorpay-emulator:
+    <<: *uatenv-emulator
+    environment:
+      PROVIDER: razorpay
+      PORT: '4000'
+      HOST: '0.0.0.0'
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?Set RAZORPAY_KEY_ID (uatenv-emulator-secrets.sh)}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?Set RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:?Set RAZORPAY_WEBHOOK_SECRET}
+      RAZORPAY_EMULATOR_WEBHOOK_URL: ${RAZORPAY_EMULATOR_WEBHOOK_URL:?Set RAZORPAY_EMULATOR_WEBHOOK_URL}
+      EMULATOR_CAPTURE_TOKEN: ${EMULATOR_CAPTURE_TOKEN:?Set EMULATOR_CAPTURE_TOKEN}
+    ports:
+      - '${UATENV_BIND:-127.0.0.1}:29050:4000'
+
+  msg91-emulator:
+    <<: *uatenv-emulator
+    environment:
+      PROVIDER: msg91
+      PORT: '4000'
+      HOST: '0.0.0.0'
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:?Set MSG91_AUTH_KEY}
+      MSG91_TEMPLATE_ID: ${MSG91_TEMPLATE_ID:?Set MSG91_TEMPLATE_ID}
+      EMULATOR_CAPTURE_TOKEN: ${EMULATOR_CAPTURE_TOKEN:?Set EMULATOR_CAPTURE_TOKEN}
+    ports:
+      - '${UATENV_BIND:-127.0.0.1}:29051:4000'
+
+  ses-emulator:
+    <<: *uatenv-emulator
+    environment:
+      PROVIDER: ses
+      PORT: '4000'
+      HOST: '0.0.0.0'
+      SES_REGION: ${SES_REGION:?Set SES_REGION}
+      SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:?Set SES_FROM_ADDRESS}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+      EMULATOR_CAPTURE_TOKEN: ${EMULATOR_CAPTURE_TOKEN:?Set EMULATOR_CAPTURE_TOKEN}
+    ports:
+      - '${UATENV_BIND:-127.0.0.1}:29052:4000'
+
+  fcm-emulator:
+    <<: *uatenv-emulator
+    environment:
+      PROVIDER: fcm
+      PORT: '4000'
+      HOST: '0.0.0.0'
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:?Set FCM_PROJECT_ID}
+      FCM_CLIENT_EMAIL: ${FCM_CLIENT_EMAIL:?Set FCM_CLIENT_EMAIL}
+      FCM_EMULATOR_PUBLIC_KEY: ${FCM_EMULATOR_PUBLIC_KEY:?Set FCM_EMULATOR_PUBLIC_KEY}
+      FCM_TOKEN_URL: ${FCM_TOKEN_URL:?Set FCM_TOKEN_URL}
+      EMULATOR_CAPTURE_TOKEN: ${EMULATOR_CAPTURE_TOKEN:?Set EMULATOR_CAPTURE_TOKEN}
+    ports:
+      - '${UATENV_BIND:-127.0.0.1}:29053:4000'
+
+  mailpit:
+    image: ${UATENV_MAILPIT_IMAGE:?Set UATENV_MAILPIT_IMAGE (digest-pinned axllent/mailpit)}
+    restart: unless-stopped
+    user: '65534:65534'
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      # SMTP 1025 stays on the compose network (Keycloak only); the API/UI needs basic auth.
+      MP_UI_AUTH: ${MAILPIT_UI_AUTH:?Set MAILPIT_UI_AUTH}
+      MP_MAX_MESSAGES: '500'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    ports:
+      - '${UATENV_BIND:-127.0.0.1}:29054:8025'
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 128m
+    logging: *uatenv-logging
+    networks:
+      - proctira
+
+  api-gateway:
+    environment:
+      # Per-domain live mode: fees + notification live against the emulators;
+      # WhatsApp/communication stay sandbox (PROVIDER_MODE stays sandbox).
+      PROVIDER_MODE_FEES: ${PROVIDER_MODE_FEES:?Set PROVIDER_MODE_FEES}
+      PROVIDER_MODE_NOTIFICATION: ${PROVIDER_MODE_NOTIFICATION:?Set PROVIDER_MODE_NOTIFICATION}
+      ALLOW_PROVIDER_EMULATORS: ${ALLOW_PROVIDER_EMULATORS:?Set ALLOW_PROVIDER_EMULATORS}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?Set RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?Set RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:?Set RAZORPAY_WEBHOOK_SECRET}
+      RAZORPAY_API_BASE_URL: ${RAZORPAY_API_BASE_URL:?Set RAZORPAY_API_BASE_URL}
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:?Set MSG91_AUTH_KEY}
+      MSG91_TEMPLATE_ID: ${MSG91_TEMPLATE_ID:?Set MSG91_TEMPLATE_ID}
+      MSG91_API_BASE_URL: ${MSG91_API_BASE_URL:?Set MSG91_API_BASE_URL}
+      SES_REGION: ${SES_REGION:?Set SES_REGION}
+      SES_FROM_ADDRESS: ${SES_FROM_ADDRESS:?Set SES_FROM_ADDRESS}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY}
+      SES_API_BASE_URL: ${SES_API_BASE_URL:?Set SES_API_BASE_URL}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:?Set FCM_PROJECT_ID}
+      FCM_CLIENT_EMAIL: ${FCM_CLIENT_EMAIL:?Set FCM_CLIENT_EMAIL}
+      FCM_PRIVATE_KEY: ${FCM_PRIVATE_KEY:?Set FCM_PRIVATE_KEY}
+      FCM_API_BASE_URL: ${FCM_API_BASE_URL:?Set FCM_API_BASE_URL}
+      FCM_TOKEN_URL: ${FCM_TOKEN_URL:?Set FCM_TOKEN_URL}
+    depends_on:
+      razorpay-emulator:
+        condition: service_healthy
+      msg91-emulator:
+        condition: service_healthy
+      ses-emulator:
+        condition: service_healthy
+      fcm-emulator:
+        condition: service_healthy
+
+  keycloak:
+    depends_on:
+      mailpit:
+        condition: service_healthy

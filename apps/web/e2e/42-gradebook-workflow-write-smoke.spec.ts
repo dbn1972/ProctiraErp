@@ -12,6 +12,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { createSignedJwt, setupGatewayTenantSession } from './fixtures/fake-session';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 const GATEWAY_URL =
@@ -136,6 +137,7 @@ test.describe('P1-ASSESS — assessments hub → gradebook publication path (ung
     page,
   }) => {
     await page.goto('/assessments', { waitUntil: 'domcontentloaded' });
+    await waitForStreamedContent(page);
     await expect(page.getByRole('heading', { name: /assessment schemes/i })).toBeVisible();
     const callout = page.getByTestId('assess-moderation-lifecycle');
     await expect(callout).toBeVisible();

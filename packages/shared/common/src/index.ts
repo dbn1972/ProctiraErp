@@ -90,8 +90,15 @@ export {
   readProviderModeEnv,
   resolveProviderDeliveryMode,
   isSandboxProvidersExplicitlyAllowed,
+  providerModeVariableForDomain,
 } from './provider-mode-policy.js';
 export type { ProviderDeliveryMode, ProviderModeEnv } from './provider-mode-policy.js';
+// PR A T1.1: provider API base-URL overrides (UAT emulators), fail closed in production
+export {
+  isProviderEmulatorOverride,
+  ProviderBaseUrlOverrideRefused,
+  resolveProviderApiBaseUrl,
+} from './provider-base-url-policy.js';
 
 // PRC-L579: shared NODE_ENV interpretation for fail-closed guards
 export { isProductionLike, isProductionNodeEnv, normalizeNodeEnv } from './node-env.js';
@@ -110,5 +117,16 @@ export type {
   ShutdownStep,
 } from './graceful-shutdown.js';
 
+// Topic 12 / PRC-M008: the one attendance-rate formula (day level, LATE attended, EXCUSED out)
+export {
+  attendanceDayCredit,
+  attendanceDayRollupSql,
+  attendanceDayTotals,
+  attendanceMarkCredit,
+  attendanceMarkCreditSql,
+  attendanceRateFromMarks,
+  attendanceRatePercent,
+} from './attendance-rate.js';
+export type { AttendanceDayTotals, AttendanceMark } from './attendance-rate.js';
 // Server-only SSRF-safe fetch lives at `@proctira/common/safe-fetch` (imports node:dns);
 // keep it out of this entry so browser bundles (apps/web) never pull Node builtins.

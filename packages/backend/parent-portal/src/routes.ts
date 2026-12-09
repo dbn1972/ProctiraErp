@@ -1236,6 +1236,46 @@ export async function registerParentPortalRoutes(
     },
   );
 
+  // PR A T1.6: guardian starts an online (PSP) payment; the signed webhook settles it.
+  fastify.post(
+    `${prefix}/fees/invoices/:id/online-payment`,
+    async function startOnlinePaymentHandler(
+      request: FastifyRequest<{ Params: InvoiceParams }>,
+      reply: FastifyReply,
+    ) {
+      const paramsResult = validate(InvoiceParamsSchema, request.params);
+      if (!paramsResult.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid invoice ID',
+          statusCode: 400,
+          errors: paramsResult.errors,
+        });
+      }
+      const tenantId = getTenantId(request);
+      if (!tenantId) {
+        return reply.status(400).send({
+          code: 'TENANT_REQUIRED',
+          message: 'Tenant context is required',
+          statusCode: 400,
+        });
+      }
+      try {
+        const parentUserId = requireActorId(request);
+        const order = await parentPortalService.startOnlinePayment(
+          tenantId,
+          parentUserId,
+          paramsResult.data.id,
+        );
+        return reply.status(201).send(order);
+      } catch (error: unknown) {
+        if (error instanceof AppError) {
+          return reply.status(error.statusCode).send(error.toJSON());
+        }
+        throw error;
+      }
+    },
+  );
   fastify.post(
     `${prefix}/fees/invoices/:id/pay`,
     async function payInvoiceHandler(

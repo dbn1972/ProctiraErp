@@ -41,7 +41,12 @@ const SECURITY_SENSITIVE_RESOURCES = new Set([
 export const ATOMIC_MUTATION_AUDIT_PATH_PREFIXES = [
   '/api/v1/health/measurements',
   '/api/v1/fees/payments',
+  // PR A T1.5/T1.7: webhook settlement writes its audit row in the payment txn (Pg).
+  '/api/v1/fees/webhooks/razorpay',
 ] as const;
+
+/** PR A T1.7: anonymous, signature-authenticated Razorpay webhook path. */
+export const RAZORPAY_WEBHOOK_PATH = '/api/v1/fees/webhooks/razorpay';
 /**
  * PRC-L306: fees money movements whose audit row is written in the same
  * transaction as the refund / credit note / write-off / void / concession

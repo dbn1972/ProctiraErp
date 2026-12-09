@@ -6,18 +6,23 @@
  * Run: node --test tools/scripts/uatenv/uatenv-e2e-nightly.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   ALLOWLIST_PATH,
+  MIN_GATEWAY_RATE_LIMIT,
   NA_CLASSES,
   childEnv,
   grepInvertPattern,
   loadAllowlist,
   nightlySpecs,
   planRun,
+  rateLimitProblem,
   validateAllowlist,
 } from './uatenv-e2e-nightly.mjs';
 
@@ -97,6 +102,78 @@ test('the 6ede559a nightly gaps are listed: health persona, multi-role and missi
   ]);
   // Persistent-data collisions and open failures stay in the run.
   assert.ok(!allowlist.entries.some((e) => e.spec === '38-academic-calendar-write-smoke.spec.ts'));
+});
+
+test('E3C-N6: the multi-role and actor-identity cases are listed; data and timing fixes stay in the run', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const listed = (spec) => allowlist.entries.filter((e) => e.spec === spec);
+  const titles = (spec, cls) =>
+    listed(spec)
+      .filter((e) => e.class === cls)
+      .flatMap((e) => e.tests);
+  // 17b:120 signs in super-admin for a SUPER_ADMIN + HEALTH_OFFICER persona: Access denied.
+  assert.ok(
+    titles('17b-health-counselling-write-smoke.spec.ts', 'NA_MULTI_ROLE').includes(
+      'schedules a counselling session via live API',
+    ),
+  );
+  // 67:431 passes up to acknowledgedBy, which is the real realm user, not the persona sub.
+  assert.ok(
+    titles('67-transport-screens-write.spec.ts', 'NA_SPEC_IDENTITY').includes(
+      '/transport/alerts creates a rule, evaluates and acknowledges through its forms',
+    ),
+  );
+  // Fixed in the specs (unique per-run data, cache and hydration waits), so never listed.
+  for (const spec of [
+    '27-academics-setup-write-smoke.spec.ts',
+    '38-academic-calendar-write-smoke.spec.ts',
+    '52-staff-hr-write-smoke.spec.ts',
+  ]) {
+    assert.deepEqual(listed(spec), [], spec);
+  }
+  const all = allowlist.entries.flatMap((e) => e.tests);
+  for (const title of [
+    'CRM pages hydrate and persist an enquiry plus a seat row',
+    '/staff/[id]/appraisals/new: the appraisal form saves a scored appraisal',
+    'S-D3 /staff/substitutions: the assign-substitute form saves a substitution',
+  ]) {
+    assert.ok(!all.includes(title), title);
+  }
+});
+
+test('E3C-N4b: spec 113 lists the serial steps that need SQL; W3-W5 run without W1/W2', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const spec = '113-assessments-gradebook-screens-write.spec.ts';
+  const steps = allowlist.entries
+    .filter((e) => e.spec === spec)
+    .flatMap((e) => e.tests.map((t) => `${e.class} ${t.split(' ')[0]}`))
+    .sort();
+  // W1/W2 create and rename the scheme with the board seed; W6/W7 expect its grade points.
+  assert.deepEqual(steps, [
+    'NA_DIRECT_DB W1',
+    'NA_DIRECT_DB W2',
+    'NA_DIRECT_DB W6',
+    'NA_DIRECT_DB W7',
+  ]);
+  // A serial step that stays in the run must not depend on an excluded step's state.
+  const src = readFileSync(join(ROOT, 'apps/web/e2e', spec), 'utf8');
+  assert.match(src, /if \(hasSqlSetup\(\)\) ensureGradingBoard\(\);/);
+  assert.match(src, /if \(!schemeId\) \{\s*\/\/[^\n]*\n\s*const created = await createScheme\(/);
+});
+
+test('E3C-N4b: specs whose beforeAll seeds with psql are listed whole, not only their first test', () => {
+  const allowlist = loadAllowlist(ALLOWLIST_PATH);
+  const count = (spec) =>
+    allowlist.entries
+      .filter((e) => e.spec === spec && e.class === 'NA_DIRECT_DB')
+      .reduce((n, e) => n + e.tests.length, 0);
+  // seedReadSet / ensureTenantBBoard run in beforeAll; a failure there fails or skips every test.
+  assert.equal(count('112-assessments-gradebook-screens-read.spec.ts'), 9);
+  assert.equal(count('114-assessments-gradebook-privacy-tenancy.spec.ts'), 9);
+  assert.equal(count('115-assessments-gradebook-defect-fixes.spec.ts'), 2);
+  // seedFeesData (tenant A) marks a disbursement paid with psql in beforeAll.
+  assert.equal(count('90-fees-screens-read.spec.ts'), 10);
+  assert.equal(count('92-fees-privacy-tenancy.spec.ts'), 6);
 });
 
 test('validateAllowlist refuses unknown specs, classes, titles and short reasons', () => {
@@ -239,4 +316,85 @@ test('harness users exist for every tenant and role the nightly signs in as', ()
   );
   // Applied and verified like the role users; ROLE_USERS (the AI-test roster) is unchanged.
   assert.match(sh, /for spec in "\$\{ROLE_USERS\[@\]\}" "\$\{E2E_HARNESS_USERS\[@\]\}"; do/);
+});
+
+// E3C-N4a (UATENV-D48): the 1-worker nightly drove up to 1,929 gateway requests in one minute
+// against a per-user limit of 600, and 723 requests answered 429. UAT raises its own limit;
+// the runner refuses to start against a gateway whose limit is below what the run needs.
+const runSecrets = (home) =>
+  spawnSync('bash', [join(ROOT, 'tools/scripts/uatenv/uatenv-secrets.sh')], {
+    env: { PATH: process.env.PATH, HOME: home, UATENV_HOME: home },
+    encoding: 'utf8',
+  });
+const rateLimitLines = (home) =>
+  readFileSync(join(home, 'secrets/uatenv.env'), 'utf8')
+    .split('\n')
+    .filter((l) => l.startsWith('RATE_LIMIT_MAX_REQUESTS='));
+
+test('UAT sizes its own gateway rate limit for the nightly; production defaults stay 100', () => {
+  assert.ok(MIN_GATEWAY_RATE_LIMIT >= 1929 * 1.5, 'headroom over the measured 1,929/min peak');
+  for (const [seed, want] of [
+    [null, MIN_GATEWAY_RATE_LIMIT],
+    ['600', MIN_GATEWAY_RATE_LIMIT], // the earlier UAT default is upgraded in place
+    ['5000', 5000], // an operator-chosen value is kept
+  ]) {
+    const home = mkdtempSync(join(tmpdir(), 'uatenv-rl-'));
+    try {
+      if (seed) {
+        mkdirSync(join(home, 'secrets'), { recursive: true, mode: 0o700 });
+        appendFileSync(join(home, 'secrets/uatenv.env'), `RATE_LIMIT_MAX_REQUESTS=${seed}\n`, {
+          mode: 0o600,
+        });
+      }
+      for (let i = 0; i < 2; i++) assert.equal(runSecrets(home).status, 0);
+      assert.deepEqual(rateLimitLines(home), [`RATE_LIMIT_MAX_REQUESTS=${want}`], `seed ${seed}`);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const config = readFileSync(join(ROOT, 'apps/api-gateway/src/config.ts'), 'utf8');
+  assert.match(config, /process\.env\['RATE_LIMIT_MAX_REQUESTS'\] \|\| '100'/);
+  const compose = readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8');
+  assert.match(compose, /RATE_LIMIT_MAX_REQUESTS: \$\{RATE_LIMIT_MAX_REQUESTS:-100\}/);
+});
+
+test('rateLimitProblem accepts a sized gateway and names the fix otherwise', () => {
+  assert.equal(rateLimitProblem(String(MIN_GATEWAY_RATE_LIMIT)), null);
+  assert.equal(rateLimitProblem('10000'), null);
+  assert.match(rateLimitProblem('600'), /600 .*RATE_LIMIT_MAX_REQUESTS.*uatenv-secrets\.sh/);
+  assert.match(rateLimitProblem(null), /x-ratelimit-limit/);
+  assert.match(rateLimitProblem('abc'), /x-ratelimit-limit/);
+  assert.equal(rateLimitProblem('600', 500), null, 'UATENV_E2E_MIN_RATE_LIMIT lowers the floor');
+});
+
+test('the runner stops before Playwright when the gateway limit is too low', async () => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'x-ratelimit-limit': '600', 'content-type': 'application/json' });
+    res.end('{"status":"ok"}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const out = mkdtempSync(join(tmpdir(), 'uatenv-rl-run-'));
+  try {
+    const child = spawn(
+      process.execPath,
+      [join(ROOT, 'tools/scripts/uatenv/uatenv-e2e-nightly.mjs')],
+      {
+        env: {
+          PATH: process.env.PATH,
+          E2E_GATEWAY_URL: `http://127.0.0.1:${server.address().port}`,
+          UATENV_E2E_OUTPUT: join(out, 'run'),
+          UATENV_HOME: out,
+        },
+      },
+    );
+    let stderr = '';
+    child.stderr.on('data', (d) => (stderr += d));
+    const code = await new Promise((r) => child.on('close', r));
+    assert.equal(code, 2, stderr);
+    assert.match(stderr, /rate limit 600/);
+    assert.ok(!existsSync(join(out, 'run')), 'no Playwright output folder was created');
+  } finally {
+    server.close();
+    rmSync(out, { recursive: true, force: true });
+  }
 });

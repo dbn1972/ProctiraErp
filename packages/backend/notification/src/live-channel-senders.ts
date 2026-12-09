@@ -11,10 +11,16 @@
  *   Push  FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY, optional FCM_API_BASE_URL,
  *         FCM_TOKEN_URL
  *
+ * Every `*_API_BASE_URL` / `FCM_TOKEN_URL` override is for UAT emulators only and goes
+ * through `resolveProviderApiBaseUrl`: refused on a production-like NODE_ENV unless
+ * ALLOW_PROVIDER_EMULATORS=1. Unset keeps the real provider endpoint.
+ *
  * Every sender returns `success: false` with a short error on any provider refusal or
  * transport failure; provider response bodies are never echoed (they can hold PII).
  */
 import { createHash, createHmac, createSign } from 'node:crypto';
+
+import { resolveProviderApiBaseUrl } from '@proctira/common';
 
 import type { EmailSender, PushSender, SmsSender } from './notification-service.js';
 
@@ -26,6 +32,19 @@ const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 function trimmed(env: Env, name: string): string | undefined {
   const value = env[name]?.trim();
   return value ? value : undefined;
+}
+
+export const MSG91_DEFAULT_API_BASE_URL = 'https://control.msg91.com/api/v5';
+export const FCM_DEFAULT_API_BASE_URL = 'https://fcm.googleapis.com';
+export const FCM_DEFAULT_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+function sesDefaultApiBaseUrl(region: string): string {
+  return `https://email.${region}.amazonaws.com`;
+}
+
+/** Guarded override (UAT emulators), or undefined when the variable is unset. */
+function override(env: Env, name: string, defaultUrl: string): string | undefined {
+  return trimmed(env, name) ? resolveProviderApiBaseUrl(env, name, defaultUrl) : undefined;
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown> | null> {
@@ -49,13 +68,13 @@ export function loadMsg91ConfigFromEnv(env: Env = process.env): Msg91Config | nu
   const authKey = trimmed(env, 'MSG91_AUTH_KEY');
   const templateId = trimmed(env, 'MSG91_TEMPLATE_ID');
   if (!authKey || !templateId) return null;
-  const apiBaseUrl = trimmed(env, 'MSG91_API_BASE_URL');
+  const apiBaseUrl = override(env, 'MSG91_API_BASE_URL', MSG91_DEFAULT_API_BASE_URL);
   return { authKey, templateId, ...(apiBaseUrl ? { apiBaseUrl } : {}) };
 }
 
 /** MSG91 Flow API: one DLT template, the notification text in the `body` variable. */
 export function createMsg91SmsSender(config: Msg91Config, fetchImpl = defaultFetch): SmsSender {
-  const base = (config.apiBaseUrl ?? 'https://control.msg91.com/api/v5').replace(/\/+$/, '');
+  const base = (config.apiBaseUrl ?? MSG91_DEFAULT_API_BASE_URL).replace(/\/+$/, '');
   return {
     async send({ to, body }) {
       const mobiles = to.replace(/[^\d]/g, '');
@@ -110,7 +129,7 @@ export function loadSesConfigFromEnv(env: Env = process.env): SesConfig | null {
   const secretAccessKey = trimmed(env, 'AWS_SECRET_ACCESS_KEY');
   if (!region || !fromAddress || !accessKeyId || !secretAccessKey) return null;
   const sessionToken = trimmed(env, 'AWS_SESSION_TOKEN');
-  const apiBaseUrl = trimmed(env, 'SES_API_BASE_URL');
+  const apiBaseUrl = override(env, 'SES_API_BASE_URL', sesDefaultApiBaseUrl(region));
   return {
     region,
     fromAddress,
@@ -185,10 +204,7 @@ export function createSesEmailSender(
   fetchImpl = defaultFetch,
   now: () => Date = () => new Date(),
 ): EmailSender {
-  const base = (config.apiBaseUrl ?? `https://email.${config.region}.amazonaws.com`).replace(
-    /\/+$/,
-    '',
-  );
+  const base = (config.apiBaseUrl ?? sesDefaultApiBaseUrl(config.region)).replace(/\/+$/, '');
   return {
     async send({ to, subject, body }) {
       const url = `${base}/v2/email/outbound-emails`;
@@ -254,8 +270,8 @@ export function loadFcmConfigFromEnv(env: Env = process.env): FcmConfig | null {
   const clientEmail = trimmed(env, 'FCM_CLIENT_EMAIL');
   const privateKey = trimmed(env, 'FCM_PRIVATE_KEY');
   if (!projectId || !clientEmail || !privateKey) return null;
-  const apiBaseUrl = trimmed(env, 'FCM_API_BASE_URL');
-  const tokenUrl = trimmed(env, 'FCM_TOKEN_URL');
+  const apiBaseUrl = override(env, 'FCM_API_BASE_URL', FCM_DEFAULT_API_BASE_URL);
+  const tokenUrl = override(env, 'FCM_TOKEN_URL', FCM_DEFAULT_TOKEN_URL);
   return {
     projectId,
     clientEmail,
@@ -278,8 +294,8 @@ export function createFcmPushSender(
   fetchImpl = defaultFetch,
   now: () => Date = () => new Date(),
 ): PushSender {
-  const base = (config.apiBaseUrl ?? 'https://fcm.googleapis.com').replace(/\/+$/, '');
-  const tokenUrl = config.tokenUrl ?? 'https://oauth2.googleapis.com/token';
+  const base = (config.apiBaseUrl ?? FCM_DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  const tokenUrl = config.tokenUrl ?? FCM_DEFAULT_TOKEN_URL;
   let cached: { token: string; expiresAt: number } | null = null;
 
   async function accessToken(): Promise<string> {

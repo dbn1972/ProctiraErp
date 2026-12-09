@@ -23,6 +23,7 @@ import {
 
 import { createTransportRouteAction } from '../actions';
 import type { OperatingDay } from '@/lib/api/transport';
+import { useSubmitIdempotencyKey } from '@/lib/sync/submit-idempotency-key';
 
 const WEEKDAYS: { value: OperatingDay; label: string }[] = [
   { value: 'monday', label: 'Mon' },
@@ -38,6 +39,9 @@ export function NewRouteForm() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // PRC-L251: stays disabled after a successful create while the page navigates away.
+  const [created, setCreated] = useState(false);
+  const submitKey = useSubmitIdempotencyKey();
   const [hydrated, setHydrated] = useState(false);
   const [days, setDays] = useState<OperatingDay[]>([
     'monday',
@@ -97,23 +101,28 @@ export function NewRouteForm() {
       return;
     }
 
+    const input = {
+      name,
+      description: description || undefined,
+      startLocation,
+      endLocation,
+      operatingDays: days,
+      departureTime: departureTime || undefined,
+      returnTime: returnTime || undefined,
+      distanceKm,
+      estimatedDurationMinutes,
+    };
     startTransition(async () => {
       setError(null);
-      const result = await createTransportRouteAction({
-        name,
-        description: description || undefined,
-        startLocation,
-        endLocation,
-        operatingDays: days,
-        departureTime: departureTime || undefined,
-        returnTime: returnTime || undefined,
-        distanceKm,
-        estimatedDurationMinutes,
+      const result = await createTransportRouteAction(input, {
+        idempotencyKey: submitKey.keyFor(input),
       });
       if (result.status === 'error') {
         setError(result.message ?? 'Failed to create route');
         return;
       }
+      submitKey.rotate();
+      setCreated(true);
       router.push(result.routeId ? `/transport/routes` : '/transport/routes');
       router.refresh();
     });
@@ -250,7 +259,7 @@ export function NewRouteForm() {
             <Button asChild variant="outline" type="button">
               <Link href="/transport/routes">Cancel</Link>
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || created}>
               <Check className="me-1.5 h-4 w-4" aria-hidden="true" />
               {pending ? 'Creating…' : 'Create route'}
             </Button>

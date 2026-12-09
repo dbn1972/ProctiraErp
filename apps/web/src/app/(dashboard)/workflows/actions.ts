@@ -6,6 +6,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { genericActionErrorMessage } from '@/lib/api/action-error';
+import { isValidIdempotencyKey } from '@/lib/sync/idempotencyKey';
 import {
   workflowDecisionSchema,
   workflowDefinitionInputSchema,
@@ -24,13 +25,19 @@ export interface WorkflowActionState {
 
 export async function createWorkflowDefinitionAction(
   input: CreateWorkflowDefinitionInput,
+  options?: { idempotencyKey?: string },
 ): Promise<WorkflowActionState> {
   const parsed = workflowDefinitionInputSchema.safeParse(input);
   if (!parsed.success) {
     return { status: 'error', message: parsed.error.issues[0]?.message ?? 'Invalid definition' };
   }
+  // PRC-L251: the form's Idempotency-Key (UUID v4) is forwarded to the gateway.
+  const idempotencyKey = options?.idempotencyKey;
+  if (idempotencyKey !== undefined && !isValidIdempotencyKey(idempotencyKey)) {
+    return { status: 'error', message: 'Invalid idempotency key' };
+  }
   try {
-    const definition = await createWorkflowDefinition(parsed.data);
+    const definition = await createWorkflowDefinition(parsed.data, { idempotencyKey });
     revalidatePath('/workflows');
     revalidatePath(`/workflows/definitions/${definition.id}`);
     return {

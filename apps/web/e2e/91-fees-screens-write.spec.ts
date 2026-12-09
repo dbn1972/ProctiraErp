@@ -21,6 +21,7 @@ import {
   type FeeReceipt,
   type Persona,
 } from './fixtures/fees-screens';
+import { waitForStreamedContent } from './helpers/streamed-content';
 
 /**
  * Fees module — every write screen saves through its own form (screen → API → DB).
@@ -628,6 +629,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
     try {
       await openAs(page, admin);
       await page.goto('/fees/dunning', { waitUntil: 'domcontentloaded' });
+      await waitForStreamedContent(page);
       await hydrated(page, 'dunning-console');
       const table = page.getByTestId('dunning-overdue-table');
       let row = table.locator('tr', { hasText: invoice.invoiceNumber });
@@ -654,6 +656,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
         `${invoiceLabel} · email · ${mine[0]!.messageId}`,
       );
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForStreamedContent(page);
       await expect(
         page.getByTestId('dunning-audit-list').locator('li', { hasText: mine[0]!.messageId }),
       ).toContainText(invoiceLabel);
@@ -685,6 +688,7 @@ test.describe('Fees screens — form saves (E2E_BACKEND_READY)', () => {
       await page.getByTestId('dunning-remove-suppression-confirm-confirm').click();
       await expect(listed).toHaveCount(0);
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await waitForStreamedContent(page);
       await expect(
         page.getByTestId('dunning-overdue-table').locator('tr', { hasText: invoice.invoiceNumber }),
       ).toContainText('Sendable');

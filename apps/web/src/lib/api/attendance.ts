@@ -144,6 +144,21 @@ export async function getAttendanceConfig(institutionId: string): Promise<Attend
   return result.ok ? result.data : null;
 }
 
+/** PRC-M496 / PRC-L054: tenant attendance settings (`GET /attendance/settings`). */
+export interface AttendanceSettings {
+  backdatingWindowDays: number | null;
+  onTrackAttendancePercent: number;
+  configured: boolean;
+}
+/** Null when the settings cannot be read (callers fall back to their default). */
+export async function getAttendanceSettings(): Promise<AttendanceSettings | null> {
+  const result = await gatewayFetch<AttendanceSettings>('/attendance/settings', {
+    method: 'GET',
+    throwOnError: false,
+    next: { revalidate: 0 },
+  });
+  return result.ok ? result.data : null;
+}
 export async function recordBulkAttendance(
   input: BulkAttendanceInput,
 ): Promise<BulkAttendanceResponse> {

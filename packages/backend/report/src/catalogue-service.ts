@@ -39,7 +39,7 @@ import {
   readAllowedRecipientDomains,
   type ScheduleRecipientPolicy,
 } from './schedule-recipients.js';
-import { computeNextRunAt } from './scheduler.js';
+import { computeNextRunAt, localDayOfMonth } from './scheduler.js';
 import { createReportDownloadToken } from './signed-download.js';
 
 export const REPORT_SCHEDULE_LEASE_MS = 15 * 60_000;
@@ -76,7 +76,16 @@ export interface GenerateResult {
   bytes: Buffer;
 }
 
+export interface CatalogueServiceOptions {
+  /**
+   * PRC-L145 (topic 12): the tenant's IANA timezone. Schedule hours and days are the
+   * school's local ones. Default 'UTC' (unchanged).
+   */
+  timeZone?: (tenantId: string) => string | Promise<string>;
+}
+
 export class CatalogueService {
+  private readonly timeZone: (tenantId: string) => string | Promise<string>;
   private readonly delivery: ScheduleDeliveryPort;
   private readonly logger?: ReportSchedulerLogger;
   private readonly recipientPolicy: ScheduleRecipientPolicy;
@@ -88,7 +97,9 @@ export class CatalogueService {
     logger?: ReportSchedulerLogger,
     /** PRC-L341: recipient domain allow-list (defaults to REPORT_RECIPIENT_ALLOWED_DOMAINS). */
     recipientPolicy?: ScheduleRecipientPolicy,
+    options: CatalogueServiceOptions = {},
   ) {
+    this.timeZone = options.timeZone ?? (() => 'UTC');
     this.delivery = delivery ?? new InMemoryScheduleDelivery();
     this.logger = logger;
     this.recipientPolicy = recipientPolicy ?? { allowedDomains: readAllowedRecipientDomains() };
@@ -303,6 +314,8 @@ export class CatalogueService {
     const hour = Number.isFinite(input.hour)
       ? Math.min(23, Math.max(0, Math.trunc(input.hour!)))
       : 6;
+    // PRC-L145: local hour and day; a monthly schedule keeps the local day it was created.
+    const timeZone = await this.timeZone(tenantId);
     return this.store.insertSchedule({
       id: randomUUID(),
       tenantId,
@@ -310,7 +323,10 @@ export class CatalogueService {
       format,
       cadence,
       hour,
-      nextRunAt: computeNextRunAt(cadence, now, hour),
+      nextRunAt: computeNextRunAt(cadence, now, hour, {
+        timeZone,
+        anchorDay: localDayOfMonth(now, timeZone),
+      }),
       recipients,
       enabled: input.enabled ?? true,
       createdBy: actorId,
@@ -432,9 +448,13 @@ export class CatalogueService {
             });
           }
         }
+        const timeZone = await this.timeZone(schedule.tenantId);
         await this.store.updateSchedule(schedule.tenantId, schedule.id, {
           lastRunAt: now,
-          nextRunAt: computeNextRunAt(schedule.cadence, now, schedule.hour),
+          nextRunAt: computeNextRunAt(schedule.cadence, now, schedule.hour, {
+            timeZone,
+            anchorDay: localDayOfMonth(schedule.createdAt, timeZone),
+          }),
         });
         completed += 1;
       } catch (error) {

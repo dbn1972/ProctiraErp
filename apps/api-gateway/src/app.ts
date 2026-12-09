@@ -124,6 +124,7 @@ import {
   AuditRejectionBreaker,
   buildAuditValues,
   isAtomicMutationAuditPath,
+  RAZORPAY_WEBHOOK_PATH,
   isAuditableMutationOutcome,
   MutationAuditRetryQueue,
   resolveAuditEntityId,
@@ -135,6 +136,7 @@ import {
   shouldAuditMutation,
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
+import { MutationEventBus, registerMutationEventHook } from './mutation-events.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
 import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
 import { registerPlatformConsoleAudit } from './platform-console-audit.js';
@@ -159,6 +161,7 @@ import {
   AUDIT_READ_RESOURCE,
   isAuditLogsReadPath,
   SELF_SERVICE_READ_RESOURCES,
+  SELF_SERVICE_WRITE_RESOURCES,
   UNMAPPED_API_RESOURCE,
 } from './rbac-registry.js';
 import {
@@ -166,6 +169,7 @@ import {
   resolveScimTokenPepper,
   type ScimTokenStore,
 } from './scim-token-store.js';
+import { registerBaselineSecurityHeaders } from './security-headers.js';
 import { createTenantDefaultsSeederFromEnv } from './tenant-admin-plugin.js';
 import { getTenantCustomRoleProvider } from './tenant-custom-roles.js';
 import {
@@ -271,6 +275,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         : false,
     requestIdHeader: 'x-request-id',
     genReqId: () => crypto.randomUUID(),
+  });
+
+  // AIT-T09-001: nosniff on every response, HSTS in production. Registered
+  // before any plugin so every encapsulated context inherits the hook.
+  registerBaselineSecurityHeaders(app, {
+    production: isProductionNodeEnv(process.env['NODE_ENV']) || config.env === 'production',
   });
 
   // W1-SEC-02: track mutating route registration for inventory coverage tests.
@@ -556,6 +566,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     '/api/v1/auth/mfa/verify',
     // HMAC capability URL (short TTL). The token is the credential; JWT is not sent.
     '/api/v1/scholarships/document-downloads',
+    // PR A T1.7: Razorpay webhook. The X-Razorpay-Signature HMAC over the raw body is
+    // the credential (verified by the fees handler before anything is parsed); the
+    // route exists only when fees run live with full Razorpay config.
+    RAZORPAY_WEBHOOK_PATH,
     '/auth/mfa/otp/send',
     '/auth/mfa/otp/resend',
     '/auth/mfa/resend',
@@ -1474,6 +1488,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     if (url.startsWith('/api/v1/auth/') || url === '/api/v1/auth') return;
     // Signed document download authenticates with its own HMAC token.
     if (url === '/api/v1/scholarships/document-downloads') return;
+    // PR A T1.7: the Razorpay webhook authenticates with its HMAC signature.
+    if (url === RAZORPAY_WEBHOOK_PATH) return;
 
     const user = request.user;
     if (!user) {
@@ -1575,6 +1591,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     // Self-service resources every authenticated principal may read (own scope
     // is enforced inside the domain plugin).
     if (action === 'read' && SELF_SERVICE_READ_RESOURCES.has(resource)) return;
+    // AIT-T01-010: self-service writes (own notification preferences, devices,
+    // read marks); the package binds each write to the JWT subject.
+    if (SELF_SERVICE_WRITE_RESOURCES.has(resource)) return;
     const authUser = {
       userId: user.sub,
       tenantId: user.tenantId,
@@ -1618,8 +1637,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // 9. Register in-process domain plugins (monolith mode). These serve their
   // routes directly (Prisma-backed, RLS-safe) rather than being proxied.
+  // PRC-M600: committed-mutation events for in-process subscribers (notification rules).
+  const mutationEvents = new MutationEventBus();
+  registerMutationEventHook(app, mutationEvents);
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
+    mutationEvents,
   });
 
   // 10. Register service router for the remaining domains (proxies to

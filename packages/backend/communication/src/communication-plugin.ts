@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
+import type { StaffRecipientPort } from './audience-expansion.js';
 import type { CircularStore } from './circular-store.js';
 import { registerCircularRoutes, type CircularRecipientBinding } from './circulars-routes.js';
 import { CircularsService, type CircularAuditSink } from './circulars-service.js';
@@ -22,6 +23,8 @@ export interface CommunicationPluginOptions {
   recipientBinding?: CircularRecipientBinding;
   /** Durable audit for admin-recorded (on-behalf) circular acknowledgements. */
   circularAuditSink?: CircularAuditSink | null;
+  /** PRC-M190: expands circular `roles` audiences to staff users (injected by api-gateway). */
+  staffRecipients?: StaffRecipientPort | null;
 }
 
 declare module 'fastify' {
@@ -42,6 +45,7 @@ export const communicationPlugin = fp(
       // W1-ARCH-08: policy factory — not raw createSandboxWhatsAppAdapter().
       whatsappAdapter: options.whatsappAdapter ?? createWhatsAppAdapter(),
       auditSink: options.circularAuditSink ?? null,
+      staffRecipients: options.staffRecipients ?? null,
     });
     const communicationService = new CommunicationService(repository, {
       deliveryAdapter,

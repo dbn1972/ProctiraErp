@@ -7,6 +7,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { GatewayError } from '@/lib/api/gateway';
+import { canAccessDashboardDomain } from '@/lib/auth/domain-route-guards';
+import { requireSession } from '@/lib/auth/server';
 import {
   runAuditArchival,
   saveAuditRetention,
@@ -21,6 +23,21 @@ export interface AuditActionState {
   status: 'idle' | 'success' | 'error';
   message?: string;
   fieldErrors?: Record<string, string>;
+}
+
+const PLATFORM_REQUIRED: AuditActionState = {
+  status: 'error',
+  message: 'Platform administrator access is required.',
+};
+
+/**
+ * AIT-T01-004: the tenant admin reads its own audit log, but retention,
+ * archival and chain verification stay platform control-plane actions
+ * (gateway `platform`). Refused here before any gateway call.
+ */
+async function isPlatformSession(): Promise<boolean> {
+  const session = await requireSession('/audit-logs');
+  return canAccessDashboardDomain(session, 'billing');
 }
 
 function fail(error: unknown, fallback: string): AuditActionState {
@@ -50,6 +67,7 @@ export async function saveRetentionAction(input: {
   archivalEnabled: boolean;
   archivalDestination: string | null;
 }): Promise<AuditActionState> {
+  if (!(await isPlatformSession())) return PLATFORM_REQUIRED;
   const parsed = buildRetentionSchema().safeParse(input);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -71,6 +89,7 @@ export async function saveRetentionAction(input: {
 }
 
 export async function runArchivalAction(): Promise<AuditActionState> {
+  if (!(await isPlatformSession())) return PLATFORM_REQUIRED;
   try {
     const result = await runAuditArchival();
     revalidatePath('/audit-logs');
@@ -93,6 +112,7 @@ export async function verifyAuditChainAction(): Promise<{
   verification: AuditChainVerification | null;
   forbidden: boolean;
 }> {
+  if (!(await isPlatformSession())) return { verification: null, forbidden: true };
   const result = await verifyAuditChain();
   return { verification: result.data ?? null, forbidden: result.access === 'forbidden' };
 }

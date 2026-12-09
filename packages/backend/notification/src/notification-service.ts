@@ -36,6 +36,12 @@ import type {
   NotificationTemplateEntity,
   PaginatedNotifications,
 } from './notification-repository.js';
+import {
+  isMandatoryChannel,
+  type NotificationCategory,
+  type NotificationPrefsStore,
+} from './prefs-store.js';
+import { msUntilQuietHoursEnd } from './quiet-hours.js';
 import type {
   SendNotificationInput,
   CreateNotificationRuleInput,
@@ -57,6 +63,29 @@ function wantsLiveDelivery(env: Record<string, string | undefined>): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * PRC-L257: a template renders for exactly one channel and `send` rejects any other
+ * channel, so a rule whose channels differ from its template's channel could never
+ * deliver on them. Reject it when the rule is saved instead.
+ */
+function assertRuleChannelsMatchTemplate(
+  channels: readonly DeliveryChannel[],
+  template: NotificationTemplateEntity,
+): void {
+  const mismatched = channels.filter((channel) => channel !== template.channel);
+  if (mismatched.length === 0) return;
+  throw new ValidationError(
+    `Template channel '${template.channel}' does not match rule channel(s) '${mismatched.join("', '")}'`,
+    [
+      {
+        field: 'channels',
+        rule: 'template_channel_mismatch',
+        message: `The template delivers on '${template.channel}' only`,
+      },
+    ],
+  );
 }
 
 // ─── Channel Delivery Interfaces ─────────────────────────────────────────────
@@ -127,6 +156,21 @@ export interface NotificationQueuePublisher {
   queueForDelivery(notification: NotificationEntity, delayMs: number): Promise<void>;
 }
 
+// ─── Recipient contacts ──────────────────────────────────────────────────────
+
+/**
+ * PR A T1.8 (D8): resolves a recipient user's delivery address. Live email/SMS use
+ * only these results; the recipient user id is never used as an address. `null`
+ * means "nothing on file" and the delivery fails closed.
+ */
+export interface RecipientContactResolver {
+  email(tenantId: string, userId: string): Promise<string | null>;
+  phone(tenantId: string, userId: string): Promise<string | null>;
+}
+
+export const NO_EMAIL_ON_FILE = 'No email address on file';
+export const NO_PHONE_ON_FILE = 'No phone number on file';
+
 // ─── Service Configuration ───────────────────────────────────────────────────
 
 export interface NotificationServiceConfig {
@@ -142,6 +186,65 @@ export interface NotificationServiceConfig {
   smsMaxRetries: number;
   /** PRC-L576: a delivery claim older than this is abandoned and may be re-claimed (default: 5 min) */
   deliveryClaimLeaseMs: number;
+  /** PR A T1.8: recipient address lookup for live email/SMS (absent -> live sends fail closed). */
+  contactResolver?: RecipientContactResolver;
+  /**
+   * PRC-M529: a send resolving to more recipients than this is rejected before any row is
+   * written. `null` (default) enforces no cap, which is today's behaviour; the owner sets the
+   * value (NOTIFICATION_MAX_RECIPIENTS_PER_SEND).
+   */
+  maxRecipientsPerSend: number | null;
+  /**
+   * PRC-M529: how many recipients of one send are delivered in parallel. Only throttles,
+   * never drops. Default 1 (sequential, today's behaviour); NOTIFICATION_SEND_CONCURRENCY.
+   */
+  sendConcurrency: number;
+  /**
+   * PRC-M310: recipient preferences consulted on every send. A recipient who switched off
+   * the send's category on its channel is skipped (no row), unless the channel is mandatory
+   * for that category (PRC-L269). Quiet hours defer email/push/SMS until the window ends.
+   * Without a store, sends behave as before.
+   */
+  preferences?: NotificationPrefsStore | null;
+  /**
+   * PRC-M310: categories that are delivered during quiet hours. Empty by default; the
+   * owner supplies the safety classes (topic 14).
+   */
+  quietHoursBypassCategories: readonly NotificationCategory[];
+  /** PRC-M310: tenant IANA timezone for quiet-hours HH:MM (default UTC). */
+  timeZone?: (tenantId: string) => Promise<string>;
+  /** Clock (tests). */
+  now?: () => Date;
+}
+
+/** PRC-M310: channels that wake a person and therefore honour quiet hours. */
+const QUIET_HOURS_CHANNELS: ReadonlySet<DeliveryChannel> = new Set(['email', 'push', 'sms']);
+
+type PreferenceGate = { kind: 'deliver' } | { kind: 'skip' } | { kind: 'defer'; delayMs: number };
+
+/** PRC-M529: one rule/channel send that failed inside {@link NotificationService.processEvent}. */
+export interface RuleSendFailure {
+  ruleId: string;
+  channel: DeliveryChannel;
+  error: string;
+}
+
+export interface ProcessEventReport {
+  notifications: NotificationEntity[];
+  failures: RuleSendFailure[];
+}
+
+/** PRC-M529: env-derived send limits; unset or invalid values keep the defaults. */
+export function sendLimitsFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): Partial<Pick<NotificationServiceConfig, 'maxRecipientsPerSend' | 'sendConcurrency'>> {
+  const out: Partial<Pick<NotificationServiceConfig, 'maxRecipientsPerSend' | 'sendConcurrency'>> =
+    {};
+  const cap = Number(env['NOTIFICATION_MAX_RECIPIENTS_PER_SEND'] ?? '');
+  if (Number.isInteger(cap) && cap > 0) out.maxRecipientsPerSend = cap;
+  const concurrency = Number(env['NOTIFICATION_SEND_CONCURRENCY'] ?? '');
+  if (Number.isInteger(concurrency) && concurrency > 0) out.sendConcurrency = concurrency;
+  return out;
 }
 
 const DEFAULT_CONFIG: NotificationServiceConfig = {
@@ -151,6 +254,9 @@ const DEFAULT_CONFIG: NotificationServiceConfig = {
   webhookMaxRetries: 2,
   smsMaxRetries: 3,
   deliveryClaimLeaseMs: 5 * 60_000,
+  maxRecipientsPerSend: null,
+  sendConcurrency: 1,
+  quietHoursBypassCategories: [],
 };
 
 // ─── Service ─────────────────────────────────────────────────────────────────
@@ -206,21 +312,33 @@ export class NotificationService {
     if (recipientIds.length === 0) {
       throw new BusinessRuleError('No recipients found matching the specified criteria');
     }
+    // PRC-M529: an over-cap send is refused before any notification row exists.
+    const cap = this.config.maxRecipientsPerSend;
+    if (cap !== null && recipientIds.length > cap) {
+      throw new BusinessRuleError(
+        `Send resolves to ${recipientIds.length} recipients; the limit per send is ${cap}`,
+      );
+    }
 
     // Determine max retries based on channel
     const maxRetries = this.getMaxRetriesForChannel(input.channel);
     const priority = input.priority ?? 'normal';
-
-    // Create notification records for each recipient
-    const notifications: NotificationEntity[] = [];
 
     // g7_platform-004: never persist sensitive variable values (reset links, OTPs, tokens) in
     // plaintext. The redacted copy is stored and returned by inbox/status APIs; the ORIGINAL
     // (unredacted) values are used only transiently to render + deliver the outbound message on
     // this first attempt and are never written to the repository.
     const redactedVariables = redactSensitiveVariables(input.variables, template);
+    // PRC-M310: a deferred delivery renders from the stored (redacted) row, so a send that
+    // carries sensitive values is never deferred; it goes out now with the original values.
+    const carriesSensitiveValues = Object.keys(input.variables).some(
+      (key) => redactedVariables[key] !== input.variables[key],
+    );
 
-    for (const recipientUserId of recipientIds) {
+    const deliverTo = async (recipientUserId: string): Promise<NotificationEntity | null> => {
+      const gate = await this.preferenceGate(tenantId, recipientUserId, input);
+      // PRC-M310: an opted-out recipient gets no notification on this channel.
+      if (gate.kind === 'skip') return null;
       const notification: NotificationEntity = {
         id: uuidv4(),
         tenantId,
@@ -244,16 +362,66 @@ export class NotificationService {
 
       const created = await this.repository.createNotification(notification);
 
+      // PRC-M310: inside the recipient's quiet hours the row is kept and delivery is queued
+      // for the end of the window (the delivery worker attempts it then).
+      if (gate.kind === 'defer' && this.queuePublisher && !carriesSensitiveValues) {
+        await this.queuePublisher.queueForDelivery(created, gate.delayMs);
+        return created;
+      }
+
       // Attempt delivery using the ORIGINAL variables (so the recipient receives the real reset
       // link/OTP), while the persisted record keeps only the redacted copy.
       await this.attemptDelivery({ ...created, variables: input.variables }, template);
 
       // Fetch the updated notification (status may have changed after delivery)
       const updated = await this.repository.getNotificationById(tenantId, created.id);
-      notifications.push(updated ?? created);
-    }
+      return updated ?? created;
+    };
 
-    return notifications;
+    // PRC-M529: bounded parallelism; results keep the recipient order.
+    const notifications = new Array<NotificationEntity | null>(recipientIds.length);
+    const workers = Math.max(1, Math.min(this.config.sendConcurrency, recipientIds.length));
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (next < recipientIds.length) {
+          const index = next++;
+          notifications[index] = await deliverTo(recipientIds[index]!);
+        }
+      }),
+    );
+    return notifications.filter((n): n is NotificationEntity => n !== null);
+  }
+
+  /**
+   * PRC-M310: decide, from the recipient's stored preferences, whether this send is
+   * delivered now, skipped (category/channel opt-out) or deferred (quiet hours).
+   */
+  private async preferenceGate(
+    tenantId: string,
+    userId: string,
+    input: SendNotificationInput,
+  ): Promise<PreferenceGate> {
+    const store = this.config.preferences;
+    if (!store) return { kind: 'deliver' };
+    const prefs = await store.getPreferences(tenantId, userId);
+    const category = input.category;
+    if (category) {
+      const optedOut =
+        prefs.categories.find((c) => c.category === category)?.channels[input.channel] === false;
+      if (optedOut && !isMandatoryChannel(category, input.channel)) return { kind: 'skip' };
+    }
+    if (
+      !QUIET_HOURS_CHANNELS.has(input.channel) ||
+      (category !== undefined && this.config.quietHoursBypassCategories.includes(category)) ||
+      !this.queuePublisher
+    ) {
+      return { kind: 'deliver' };
+    }
+    const timeZone = this.config.timeZone ? await this.config.timeZone(tenantId) : 'UTC';
+    const now = this.config.now?.() ?? new Date();
+    const delayMs = msUntilQuietHoursEnd(now, prefs.quietHours, timeZone);
+    return delayMs > 0 ? { kind: 'defer', delayMs } : { kind: 'deliver' };
   }
 
   // ─── Delivery Attempt ──────────────────────────────────────────────────
@@ -289,12 +457,22 @@ export class NotificationService {
     // PRC-M308: a sandbox sender, or no sender at all, accepts the message without
     // handing it to a provider. That is not a delivery: the row stays 'sent'.
     let confirmed = false;
+    // PR A T1.8: live delivery addresses resolved contacts only (never the user id).
+    const live = wantsLiveDelivery(process.env);
     try {
       switch (notification.channel) {
         case 'email':
           if (this.emailSender) {
+            const to = live
+              ? await this.resolveContact('email', notification)
+              : notification.recipientUserId;
+            if (to === null) {
+              success = false;
+              errorMessage = NO_EMAIL_ON_FILE;
+              break;
+            }
             const result = await this.emailSender.send({
-              to: notification.recipientUserId,
+              to,
               subject: renderedSubject ?? 'Notification',
               body: renderedBody,
               tenantId: notification.tenantId,
@@ -361,8 +539,16 @@ export class NotificationService {
 
         case 'sms':
           if (this.smsSender) {
+            const to = live
+              ? await this.resolveContact('phone', notification)
+              : notification.recipientUserId;
+            if (to === null) {
+              success = false;
+              errorMessage = NO_PHONE_ON_FILE;
+              break;
+            }
             const result = await this.smsSender.send({
-              to: notification.recipientUserId,
+              to,
               body: renderedBody,
               tenantId: notification.tenantId,
             });
@@ -398,6 +584,18 @@ export class NotificationService {
     } else {
       await this.handleDeliveryFailure(notification, errorMessage ?? 'Delivery failed', claimToken);
     }
+  }
+
+  /** PR A T1.8: resolved, non-blank contact for live delivery, or null (fail closed). */
+  private async resolveContact(
+    kind: 'email' | 'phone',
+    notification: NotificationEntity,
+  ): Promise<string | null> {
+    const resolver = this.config.contactResolver;
+    if (!resolver) return null;
+    const value = await resolver[kind](notification.tenantId, notification.recipientUserId);
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
   }
 
   /**
@@ -582,6 +780,7 @@ export class NotificationService {
     if (!template) {
       throw new NotFoundError(`Notification template '${input.templateId}' not found`);
     }
+    assertRuleChannelsMatchTemplate(input.channels, template);
 
     const rule: NotificationRuleEntity = {
       id: uuidv4(),
@@ -621,6 +820,15 @@ export class NotificationService {
       if (!template) {
         throw new NotFoundError(`Notification template '${input.templateId}' not found`);
       }
+    }
+    // PRC-L257: a changed template or channel list must stay consistent with each other.
+    if (input.templateId || input.channels) {
+      const templateId = input.templateId ?? existing.templateId;
+      const template = await this.repository.getTemplateById(tenantId, templateId);
+      if (!template) {
+        throw new NotFoundError(`Notification template '${templateId}' not found`);
+      }
+      assertRuleChannelsMatchTemplate(input.channels ?? existing.channels, template);
     }
 
     const updated = await this.repository.updateRule(ruleId, tenantId, {
@@ -675,10 +883,24 @@ export class NotificationService {
     event: 'create' | 'update' | 'delete' | 'threshold',
     payload: Record<string, unknown>,
   ): Promise<NotificationEntity[]> {
+    return (await this.processEventWithReport(tenantId, entityType, event, payload)).notifications;
+  }
+
+  /**
+   * PRC-M529: like {@link processEvent}, but a failed rule/channel send is reported instead of
+   * being swallowed. Other channels and rules still run.
+   */
+  async processEventWithReport(
+    tenantId: string,
+    entityType: string,
+    event: 'create' | 'update' | 'delete' | 'threshold',
+    payload: Record<string, unknown>,
+  ): Promise<ProcessEventReport> {
     // Find matching active rules
     const rules = await this.repository.getActiveRulesForEvent(tenantId, entityType, event);
 
     const allNotifications: NotificationEntity[] = [];
+    const failures: RuleSendFailure[] = [];
 
     for (const rule of rules) {
       // Check if conditions match
@@ -704,13 +926,18 @@ export class NotificationService {
             variables,
           });
           allNotifications.push(...notifications);
-        } catch {
-          // Log error but continue processing other channels/rules
+        } catch (error: unknown) {
+          // Continue with the other channels/rules, but report the failure.
+          failures.push({
+            ruleId: rule.id,
+            channel,
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
       }
     }
 
-    return allNotifications;
+    return { notifications: allNotifications, failures };
   }
 
   /**

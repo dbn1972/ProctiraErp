@@ -95,6 +95,16 @@ export const RecipientQuerySchema = Type.Object(
 
 export type RecipientQuery = Static<typeof RecipientQuerySchema>;
 
+// ─── Notification category (preferences, PRC-M310) ─────────────────────────
+
+export const NotificationCategorySchema = Type.Union([
+  Type.Literal('academic'),
+  Type.Literal('attendance'),
+  Type.Literal('examination'),
+  Type.Literal('workflow'),
+  Type.Literal('system'),
+]);
+
 // ─── Send Notification ───────────────────────────────────────────────────────
 
 export const SendNotificationSchema = Type.Object({
@@ -113,6 +123,8 @@ export const SendNotificationSchema = Type.Object({
       description: 'Webhook URL for webhook channel delivery',
     }),
   ),
+  /** PRC-M310: preference category; a recipient's opt-out for it is honoured. */
+  category: Type.Optional(NotificationCategorySchema),
 });
 
 export type SendNotificationInput = Static<typeof SendNotificationSchema>;
@@ -295,14 +307,6 @@ export type NotificationRuleResponse = Static<typeof NotificationRuleResponseSch
 // ─── Preferences & devices (PRC-L332) ───────────────────────────────────────
 
 const HhMmPattern = '^([01][0-9]|2[0-3]):[0-5][0-9]$';
-
-export const NotificationCategorySchema = Type.Union([
-  Type.Literal('academic'),
-  Type.Literal('attendance'),
-  Type.Literal('examination'),
-  Type.Literal('workflow'),
-  Type.Literal('system'),
-]);
 
 /** Every channel toggle is required, matching the stored `Record<channel, boolean>`. */
 export const ChannelTogglesSchema = Type.Object(
