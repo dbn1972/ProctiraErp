@@ -272,7 +272,7 @@
         }
       ],
       "outcome": {
-        "expectText": "Assignment created.",
+        "expectText": "Aarav Mehta · bed Bed {{run}}",
         "manualResult": "The assignment appears in Active assignments (from the application code)."
       }
     },
@@ -382,7 +382,7 @@
           "manualText": "Find the pass in Passes.",
           "action": "expect",
           "target": {
-            "text": "Aarav Mehta"
+            "text": "Aarav Mehta · out"
           }
         },
         {
