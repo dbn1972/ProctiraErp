@@ -29,7 +29,7 @@ export default async function HostelLeavesPage() {
   const [leaves, hostels, studentOptions] = await Promise.all([
     listHostelLeaves(),
     listHostels(),
-    loadStudentOptions(),
+    loadStudentOptions('hostel'),
   ]);
   const studentLabels = new Map(studentOptions.map((option) => [option.id, option.label]));
 

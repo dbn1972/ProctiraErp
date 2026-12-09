@@ -25,7 +25,7 @@ export default async function FeesDunningPage() {
     listOverdueRemindersResult(),
     listReminderSuppressionsResult(),
     listReminderSendAuditsResult(),
-    loadStudentOptions(),
+    loadStudentOptions('fees'),
   ]);
   // PRC-M146: a failed or denied fees read shows the failure, not an empty console.
   if (!overdue.ok || !suppressionsResult.ok || !auditPayload.ok) {

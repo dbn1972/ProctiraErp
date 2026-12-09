@@ -16,7 +16,7 @@ export default async function LibraryCirculationPage() {
     return <RouteAccessDenied />;
   }
   const session = await requireSession();
-  const [items, studentOptions] = await Promise.all([listLibraryItems(), loadStudentOptions()]);
+  const [items, studentOptions] = await Promise.all([listLibraryItems(), loadStudentOptions('library')]);
 
   return (
     <div className="space-y-6 p-6">
