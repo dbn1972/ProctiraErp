@@ -15,13 +15,15 @@ import {
   extractResetLink,
   FAIL,
   findUser,
+  maskPhone,
   MET,
   parseArgs,
   parseEnvFile,
   parseUsersTsv,
   renderMarkdown,
   TARGETS,
-  X2_GAPS,
+  UAT_PARENT_PHONE_DEFAULT,
+  X2_RESIDUALS,
 } from './uatenv-x-providers.mjs';
 
 test('parseArgs: items, targets, endpoint overrides, required --out', () => {
@@ -142,11 +144,26 @@ test('X1 is MET only when every step holds', () => {
   }
 });
 
-test('X2 is FAIL with the known gaps until an SMS is really captured', () => {
-  assert.equal(decideX2({ notificationStatus: 'failed', capturedSms: 0 }).result, FAIL);
-  assert.equal(decideX2({ notificationStatus: 'delivered', capturedSms: 0 }).result, FAIL);
-  assert.equal(decideX2({ notificationStatus: 'delivered', capturedSms: 1 }).result, MET);
-  assert.ok(X2_GAPS.length >= 3);
+test('X2 is MET only when MSG91 captured the SMS for the guardian phone on file', () => {
+  const ok = { notificationStatus: 'delivered', capturedSms: 1, capturedForPhone: true };
+  assert.equal(decideX2(ok).result, MET);
+  assert.equal(decideX2({ ...ok, notificationStatus: 'failed', capturedSms: 0 }).result, FAIL);
+  assert.equal(decideX2({ ...ok, capturedSms: 0 }).result, FAIL);
+  // An SMS captured for another number is not the guardian's phone.
+  const other = decideX2({ ...ok, capturedForPhone: false });
+  assert.equal(other.result, FAIL);
+  assert.deepEqual(other.failed, ['MSG91 captured the SMS for the guardian phone on file']);
+  assert.equal(X2_RESIDUALS.length, 2);
+  assert.match(X2_RESIDUALS.join(' '), /mfaPolicy/);
+  assert.match(X2_RESIDUALS.join(' '), /AbsenceThresholdExceeded/);
+});
+
+test('maskPhone keeps the country code and last 2 digits only', () => {
+  assert.equal(maskPhone(UAT_PARENT_PHONE_DEFAULT), '+91********01');
+  assert.equal(maskPhone('919000030001'), '+91********01');
+  assert.doesNotMatch(maskPhone('+919000030001'), /9000030/);
+  assert.equal(maskPhone(''), '***');
+  assert.equal(maskPhone(undefined), '***');
 });
 
 test('X3 and X4 rules', () => {
@@ -160,9 +177,23 @@ test('X3 and X4 rules', () => {
   assert.equal(decideX3(x3).result, MET);
   assert.equal(decideX3({ ...x3, updatePasswordForm: false }).result, FAIL);
   assert.equal(decideX3({ ...x3, mailId: undefined }).result, FAIL);
-  const x4 = { deviceId: 'd1', notificationStatus: 'delivered', capturedForToken: true };
+  const x4 = {
+    parentDeviceRegister: 201,
+    deviceId: 'd1',
+    notificationStatus: 'delivered',
+    capturedForToken: true,
+    otherUserDelete: 404,
+  };
   assert.equal(decideX4(x4).result, MET);
   assert.equal(decideX4({ ...x4, notificationStatus: 'sent' }).result, FAIL);
+  // UAT X4: a guardian refused (403) is a FAIL, never a pass through another role.
+  const refused = decideX4({ ...x4, parentDeviceRegister: 403 });
+  assert.equal(refused.result, FAIL);
+  assert.deepEqual(refused.failed, ['guardian registered their own device']);
+  // Another user deleting the guardian's device must be refused (404).
+  const deleted = decideX4({ ...x4, otherUserDelete: 204 });
+  assert.equal(deleted.result, FAIL);
+  assert.deepEqual(deleted.failed, ['another user cannot delete the guardian device']);
 });
 
 test('markdown table carries results, failed checks and gaps, and escapes pipes', () => {
