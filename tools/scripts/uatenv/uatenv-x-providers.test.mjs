@@ -15,13 +15,15 @@ import {
   extractResetLink,
   FAIL,
   findUser,
+  maskPhone,
   MET,
   parseArgs,
   parseEnvFile,
   parseUsersTsv,
   renderMarkdown,
   TARGETS,
-  X2_GAPS,
+  UAT_PARENT_PHONE_DEFAULT,
+  X2_RESIDUALS,
 } from './uatenv-x-providers.mjs';
 
 test('parseArgs: items, targets, endpoint overrides, required --out', () => {
@@ -142,11 +144,26 @@ test('X1 is MET only when every step holds', () => {
   }
 });
 
-test('X2 is FAIL with the known gaps until an SMS is really captured', () => {
-  assert.equal(decideX2({ notificationStatus: 'failed', capturedSms: 0 }).result, FAIL);
-  assert.equal(decideX2({ notificationStatus: 'delivered', capturedSms: 0 }).result, FAIL);
-  assert.equal(decideX2({ notificationStatus: 'delivered', capturedSms: 1 }).result, MET);
-  assert.ok(X2_GAPS.length >= 3);
+test('X2 is MET only when MSG91 captured the SMS for the guardian phone on file', () => {
+  const ok = { notificationStatus: 'delivered', capturedSms: 1, capturedForPhone: true };
+  assert.equal(decideX2(ok).result, MET);
+  assert.equal(decideX2({ ...ok, notificationStatus: 'failed', capturedSms: 0 }).result, FAIL);
+  assert.equal(decideX2({ ...ok, capturedSms: 0 }).result, FAIL);
+  // An SMS captured for another number is not the guardian's phone.
+  const other = decideX2({ ...ok, capturedForPhone: false });
+  assert.equal(other.result, FAIL);
+  assert.deepEqual(other.failed, ['MSG91 captured the SMS for the guardian phone on file']);
+  assert.equal(X2_RESIDUALS.length, 2);
+  assert.match(X2_RESIDUALS.join(' '), /mfaPolicy/);
+  assert.match(X2_RESIDUALS.join(' '), /AbsenceThresholdExceeded/);
+});
+
+test('maskPhone keeps the country code and last 2 digits only', () => {
+  assert.equal(maskPhone(UAT_PARENT_PHONE_DEFAULT), '+91********01');
+  assert.equal(maskPhone('919000030001'), '+91********01');
+  assert.doesNotMatch(maskPhone('+919000030001'), /9000030/);
+  assert.equal(maskPhone(''), '***');
+  assert.equal(maskPhone(undefined), '***');
 });
 
 test('X3 and X4 rules', () => {
