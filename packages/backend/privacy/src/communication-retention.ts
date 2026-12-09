@@ -5,7 +5,10 @@
  * Deletes rows older than the retention period from notifications, comms_delivery_log,
  * comms_circular_acks and parent_messages, tenant by tenant, in bounded batches. Legal hold
  * wins (D5, PRC-M203): a tenant with `tenants.legal_hold` or an active tenant-scope hold is
- * skipped, and a parent message stays while its thread's student is under a subject hold.
+ * skipped, and a parent message stays while its thread's student or its sender (guardian)
+ * is under a subject hold. The sender check mirrors the 314 delete guard on
+ * parent_messages.sender_user_id, which would otherwise raise and roll back the tenant's
+ * whole sweep (REV-SEC-101).
  * One sweeper per tenant at a time across gateway replicas (transaction advisory lock).
  * Reports counts only.
  */
@@ -61,7 +64,13 @@ const PURGES: ReadonlyArray<{ table: string; sql: string }> = [
                AND NOT EXISTS (
                  SELECT 1 FROM privacy_legal_holds h
                   WHERE h.tenant_id = m.tenant_id AND h.active AND h.scope = 'subject'
-                    AND h.subject_type = 'student' AND h.subject_id = t.student_id::text)
+                    AND privacy_subject_kind(h.subject_type) = 'student'
+                    AND h.subject_id = t.student_id::text)
+               AND NOT EXISTS (
+                 SELECT 1 FROM privacy_legal_holds h
+                  WHERE h.tenant_id = m.tenant_id AND h.active AND h.scope = 'subject'
+                    AND privacy_subject_kind(h.subject_type) = 'guardian'
+                    AND h.subject_id = m.sender_user_id)
              LIMIT $3)`,
   },
 ];

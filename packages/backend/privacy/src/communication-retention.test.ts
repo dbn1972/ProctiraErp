@@ -1,6 +1,7 @@
 /**
  * AIT-T10-008: communication logs older than the D5 retention (18 months by default) are
- * deleted per tenant; a held tenant and a held student's parent messages are kept.
+ * deleted per tenant; a held tenant, and a held student's or held guardian sender's parent
+ * messages, are kept.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -83,12 +84,15 @@ describe('communication log retention (AIT-T10-008)', () => {
     expect(deletes).toEqual([]);
   });
 
-  it("keeps a held student's parent messages", async () => {
+  it("keeps a held student's and a held guardian sender's parent messages", async () => {
     const { pool, deletes } = fakePool();
     await purgeExpiredCommunicationLogs(pool as never, { months: 18 });
     const pm = deletes.find((d) => d.sql.startsWith('DELETE FROM parent_messages'));
     expect(pm?.sql).toContain("h.scope = 'subject'");
+    expect(pm?.sql).toContain("privacy_subject_kind(h.subject_type) = 'student'");
     expect(pm?.sql).toContain('h.subject_id = t.student_id::text');
+    expect(pm?.sql).toContain("privacy_subject_kind(h.subject_type) = 'guardian'");
+    expect(pm?.sql).toContain('h.subject_id = m.sender_user_id');
   });
 
   it('stops a table after a batch shorter than the limit', async () => {
