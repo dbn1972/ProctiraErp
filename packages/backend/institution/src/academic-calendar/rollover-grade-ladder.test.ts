@@ -156,3 +156,124 @@ describe('PRC-M280 rollover fails closed on bad grade ladder', () => {
     expect(prisma.enrollment.updateMany).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('AIT-T03-004 rollover places students whose section position is missing', () => {
+  // Ladder of 4 grades with sections [1,1,2,1]; one student in grade 3 section B.
+  const grades = [
+    { id: 'g1', order: 1 },
+    { id: 'g2', order: 2 },
+    { id: 'g3', order: 3 },
+    { id: 'g4', order: 4 },
+  ];
+  function buildService(opts: {
+    sourceClasses: Array<{ id: string; gradeId: string; name: string }>;
+    enrollments: Array<{ studentId: string; gradeId: string; classId: string }>;
+  }) {
+    let created = 0;
+    const prisma = {
+      academicPeriod: {
+        findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({
+          id: where.id,
+          tenantId: TENANT_ID,
+          name: where.id,
+          status: where.id === 'src' ? 'active' : 'planned',
+          startDate: where.id === 'src' ? new Date('2025-04-01') : new Date('2026-04-01'),
+          endDate: where.id === 'src' ? new Date('2026-03-31') : new Date('2027-03-31'),
+        })),
+      },
+      class: {
+        findMany: vi.fn(async ({ where }: { where: { academicPeriodId: string } }) =>
+          where.academicPeriodId === 'src'
+            ? opts.sourceClasses.map((c) => ({ ...c, institutionId: 'inst-1', capacity: 40 }))
+            : [],
+        ),
+        findFirst: vi.fn(async () => null),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          created += 1;
+          return { id: `tgt-class-${created}`, ...data };
+        }),
+      },
+      enrollment: {
+        findMany: vi.fn(async ({ where }: { where: { status?: string } }) =>
+          where.status === 'ENROLLED'
+            ? opts.enrollments.map((e, i) => ({
+                id: `enr-${i}`,
+                institutionId: 'inst-1',
+                status: 'ENROLLED',
+                ...e,
+              }))
+            : [],
+        ),
+        findFirst: vi.fn(async () => null),
+        create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+        updateMany: vi.fn(),
+      },
+      grade: { findMany: vi.fn(async () => grades) },
+    };
+    const service = new AcademicCalendarService({
+      prisma: prisma as never,
+      store: {
+        listByPeriod: vi.fn(),
+        create: vi.fn(),
+        findById: vi.fn(),
+        delete: vi.fn(),
+      } as never,
+    });
+    return { service, prisma };
+  }
+  const ladderClasses = [
+    { id: 'c1a', gradeId: 'g1', name: 'A' },
+    { id: 'c2a', gradeId: 'g2', name: 'A' },
+    { id: 'c3a', gradeId: 'g3', name: 'A' },
+    { id: 'c3b', gradeId: 'g3', name: 'B' },
+    { id: 'c4a', gradeId: 'g4', name: 'A' },
+  ];
+  const run = (service: AcademicCalendarService, dryRun: boolean) =>
+    service.rollover(
+      TENANT_ID,
+      'src',
+      { targetPeriodId: 'tgt', dryRun, promoteEnrollments: true },
+      'actor-1',
+    );
+
+  it('promotes a grade-3 section-B student into the only grade-4 section and lists it', async () => {
+    const { service, prisma } = buildService({
+      sourceClasses: ladderClasses,
+      enrollments: [{ studentId: 'stu-b', gradeId: 'g3', classId: 'c3b' }],
+    });
+    const preview = await run(service, true);
+    expect(preview.enrollments.reassigned).toEqual([
+      { studentId: 'stu-b', fromClassId: 'c3b', toClassId: null, toClassName: 'A' },
+    ]);
+    expect(preview.enrollments.unplaced).toBeUndefined();
+
+    const summary = await run(service, false);
+    expect(summary.enrollments.promoted).toBe(1);
+    const g4Target = prisma.class.create.mock.results
+      .map((r) => r.value)
+      .map((p) => p as unknown as Promise<{ id: string; gradeId: string }>);
+    const createdRows = await Promise.all(g4Target);
+    const g4 = createdRows.find((c) => c.gradeId === 'g4')!;
+    expect(prisma.enrollment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ studentId: 'stu-b', gradeId: 'g4', classId: g4.id }),
+    });
+    expect(summary.enrollments.reassigned).toEqual([
+      { studentId: 'stu-b', fromClassId: 'c3b', toClassId: g4.id, toClassName: 'A' },
+    ]);
+  });
+
+  it('refuses a real run (422, no writes) when the next grade has no section', async () => {
+    const { service, prisma } = buildService({
+      sourceClasses: ladderClasses.filter((c) => c.gradeId !== 'g4'),
+      enrollments: [{ studentId: 'stu-b', gradeId: 'g3', classId: 'c3b' }],
+    });
+    const preview = await run(service, true);
+    expect(preview.enrollments.unplaced).toEqual([{ studentId: 'stu-b', gradeId: 'g4' }]);
+    await expect(run(service, false)).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringContaining('stu-b'),
+    });
+    expect(prisma.class.create).not.toHaveBeenCalled();
+    expect(prisma.enrollment.create).not.toHaveBeenCalled();
+  });
+});

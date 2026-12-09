@@ -444,7 +444,12 @@ class EnterMark extends GradesCommand {
     const existing = m.entries.find((e) => e.studentId === studentId && e.code === code);
     // PRC-M515: a letter on none of the tenant's grading scales is refused; the run's
     // tenant always has the configured scale, so 'unknown' ('ZZ') must be rejected.
-    const accept = (!existing || isEditable(existing.status)) && this.letter !== 'unknown';
+    // A letter on the scale that is not the score's band ('other-band') is refused too,
+    // never replaced (owner-delegated decision 2026-11-26).
+    const accept =
+      (!existing || isEditable(existing.status)) &&
+      this.letter !== 'unknown' &&
+      !(this.letter === 'other-band' && letterGrade);
     const got = await attempt(() =>
       r.gradebook.upsertGradeEntry(r.tenantId, {
         studentId,
@@ -453,7 +458,7 @@ class EnterMark extends GradesCommand {
         ...(letterGrade ? { letterGrade } : {}),
       }),
     );
-    const why = `existing ${existing?.status ?? 'none'}`;
+    const why = `existing ${existing?.status ?? 'none'}, letter ${this.letter}`;
     if (!agree(r.log, String(this), { accept, why }, got)) return false;
     if (existing) {
       existing.score = this.score;
