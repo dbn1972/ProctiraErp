@@ -79,6 +79,24 @@ describe('HR route authorization (PRC-H088)', () => {
     expect(res.statusCode).toBe(200);
   });
 
+  it('AIT-T05-001: ?replace=true reverses and replaces a posted month over HTTP', async () => {
+    roles = ['bursar'];
+    const first = await app.inject({ method: 'GET', url: '/staff/payroll/export?month=2026-09' });
+    expect(first.statusCode).toBe(200);
+    const replaced = await app.inject({
+      method: 'GET',
+      url: '/staff/payroll/export?month=2026-09&replace=true',
+    });
+    expect(replaced.statusCode).toBe(200);
+    expect(replaced.json().runId).not.toBe(first.json().runId);
+    const bad = await app.inject({
+      method: 'GET',
+      url: '/staff/payroll/export?month=2026-09&replace=maybe',
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('VALIDATION_ERROR');
+  });
+
   it('does not downgrade the payroll check for a percent-encoded path', async () => {
     roles = ['registrar'];
     const res = await app.inject({

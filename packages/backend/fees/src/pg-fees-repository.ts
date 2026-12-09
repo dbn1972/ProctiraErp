@@ -788,18 +788,20 @@ export class PgFeesRepository implements FeesRepository {
 
   async listStudentIdsForScope(
     tenantId: string,
-    scope: { classId?: string | null; gradeId?: string | null },
+    scope: { classId?: string | null; gradeId?: string | null; academicPeriodId?: string | null },
   ): Promise<string[]> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       // PRC-M250: a roster query error is a server error, never "no students".
+      // AIT-T06-003: scoped to the structure's academic period when it has one.
       const result = await client.query(
         `SELECT student_id FROM enrollments
          WHERE tenant_id = $1
            AND status::text IN ('ENROLLED', 'enrolled')
            AND ($2::uuid IS NULL OR class_id = $2)
-           AND ($3::uuid IS NULL OR grade_id = $3)`,
-        [tenantId, scope.classId ?? null, scope.gradeId ?? null],
+           AND ($3::uuid IS NULL OR grade_id = $3)
+           AND ($4::uuid IS NULL OR academic_period_id = $4)`,
+        [tenantId, scope.classId ?? null, scope.gradeId ?? null, scope.academicPeriodId ?? null],
       );
       return result.rows.map((row) => String((row as { student_id: string }).student_id));
     });
@@ -1075,6 +1077,26 @@ export class PgFeesRepository implements FeesRepository {
       );
       for (const row of result.rows as Array<{ invoice_id: string; paid: string }>) {
         out.set(String(row.invoice_id), pgIntegerCents(row.paid));
+      }
+      return out;
+    });
+  }
+
+  async receivableByInvoiceAsOf(tenantId: string, asOf: Date): Promise<Map<string, number>> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT invoice_id,
+                COALESCE(SUM(CASE WHEN side = 'debit' THEN amount_cents ELSE -amount_cents END), 0)::bigint
+                  AS receivable
+           FROM fee_ledger_entries
+          WHERE tenant_id = $1 AND account = 'accounts_receivable' AND posted_at < $2
+          GROUP BY invoice_id`,
+        [tenantId, asOf],
+      );
+      const out = new Map<string, number>();
+      for (const row of result.rows as Array<{ invoice_id: string; receivable: string }>) {
+        out.set(String(row.invoice_id), pgIntegerCents(row.receivable));
       }
       return out;
     });

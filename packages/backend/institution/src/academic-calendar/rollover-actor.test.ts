@@ -76,9 +76,13 @@ describe('PRC-L319 rollover actor attribution', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(recordRolloverRun).toHaveBeenCalledWith(expect.objectContaining({ actorId: ACTOR }));
-    expect(copyFeeStructures).toHaveBeenCalledWith(TENANT, ACTOR, source, target, {
-      dryRun: false,
-    });
+    expect(copyFeeStructures).toHaveBeenCalledWith(
+      TENANT,
+      ACTOR,
+      source,
+      target,
+      expect.objectContaining({ dryRun: false }),
+    );
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: ACTOR,
