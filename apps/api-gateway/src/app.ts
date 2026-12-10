@@ -42,6 +42,7 @@ import {
   evaluatePermission,
   InviteService,
   createPasswordThrottleState,
+  KeycloakIdentityUnavailableError,
   keycloakAuthPlugin,
   OtpService,
   PasswordLoginThrottle,
@@ -858,7 +859,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     if (keycloak) {
       try {
         await request.jwtVerify();
-      } catch {
+      } catch (error) {
+        // AIT-T08-003: the identity store, identity cache or revocation store is
+        // down. Still fail-closed (no principal), but answer 503 so clients retry
+        // instead of treating a valid session as dead. Invalid tokens stay 401.
+        if (error instanceof KeycloakIdentityUnavailableError) {
+          request.log.warn({ err: error }, 'token verification dependency unavailable');
+          return reply.status(503).send({
+            code: 'IDENTITY_UNAVAILABLE',
+            message: error.message,
+            statusCode: 503,
+          });
+        }
         return reply.status(401).send({
           code: 'UNAUTHORIZED',
           message: 'Invalid or expired access token',
