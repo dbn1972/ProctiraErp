@@ -46,4 +46,14 @@ describe('accent badge contrast (AIT-T11-006)', () => {
     expect(tsx).toContain('bg-accent/15 px-3 py-1 text-xs font-semibold text-accent-strong');
     expect(tsx).not.toMatch(/bg-accent\/15[^"]*text-accent"/);
   });
+  it('/installation terminal label (primary-foreground/70 on primary) clears 4.5:1', () => {
+    // The code cards' "terminal" label used primary-foreground/50 on the navy primary (3.84:1).
+    const background = rgb(token('--primary'));
+    const foreground = rgb(token('--primary-foreground'));
+    const label = foreground.map((c, i) => 0.7 * c + 0.3 * background[i]!) as Rgb;
+    expect(contrast(label, background)).toBeGreaterThanOrEqual(4.5);
+    const tsx = readFileSync(join(__dirname, '..', 'app', 'installation', 'page.tsx'), 'utf8');
+    expect(tsx).toContain('tracking-wider text-primary-foreground/70">');
+    expect(tsx).not.toContain('tracking-wider text-primary-foreground/50');
+  });
 });
