@@ -10,6 +10,7 @@ import 'package:proctira_mobile/core/di/injector.dart';
 import 'package:proctira_mobile/core/sync/sync_dispatcher.dart';
 import 'package:proctira_mobile/core/sync/sync_engine.dart';
 import 'package:proctira_mobile/core/sync/sync_models.dart';
+import 'package:proctira_mobile/features/institutions/data/institution_repository.dart';
 import 'package:proctira_mobile/features/students/data/student_repository.dart';
 
 import 'helpers/test_setup.dart';
@@ -65,28 +66,42 @@ void main() {
     // The academic-periods fetch runs from AttendanceScreen.initState, so
     // the stub must be installed before the screen mounts.
     getIt<Dio>().httpClientAdapter = _AcademicPeriodOnlyAdapter();
+    // PRC-L011: the institution is picked from the cached list (there is no
+    // free-text institution id field), so cache it before the screen mounts.
+    await tester.runAsync(
+      () => getIt<InstitutionRepository>().upsert(
+        const Institution(
+          id: 'inst-1',
+          name: 'Greenfield Primary',
+          code: 'GP-1',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        ),
+      ),
+    );
 
     goJourney('/attendance');
     await tester.pumpAndSettle();
 
-    final Finder institutionField = find.byType(TextField).first;
-    await tester.enterText(institutionField, 'inst-1');
+    await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Greenfield Primary').last);
     await tester.pumpAndSettle();
     final Finder loadRoster = find.text('Load roster');
     await tester.ensureVisible(loadRoster);
     await tester.tap(loadRoster);
     await tester.pumpAndSettle();
 
-    // Select the academic period (first dropdown) so the backend-required
+    // Select the academic period (second dropdown) so the backend-required
     // field is set.
-    await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+    await tester.tap(find.byType(DropdownButtonFormField<String?>).at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Term 1').last);
     await tester.pumpAndSettle();
 
-    // Select the class (second dropdown), populated from the seeded
+    // Select the class (third dropdown), populated from the seeded
     // student's `className`.
-    await tester.tap(find.byType(DropdownButtonFormField<String?>).at(1));
+    await tester.tap(find.byType(DropdownButtonFormField<String?>).at(2));
     await tester.pumpAndSettle();
     await tester.tap(find.text('class-1').last);
     await tester.pumpAndSettle();

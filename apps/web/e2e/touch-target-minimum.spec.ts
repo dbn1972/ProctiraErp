@@ -30,6 +30,7 @@ import { expect, test, type Page } from '@playwright/test';
 import * as fc from 'fast-check';
 
 import { loginAsTenantAdmin } from './fixtures/auth';
+import { isRenderedSurface } from './helpers/demo-surfaces';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 /** Seeded by tools/e2e/seed-e2e-tenants.sql for tenant A (G-722). */
@@ -169,7 +170,8 @@ const STANDARD_ROUTES = [
   '/admin/roles',
   '/admin/permissions',
   '/admin/tenant',
-];
+  // PRC-L038 / PRC-L424: demo routes are 404s unless WEB_DEMO_SURFACES=true.
+].filter(isRenderedSurface);
 
 /**
  * Routes to test in mobile viewport (< 768px). These include both

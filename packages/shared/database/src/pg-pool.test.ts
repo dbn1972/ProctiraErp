@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -116,5 +117,19 @@ describe('W3-D3 pg pool sizing', () => {
     // Without a listener node-pg would throw on an idle-client error event.
     expect(pool!.listenerCount('error')).toBeGreaterThan(0);
     expect(() => pool!.emit('error', new Error('backend terminated connection'))).not.toThrow();
+  });
+
+  it('keeps an error listener on checked-out clients so a connection reset does not crash the process (AIT-T08-001)', () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://localhost/shared-pool-client-error-test');
+    const pool = getSharedPgPool();
+    expect(pool).not.toBeNull();
+    // pg-pool emits `connect` once per new client and removes its own idle
+    // listener while the client is checked out; stand in for that client here.
+    const client = new EventEmitter();
+    pool!.emit('connect', client);
+    expect(client.listenerCount('error')).toBeGreaterThan(0);
+    expect(() =>
+      client.emit('error', new Error('Connection terminated unexpectedly')),
+    ).not.toThrow();
   });
 });

@@ -4,7 +4,7 @@
  * PrivacyPolicy — public Privacy Policy (Task 50.2).
  *
  * Anonymous-accessible. Mounted at `/legal/privacy` via
- * `featureRegistry.ts`. Wraps content in `<MarketingLayout>`. The page
+ * `featureRegistry.ts`. Wraps content in `<LegalDocumentChrome>`. The page
  * heading, document title, and "last updated" label come through
  * `useLanguage().t()`; the body prose stays in English JSX per Property
  * F-4 (Task 48.6) until tenant-translated legal catalogues are
@@ -15,26 +15,19 @@
  */
 
 import { LegalDocumentChrome } from '@/components/layout/LegalDocumentChrome';
-import { MarketingLayout } from '@/components/layout/MarketingLayout';
 import { useLanguage } from '@/providers/LanguageProvider';
 
 const LAST_UPDATED = 'October 25, 2026';
 
 /**
- * @param chrome `'marketing'` keeps the original `<MarketingLayout>` wrapper, which the
- *   marketing-page suite asserts. `'minimal'` is what the routed `/legal/*` pages use:
- *   `<MarketingLayout>`'s header and footer carry 45 links with no route in this app, and
- *   exposing them on a consent document is worse than a plain page. See
- *   `LegalDocumentChrome`.
+ * Renders inside `LegalDocumentChrome`. PRC-L534: the `<MarketingLayout>` wrapper (whose
+ * header and footer carried 45 links with no route in this app) was deleted, and with it
+ * the `chrome` prop that selected it.
  */
-export default function PrivacyPolicy({
-  chrome = 'marketing',
-}: { chrome?: 'marketing' | 'minimal' } = {}) {
+export default function PrivacyPolicy() {
   const { t } = useLanguage();
-  const Chrome = chrome === 'minimal' ? LegalDocumentChrome : MarketingLayout;
-
   return (
-    <Chrome pageTitle={t('marketing.pages.legal.privacyTitle')}>
+    <LegalDocumentChrome pageTitle={t('marketing.pages.legal.privacyTitle')}>
       <main
         data-testid="legal-privacy-page"
         className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-16 lg:px-8 lg:py-20"
@@ -167,6 +160,6 @@ export default function PrivacyPolicy({
           </p>
         </section>
       </main>
-    </Chrome>
+    </LegalDocumentChrome>
   );
 }

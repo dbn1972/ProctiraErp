@@ -48,5 +48,3 @@ assessmentService:
   enabled: false
 examinationService:
   enabled: false
-reportService:
-  enabled: false
