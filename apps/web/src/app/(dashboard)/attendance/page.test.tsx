@@ -32,8 +32,11 @@ vi.mock('@/lib/api/institutions', () => ({
   listAcademicPeriods: mocks.nestedPeriods,
 }));
 vi.mock('@/lib/institutions/api', () => ({
-  listClassesByInstitution: vi.fn(async () => [{ id: 'class-1', name: '5-A' }]),
+  listClassesByInstitution: vi.fn(async () => [
+    { id: 'class-1', name: '5-A', gradeId: 'g5', academicPeriodId: 'p1' },
+  ]),
   listAcademicPeriods: mocks.tenantPeriods,
+  listGrades: vi.fn(async () => [{ id: 'g5', name: 'Grade 5', order: 5 }]),
 }));
 vi.mock('@/lib/api/attendance', () => ({
   getClassRoster: vi.fn(async () => ({ ok: true, items: [] })),
@@ -72,6 +75,10 @@ describe('AttendancePage academic periods (UAT E3 Mark attendance)', () => {
     ]);
   });
 
+  it('AIT-T12-011: labels each class with its grade', async () => {
+    render(await AttendancePage({ searchParams: Promise.resolve({ institutionId: 'inst-1' }) }));
+    expect(mocks.formProps.at(-1)?.['classes']).toEqual([{ id: 'class-1', name: 'Grade 5 · 5-A' }]);
+  });
   it('does not read periods before an institution is chosen', async () => {
     render(await AttendancePage({ searchParams: Promise.resolve({}) }));
 
