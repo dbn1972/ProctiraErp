@@ -13,6 +13,7 @@
  *   POST   /lms/assignments/:id/publish             - Publish
  *   POST   /lms/assignments/:id/close               - Close
  *   DELETE /lms/assignments/:id                     - Delete a draft
+ *   POST   /lms/assignments/:id/attempts/start   - Start a quiz attempt (PRC-M301 time limit)
  *   POST   /lms/assignments/:id/submissions         - Submit (quizzes auto-grade + feed PAL)
  *   GET    /lms/assignments/:id/submissions         - List submissions for an assignment
  *
@@ -66,6 +67,7 @@ import {
   PlanQuerySchema,
   PostIdParamsSchema,
   RecordAttemptSchema,
+  StartQuizAttemptSchema,
   SkillListQuerySchema,
   StudentParamsSchema,
   SubmissionListQuerySchema,
@@ -326,6 +328,26 @@ export async function registerLmsRoutes(
     }
   });
 
+  // PRC-M301: record the start of a quiz attempt (idempotent; timed quizzes need it).
+  fastify.post(`${prefix}/assignments/:id/attempts/start`, async (request, reply) => {
+    const params = validate(IdParamsSchema, plainParams(request));
+    if (!params.success) return validationFailed(reply, params.errors, 'Invalid ID');
+    const body = validate(StartQuizAttemptSchema, request.body);
+    if (!body.success) return validationFailed(reply, body.errors);
+    const tenantId = getTenantId(request);
+    if (!tenantId) return tenantRequired(reply);
+    try {
+      const start = await lmsService.startQuizAttempt(
+        tenantId,
+        params.data.id,
+        body.data,
+        getLmsActor(request),
+      );
+      return reply.status(201).send(serialise(start));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
   fastify.post(`${prefix}/assignments/:id/submissions`, async (request, reply) => {
     const params = validate(IdParamsSchema, plainParams(request));
     if (!params.success) return validationFailed(reply, params.errors, 'Invalid ID');

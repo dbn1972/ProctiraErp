@@ -19,6 +19,7 @@ import type {
   LmsRepository,
   MasteryFilter,
   PracticeAttemptEntity,
+  QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
   RubricEntity,
@@ -75,6 +76,7 @@ export class InMemoryLmsRepository implements LmsRepository {
   private submissions = new Map<string, SubmissionEntity>();
   private mastery = new Map<string, SkillMasteryEntity>();
   private attempts: PracticeAttemptEntity[] = [];
+  private quizStarts: QuizAttemptStartEntity[] = [];
   private bank = new Map<string, BankQuestionEntity>();
   private rubrics = new Map<string, RubricEntity>();
   private rubricCriteria = new Map<string, RubricCriterionEntity[]>();
@@ -418,6 +420,29 @@ export class InMemoryLmsRepository implements LmsRepository {
     const entity: PracticeAttemptEntity = { ...data, createdAt: new Date() };
     this.attempts.push(entity);
     return entity;
+  }
+
+  async startQuizAttempt(data: QuizAttemptStartEntity): Promise<QuizAttemptStartEntity> {
+    const existing = await this.findQuizAttemptStart(
+      data.tenantId,
+      data.assignmentId,
+      data.studentId,
+    );
+    if (existing) return existing;
+    this.quizStarts.push({ ...data });
+    return { ...data };
+  }
+
+  async findQuizAttemptStart(
+    tenantId: string,
+    assignmentId: string,
+    studentId: string,
+  ): Promise<QuizAttemptStartEntity | null> {
+    const found = this.quizStarts.find(
+      (s) =>
+        s.tenantId === tenantId && s.assignmentId === assignmentId && s.studentId === studentId,
+    );
+    return found ? { ...found } : null;
   }
 
   async listAttempts(

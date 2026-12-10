@@ -34,6 +34,7 @@ import type {
   LmsScope,
   MasteryFilter,
   PracticeAttemptEntity,
+  QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
   RubricEntity,
@@ -204,6 +205,18 @@ function mapAttempt(row: Record<string, unknown>): PracticeAttemptEntity {
     responseTimeMs: row.response_time_ms == null ? null : Number(row.response_time_ms),
     masteryAfter: Number(row.mastery_after),
     createdAt: toDate(row.created_at),
+  };
+}
+
+function mapQuizStart(row: Record<string, unknown>): QuizAttemptStartEntity {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    assignmentId: String(row.assignment_id),
+    studentId: String(row.student_id),
+    institutionId: str(row.institution_id),
+    startedAt: toDate(row.started_at),
+    deadlineAt: row.deadline_at == null ? null : toDate(row.deadline_at),
   };
 }
 
@@ -1079,6 +1092,51 @@ export class PgLmsRepository implements LmsRepository {
         ],
       );
       return mapAttempt(result.rows[0] as Record<string, unknown>);
+    });
+  }
+
+  /** PRC-M301: first start wins (ON CONFLICT DO NOTHING); a restart returns it unchanged. */
+  async startQuizAttempt(data: QuizAttemptStartEntity): Promise<QuizAttemptStartEntity> {
+    await this.ensureSchema();
+    return this.withTenant(data.tenantId, async (client) => {
+      await client.query(
+        `INSERT INTO lms_quiz_attempt_starts (
+           id, tenant_id, assignment_id, student_id, institution_id, started_at, deadline_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (tenant_id, assignment_id, student_id) DO NOTHING`,
+        [
+          data.id,
+          data.tenantId,
+          data.assignmentId,
+          data.studentId,
+          data.institutionId,
+          data.startedAt,
+          data.deadlineAt,
+        ],
+      );
+      const result = await client.query(
+        `SELECT * FROM lms_quiz_attempt_starts
+          WHERE tenant_id = $1 AND assignment_id = $2 AND student_id = $3`,
+        [data.tenantId, data.assignmentId, data.studentId],
+      );
+      return mapQuizStart(result.rows[0] as Record<string, unknown>);
+    });
+  }
+
+  async findQuizAttemptStart(
+    tenantId: string,
+    assignmentId: string,
+    studentId: string,
+  ): Promise<QuizAttemptStartEntity | null> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM lms_quiz_attempt_starts
+          WHERE tenant_id = $1 AND assignment_id = $2 AND student_id = $3`,
+        [tenantId, assignmentId, studentId],
+      );
+      const row = result.rows[0] as Record<string, unknown> | undefined;
+      return row ? mapQuizStart(row) : null;
     });
   }
 

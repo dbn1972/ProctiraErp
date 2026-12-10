@@ -120,6 +120,18 @@ export interface SkillMasteryEntity {
   updatedAt: Date;
 }
 
+/** PRC-M301: server-recorded start of a timed quiz attempt (lms_quiz_attempt_starts). */
+export interface QuizAttemptStartEntity {
+  id: string;
+  tenantId: string;
+  assignmentId: string;
+  studentId: string;
+  institutionId: string | null;
+  startedAt: Date;
+  /** startedAt + time limit; null when the quiz has no time limit. */
+  deadlineAt: Date | null;
+}
+
 export interface PracticeAttemptEntity {
   id: string;
   tenantId: string;
@@ -479,6 +491,16 @@ export interface LmsRepository {
   ): Promise<SkillMasteryEntity | null>;
   listMastery(tenantId: string, filter: MasteryFilter): Promise<SkillMasteryEntity[]>;
   recordAttempt(data: Omit<PracticeAttemptEntity, 'createdAt'>): Promise<PracticeAttemptEntity>;
+  /**
+   * PRC-M301: record the first start of a quiz attempt. Idempotent: when the
+   * student already started, the existing start is returned unchanged.
+   */
+  startQuizAttempt(data: QuizAttemptStartEntity): Promise<QuizAttemptStartEntity>;
+  findQuizAttemptStart(
+    tenantId: string,
+    assignmentId: string,
+    studentId: string,
+  ): Promise<QuizAttemptStartEntity | null>;
   listAttempts(
     tenantId: string,
     studentId: string,

@@ -184,6 +184,13 @@ export const SubmissionListQuerySchema = Type.Object({
 });
 export type SubmissionListQuery = Static<typeof SubmissionListQuerySchema>;
 
+/** PRC-M301: a learner opens a (timed) quiz. */
+export const StartQuizAttemptSchema = Type.Object({
+  studentId: Uuid,
+  institutionId: Type.Optional(Uuid),
+});
+export type StartQuizAttemptInput = Static<typeof StartQuizAttemptSchema>;
+
 export const RecordAttemptSchema = Type.Object({
   skillId: Uuid,
   correct: Type.Boolean(),

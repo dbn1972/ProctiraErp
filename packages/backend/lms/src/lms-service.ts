@@ -52,6 +52,7 @@ import type {
   LmsModuleEntity,
   LmsRepository,
   PracticeAttemptEntity,
+  QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
   SkillEntity,
@@ -76,6 +77,7 @@ import type {
   PlanQuery,
   QuizQuestionInput,
   RecordAttemptInput,
+  StartQuizAttemptInput,
   UpdateAssignmentInput,
   UploadFileInput,
 } from './schemas.js';
@@ -97,6 +99,18 @@ export interface LmsActor {
 export const ANONYMOUS_ACTOR: LmsActor = { userId: null, roles: [], institutions: [] };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** PRC-M301: network/clock slack allowed after a timed quiz's deadline. */
+export const QUIZ_TIME_LIMIT_GRACE_MS = 60_000;
+
+/**
+ * PRC-M301: points earned on the quiz questions, on the assignment's scale
+ * (2 decimals). Unscaled when the questions carry no points.
+ */
+function scaleToAssignment(points: number, questionMax: number, assignmentMax: number): number {
+  if (questionMax <= 0) return Math.round(points * 100) / 100;
+  return Math.round((points / questionMax) * assignmentMax * 100) / 100;
+}
 
 /**
  * `created_by` / `graded_by` are UUID columns; IdP subjects are not guaranteed
@@ -834,6 +848,69 @@ export class LmsService {
 
   // ─── Submissions ───────────────────────────────────────────────────────
 
+  /**
+   * PRC-M301: record when the learner opens a quiz. The first start wins; calling
+   * again returns it unchanged, so the time-limit clock cannot be reset.
+   */
+  async startQuizAttempt(
+    tenantId: string,
+    assignmentId: string,
+    input: StartQuizAttemptInput,
+    actor: LmsActor,
+    now: Date = new Date(),
+  ): Promise<QuizAttemptStartEntity> {
+    const assignment = await this.requireAssignment(tenantId, assignmentId, actor);
+    await this.assertOwnLearnerRecord(
+      tenantId,
+      actor,
+      input.studentId,
+      'Students can only start their own quiz attempts',
+    );
+    assertInstitutionAllowed(actor, input.institutionId);
+    await this.assertLearnerMember(tenantId, actor, assignment);
+    if (assignment.kind !== 'quiz') {
+      throw new BusinessRuleError('Only quizzes have attempts to start');
+    }
+    if (assignment.status !== 'published') {
+      throw new BusinessRuleError('Assignment is not open for submissions');
+    }
+    if (await this.repository.findSubmission(tenantId, assignmentId, input.studentId)) {
+      throw new ConflictError('Student already submitted this assignment');
+    }
+    return this.repository.startQuizAttempt({
+      id: randomUUID(),
+      tenantId,
+      assignmentId,
+      studentId: input.studentId,
+      institutionId: input.institutionId ?? assignment.institutionId,
+      startedAt: now,
+      deadlineAt:
+        assignment.timeLimitMinutes != null
+          ? new Date(now.getTime() + assignment.timeLimitMinutes * 60_000)
+          : null,
+    });
+  }
+
+  /** PRC-M301: a timed quiz needs a recorded start and must arrive before its deadline. */
+  private async assertWithinTimeLimit(
+    tenantId: string,
+    assignment: AssignmentEntity,
+    studentId: string,
+    now: Date,
+  ): Promise<void> {
+    if (assignment.kind !== 'quiz' || assignment.timeLimitMinutes == null) return;
+    const start = await this.repository.findQuizAttemptStart(tenantId, assignment.id, studentId);
+    if (!start) {
+      throw new BusinessRuleError('Start this timed quiz before submitting it');
+    }
+    const deadline =
+      start.deadlineAt ??
+      new Date(start.startedAt.getTime() + assignment.timeLimitMinutes * 60_000);
+    if (now.getTime() > deadline.getTime() + QUIZ_TIME_LIMIT_GRACE_MS) {
+      throw new BusinessRuleError('The time limit for this quiz has passed');
+    }
+  }
+
   async submit(
     tenantId: string,
     assignmentId: string,
@@ -860,6 +937,7 @@ export class LmsService {
     if (late && !assignment.allowLate) {
       throw new BusinessRuleError('Deadline has passed and late submissions are not allowed');
     }
+    await this.assertWithinTimeLimit(tenantId, assignment, input.studentId, now);
 
     let score: number | null = null;
     let status: SubmissionEntity['status'] = late ? 'late' : 'submitted';
@@ -876,10 +954,9 @@ export class LmsService {
         ]);
       }
       const graded = gradeObjectiveQuiz(questions.map(toBankLike), answers);
-      score =
-        !graded.pendingEssay && graded.maxScore > 0
-          ? Math.round((graded.score / graded.maxScore) * assignment.maxScore * 100) / 100
-          : graded.score;
+      // PRC-M301: the partial score of an essay-pending quiz is on the same
+      // assignment scale as a fully auto-graded one (and as the rubric total).
+      score = scaleToAssignment(graded.score, graded.maxScore, assignment.maxScore);
       if (!graded.pendingEssay) {
         status = 'graded';
         autoGraded = true;
@@ -1456,7 +1533,12 @@ export class LmsService {
     const combined = objective.results
       .filter((r) => r.questionType !== 'essay')
       .reduce((s, r) => s + r.score, 0);
-    const total = combined + essayResult.score;
+    // PRC-M301: question points scale to the assignment maximum, as at submit.
+    const total = scaleToAssignment(
+      combined + essayResult.score,
+      objective.maxScore,
+      assignment.maxScore,
+    );
     // PRC-M479: a graded total can never exceed the assignment maximum.
     if (total > assignment.maxScore + 1e-9) {
       throw new ValidationError('Graded total exceeds the assignment maximum', [
