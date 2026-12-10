@@ -20,7 +20,7 @@ import { createLogger } from '@proctira/logging';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 
-import { InMemoryBootstrapStore } from './bootstrap-store';
+import { createPgBootstrapStore, InMemoryBootstrapStore } from './bootstrap-store';
 import type { BootstrapStore } from './bootstrap-store';
 import {
   createEndpointPolicy,
@@ -35,6 +35,7 @@ import {
 } from './install-security';
 import { InstallServiceImpl } from './install-service';
 import type { ConnectivityTester } from './install-service';
+import type { InstallSecretSink } from './secret-redaction';
 import type {
   CdnConfigInput,
   DatabaseConfigInput,
@@ -56,8 +57,15 @@ import {
 export interface InstallPluginOptions {
   /** Route prefix (default: '/install') */
   prefix?: string;
-  /** Custom bootstrap store (default: InMemoryBootstrapStore) */
+  /** Custom bootstrap store (default: Postgres when `pool` is given, else in-memory) */
   store?: BootstrapStore;
+  /**
+   * PRC-M626: Postgres pool for the durable install_bootstrap_runs store (db/sql/372).
+   * Ignored when `store` is given.
+   */
+  pool?: Parameters<typeof createPgBootstrapStore>[0];
+  /** PRC-M626: vault writer for adapter secrets; run records keep only its references. */
+  secretSink?: InstallSecretSink;
   /** Custom connectivity tester for adapter validation */
   connectivityTester?: ConnectivityTester;
   /** Logger name override */
@@ -91,7 +99,7 @@ export const installPlugin = fp(
   async function installPluginImpl(fastify: FastifyInstance, options: InstallPluginOptions) {
     const {
       prefix = '/install',
-      store = new InMemoryBootstrapStore(),
+      store = options.pool ? createPgBootstrapStore(options.pool) : new InMemoryBootstrapStore(),
       connectivityTester,
       loggerName = 'install-service',
     } = options;
@@ -111,6 +119,7 @@ export const installPlugin = fp(
       store,
       connectivityTester,
       endpointPolicy,
+      ...(options.secretSink ? { secretSink: options.secretSink } : {}),
     });
 
     // Decorate fastify instance with the service

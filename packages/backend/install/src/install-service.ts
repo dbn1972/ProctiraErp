@@ -20,6 +20,7 @@ import {
 } from './adapter-validators';
 import type { BootstrapStore } from './bootstrap-store';
 import type { EndpointPolicy } from './endpoint-policy';
+import { redactAdapterConfigs, type InstallSecretSink } from './secret-redaction';
 import type {
   InstallService,
   BootstrapStatus,
@@ -69,6 +70,12 @@ export interface InstallServiceDependencies {
   endpointPolicy?: EndpointPolicy;
   /** PRC-L568: time box for each connectivity test (default 10 s). */
   connectivityTimeoutMs?: number;
+  /**
+   * PRC-M626: where adapter secrets go (a vault writer). Run records only ever hold
+   * redacted configs plus the references this sink returns. Without a sink the
+   * secrets are kept in process memory only and never persisted.
+   */
+  secretSink?: InstallSecretSink;
 }
 
 /** PRC-L568: default connectivity-test time box. */
@@ -110,6 +117,7 @@ export class InstallServiceImpl implements InstallService {
   private readonly connectivityTester: ConnectivityTester;
   private readonly endpointPolicy?: EndpointPolicy;
   private readonly connectivityTimeoutMs: number;
+  private readonly secretSink?: InstallSecretSink;
 
   // Validators for each step
   private readonly cdnValidator = new CdnValidator();
@@ -130,6 +138,12 @@ export class InstallServiceImpl implements InstallService {
     this.connectivityTester = deps.connectivityTester ?? {};
     this.endpointPolicy = deps.endpointPolicy;
     this.connectivityTimeoutMs = deps.connectivityTimeoutMs ?? DEFAULT_CONNECTIVITY_TIMEOUT_MS;
+    this.secretSink = deps.secretSink;
+  }
+
+  /** PRC-M626: the configs as persisted: secrets redacted, references alongside. */
+  private async persistableConfigs(runId: string) {
+    return redactAdapterConfigs(this.adapterConfigs, runId, this.secretSink);
   }
 
   /**
@@ -522,10 +536,12 @@ export class InstallServiceImpl implements InstallService {
     // Mark run as completed
     const completedAt = new Date().toISOString();
     if (this.currentRunId) {
+      const { adapterConfigs, secretRefs } = await this.persistableConfigs(this.currentRunId);
       await this.store.updateRun(this.currentRunId, {
         status: 'completed',
         completedSteps: [...BOOTSTRAP_STEPS],
-        adapterConfigs: this.adapterConfigs as Record<BootstrapStep, unknown>,
+        adapterConfigs,
+        secretRefs,
         completedAt,
       });
     }
@@ -661,9 +677,11 @@ export class InstallServiceImpl implements InstallService {
   private async persistStepCompletion(_step: BootstrapStep): Promise<void> {
     if (!this.currentRunId) return;
 
+    const { adapterConfigs, secretRefs } = await this.persistableConfigs(this.currentRunId);
     await this.store.updateRun(this.currentRunId, {
       completedSteps: Array.from(this.completedSteps),
-      adapterConfigs: this.adapterConfigs as Record<BootstrapStep, unknown>,
+      adapterConfigs,
+      secretRefs,
     });
   }
 

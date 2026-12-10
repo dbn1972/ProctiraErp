@@ -208,7 +208,10 @@ export interface BootstrapRunRecord {
   id: string;
   status: 'in_progress' | 'completed' | 'failed';
   completedSteps: BootstrapStep[];
+  /** PRC-M626: always redacted (no plain secret); see secret-redaction.ts. */
   adapterConfigs: Record<BootstrapStep, unknown>;
+  /** PRC-M626: "<step>.<field>" -> reference returned by the secret sink. */
+  secretRefs?: Record<string, string>;
   startedAt: string;
   completedAt?: string;
   error?: string;

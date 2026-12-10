@@ -6,6 +6,8 @@
  * (since database is one of the steps being configured).
  */
 
+import { withPlatformScope } from '@proctira/database';
+
 import type { BootstrapRunRecord, BootstrapStep } from './types';
 
 /**
@@ -70,23 +72,68 @@ export class InMemoryBootstrapStore implements BootstrapStore {
 
 /**
  * Database-backed implementation of BootstrapStore.
- * Stores records in the install_bootstrap_runs table.
+ * Stores records in the install_bootstrap_runs table (db/sql/372).
+ *
+ * PRC-M626: rows hold redacted adapter configs plus secret references only; the
+ * table's CHECK refuses a plain password, key or URL credential.
  *
  * Note: This is used after the database step is configured.
  * Before that, InMemoryBootstrapStore is used.
  */
+type RunRow = {
+  id: string;
+  status: string;
+  completed_steps: unknown;
+  adapter_configs: unknown;
+  secret_refs: unknown;
+  started_at: string | Date;
+  completed_at: string | Date | null;
+  error: string | null;
+};
+
+/** JSONB arrives parsed from node-pg; TEXT (older drivers/tests) arrives as a string. */
+function json<T>(value: unknown, fallback: T): T {
+  if (value == null) return fallback;
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+}
+
+function iso(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+function mapRow(row: RunRow): BootstrapRunRecord {
+  return {
+    id: row.id,
+    status: row.status as BootstrapRunRecord['status'],
+    completedSteps: json<BootstrapStep[]>(row.completed_steps, []),
+    adapterConfigs: json<Record<BootstrapStep, unknown>>(
+      row.adapter_configs,
+      {} as Record<BootstrapStep, unknown>,
+    ),
+    secretRefs: json<Record<string, string>>(row.secret_refs, {}),
+    startedAt: iso(row.started_at),
+    completedAt: row.completed_at ? iso(row.completed_at) : undefined,
+    error: row.error ?? undefined,
+  };
+}
+
+const RUN_COLUMNS =
+  'id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error';
+
 export class DatabaseBootstrapStore implements BootstrapStore {
   constructor(private readonly query: <T>(sql: string, params?: unknown[]) => Promise<T[]>) {}
 
   async createRun(run: BootstrapRunRecord): Promise<void> {
     await this.query(
-      `INSERT INTO install_bootstrap_runs (id, status, completed_steps, adapter_configs, started_at, completed_at, error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO install_bootstrap_runs
+         (id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)`,
       [
         run.id,
         run.status,
         JSON.stringify(run.completedSteps),
         JSON.stringify(run.adapterConfigs),
+        JSON.stringify(run.secretRefs ?? {}),
         run.startedAt,
         run.completedAt ?? null,
         run.error ?? null,
@@ -104,12 +151,16 @@ export class DatabaseBootstrapStore implements BootstrapStore {
       params.push(updates.status);
     }
     if (updates.completedSteps !== undefined) {
-      setClauses.push(`completed_steps = $${paramIndex++}`);
+      setClauses.push(`completed_steps = $${paramIndex++}::jsonb`);
       params.push(JSON.stringify(updates.completedSteps));
     }
     if (updates.adapterConfigs !== undefined) {
-      setClauses.push(`adapter_configs = $${paramIndex++}`);
+      setClauses.push(`adapter_configs = $${paramIndex++}::jsonb`);
       params.push(JSON.stringify(updates.adapterConfigs));
+    }
+    if (updates.secretRefs !== undefined) {
+      setClauses.push(`secret_refs = $${paramIndex++}::jsonb`);
+      params.push(JSON.stringify(updates.secretRefs));
     }
     if (updates.completedAt !== undefined) {
       setClauses.push(`completed_at = $${paramIndex++}`);
@@ -130,62 +181,35 @@ export class DatabaseBootstrapStore implements BootstrapStore {
   }
 
   async getLatestRun(): Promise<BootstrapRunRecord | null> {
-    const rows = await this.query<{
-      id: string;
-      status: string;
-      completed_steps: string;
-      adapter_configs: string;
-      started_at: string;
-      completed_at: string | null;
-      error: string | null;
-    }>(
-      `SELECT id, status, completed_steps, adapter_configs, started_at, completed_at, error
+    const rows = await this.query<RunRow>(
+      `SELECT ${RUN_COLUMNS}
        FROM install_bootstrap_runs
        ORDER BY started_at DESC
        LIMIT 1`,
     );
-
-    if (rows.length === 0) return null;
-
-    const row = rows[0]!;
-    return {
-      id: row.id,
-      status: row.status as BootstrapRunRecord['status'],
-      completedSteps: JSON.parse(row.completed_steps) as BootstrapStep[],
-      adapterConfigs: JSON.parse(row.adapter_configs) as Record<BootstrapStep, unknown>,
-      startedAt: row.started_at,
-      completedAt: row.completed_at ?? undefined,
-      error: row.error ?? undefined,
-    };
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
   async getRun(id: string): Promise<BootstrapRunRecord | null> {
-    const rows = await this.query<{
-      id: string;
-      status: string;
-      completed_steps: string;
-      adapter_configs: string;
-      started_at: string;
-      completed_at: string | null;
-      error: string | null;
-    }>(
-      `SELECT id, status, completed_steps, adapter_configs, started_at, completed_at, error
+    const rows = await this.query<RunRow>(
+      `SELECT ${RUN_COLUMNS}
        FROM install_bootstrap_runs
        WHERE id = $1`,
       [id],
     );
-
-    if (rows.length === 0) return null;
-
-    const row = rows[0]!;
-    return {
-      id: row.id,
-      status: row.status as BootstrapRunRecord['status'],
-      completedSteps: JSON.parse(row.completed_steps) as BootstrapStep[],
-      adapterConfigs: JSON.parse(row.adapter_configs) as Record<BootstrapStep, unknown>,
-      startedAt: row.started_at,
-      completedAt: row.completed_at ?? undefined,
-      error: row.error ?? undefined,
-    };
+    return rows[0] ? mapRow(rows[0]) : null;
   }
+}
+
+/**
+ * PRC-M626: the Postgres bootstrap store. install_bootstrap_runs is platform
+ * scoped (no tenant), so every statement runs under withPlatformScope.
+ * Pass it to the install plugin as `store` once the database exists.
+ */
+export function createPgBootstrapStore(
+  pool: Parameters<typeof withPlatformScope>[0],
+): DatabaseBootstrapStore {
+  return new DatabaseBootstrapStore(async <T>(sql: string, params?: unknown[]) =>
+    withPlatformScope(pool, async (client) => (await client.query(sql, params)).rows as T[]),
+  );
 }
