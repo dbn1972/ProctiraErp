@@ -14,6 +14,7 @@
 import { expect, test } from '@playwright/test';
 
 import { setupGatewayTenantSession } from './fixtures/fake-session';
+import { MAYUR_SEEDED_STUDENTS, overviewStudentCount } from './helpers/institution-counts';
 
 const BACKEND_READY = process.env.E2E_BACKEND_READY === '1';
 const SUNRISE = '00000000-0000-4000-8000-00000000a501';
@@ -25,14 +26,18 @@ test.describe('Institutions detail — Sunrise live', () => {
 
   test('overview shows seeded KPIs, enrollment, activity, and a real school report', async ({
     page,
+    request,
   }) => {
-    await setupGatewayTenantSession(page, {
+    const principal = {
       sub: 'priya-sharma',
       email: 'priya.sharma@school.edu',
       displayName: 'Priya Sharma',
       tenantId: SUNRISE,
       roles: [{ roleId: 'principal', roleName: 'Principal', areaId: null }],
-    });
+    };
+    await setupGatewayTenantSession(page, principal);
+    // E3R2-N1: at least the seeded 1,240; a deployed stack may hold later enrolments.
+    const students = await overviewStudentCount(request, principal, MAYUR, MAYUR_SEEDED_STUDENTS);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/institutions/${MAYUR}/overview`, { waitUntil: 'domcontentloaded' });
 
@@ -43,7 +48,7 @@ test.describe('Institutions detail — Sunrise live', () => {
     await expect(
       page.getByRole('heading', { name: 'Sunrise Public School – Mayur Vihar' }),
     ).toBeVisible();
-    await expect(overview.getByText('1,240').first()).toBeVisible();
+    await expect(overview.getByText(students).first()).toBeVisible();
     await expect(page.getByText('English medium')).toBeVisible();
     await expect(page.getByText('office.mv@sunrisepublic.edu.in')).toBeVisible();
     await expect(overview.getByText('Term 2 timetable published')).toBeVisible();
@@ -54,7 +59,7 @@ test.describe('Institutions detail — Sunrise live', () => {
     await expect(page).toHaveURL(reportPath, { timeout: 20_000 });
     await expect(page.getByTestId('school-report').filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'School report' })).toBeVisible();
-    await expect(page.getByText('1,240').first()).toBeVisible();
+    await expect(page.getByText(students).first()).toBeVisible();
   });
 
   test('classes, grades, and schedule use seeded names instead of raw ids', async ({ page }) => {
