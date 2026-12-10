@@ -295,6 +295,9 @@ describe('W1-ARCH-06 executable mount composition', () => {
       headers: adminHeaders(),
       payload: {
         name: 'ARCH06 Term',
+        // AIT-T09-006: POST /academic-periods validates its body; `code` is required (the
+        // Postgres column is NOT NULL; only the in-memory store accepted a row without one).
+        code: 'ARCH06',
         startDate: '2026-01-01',
         endDate: '2026-06-30',
         boardId: 'board-arch06',

@@ -92,7 +92,19 @@ function colLetter(index: number): string {
   return out;
 }
 
-export function buildXlsx(headers: string[], rows: string[][], sheetName = 'Report'): Buffer {
+const NUMBER_TEXT = /^-?\d+(\.\d+)?$/;
+
+/**
+ * `numericColumns[i]` marks column i as numeric: its body cells that hold a plain
+ * number are written as number cells (`t="n"`) so spreadsheet totals and sorting
+ * work (AIT-T13-007). Header cells and every other cell stay inline text.
+ */
+export function buildXlsx(
+  headers: string[],
+  rows: string[][],
+  sheetName = 'Report',
+  numericColumns: readonly boolean[] = [],
+): Buffer {
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -119,6 +131,9 @@ export function buildXlsx(headers: string[], rows: string[][], sheetName = 'Repo
       const cells = row
         .map((cell, cIdx) => {
           const ref = `${colLetter(cIdx)}${rIdx + 1}`;
+          if (rIdx > 0 && numericColumns[cIdx] === true && NUMBER_TEXT.test(cell)) {
+            return `<c r="${ref}" t="n"><v>${cell}</v></c>`;
+          }
           return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(cell)}</t></is></c>`;
         })
         .join('');
