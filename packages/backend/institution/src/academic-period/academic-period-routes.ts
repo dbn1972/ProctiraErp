@@ -13,6 +13,7 @@ import { Type, UuidSchema, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import {
+  CreateAcademicPeriodBodySchema,
   SupersedeAcademicPeriodSchema,
   type CreateAcademicPeriodDto,
   type UpdateAcademicPeriodDto,
@@ -97,7 +98,16 @@ export async function registerAcademicPeriodRoutes(
         });
       }
 
-      const period = await service.create(tenantId, request.body);
+      const body = validate(CreateAcademicPeriodBodySchema, request.body ?? {});
+      if (!body.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid academic period',
+          statusCode: 400,
+          errors: body.errors,
+        });
+      }
+      const period = await service.create(tenantId, body.data);
       return reply.status(201).send(formatPeriodResponse(period));
     },
   );

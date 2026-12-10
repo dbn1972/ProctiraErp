@@ -2,11 +2,7 @@
  * W2-REC-01: lifecycle certificate issuance (bonafide / transfer / character / leaving).
  */
 
-export type LifecycleCertificateType =
-  | 'bonafide'
-  | 'transfer'
-  | 'character'
-  | 'leaving';
+export type LifecycleCertificateType = 'bonafide' | 'transfer' | 'character' | 'leaving';
 
 export type LifecycleCertificateStatus = 'issued' | 'revoked';
 
@@ -45,4 +41,13 @@ export interface LifecycleCertificateRepository {
     id: string,
     patch: Partial<Pick<LifecycleCertificate, 'status' | 'revokedAt' | 'revokeReason'>>,
   ): Promise<LifecycleCertificate | null>;
+}
+
+/**
+ * AIT-T04-008: whether a student still holds an active (ENROLLED) enrolment.
+ * A transfer or leaving certificate records that the student has left, so it is
+ * issued only once no enrolment is active.
+ */
+export interface CertificateEnrollmentLookup {
+  hasActiveEnrollment(tenantId: string, studentId: string): Promise<boolean>;
 }

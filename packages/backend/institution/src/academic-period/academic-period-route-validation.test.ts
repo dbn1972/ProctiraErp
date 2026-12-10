@@ -86,6 +86,56 @@ describe('academic-period routes reject a non-UUID :id with 400 (AIT-T02-001, 00
   });
 });
 
+describe('POST /academic-periods validates its body (AIT-T09-006, PRC-M283 follow-up)', () => {
+  let app: FastifyInstance;
+  const service = { create: vi.fn() };
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    app = await makeApp((a) => registerAcademicPeriodRoutes(a, { service: service as never }));
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+  const valid = {
+    name: 'AY 2026-27',
+    code: 'AY2627',
+    startDate: '2026-04-01',
+    endDate: '2027-03-31',
+  };
+  const bad: Array<[string, Record<string, unknown>]> = [
+    ['no dates', { name: 'AY', code: 'AY' }],
+    ['no endDate', { ...valid, endDate: undefined }],
+    ['an injection string as startDate', { ...valid, startDate: "' OR '1'='1" }],
+    ['a NoSQL operator as a date', { ...valid, startDate: { $gt: '' } }],
+    ['a datetime instead of a date', { ...valid, endDate: '2027-03-31T00:00:00Z' }],
+    ['an empty name', { ...valid, name: '' }],
+    ['a non-UUID parentId', { ...valid, kind: 'term', parentId: 'x' }],
+  ];
+  for (const [label, payload] of bad) {
+    it(`answers 400 for ${label} without calling the service`, async () => {
+      const res = await app.inject({ method: 'POST', url: '/academic-periods', payload });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('VALIDATION_ERROR');
+      expect(service.create).not.toHaveBeenCalled();
+    });
+  }
+  it('passes a valid body to the service', async () => {
+    const now = new Date();
+    service.create.mockResolvedValueOnce({
+      id: randomUUID(),
+      tenantId: TENANT_ID,
+      ...valid,
+      startDate: new Date('2026-04-01'),
+      endDate: new Date('2027-03-31'),
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const res = await app.inject({ method: 'POST', url: '/academic-periods', payload: valid });
+    expect(res.statusCode).toBe(201);
+    expect(service.create).toHaveBeenCalledWith(TENANT_ID, expect.objectContaining(valid));
+  });
+});
 describe('academic-calendar routes reject a non-UUID path id with 400 (AIT-T02-002, 005, 006)', () => {
   let app: FastifyInstance;
   const service = {

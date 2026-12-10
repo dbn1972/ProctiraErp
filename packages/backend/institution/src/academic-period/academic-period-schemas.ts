@@ -71,6 +71,22 @@ export const SupersedeAcademicPeriodSchema = Type.Object(
 );
 export type SupersedeAcademicPeriodDto = Static<typeof SupersedeAcademicPeriodSchema>;
 
+/**
+ * AIT-T09-006 (PRC-M283 follow-up): body for POST /academic-periods, checked at
+ * the route. CreateAcademicPeriodSchema uses `format`, which @proctira/validation
+ * does not register, so this copy uses patterns. A missing or non-date startDate
+ * / endDate is a 400 instead of reaching the service (RangeError -> 500).
+ */
+export const CreateAcademicPeriodBodySchema = Type.Object({
+  name: Type.String({ minLength: 1, maxLength: 100 }),
+  code: Type.String({ minLength: 1, maxLength: 50 }),
+  startDate: Type.String({ pattern: ISO_DATE_PATTERN, description: 'ISO date (YYYY-MM-DD)' }),
+  endDate: Type.String({ pattern: ISO_DATE_PATTERN, description: 'ISO date (YYYY-MM-DD)' }),
+  status: Type.Optional(AcademicPeriodStatus),
+  kind: Type.Optional(AcademicPeriodKind),
+  parentId: Type.Optional(Type.Union([Type.String({ pattern: UUID_PATTERN }), Type.Null()])),
+});
+
 export const AcademicPeriodResponseSchema = Type.Object({
   id: Type.String({ format: 'uuid' }),
   tenantId: Type.String({ format: 'uuid' }),

@@ -16,7 +16,9 @@ async function buildApp(onRequest?: (request: FastifyRequest) => void | Promise<
     });
   }
   await registerLifecycleCertificateRoutes(app, {
-    service: new LifecycleCertificateService(new InMemoryLifecycleCertificateRepository()),
+    service: new LifecycleCertificateService(new InMemoryLifecycleCertificateRepository(), {
+      hasActiveEnrollment: async () => false,
+    }),
     prefix: '/students',
   });
   await app.ready();
