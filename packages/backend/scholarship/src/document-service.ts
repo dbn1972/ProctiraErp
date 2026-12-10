@@ -8,6 +8,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '@proctira/common';
+import { createMalwareScannerFromEnv, type MalwareScanner } from '@proctira/storage';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { ScholarshipActor } from './document-access.js';
@@ -87,11 +88,41 @@ export type VirusScanHook = (input: {
   fileName: string;
 }) => Promise<void>;
 
+/**
+ * PRC-M355 (Topic 18 Option A): only bytes the scanner calls `clean` are
+ * stored. `infected` is refused with 422; any other verdict (scanner down, or
+ * no CLAMAV_HOST in production) is refused with 503 so unscanned bytes are
+ * never stored.
+ */
+export function malwareScanHook(scanner: MalwareScanner): VirusScanHook {
+  return async ({ bytes }) => {
+    const verdict = await scanner.scan(bytes);
+    if (verdict.status === 'infected') {
+      throw new AppError(
+        'The uploaded document failed the malware scan and was not stored.',
+        'DOCUMENT_INFECTED',
+        422,
+      );
+    }
+    if (verdict.status !== 'clean') {
+      throw new AppError(
+        'Document scanning is temporarily unavailable; please try again shortly.',
+        'DOCUMENT_SCAN_UNAVAILABLE',
+        503,
+      );
+    }
+  };
+}
+
 export interface ScholarshipDocumentServiceDeps {
   documents: ScholarshipDocumentStore;
   blobs: ScholarshipDocumentBlobStore;
   scholarshipService: ScholarshipService;
-  /** Optional scanner. The repo has no ClamAV client; leave unset for a no-op. */
+  /**
+   * Scanner hook. Defaults to {@link malwareScanHook} over
+   * `createMalwareScannerFromEnv()` (clamd at CLAMAV_HOST; fail-closed in
+   * production without it; no-op in dev/test).
+   */
   virusScan?: VirusScanHook;
   signedUrlTtlSeconds?: number;
 }
@@ -115,7 +146,15 @@ function publicDocument(row: ScholarshipApplicationDocument) {
 }
 
 export class ScholarshipDocumentService {
+  private defaultVirusScan: VirusScanHook | undefined;
+
   constructor(private readonly deps: ScholarshipDocumentServiceDeps) {}
+
+  private virusScan(): VirusScanHook {
+    if (this.deps.virusScan) return this.deps.virusScan;
+    this.defaultVirusScan ??= malwareScanHook(createMalwareScannerFromEnv());
+    return this.defaultVirusScan;
+  }
 
   async upload(input: {
     tenantId: string;
@@ -156,13 +195,11 @@ export class ScholarshipDocumentService {
     }
     const mimeType = assertDocumentBytes(input.bytes, input.declaredMime);
     const originalFilename = sanitizeFilename(input.filename);
-    if (this.deps.virusScan) {
-      await this.deps.virusScan({
-        bytes: input.bytes,
-        mimeType,
-        fileName: originalFilename,
-      });
-    }
+    await this.virusScan()({
+      bytes: input.bytes,
+      mimeType,
+      fileName: originalFilename,
+    });
     const id = uuidv4();
     const objectKey = `scholarships/${input.application.id}/documents/${id}`;
     const storedKey = await this.deps.blobs.put(objectKey, input.bytes, mimeType, input.tenantId);
