@@ -158,6 +158,7 @@
     "insights_ui_indicators": "select_insert",
     "insights_ui_runs": "dml",
     "insights_ui_templates": "select_insert",
+    "install_bootstrap_events": "append_only",
     "install_bootstrap_runs": "dml",
     "institution_condition_options": "dml",
     "institution_infrastructure": "dml",

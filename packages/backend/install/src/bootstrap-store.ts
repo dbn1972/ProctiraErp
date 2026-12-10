@@ -8,7 +8,7 @@
 
 import { withPlatformScope } from '@proctira/database';
 
-import type { BootstrapRunRecord, BootstrapStep } from './types';
+import type { BootstrapRunRecord, BootstrapStep, InstallAuditEvent } from './types';
 
 /**
  * Interface for persisting bootstrap run records.
@@ -23,6 +23,8 @@ export interface BootstrapStore {
   getLatestRun(): Promise<BootstrapRunRecord | null>;
   /** Get a specific run by ID */
   getRun(id: string): Promise<BootstrapRunRecord | null>;
+  /** PRC-L569: append one configure/finalize audit event (append-only ledger). */
+  appendEvent?(event: InstallAuditEvent): Promise<void>;
 }
 
 /**
@@ -32,6 +34,7 @@ export interface BootstrapStore {
  */
 export class InMemoryBootstrapStore implements BootstrapStore {
   private runs: Map<string, BootstrapRunRecord> = new Map();
+  private events: InstallAuditEvent[] = [];
 
   async createRun(run: BootstrapRunRecord): Promise<void> {
     this.runs.set(run.id, { ...run });
@@ -59,6 +62,15 @@ export class InMemoryBootstrapStore implements BootstrapStore {
     return this.runs.get(id) ?? null;
   }
 
+  async appendEvent(event: InstallAuditEvent): Promise<void> {
+    this.events.push({ ...event });
+  }
+
+  /** PRC-L569: all audit events in append order (for testing) */
+  getAllEvents(): InstallAuditEvent[] {
+    return this.events.map((e) => ({ ...e }));
+  }
+
   /** Get all runs (for testing) */
   getAllRuns(): BootstrapRunRecord[] {
     return Array.from(this.runs.values());
@@ -67,6 +79,7 @@ export class InMemoryBootstrapStore implements BootstrapStore {
   /** Clear all runs (for testing) */
   clear(): void {
     this.runs.clear();
+    this.events = [];
   }
 }
 
@@ -89,6 +102,12 @@ type RunRow = {
   started_at: string | Date;
   completed_at: string | Date | null;
   error: string | null;
+  started_by: string | null;
+  started_ip: string | null;
+  started_user_agent: string | null;
+  completed_by: string | null;
+  completed_ip: string | null;
+  completed_user_agent: string | null;
 };
 
 /** JSONB arrives parsed from node-pg; TEXT (older drivers/tests) arrives as a string. */
@@ -114,11 +133,18 @@ function mapRow(row: RunRow): BootstrapRunRecord {
     startedAt: iso(row.started_at),
     completedAt: row.completed_at ? iso(row.completed_at) : undefined,
     error: row.error ?? undefined,
+    startedBy: row.started_by ?? undefined,
+    startedIp: row.started_ip,
+    startedUserAgent: row.started_user_agent,
+    completedBy: row.completed_by ?? undefined,
+    completedIp: row.completed_ip,
+    completedUserAgent: row.completed_user_agent,
   };
 }
 
 const RUN_COLUMNS =
-  'id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error';
+  'id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error, ' +
+  'started_by, started_ip, started_user_agent, completed_by, completed_ip, completed_user_agent';
 
 export class DatabaseBootstrapStore implements BootstrapStore {
   constructor(private readonly query: <T>(sql: string, params?: unknown[]) => Promise<T[]>) {}
@@ -126,8 +152,9 @@ export class DatabaseBootstrapStore implements BootstrapStore {
   async createRun(run: BootstrapRunRecord): Promise<void> {
     await this.query(
       `INSERT INTO install_bootstrap_runs
-         (id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error)
-       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)`,
+         (id, status, completed_steps, adapter_configs, secret_refs, started_at, completed_at, error,
+          started_by, started_ip, started_user_agent)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11)`,
       [
         run.id,
         run.status,
@@ -137,6 +164,9 @@ export class DatabaseBootstrapStore implements BootstrapStore {
         run.startedAt,
         run.completedAt ?? null,
         run.error ?? null,
+        run.startedBy ?? null,
+        run.startedIp ?? null,
+        run.startedUserAgent ?? null,
       ],
     );
   }
@@ -170,6 +200,14 @@ export class DatabaseBootstrapStore implements BootstrapStore {
       setClauses.push(`error = $${paramIndex++}`);
       params.push(updates.error);
     }
+    if (updates.completedBy !== undefined) {
+      setClauses.push(`completed_by = $${paramIndex++}`);
+      params.push(updates.completedBy);
+      setClauses.push(`completed_ip = $${paramIndex++}`);
+      params.push(updates.completedIp ?? null);
+      setClauses.push(`completed_user_agent = $${paramIndex++}`);
+      params.push(updates.completedUserAgent ?? null);
+    }
 
     if (setClauses.length === 0) return;
 
@@ -188,6 +226,26 @@ export class DatabaseBootstrapStore implements BootstrapStore {
        LIMIT 1`,
     );
     return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  async appendEvent(event: InstallAuditEvent): Promise<void> {
+    await this.query(
+      `INSERT INTO install_bootstrap_events
+         (id, run_id, action, step, outcome, actor, ip, user_agent, detail, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        event.id,
+        event.runId,
+        event.action,
+        event.step,
+        event.outcome,
+        event.actor,
+        event.ip,
+        event.userAgent,
+        event.detail,
+        event.createdAt,
+      ],
+    );
   }
 
   async getRun(id: string): Promise<BootstrapRunRecord | null> {

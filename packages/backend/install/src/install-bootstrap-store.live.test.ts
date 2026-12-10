@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { getSharedPgPool, withPgTenant, withPlatformScope } from '@proctira/database';
 import Fastify from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createPgBootstrapStore } from './bootstrap-store';
 import { installPlugin } from './install-plugin';
 import type { BootstrapStep } from './types';
@@ -22,12 +22,9 @@ const pool = DATABASE_URL ? getSharedPgPool(DATABASE_URL) : null;
 
 describe.skipIf(!pool)('install_bootstrap_runs (live, PRC-M626)', () => {
   const db = pool!;
-  // install_bootstrap_runs is one global install: a 'completed' row locks every
-  // later bootstrap. Only this suite writes the table; start and end empty.
-  const clear = () =>
-    withPlatformScope(db, (client) => client.query('DELETE FROM install_bootstrap_runs'));
-  beforeAll(clear);
-  afterAll(clear);
+  // install_bootstrap_runs is one global install: a 'completed' row would lock every
+  // later bootstrap, so no live suite writes one (runs stay in_progress/failed). Rows
+  // are not deleted: install_bootstrap_events (373) references them append-only.
 
   async function rawInsert(adapterConfigs: unknown) {
     return withPlatformScope(db, (client) =>

@@ -19,7 +19,11 @@
 
 // Core service
 export { InstallServiceImpl } from './install-service';
-export type { InstallServiceDependencies, ConnectivityTester } from './install-service';
+export type {
+  InstallServiceDependencies,
+  ConnectivityTester,
+  InstallAuditSink,
+} from './install-service';
 export { DEFAULT_CONNECTIVITY_TIMEOUT_MS } from './install-service';
 
 // Fastify plugin
@@ -78,6 +82,8 @@ export type {
   AdapterStatus,
   BootstrapStep,
   BootstrapRunRecord,
+  InstallAuditEvent,
+  InstallRequestContext,
   CdnConfigInput,
   DatabaseConfigInput,
   StorageConfigInput,
