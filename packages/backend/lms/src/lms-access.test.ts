@@ -30,5 +30,13 @@ describe('lms-access (W1-SEC-02)', () => {
     expect(lmsActionForRequest('GET', '/lms/assignments')).toBe('lms.learn');
     expect(lmsActionForRequest('POST', '/lms/skills')).toBe('lms.staff');
     expect(lmsActionForRequest('POST', '/lms/assignments/1/submissions')).toBe('lms.learn');
+    // PRC-M301 / PRC-L132: learners start their own quiz and request their own practice item.
+    expect(lmsActionForRequest('POST', '/api/v1/lms/assignments/1/attempts/start')).toBe(
+      'lms.learn',
+    );
+    expect(lmsActionForRequest('POST', '/api/v1/lms/pal/students/s1/practice-items')).toBe(
+      'lms.learn',
+    );
+    expect(lmsActionForRequest('POST', '/lms/assignments/1/attempts/start/x')).toBe('lms.staff');
   });
 });
