@@ -98,6 +98,12 @@ export interface TransportRoutesOptions {
   transportService: TransportService;
   /** Route prefix (default: '/transport') */
   prefix?: string;
+  /**
+   * PRC-M445: register the G-602 sandbox GPS / attendance-on-bus endpoints
+   * (process-local, not persisted). Default true; the plugin turns it off in
+   * production unless sandbox providers are explicitly allowed.
+   */
+  sandboxDeviceStubs?: boolean;
 }
 
 /**
@@ -162,7 +168,7 @@ export async function registerTransportRoutes(
   fastify: FastifyInstance,
   options: TransportRoutesOptions,
 ): Promise<void> {
-  const { transportService, prefix = '/transport' } = options;
+  const { transportService, prefix = '/transport', sandboxDeviceStubs = true } = options;
 
   // W1-SEC-02: package-level RBAC (clears deferred transport inventory residual).
   fastify.addHook('preHandler', async (request, reply) => {
@@ -1155,181 +1161,183 @@ export async function registerTransportRoutes(
   );
 
   // ─── GPS / attendance-on-bus stubs (G-602) ───────────────────────────────
-
-  /**
-   * POST /transport/vehicles/:vehicleId/gps — record sandbox GPS ping
-   */
-  fastify.post(
-    `${prefix}/vehicles/:vehicleId/gps`,
-    async function recordGpsHandler(
-      request: FastifyRequest<{ Params: VehicleParams; Body: RecordGpsPingInput }>,
-      reply: FastifyReply,
-    ) {
-      const paramsResult = validate(VehicleParamsSchema, request.params);
-      if (!paramsResult.success) {
-        return reply.status(400).send({
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid vehicle ID',
-          statusCode: 400,
-          errors: paramsResult.errors,
-        });
-      }
-      const bodyResult = validate(RecordGpsPingSchema, request.body);
-      if (!bodyResult.success) {
-        return reply.status(400).send({
-          code: 'VALIDATION_ERROR',
-          message: 'Validation failed',
-          statusCode: 400,
-          errors: bodyResult.errors,
-        });
-      }
-      const tenantId = getTenantId(request);
-      if (!tenantId) {
-        return reply.status(400).send({
-          code: 'TENANT_REQUIRED',
-          message: 'Tenant context is required',
-          statusCode: 400,
-        });
-      }
-      try {
-        const result = await transportService.recordGpsPing(
-          tenantId,
-          paramsResult.data.vehicleId,
-          bodyResult.data,
-        );
-        return reply.status(201).send({
-          ...result,
-          recordedAt: result.recordedAt.toISOString(),
-        });
-      } catch (error: unknown) {
-        if (error instanceof AppError) {
-          return reply.status(error.statusCode).send(error.toJSON());
+  // PRC-M445: off in production (topic 17) — durable device ingest is POST /transport/gps.
+  if (sandboxDeviceStubs) {
+    /**
+     * POST /transport/vehicles/:vehicleId/gps — record sandbox GPS ping
+     */
+    fastify.post(
+      `${prefix}/vehicles/:vehicleId/gps`,
+      async function recordGpsHandler(
+        request: FastifyRequest<{ Params: VehicleParams; Body: RecordGpsPingInput }>,
+        reply: FastifyReply,
+      ) {
+        const paramsResult = validate(VehicleParamsSchema, request.params);
+        if (!paramsResult.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid vehicle ID',
+            statusCode: 400,
+            errors: paramsResult.errors,
+          });
         }
-        throw error;
-      }
-    },
-  );
+        const bodyResult = validate(RecordGpsPingSchema, request.body);
+        if (!bodyResult.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Validation failed',
+            statusCode: 400,
+            errors: bodyResult.errors,
+          });
+        }
+        const tenantId = getTenantId(request);
+        if (!tenantId) {
+          return reply.status(400).send({
+            code: 'TENANT_REQUIRED',
+            message: 'Tenant context is required',
+            statusCode: 400,
+          });
+        }
+        try {
+          const result = await transportService.recordGpsPing(
+            tenantId,
+            paramsResult.data.vehicleId,
+            bodyResult.data,
+          );
+          return reply.status(201).send({
+            ...result,
+            recordedAt: result.recordedAt.toISOString(),
+          });
+        } catch (error: unknown) {
+          if (error instanceof AppError) {
+            return reply.status(error.statusCode).send(error.toJSON());
+          }
+          throw error;
+        }
+      },
+    );
 
-  /**
-   * GET /transport/vehicles/:vehicleId/gps — list sandbox GPS pings
-   */
-  fastify.get(
-    `${prefix}/vehicles/:vehicleId/gps`,
-    async function listGpsHandler(
-      request: FastifyRequest<{ Params: VehicleParams }>,
-      reply: FastifyReply,
-    ) {
-      const paramsResult = validate(VehicleParamsSchema, request.params);
-      if (!paramsResult.success) {
-        return reply.status(400).send({
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid vehicle ID',
-          statusCode: 400,
-          errors: paramsResult.errors,
+    /**
+     * GET /transport/vehicles/:vehicleId/gps — list sandbox GPS pings
+     */
+    fastify.get(
+      `${prefix}/vehicles/:vehicleId/gps`,
+      async function listGpsHandler(
+        request: FastifyRequest<{ Params: VehicleParams }>,
+        reply: FastifyReply,
+      ) {
+        const paramsResult = validate(VehicleParamsSchema, request.params);
+        if (!paramsResult.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid vehicle ID',
+            statusCode: 400,
+            errors: paramsResult.errors,
+          });
+        }
+        const tenantId = getTenantId(request);
+        if (!tenantId) {
+          return reply.status(400).send({
+            code: 'TENANT_REQUIRED',
+            message: 'Tenant context is required',
+            statusCode: 400,
+          });
+        }
+        try {
+          const result = await transportService.listGpsPings(tenantId, paramsResult.data.vehicleId);
+          return reply.status(200).send({
+            data: result.data.map((p) => ({
+              ...p,
+              recordedAt: p.recordedAt.toISOString(),
+            })),
+            mode: result.mode,
+            honestyNote: result.honestyNote,
+          });
+        } catch (error: unknown) {
+          if (error instanceof AppError) {
+            return reply.status(error.statusCode).send(error.toJSON());
+          }
+          throw error;
+        }
+      },
+    );
+
+    /**
+     * POST /transport/attendance-on-bus — sandbox board/alight event
+     */
+    fastify.post(
+      `${prefix}/attendance-on-bus`,
+      async function recordBusAttendanceHandler(
+        request: FastifyRequest<{ Body: RecordBusAttendanceInput }>,
+        reply: FastifyReply,
+      ) {
+        const bodyResult = validate(RecordBusAttendanceSchema, request.body);
+        if (!bodyResult.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Validation failed',
+            statusCode: 400,
+            errors: bodyResult.errors,
+          });
+        }
+        const tenantId = getTenantId(request);
+        if (!tenantId) {
+          return reply.status(400).send({
+            code: 'TENANT_REQUIRED',
+            message: 'Tenant context is required',
+            statusCode: 400,
+          });
+        }
+        try {
+          const result = await transportService.recordBusAttendance(tenantId, bodyResult.data);
+          return reply.status(201).send({
+            ...result,
+            recordedAt: result.recordedAt.toISOString(),
+          });
+        } catch (error: unknown) {
+          if (error instanceof AppError) {
+            return reply.status(error.statusCode).send(error.toJSON());
+          }
+          throw error;
+        }
+      },
+    );
+
+    /**
+     * GET /transport/attendance-on-bus — list sandbox boarding events
+     */
+    fastify.get(
+      `${prefix}/attendance-on-bus`,
+      async function listBusAttendanceHandler(
+        request: FastifyRequest<{
+          Querystring: { vehicleId?: string; studentId?: string; routeId?: string };
+        }>,
+        reply: FastifyReply,
+      ) {
+        const tenantId = getTenantId(request);
+        if (!tenantId) {
+          return reply.status(400).send({
+            code: 'TENANT_REQUIRED',
+            message: 'Tenant context is required',
+            statusCode: 400,
+          });
+        }
+        const result = await transportService.listBusAttendance(tenantId, {
+          vehicleId: request.query.vehicleId,
+          studentId: request.query.studentId,
+          routeId: request.query.routeId,
         });
-      }
-      const tenantId = getTenantId(request);
-      if (!tenantId) {
-        return reply.status(400).send({
-          code: 'TENANT_REQUIRED',
-          message: 'Tenant context is required',
-          statusCode: 400,
-        });
-      }
-      try {
-        const result = await transportService.listGpsPings(tenantId, paramsResult.data.vehicleId);
         return reply.status(200).send({
-          data: result.data.map((p) => ({
-            ...p,
-            recordedAt: p.recordedAt.toISOString(),
+          data: result.data.map((e) => ({
+            ...e,
+            recordedAt: e.recordedAt.toISOString(),
           })),
           mode: result.mode,
           honestyNote: result.honestyNote,
         });
-      } catch (error: unknown) {
-        if (error instanceof AppError) {
-          return reply.status(error.statusCode).send(error.toJSON());
-        }
-        throw error;
-      }
-    },
-  );
-
-  /**
-   * POST /transport/attendance-on-bus — sandbox board/alight event
-   */
-  fastify.post(
-    `${prefix}/attendance-on-bus`,
-    async function recordBusAttendanceHandler(
-      request: FastifyRequest<{ Body: RecordBusAttendanceInput }>,
-      reply: FastifyReply,
-    ) {
-      const bodyResult = validate(RecordBusAttendanceSchema, request.body);
-      if (!bodyResult.success) {
-        return reply.status(400).send({
-          code: 'VALIDATION_ERROR',
-          message: 'Validation failed',
-          statusCode: 400,
-          errors: bodyResult.errors,
-        });
-      }
-      const tenantId = getTenantId(request);
-      if (!tenantId) {
-        return reply.status(400).send({
-          code: 'TENANT_REQUIRED',
-          message: 'Tenant context is required',
-          statusCode: 400,
-        });
-      }
-      try {
-        const result = await transportService.recordBusAttendance(tenantId, bodyResult.data);
-        return reply.status(201).send({
-          ...result,
-          recordedAt: result.recordedAt.toISOString(),
-        });
-      } catch (error: unknown) {
-        if (error instanceof AppError) {
-          return reply.status(error.statusCode).send(error.toJSON());
-        }
-        throw error;
-      }
-    },
-  );
-
-  /**
-   * GET /transport/attendance-on-bus — list sandbox boarding events
-   */
-  fastify.get(
-    `${prefix}/attendance-on-bus`,
-    async function listBusAttendanceHandler(
-      request: FastifyRequest<{
-        Querystring: { vehicleId?: string; studentId?: string; routeId?: string };
-      }>,
-      reply: FastifyReply,
-    ) {
-      const tenantId = getTenantId(request);
-      if (!tenantId) {
-        return reply.status(400).send({
-          code: 'TENANT_REQUIRED',
-          message: 'Tenant context is required',
-          statusCode: 400,
-        });
-      }
-      const result = await transportService.listBusAttendance(tenantId, {
-        vehicleId: request.query.vehicleId,
-        studentId: request.query.studentId,
-        routeId: request.query.routeId,
-      });
-      return reply.status(200).send({
-        data: result.data.map((e) => ({
-          ...e,
-          recordedAt: e.recordedAt.toISOString(),
-        })),
-        mode: result.mode,
-        honestyNote: result.honestyNote,
-      });
-    },
-  );
+      },
+    );
+  }
 
   // ─── Wave 9 / G-920 ops ─────────────────────────────────────────────────
 

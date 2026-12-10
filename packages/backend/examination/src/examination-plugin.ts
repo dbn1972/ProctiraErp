@@ -188,6 +188,12 @@ export const examinationPlugin = fp(
           sessionSource: examOpsStore
             ? (tenantId, examinationId) => examOpsStore.listSessions(tenantId, examinationId)
             : undefined,
+          // AIT-T04-003: certificates only after publication. Without a result
+          // repository nothing can be published, so certificates stay refused.
+          resultsPublished: resultRepository
+            ? async (tenantId, examinationId) =>
+                (await resultRepository.getPublicationResult(examinationId, tenantId)) !== null
+            : undefined,
         },
       );
       certificateGenerator = documentGenerationService;

@@ -42,6 +42,7 @@ import {
   evaluatePermission,
   InviteService,
   createPasswordThrottleState,
+  KeycloakIdentityUnavailableError,
   keycloakAuthPlugin,
   OtpService,
   PasswordLoginThrottle,
@@ -137,6 +138,7 @@ import {
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
 import { MutationEventBus, registerMutationEventHook } from './mutation-events.js';
+import { registerNulByteGuard } from './nul-byte-guard.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
 import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
 import { registerPlatformConsoleAudit } from './platform-console-audit.js';
@@ -249,6 +251,20 @@ export function rateLimitKeyFor(request: FastifyRequest): string {
   return `ip:${request.ip}`;
 }
 
+const RATE_LIMIT_EXEMPT_PATHS = new Set(['/health/live', '/health/ready']);
+
+/**
+ * AIT-T08-002: the liveness and readiness probes are exempt from the rate
+ * limiter. With the Redis store down the limiter (fail-closed, `skipOnError:
+ * false`) answered every request 500, probes included, so a liveness probe
+ * would restart every replica during a Redis outage. API routes and the
+ * combined `/health` stay rate-limited (`/health` answers 503 when not ready
+ * either way).
+ */
+export function isRateLimitExemptPath(url: string): boolean {
+  return RATE_LIMIT_EXEMPT_PATHS.has(url.split('?')[0]!);
+}
+
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { config } = options;
   // Lazily construct the tenant repository so the persistence-policy guard
@@ -310,6 +326,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(errorHandlerPlugin, {
     includeStackTrace: config.env === 'development',
   });
+  // AIT-T09-005: refuse U+0000 in query, params and JSON bodies with 400 before
+  // any route or store sees it (Postgres text cannot hold NUL; it used to 500).
+  registerNulByteGuard(app);
 
   // 2. Register structured logging
   await app.register(loggingPlugin, {
@@ -393,7 +412,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     redis: rateLimitRedis,
     // Do not skip rate limiting when the store errors — fail closed.
     skipOnError: false,
-    allowList: [],
+    // AIT-T08-002: health probes never touch the rate-limit store, so a Redis
+    // outage leaves /health/live at 200 and lets /health/ready report 503.
+    allowList: (request) => isRateLimitExemptPath(request.url),
     addHeadersOnExceeding: {
       'x-ratelimit-limit': true,
       'x-ratelimit-remaining': true,
@@ -844,7 +865,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     if (keycloak) {
       try {
         await request.jwtVerify();
-      } catch {
+      } catch (error) {
+        // AIT-T08-003: the identity store, identity cache or revocation store is
+        // down. Still fail-closed (no principal), but answer 503 so clients retry
+        // instead of treating a valid session as dead. Invalid tokens stay 401.
+        if (error instanceof KeycloakIdentityUnavailableError) {
+          request.log.warn({ err: error }, 'token verification dependency unavailable');
+          return reply.status(503).send({
+            code: 'IDENTITY_UNAVAILABLE',
+            message: error.message,
+            statusCode: 503,
+          });
+        }
         return reply.status(401).send({
           code: 'UNAUTHORIZED',
           message: 'Invalid or expired access token',

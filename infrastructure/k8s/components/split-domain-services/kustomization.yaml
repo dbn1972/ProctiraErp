@@ -17,4 +17,3 @@ resources:
   - ../../base/student
   - ../../base/assessment
   - ../../base/examination
-  - ../../base/report

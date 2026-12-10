@@ -82,9 +82,9 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
     return {
       columns: [
         { name: 'grade', label: 'Grade' },
-        { name: 'present', label: 'Present' },
-        { name: 'absent', label: 'Absent' },
-        { name: 'late', label: 'Late' },
+        { name: 'present', label: 'Present', numeric: true },
+        { name: 'absent', label: 'Absent', numeric: true },
+        { name: 'late', label: 'Late', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -99,7 +99,7 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
         { name: 'studentId', label: 'Student' },
         { name: 'title', label: 'Invoice' },
         { name: 'status', label: 'Status' },
-        { name: 'amountCents', label: 'Amount (cents)' },
+        { name: 'amountCents', label: 'Amount (cents)', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -118,7 +118,7 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
       columns: [
         { name: 'grade', label: 'Grade' },
         { name: 'status', label: 'Status' },
-        { name: 'headcount', label: 'Headcount' },
+        { name: 'headcount', label: 'Headcount', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -215,6 +215,16 @@ async function loadAttendance(
        LEFT JOIN classes c ON c.id = sa.class_id
        LEFT JOIN grades g ON g.id = c.grade_id
       WHERE ($1::date IS NULL OR sa.date = $1::date)
+        -- AIT-T13-006: holiday / break days of the academic calendar (tenant-wide or
+        -- the row's school) do not count, the same rule as the attendance export.
+        AND NOT EXISTS (
+          SELECT 1
+            FROM academic_calendar_events e
+           WHERE e.tenant_id = sa.tenant_id
+             AND e.kind IN ('holiday', 'break')
+             AND (e.institution_id IS NULL OR e.institution_id = sa.institution_id)
+             AND sa.date BETWEEN e.start_date AND e.end_date
+        )
       GROUP BY 1
       ORDER BY 1`,
     [dateFilter],
@@ -222,9 +232,9 @@ async function loadAttendance(
   return {
     columns: [
       { name: 'grade', label: 'Grade' },
-      { name: 'present', label: 'Present' },
-      { name: 'absent', label: 'Absent' },
-      { name: 'late', label: 'Late' },
+      { name: 'present', label: 'Present', numeric: true },
+      { name: 'absent', label: 'Absent', numeric: true },
+      { name: 'late', label: 'Late', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (rows as Array<{ grade: string; present: number; absent: number; late: number }>).map(
@@ -265,7 +275,7 @@ async function loadFeeDues(client: PgQueryable, tenantId: string): Promise<Repor
       { name: 'studentId', label: 'Student' },
       { name: 'title', label: 'Invoice' },
       { name: 'status', label: 'Status' },
-      { name: 'amountCents', label: 'Amount (cents)' },
+      { name: 'amountCents', label: 'Amount (cents)', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (
@@ -313,7 +323,7 @@ async function loadEnrolment(
     columns: [
       { name: 'grade', label: 'Grade' },
       { name: 'status', label: 'Status' },
-      { name: 'headcount', label: 'Headcount' },
+      { name: 'headcount', label: 'Headcount', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (rows as Array<{ grade: string; status: string; headcount: number }>).map((r) => ({
@@ -384,7 +394,7 @@ async function loadExamResults(client: PgQueryable, tenantId: string): Promise<R
       { name: 'examination', label: 'Examination' },
       { name: 'studentId', label: 'Student' },
       { name: 'subjectId', label: 'Subject' },
-      { name: 'score', label: 'Marks' },
+      { name: 'score', label: 'Marks', numeric: true },
       { name: 'grade', label: 'Grade' },
       { name: 'result', label: 'Result' },
       { name: 'publishedAt', label: 'Published' },

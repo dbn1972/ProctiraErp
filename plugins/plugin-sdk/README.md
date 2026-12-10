@@ -38,8 +38,7 @@ export default definePlugin({
 - **Type-safe plugin definition** with `definePlugin`, `defineHook`, `defineEventHandler`, `defineUISlot`
 - **Manifest validation** against the platform schema
 - **Testing harness** for plugin validation without a running platform
-- **Development server** with hot reload for rapid iteration
-- **CLI tools** for scaffolding, validation, and building
+- **CLI** `validate` command for manifest checks
 - **Example plugins** demonstrating common patterns
 
 ## Documentation
@@ -49,12 +48,12 @@ See [docs/PLUGIN_DEVELOPMENT_GUIDE.md](./docs/PLUGIN_DEVELOPMENT_GUIDE.md) for t
 ## CLI
 
 ```bash
-npx proctira-plugin init       # Create a new plugin
-npx proctira-plugin dev        # Start dev server with hot reload
 npx proctira-plugin validate   # Validate manifest
-npx proctira-plugin test       # Run test harness
-npx proctira-plugin build      # Build for distribution
 ```
+
+The `init`, `dev`, `test` and `build` commands and the dev server were retired
+(PRC-M605): they only printed text. Run the testing harness below from your own
+test runner instead.
 
 ## Testing
 

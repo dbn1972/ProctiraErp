@@ -35,7 +35,8 @@ describe('DocumentGenerationService', () => {
   let pdfGenerator: SimplePdfGenerator;
   let taskQueue: NoOpDocumentTaskQueue;
   let service: DocumentGenerationService;
-
+  /** AIT-T04-003: examinations whose results are published (resultsPublished collaborator). */
+  let publishedExams: Set<string>;
   const tenantId = 'tenant-001';
 
   // Helper to create a scheduled examination
@@ -172,11 +173,15 @@ describe('DocumentGenerationService', () => {
     documentRepository = new InMemoryDocumentRepository();
     pdfGenerator = new SimplePdfGenerator();
     taskQueue = new NoOpDocumentTaskQueue();
+    publishedExams = new Set();
     service = new DocumentGenerationService(
       examinationRepository,
       documentRepository,
       pdfGenerator,
       taskQueue,
+      undefined,
+      undefined,
+      { resultsPublished: async (_tenantId, examinationId) => publishedExams.has(examinationId) },
     );
   });
 
@@ -217,13 +222,42 @@ describe('DocumentGenerationService', () => {
       await examinationRepository.create(exam);
       const candidates = createCandidates(5);
       documentRepository.seedCandidates('exam-001', candidates);
-
+      publishedExams.add('exam-001');
       const job = await service.requestGeneration(tenantId, 'exam-001', {
         documentType: 'result_certificate',
       });
-
       expect(job.status).toBe('queued');
       expect(job.documentType).toBe('result_certificate');
+    });
+
+    it('AIT-T04-003: refuses result certificates for a COMPLETED examination whose results are not published', async () => {
+      const exam = createScheduledExamination({ status: 'COMPLETED' });
+      await examinationRepository.create(exam);
+      documentRepository.seedCandidates('exam-001', createCandidates(5));
+      await expect(
+        service.requestGeneration(tenantId, 'exam-001', { documentType: 'result_certificate' }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        errors: [expect.objectContaining({ field: 'documentType', rule: 'resultsPublished' })],
+      });
+      // The refused request creates no job.
+      expect(await service.listJobs(tenantId, 'exam-001')).toHaveLength(0);
+    });
+
+    it('AIT-T04-003: refuses result certificates when no publication source is configured (fail closed)', async () => {
+      const exam = createScheduledExamination({ status: 'COMPLETED' });
+      await examinationRepository.create(exam);
+      documentRepository.seedCandidates('exam-001', createCandidates(5));
+      const unwired = new DocumentGenerationService(
+        examinationRepository,
+        documentRepository,
+        pdfGenerator,
+        taskQueue,
+      );
+      await expect(
+        unwired.requestGeneration(tenantId, 'exam-001', { documentType: 'result_certificate' }),
+      ).rejects.toThrow(ValidationError);
+      expect(await unwired.listJobs(tenantId, 'exam-001')).toHaveLength(0);
     });
 
     it('should throw NotFoundError for non-existent examination', async () => {
@@ -348,7 +382,7 @@ describe('DocumentGenerationService', () => {
       documentRepository.seedCandidates('exam-001', candidates);
       const results = createCandidateResults(5);
       documentRepository.seedCandidateResults('exam-001', results);
-
+      publishedExams.add('exam-001');
       const job = await service.requestGeneration(tenantId, 'exam-001', {
         documentType: 'result_certificate',
       });

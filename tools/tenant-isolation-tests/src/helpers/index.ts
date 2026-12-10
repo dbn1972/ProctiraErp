@@ -5,4 +5,3 @@
  */
 export * from './arbitraries.js';
 export * from './leak-detector.js';
-export * from './in-memory-stores.js';

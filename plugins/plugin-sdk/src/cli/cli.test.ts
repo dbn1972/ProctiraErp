@@ -3,9 +3,9 @@
  *
  * The CLI runs main() on import and reads process.argv / process.cwd(), so
  * each case resets the module registry, points cwd at a temp directory and
- * records process.exit calls instead of exiting. Only the help, unknown
- * command and `validate` paths are covered; the printed-only init/dev/test/
- * build commands are a separate finding (PRC-M605) and are not pinned here.
+ * records process.exit calls instead of exiting. Covers help, unknown
+ * command, `validate`, and the init/dev/test/build commands retired under
+ * PRC-M605.
  */
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -64,6 +64,23 @@ describe('plugin CLI', () => {
     await runCli('frobnicate');
     await vi.waitFor(() => expect(exitCodes[0]).toBe(1));
     expect(errors.some((e) => e.includes('Unknown command: frobnicate'))).toBe(true);
+  });
+
+  it.each(['init', 'dev', 'test', 'build'])(
+    'exits 1 for the retired %s command instead of printing fake progress (PRC-M605)',
+    async (command) => {
+      await runCli(command);
+      await vi.waitFor(() => expect(exitCodes[0]).toBe(1));
+      expect(errors.some((e) => e.includes(`'${command}' command was retired`))).toBe(true);
+      expect(logs.some((l) => l.startsWith(`[${command}]`))).toBe(false);
+    },
+  );
+
+  it('help lists only the commands that exist (PRC-M605)', async () => {
+    await runCli('help');
+    await vi.waitFor(() => expect(logs.some((l) => l.includes('Usage:'))).toBe(true));
+    const commandLines = logs.filter((l) => /^ {2}\w/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
+    expect(commandLines.sort()).toEqual(['help', 'validate']);
   });
 
   it('validate accepts a valid ./manifest.json', async () => {

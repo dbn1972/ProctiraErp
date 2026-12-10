@@ -26,6 +26,7 @@ import { expect, test } from '@playwright/test';
 
 import { loginAsTenantAdmin } from './fixtures/auth';
 import { runAxe } from './helpers/axe';
+import { isRenderedSurface } from './helpers/demo-surfaces';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 
@@ -215,6 +216,8 @@ test.describe('Property F-2: Dark Mode Parity (E2E_BACKEND_READY=1)', () => {
   );
 
   for (const route of [...DASHBOARD_ROUTES, ...WAVE9_BATCH3_INSTITUTION_ROUTES]) {
+    // PRC-L038 / PRC-L424: demo routes are 404s unless WEB_DEMO_SURFACES=true.
+    if (!isRenderedSurface(route.path)) continue;
     test(`${route.label} (${route.path}) — no WCAG 2.1 AA contrast violations in light mode`, async ({
       page,
     }) => {
