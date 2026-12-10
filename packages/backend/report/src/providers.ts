@@ -215,6 +215,16 @@ async function loadAttendance(
        LEFT JOIN classes c ON c.id = sa.class_id
        LEFT JOIN grades g ON g.id = c.grade_id
       WHERE ($1::date IS NULL OR sa.date = $1::date)
+        -- AIT-T13-006: holiday / break days of the academic calendar (tenant-wide or
+        -- the row's school) do not count, the same rule as the attendance export.
+        AND NOT EXISTS (
+          SELECT 1
+            FROM academic_calendar_events e
+           WHERE e.tenant_id = sa.tenant_id
+             AND e.kind IN ('holiday', 'break')
+             AND (e.institution_id IS NULL OR e.institution_id = sa.institution_id)
+             AND sa.date BETWEEN e.start_date AND e.end_date
+        )
       GROUP BY 1
       ORDER BY 1`,
     [dateFilter],
