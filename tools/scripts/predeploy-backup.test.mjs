@@ -147,7 +147,7 @@ function runPgBackup(listStatus) {
   sb.stub(
     'age',
     `while [ $# -gt 0 ]; do case "$1" in -o) o="$2"; shift 2 ;; -e|-r) [ "$1" = -r ] && shift; shift ;; *) i="$1"; shift ;; esac; done
-cp "$i" "$o"`,
+if [ -z "$o" ]; then cat >/dev/null; else cp "$i" "$o"; fi`,
   );
   const res = spawnSync('bash', [join(ROOT, 'tools/scripts/pg-backup.sh')], {
     encoding: 'utf8',

@@ -73,6 +73,16 @@ OUT="${1:-$BACKUP_DIR/proctira-${TIMESTAMP}.dump}"
 
 mkdir -p "$(dirname "$OUT")"
 
+# PRC-L383: refuse before dumping when the dump could not be encrypted (missing,
+# empty or placeholder recipient), and never leave the plaintext dump behind
+# when a later step fails. A kept plaintext dump needs BACKUP_ALLOW_PLAINTEXT=1.
+backup_encryption_preflight
+remove_plaintext_on_failure() {
+  local rc=$?
+  if ((rc != 0)) && [[ -f "$OUT" ]]; then rm -f "$OUT"; fi
+}
+trap remove_plaintext_on_failure EXIT
+
 # G-710 FORCEs row-level security on every tenant table, so pg_dump as the
 # ordinary app role either errors ("query would be affected by row-level
 # security policy") or, with --enable-row-security, silently dumps only the

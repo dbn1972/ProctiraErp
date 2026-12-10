@@ -56,42 +56,70 @@ backup_encrypt_if_configured() {
   echo "$plain"
 }
 
-# Decrypt age/gpg artifacts for pg_restore. Prints a path suitable for
-# pg_restore — either the original file or a temp decrypted dump.
-backup_decrypt_if_needed() {
+# PRC-L383: refuse before pg_dump runs when the dump could not be encrypted,
+# so a misconfigured job never writes plaintext child data first. An empty or
+# whitespace-only recipient counts as missing; a set recipient must be one that
+# age (or the gpg keyring) accepts, which rejects placeholders such as
+# "CHANGE_ME" or a truncated key.
+backup_encryption_preflight() {
+  local age_r="${BACKUP_AGE_RECIPIENT:-}" gpg_r="${BACKUP_GPG_RECIPIENT:-}"
+  age_r="${age_r//[[:space:]]/}"
+  if [[ -n "$age_r" ]]; then
+    command -v age >/dev/null 2>&1 || {
+      echo "ERROR: age is required when BACKUP_AGE_RECIPIENT is set" >&2
+      exit 1
+    }
+    if ! printf '' | age -e -r "$BACKUP_AGE_RECIPIENT" >/dev/null 2>&1; then
+      echo "ERROR: BACKUP_AGE_RECIPIENT is not a valid age recipient (empty, placeholder or malformed); refusing to dump" >&2
+      exit 1
+    fi
+  elif [[ -n "${gpg_r//[[:space:]]/}" ]]; then
+    command -v gpg >/dev/null 2>&1 || {
+      echo "ERROR: gpg is required when BACKUP_GPG_RECIPIENT is set" >&2
+      exit 1
+    }
+    if ! gpg --batch --list-keys -- "$gpg_r" >/dev/null 2>&1; then
+      echo "ERROR: BACKUP_GPG_RECIPIENT has no key in the gpg keyring; refusing to dump" >&2
+      exit 1
+    fi
+  elif [[ "${BACKUP_ENCRYPT:-}" == "1" || "${BACKUP_ENCRYPT:-}" == "true" ]]; then
+    echo "ERROR: BACKUP_ENCRYPT is set but BACKUP_AGE_RECIPIENT / BACKUP_GPG_RECIPIENT is empty or unset; refusing to dump" >&2
+    exit 1
+  elif [[ "${BACKUP_ALLOW_PLAINTEXT:-}" != "1" ]]; then
+    echo "ERROR: no BACKUP_AGE_RECIPIENT/BACKUP_GPG_RECIPIENT configured; refusing to dump unencrypted (set BACKUP_ALLOW_PLAINTEXT=1 for local/drill use)" >&2
+    exit 1
+  fi
+}
+
+# PRC-L383: write the plaintext pg_dump archive of an artifact to stdout.
+# Encrypted artifacts are decrypted into the pipe, never into a file, so a
+# killed restore (SIGKILL included) leaves no decrypted copy behind.
+backup_stream_plaintext() {
   local artifact="${1:?artifact path required}"
 
   case "$artifact" in
     *.age)
       command -v age >/dev/null 2>&1 || {
         echo "ERROR: age is required to decrypt ${artifact}" >&2
-        exit 1
+        return 1
       }
-      local tmp
-      tmp="$(mktemp "${TMPDIR:-/tmp}/proctira-restore.XXXXXX.dump")"
-      echo "==> age decrypt ← ${artifact}" >&2
       if [[ -n "${BACKUP_AGE_IDENTITY_FILE:-}" ]]; then
-        age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$tmp" "$artifact"
+        age -d -i "$BACKUP_AGE_IDENTITY_FILE" "$artifact"
       elif [[ -n "${BACKUP_AGE_IDENTITY:-}" ]]; then
-        printf '%s\n' "$BACKUP_AGE_IDENTITY" | age -d -i /dev/stdin -o "$tmp" "$artifact"
+        printf '%s\n' "$BACKUP_AGE_IDENTITY" | age -d -i /dev/stdin "$artifact"
       else
-        age -d -o "$tmp" "$artifact"
+        age -d "$artifact"
       fi
-      echo "$tmp"
       ;;
     *.gpg)
       command -v gpg >/dev/null 2>&1 || {
         echo "ERROR: gpg is required to decrypt ${artifact}" >&2
-        exit 1
+        return 1
       }
-      local tmp
-      tmp="$(mktemp "${TMPDIR:-/tmp}/proctira-restore.XXXXXX.dump")"
-      echo "==> gpg decrypt ← ${artifact}" >&2
-      gpg --batch --yes --decrypt -o "$tmp" "$artifact"
-      echo "$tmp"
+      gpg --batch --quiet --decrypt "$artifact"
       ;;
     *)
-      echo "$artifact"
+      cat "$artifact"
       ;;
   esac
 }

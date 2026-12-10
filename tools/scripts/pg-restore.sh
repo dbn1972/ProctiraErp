@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # G-503 / W1-OPS-04 — Restore a pg_dump custom-format backup into DATABASE_URL.
 # Accepts plaintext .dump or encrypted .dump.age / .dump.gpg artifacts.
+# PRC-L383: encrypted artifacts are decrypted into a pipe straight into
+# pg_restore (custom format, no -j), never into a file, so a killed restore
+# (SIGKILL included) leaves no decrypted child data on disk. Before the
+# destructive --clean restore, one full decrypt pass (pg_restore --list,
+# input drained) proves the whole artifact decrypts and is a pg_dump archive.
 # Usage:
 #   DATABASE_URL=postgresql://... bash tools/scripts/pg-restore.sh path/to/backup.dump[.age|.gpg]
 # Env (decrypt):
@@ -48,17 +53,37 @@ if [[ ! -f "$DUMP_FILE" ]]; then
   exit 1
 fi
 
-DECRYPTED=""
 TOC_LIST=""
 cleanup() {
-  if [[ -n "$DECRYPTED" && "$DECRYPTED" != "$DUMP_FILE" && -f "$DECRYPTED" ]]; then
-    rm -f "$DECRYPTED"
-  fi
   if [[ -n "$TOC_LIST" ]]; then rm -f "$TOC_LIST"; fi
 }
 trap cleanup EXIT
 
-DECRYPTED="$(backup_decrypt_if_needed "$DUMP_FILE")"
+ENCRYPTED=0
+case "$DUMP_FILE" in
+  *.age | *.gpg) ENCRYPTED=1 ;;
+esac
+# Run pg_restore with the artifact as input: the plaintext file directly, or
+# the decrypt stream on stdin. The consumer drains the rest of the stream so
+# the decryptor reads (and authenticates) the whole artifact and never dies of
+# SIGPIPE when pg_restore stops early (pg_restore -l reads only the TOC).
+pg_restore_artifact() {
+  if [[ "$ENCRYPTED" != "1" ]]; then
+    pg_restore "$@" "$DUMP_FILE"
+    return
+  fi
+  backup_stream_plaintext "$DUMP_FILE" | {
+    rc=0
+    pg_restore "$@" || rc=$?
+    cat >/dev/null
+    exit "$rc"
+  }
+}
+if [[ "$ENCRYPTED" == "1" ]]; then
+  echo "==> verify: full decrypt of ${DUMP_FILE} into pg_restore --list (no file written)" >&2
+  pg_restore_artifact --list >/dev/null \
+    || { echo "ERROR: ${DUMP_FILE} does not decrypt to a readable pg_dump archive" >&2; exit 1; }
+fi
 
 # --- M438: destructive-restore guard ---------------------------------------
 # pg_restore --clean DROPs objects in the target DB. Refuse to run unless the
@@ -96,7 +121,8 @@ SQL
   # the superuser); `--clean` would try to DROP them and the migrator is not
   # their owner. Create what the dump needs up front, then restore only the
   # application objects (schema public) without the extension-owned rows.
-  for ext in $(pg_restore -l "$DECRYPTED" | awk '$4 == "EXTENSION" && $5 == "-" {print $6}'); do
+  EXTENSIONS="$(pg_restore_artifact -l | awk '$4 == "EXTENSION" && $5 == "-" {print $6}')"
+  for ext in $EXTENSIONS; do
     [[ "$ext" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "ERROR: unexpected extension name in dump: ${ext}" >&2; exit 1; }
     if ! psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS \"${ext}\"" >/dev/null 2>&1; then
       echo "ERROR: extension '${ext}' is missing and $(psql "$DB_URL" -At -c 'SELECT current_user') cannot create it." >&2
@@ -109,7 +135,7 @@ SQL
   EXT_CONFIG="$(psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "SELECT n.nspname || ' ' || c.relname
     FROM pg_extension e CROSS JOIN LATERAL unnest(e.extconfig) AS cfg(oid)
     JOIN pg_class c ON c.oid = cfg.oid JOIN pg_namespace n ON n.oid = c.relnamespace")"
-  pg_restore -l --schema=public "$DECRYPTED" \
+  pg_restore_artifact -l --schema=public \
     | awk -v cfg="$EXT_CONFIG" 'BEGIN { n = split(cfg, rows, "\n"); for (i = 1; i <= n; i++) if (rows[i] != "") skip["TABLE DATA " rows[i] " "] = 1 }
         { for (k in skip) if (index($0, k)) next; print }' >"$TOC_LIST"
   RESTORE_ARGS=(--role="$RESTORE_AS_ROLE" --use-list="$TOC_LIST")
@@ -119,7 +145,7 @@ fi
 echo "==> pg_restore ← ${DUMP_FILE} (target db: ${CURRENT_DB})"
 # --single-transaction + --exit-on-error: all-or-nothing restore that aborts on
 # the first error instead of leaving a half-restored database.
-pg_restore \
+pg_restore_artifact \
   --dbname="$DB_URL" \
   --clean \
   --if-exists \
@@ -127,8 +153,7 @@ pg_restore \
   --no-acl \
   --single-transaction \
   --exit-on-error \
-  ${RESTORE_ARGS[@]+"${RESTORE_ARGS[@]}"} \
-  "$DECRYPTED"
+  ${RESTORE_ARGS[@]+"${RESTORE_ARGS[@]}"}
 
 # Post-restore sanity: the DB must be queryable and have user tables.
 TABLE_COUNT="$(psql "$DB_URL" -At -c \
