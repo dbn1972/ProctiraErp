@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { BusinessRuleError, NotFoundError, ValidationError } from '@proctira/common';
+import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@proctira/common';
 
 import type {
   CertificateEnrollmentLookup,
@@ -63,6 +63,15 @@ export class LifecycleCertificateService {
       if (await this.enrollments.hasActiveEnrollment(tenantId, studentId)) {
         throw new BusinessRuleError(
           `A ${input.type} certificate can be issued only after the student's enrolment has ended (withdrawn, transferred or graduated)`,
+        );
+      }
+      // AIT-T04-009: one valid transfer / leaving certificate at a time. Revoke the
+      // issued one first; revoke-then-reissue stays allowed.
+      const existing = await this.repository.listByStudent(tenantId, studentId);
+      const valid = existing.find((c) => c.type === input.type && c.status === 'issued');
+      if (valid) {
+        throw new ConflictError(
+          `Student already holds a valid ${input.type} certificate (${valid.serialNumber}); revoke it before issuing a new one`,
         );
       }
     }

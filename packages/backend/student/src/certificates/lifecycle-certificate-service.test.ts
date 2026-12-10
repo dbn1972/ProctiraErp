@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { BusinessRuleError, ValidationError } from '@proctira/common';
+import { BusinessRuleError, ConflictError, ValidationError } from '@proctira/common';
 
 import { InMemoryLifecycleCertificateRepository } from './in-memory-repository.js';
 import { LifecycleCertificateService } from './lifecycle-certificate-service.js';
@@ -99,4 +99,19 @@ describe('W2-REC-01 lifecycle certificates', () => {
       service.issue(TENANT, 'r', { studentId: STUDENT, type: 'character' }),
     ).resolves.toMatchObject({ status: 'issued' });
   });
+
+  it.each(['transfer', 'leaving'] as const)(
+    'refuses a second %s certificate while one is still valid; revoke-then-reissue works (AIT-T04-009)',
+    async (type) => {
+      const first = await service.issue(TENANT, 'r', { studentId: STUDENT, type });
+      await expect(service.issue(TENANT, 'r', { studentId: STUDENT, type })).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      expect(await service.listForStudent(TENANT, STUDENT)).toHaveLength(1);
+      await service.revoke(TENANT, first.id, 'issued in error');
+      const reissued = await service.issue(TENANT, 'r', { studentId: STUDENT, type });
+      expect(reissued.status).toBe('issued');
+      expect(reissued.serialNumber).not.toBe(first.serialNumber);
+    },
+  );
 });
