@@ -75,8 +75,8 @@ function startFakeRedis(): Promise<{ server: Server; sockets: Set<Socket>; url: 
 }
 
 describe('isRateLimitExemptPath (AIT-T08-002)', () => {
-  it('exempts only the health probes, with or without a query string', () => {
-    expect(isRateLimitExemptPath('/health')).toBe(true);
+  it('exempts only the liveness and readiness probes, with or without a query string', () => {
+    expect(isRateLimitExemptPath('/health')).toBe(false);
     expect(isRateLimitExemptPath('/health/live')).toBe(true);
     expect(isRateLimitExemptPath('/health/ready?x=1')).toBe(true);
     expect(isRateLimitExemptPath('/health/live/extra')).toBe(false);

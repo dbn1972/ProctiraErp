@@ -250,13 +250,15 @@ export function rateLimitKeyFor(request: FastifyRequest): string {
   return `ip:${request.ip}`;
 }
 
-const RATE_LIMIT_EXEMPT_PATHS = new Set(['/health', '/health/live', '/health/ready']);
+const RATE_LIMIT_EXEMPT_PATHS = new Set(['/health/live', '/health/ready']);
 
 /**
- * AIT-T08-002: health probes are exempt from the rate limiter. With the Redis
- * store down the limiter (fail-closed, `skipOnError: false`) answered every
- * request 500, probes included, so a liveness probe would restart every replica
- * during a Redis outage. API routes stay fail-closed.
+ * AIT-T08-002: the liveness and readiness probes are exempt from the rate
+ * limiter. With the Redis store down the limiter (fail-closed, `skipOnError:
+ * false`) answered every request 500, probes included, so a liveness probe
+ * would restart every replica during a Redis outage. API routes and the
+ * combined `/health` stay rate-limited (`/health` answers 503 when not ready
+ * either way).
  */
 export function isRateLimitExemptPath(url: string): boolean {
   return RATE_LIMIT_EXEMPT_PATHS.has(url.split('?')[0]!);
