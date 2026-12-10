@@ -145,6 +145,7 @@ import { registerPlatformPrivacyDeny } from './platform-privacy-deny.js';
 import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
+import { registerNulByteGuard } from './nul-byte-guard.js';
 import healthPlugin from './plugins/health.js';
 import { resolveIdempotencyStore } from './plugins/idempotency-store.js';
 import idempotencyPlugin from './plugins/idempotency.js';
@@ -325,6 +326,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(errorHandlerPlugin, {
     includeStackTrace: config.env === 'development',
   });
+  // AIT-T09-005: refuse U+0000 in query, params and JSON bodies with 400 before
+  // any route or store sees it (Postgres text cannot hold NUL; it used to 500).
+  registerNulByteGuard(app);
 
   // 2. Register structured logging
   await app.register(loggingPlugin, {
