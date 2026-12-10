@@ -15,7 +15,7 @@ import { formatCodeNameLabel, formatPersonLabel, resolveEntityLabel } from '@/li
 import { listAcademicPeriods } from '@/lib/institutions/api';
 import { listAllStaffResult } from '@/lib/api/staff';
 import { LoadErrorsAlert, StaffTruncationNotice } from '@/components/timetable/load-errors-alert';
-import { collectFailures } from '@/lib/timetable/load-errors';
+import { collectFailures, failureOf } from '@/lib/timetable/load-errors';
 import {
   classFilterOptions,
   sectionClassKey,
@@ -190,18 +190,25 @@ export default async function InstitutionTimetablePage(props: PageProps) {
     };
   });
 
-  const loadFailures = collectFailures([
+  // AIT-T12-008: the Staff read only names teachers in the grid (and fills the teacher
+  // picker). A teacher or office user whose role cannot list staff still sees the week grid,
+  // with "Teacher" in place of names and a notice; only the other reads block the screen.
+  const staffFailure = failureOf('Staff', staffResult);
+  const blockingFailures = collectFailures([
     ['Academic periods', academicPeriodsError ? { ok: false, error: academicPeriodsError } : null],
     ['Section meetings', meetingsResult],
     ['Bell schedules', schedulesResult],
     ['Sections', sectionsResult],
     ['Rooms', roomsResult],
-    ['Staff', staffResult],
     ...periodResults.map((r, i): [string, typeof r] => [
       `Periods (${schedules[i]?.name ?? 'schedule'})`,
       r,
     ]),
   ]);
+  const loadFailures =
+    blockingFailures.length > 0 && staffFailure
+      ? [...blockingFailures, staffFailure]
+      : blockingFailures;
   const query = (next: { view?: string; class?: string }) => {
     const params = new URLSearchParams();
     params.set('view', next.view ?? view);
@@ -272,6 +279,16 @@ export default async function InstitutionTimetablePage(props: PageProps) {
         </Card>
       ) : (
         <>
+          {staffFailure ? (
+            <p
+              className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              role="status"
+              data-testid="timetable-staff-notice"
+            >
+              Teacher names could not be loaded ({staffFailure.detail.replace(/\.$/, '')}). The
+              timetable shows “Teacher” in their place.
+            </p>
+          ) : null}
           <Card>
             <CardContent className="space-y-4 p-6">
               <div>

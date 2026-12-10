@@ -153,13 +153,25 @@ describe('timetable page (PRC-M100)', () => {
     expect(screen.queryByText(/Create an academic period/)).toBeNull();
   });
 
-  it('names a failed staff read', async () => {
+  it('AIT-T12-008: a refused staff read keeps the grid and shows a notice', async () => {
+    listAcademicPeriods.mockResolvedValue([{ id: 'ap1', name: '2026', status: 'active' }]);
     listAllStaffResult.mockResolvedValue({ ok: false, kind: 'denied', status: 403 });
     const { default: Page } = await import('./page');
     render(await Page({ params }));
-    expect(screen.getByTestId('timetable-load-errors').textContent).toContain(
-      'Staff: Your role cannot view this.',
+    expect(screen.queryByTestId('timetable-load-errors')).toBeNull();
+    expect(screen.getByTestId('timetable-staff-notice').textContent).toContain(
+      'Teacher names could not be loaded (Your role cannot view this).',
     );
+    expect(screen.getByRole('link', { name: 'Week grid' })).toBeTruthy();
+  });
+  it('names a failed staff read alongside a blocking failure', async () => {
+    listAllStaffResult.mockResolvedValue({ ok: false, kind: 'denied', status: 403 });
+    tt.listMeetings.mockResolvedValue(fail('boom'));
+    const { default: Page } = await import('./page');
+    render(await Page({ params }));
+    const errors = screen.getByTestId('timetable-load-errors').textContent ?? '';
+    expect(errors).toContain('Section meetings: boom');
+    expect(errors).toContain('Staff: Your role cannot view this.');
   });
 });
 
