@@ -28,6 +28,7 @@ import {
   utcDate,
   type Row,
 } from './fixtures/staff-screens';
+import { sessionActorSub } from './fixtures/fake-session';
 import { waitForReact } from './fixtures/students-screens';
 import { waitForStreamedContent } from './helpers/streamed-content';
 
@@ -411,7 +412,8 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
       ['annual', start, end, reason, 'approved'],
       ['unpaid', day, day, rejectReason, 'rejected'],
     ]);
-    expect(mine.find((l) => l.id === toReject.id)?.decidedBy).toBe(admin.sub);
+    // E3R2-N2: the decider is the signed-in user (the realm user in Keycloak session mode).
+    expect(mine.find((l) => l.id === toReject.id)?.decidedBy).toBe(await sessionActorSub(admin));
     expect(mine.find((l) => l.id === toReject.id)?.decisionReason).toBe(decisionReason);
   });
 

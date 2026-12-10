@@ -14,7 +14,11 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createSignedJwt, setupGatewayTenantSession } from '../../e2e/fixtures/fake-session';
+import {
+  createSignedJwt,
+  sessionActorSub,
+  setupGatewayTenantSession,
+} from '../../e2e/fixtures/fake-session';
 import { resetKeycloakSessionCache } from '../../e2e/fixtures/keycloak-session';
 
 const TENANT_A = '00000000-0000-4000-8000-000000000001';
@@ -40,6 +44,13 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify(body));
     };
     if (req.method === 'GET' && req.url === '/calls') return send(200, calls);
+    if (req.method === 'GET' && req.url === '/api/v1/auth/me') {
+      // Like the gateway, answer with the projected local identity, not the token sub.
+      const bearer = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      const claims = JSON.parse(Buffer.from(bearer.split('.')[1] || '', 'base64url').toString());
+      if (!claims.sub) return send(401, { code: 'UNAUTHORIZED' });
+      return send(200, { provider: 'keycloak', user: { sub: 'local:' + claims.sub } });
+    }
     const body = raw ? JSON.parse(raw) : {};
     if (req.url === '/api/v1/auth/password') {
       calls.password.push(body.username);
@@ -223,6 +234,19 @@ describe('e2e harness Keycloak session mode (UATENV-D28)', () => {
     expect(access && decode(access.value).body.sub).toBe('sunrise-super@uat.test');
     expect(added.find((c) => c.name === 'refresh_token')?.value).toBe('rt:sunrise-super@uat.test');
     expect(added.every((c) => c.url === 'http://localhost:29080')).toBe(true);
+  });
+
+  it('reports the gateway identity of the realm user as the actor, not the persona sub (E3R2-N2)', async () => {
+    const persona = {
+      sub: 'st-admin-persona',
+      tenantId: SUNRISE,
+      roles: [{ roleId: 'admin', roleName: 'Administrator', areaId: null }],
+    };
+    // The realm user's session, as the gateway's GET /auth/me resolves it.
+    expect(await sessionActorSub(persona)).toBe('local:sunrise-admin@uat.test');
+    expect(decode(createSignedJwt(persona)).body.sub).toBe('sunrise-admin@uat.test');
+    delete process.env.E2E_SESSION_MODE;
+    expect(await sessionActorSub(persona)).toBe('st-admin-persona');
   });
 
   it('refuses a users file that other accounts can read', () => {

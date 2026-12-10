@@ -2,7 +2,12 @@ import { createHmac } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
 import { waitForStreamedContentOnNavigation } from '../helpers/streamed-content';
-import { isKeycloakSessionMode, keycloakSessionFor, type HarnessRole } from './keycloak-session';
+import {
+  isKeycloakSessionMode,
+  keycloakActorSub,
+  keycloakSessionFor,
+  type HarnessRole,
+} from './keycloak-session';
 
 /**
  * Mint an unsigned JWT the App Router middleware accepts (exp/tenant only).
@@ -50,6 +55,23 @@ export function createSignedJwt(
     .update(`${header}.${encodedBody}`)
     .digest('base64url');
   return `${header}.${encodedBody}.${signature}`;
+}
+
+/**
+ * The id the gateway records as the actor (`recordedBy`, `decidedBy`, ...) for a session built
+ * from `payload` by `createSignedJwt` or `setupGatewayTenantSession`.
+ *
+ * E3R2-N2: in Keycloak session mode the session belongs to the realm user picked by tenant and
+ * role, and the gateway records that user's local identity (read from `GET /auth/me`), not the
+ * persona `sub` the spec chose. Outside that mode it is `payload.sub`.
+ */
+export async function sessionActorSub(payload: {
+  sub?: string;
+  tenantId?: string;
+  roles?: ReadonlyArray<{ roleId?: string; roleName?: string }>;
+}): Promise<string> {
+  if (!isKeycloakSessionMode()) return payload.sub ?? 'e2e-user';
+  return keycloakActorSub(harnessSessionRequest(payload));
 }
 
 function harnessSessionRequest(payload: Record<string, unknown>): {
