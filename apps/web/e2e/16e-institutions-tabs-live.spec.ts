@@ -11,6 +11,7 @@ const expect = playwrightExpect.configure({ timeout: 20_000 });
 
 import { setupGatewayTenantSession } from './fixtures/fake-session';
 import { runAxe } from './helpers/axe';
+import { MAYUR_SEEDED_STUDENTS, directoryStudentCount } from './helpers/institution-counts';
 import { cleanupSunriseE2E } from './helpers/sunrise-e2e-cleanup';
 
 const BACKEND_READY = process.env.E2E_BACKEND_READY === '1';
@@ -28,6 +29,8 @@ const CAPTURES = join(process.cwd(), '../../docs/audits/captures/institutions-ta
  * this ceiling, then asserts the re-rendered UI with the same ceiling.
  */
 const ACTION_TIMEOUT = 60_000;
+/** Mayur Vihar's student count as the tenant switcher shows it; set in `beforeEach`. */
+let mayurStudents = '';
 
 /** Unique per attempt so a retry never matches a row a previous attempt wrote. */
 function stampFor(retry: number) {
@@ -38,15 +41,18 @@ test.describe('Institution detail tabs — Sunrise live', () => {
   test.skip(!BACKEND_READY, 'Requires E2E_BACKEND_READY=1, gateway, and the Sunrise seed');
   test.setTimeout(300_000);
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
     mkdirSync(CAPTURES, { recursive: true });
-    await setupGatewayTenantSession(page, {
+    const principal = {
       sub: 'priya-sharma',
       email: 'priya.sharma@school.edu',
       displayName: 'Priya Sharma',
       tenantId: SUNRISE,
       roles: [{ roleId: 'principal', roleName: 'Principal', areaId: null }],
-    });
+    };
+    await setupGatewayTenantSession(page, principal);
+    // E3R2-N1: at least the seeded 1,240; a deployed stack may hold later enrolments.
+    mayurStudents = await directoryStudentCount(request, principal, MAYUR, MAYUR_SEEDED_STUDENTS);
   });
 
   // One test per tab: each owns disjoint rows (and cleans only those), so the
@@ -119,7 +125,7 @@ async function waitForShell(page: Page, width: number) {
     }
     await expect(page.getByTestId('tenant-switcher-skeleton')).toHaveCount(0);
     await expect(page.getByTestId('tenant-switcher')).toContainText('Delhi East');
-    await expect(page.getByTestId('tenant-switcher')).toContainText('1,240');
+    await expect(page.getByTestId('tenant-switcher')).toContainText(mayurStudents);
     const crumb = page.getByRole('navigation', { name: 'Breadcrumb' });
     await expect(crumb).toContainText('Mayur Vihar');
     await expect(crumb).not.toContainText('00000000');

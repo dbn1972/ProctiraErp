@@ -546,10 +546,62 @@ test('secrets are generated, never echoed, and gateway.env holds no operator cre
   }
 });
 test('UAT_ENVIRONMENT.md and the release plan E3 row agree on commit, status and counts', () => {
-  const env = readFileSync(join(ROOT, 'docs/testing/uat/UAT_ENVIRONMENT.md'), 'utf8');
-  const plan = readFileSync(join(ROOT, 'docs/testing/uat/UAT_RELEASE_PLAN.md'), 'utf8');
+  assertE3DocsAgree(
+    readFileSync(join(ROOT, 'docs/testing/uat/UAT_ENVIRONMENT.md'), 'utf8'),
+    readFileSync(join(ROOT, 'docs/testing/uat/UAT_RELEASE_PLAN.md'), 'utf8'),
+  );
+});
+test('the E3 docs check counts FAIL rows and refuses PASSED while an item FAILed', () => {
+  const docs = (e3, counts, results) => [
+    [
+      `Status: deployed and smoke-tested on commit \`abcdef12\` (x). Release-plan row E3 is **${e3}** (${counts}); see below.`,
+      '| Commit        | `abcdef1234567890abcdef1234567890abcdef12` (x) |',
+      '| Image tag     | `uatenv-abcdef123456`, deployed x |',
+      '### E3 items on `abcdef12` (x)',
+      ...results.map(([id, r]) => `| ${id}   | item | **${r}** | x |`),
+      '### Earlier E3 run',
+    ].join('\n'),
+    `| E3  | Deploy to UAT and smoke test | ${e3} on abcdef12 (${counts}; x) | next |`,
+  ];
+  const rows = [
+    ['1', 'MET'],
+    ['9', 'FAIL'],
+    ['X1', 'MET (emulated)'],
+    ['X2', 'FAIL'],
+    ['X5', 'EXTERNALLY_BLOCKED'],
+  ];
+  assertE3DocsAgree(...docs('PARTIAL', 'MET 2, FAIL 2, UNMET 0, EXTERNALLY_BLOCKED 1', rows));
+  // Leaving the FAIL rows out of the counts, or claiming PASSED with them, must fail.
+  assert.throws(() =>
+    assertE3DocsAgree(...docs('PARTIAL', 'MET 2, FAIL 0, UNMET 0, EXTERNALLY_BLOCKED 1', rows)),
+  );
+  assert.throws(
+    () =>
+      assertE3DocsAgree(...docs('PASSED', 'MET 2, FAIL 2, UNMET 0, EXTERNALLY_BLOCKED 1', rows)),
+    /PASSED with failed or unmet items/,
+  );
+  // A result word outside the four allowed ones is refused.
+  assert.throws(
+    () =>
+      assertE3DocsAgree(
+        ...docs('PARTIAL', 'MET 2, FAIL 2, UNMET 0, EXTERNALLY_BLOCKED 1', [
+          ...rows,
+          ['X3', 'DONE'],
+        ]),
+      ),
+    /result DONE/,
+  );
+  assertE3DocsAgree(
+    ...docs('PASSED', 'MET 2, FAIL 0, UNMET 0, EXTERNALLY_BLOCKED 1', [
+      ['1', 'MET'],
+      ['X1', 'MET (emulated)'],
+      ['X5', 'EXTERNALLY_BLOCKED'],
+    ]),
+  );
+});
+function assertE3DocsAgree(env, plan) {
   const status =
-    /^Status: deployed and smoke-tested on commit `([0-9a-f]{8})`.*Release-plan row E3 is \*\*([A-Z_]+)\*\* \((MET \d+, UNMET \d+, EXTERNALLY_BLOCKED \d+)\)/m.exec(
+    /^Status: deployed and smoke-tested on commit `([0-9a-f]{8})`.*Release-plan row E3 is \*\*([A-Z_]+)\*\* \((MET \d+, FAIL \d+, UNMET \d+, EXTERNALLY_BLOCKED \d+)\)/m.exec(
       env,
     );
   assert.ok(status, 'status line names the commit, the E3 status and the item counts');
@@ -565,11 +617,20 @@ test('UAT_ENVIRONMENT.md and the release plan E3 row agree on commit, status and
   const section = env.split(`### E3 items on \`${sha}\``)[1]?.split('\n### ')[0];
   assert.ok(section, `"### E3 items on \`${sha}\`" section exists`);
   const results = [...section.matchAll(/^\| [0-9X]+ +\|[^|]+\| \*\*([A-Z_]+)/gm)].map((m) => m[1]);
+  // "MET (emulated)" counts as MET; any other result word is refused, so no row drops out.
+  for (const r of results) {
+    assert.ok(
+      ['MET', 'FAIL', 'UNMET', 'EXTERNALLY_BLOCKED'].includes(r),
+      `E3 item result ${r} is not MET, FAIL, UNMET or EXTERNALLY_BLOCKED`,
+    );
+  }
   const n = (r) => results.filter((x) => x === r).length;
   assert.equal(
-    `MET ${n('MET')}, UNMET ${n('UNMET')}, EXTERNALLY_BLOCKED ${n('EXTERNALLY_BLOCKED')}`,
+    `MET ${n('MET')}, FAIL ${n('FAIL')}, UNMET ${n('UNMET')}, EXTERNALLY_BLOCKED ${n('EXTERNALLY_BLOCKED')}`,
     counts,
   );
   // E3 is PASSED only when every non-owner item is met.
-  if (e3 === 'PASSED') assert.equal(n('UNMET'), 0, 'PASSED with unmet items');
-});
+  if (e3 === 'PASSED') {
+    assert.equal(n('FAIL') + n('UNMET'), 0, 'PASSED with failed or unmet items');
+  }
+}
