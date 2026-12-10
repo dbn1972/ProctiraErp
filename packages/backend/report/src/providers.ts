@@ -241,11 +241,22 @@ async function loadAttendance(
 
 async function loadFeeDues(client: PgQueryable, tenantId: string): Promise<ReportTable> {
   await requireRelation(client, 'parent_fee_invoices');
+  await requireRelation(client, 'parent_fee_payments');
+  // AIT-T13-004: the amount is what is still due (PRC-M249: face − succeeded
+  // payments), not the invoice face, and fully paid invoices are left out, so
+  // the total equals Σ openCents of GET /fees/reports/dues.
   const { rows } = await client.query(
-    `SELECT student_id::text AS student_id, title, status, amount_cents
-         FROM parent_fee_invoices
-        WHERE status IN ('open', 'overdue')
-        ORDER BY due_at NULLS LAST, created_at DESC
+    `SELECT i.student_id::text AS student_id, i.title, i.status,
+            (i.amount_cents - COALESCE(paid.cents, 0))::bigint AS outstanding_cents
+         FROM parent_fee_invoices i
+         LEFT JOIN LATERAL (
+           SELECT SUM(p.amount_cents) AS cents
+             FROM parent_fee_payments p
+            WHERE p.tenant_id = i.tenant_id AND p.invoice_id = i.id AND p.status = 'succeeded'
+         ) paid ON true
+        WHERE i.status IN ('open', 'overdue')
+          AND i.amount_cents - COALESCE(paid.cents, 0) > 0
+        ORDER BY i.due_at NULLS LAST, i.created_at DESC
         LIMIT $1`,
     [CATALOGUE_FETCH_LIMIT],
   );
@@ -258,12 +269,17 @@ async function loadFeeDues(client: PgQueryable, tenantId: string): Promise<Repor
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (
-      rows as Array<{ student_id: string; title: string; status: string; amount_cents: number }>
+      rows as Array<{
+        student_id: string;
+        title: string;
+        status: string;
+        outstanding_cents: string | number;
+      }>
     ).map((r) => ({
       studentId: r.student_id,
       title: r.title,
       status: r.status,
-      amountCents: r.amount_cents,
+      amountCents: Number(r.outstanding_cents),
       tenantId,
     })),
   };
