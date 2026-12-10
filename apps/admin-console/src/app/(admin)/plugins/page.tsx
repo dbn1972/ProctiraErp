@@ -89,7 +89,7 @@ export default async function PluginsPage() {
                     <span>Submitted {formatDate(plugin.submittedAt)}</span>
                     <Link
                       href={`/plugins/${plugin.id}`}
-                      className="font-medium text-[hsl(var(--accent))] hover:underline"
+                      className="font-medium text-[hsl(var(--accent-text))] hover:underline"
                     >
                       Review →
                     </Link>
