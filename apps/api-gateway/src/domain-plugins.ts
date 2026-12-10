@@ -132,7 +132,11 @@ import {
   notificationPlugin,
   ruleEventAllowListFromEnv,
 } from '@proctira/backend-notification';
-import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
+import {
+  createAcademicVisibilityStore,
+  createParentPortalRepository,
+  parentPortalPlugin,
+} from '@proctira/backend-parent-portal';
 import {
   createCommunicationRetentionScheduler,
   createConsentRetentionScheduler,
@@ -2021,13 +2025,18 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       const repository = createLibraryRepository();
       const feesService = new FeesService(createFeesRepository());
       // G-916: parent/guardian OPAC reads of loans/holds are bound to linked children;
-      // students are pinned to their JWT subject. Staff principals are unaffected.
+      // students are pinned to their own students row. Staff principals are unaffected.
       const libraryParentRepo = createParentPortalRepository();
+      // AIT-T11-008: loans/holds are keyed by students.id, so a student's JWT subject is
+      // resolved through the PRC-H075 identity link the student portal uses.
+      const libraryStudentIdentity = createAcademicVisibilityStore();
       await scope.register(libraryPlugin, {
         repository,
         patronBinding: {
           isLinked: (tenantId, parentUserId, studentId) =>
             libraryParentRepo.hasActiveLink(tenantId, parentUserId, studentId),
+          resolveOwnStudentId: (tenantId, subject) =>
+            libraryStudentIdentity.resolveStudentId(tenantId, subject),
         },
         feesLedger: {
           postFineInvoice: async (tenantId, actorId, input) => {
