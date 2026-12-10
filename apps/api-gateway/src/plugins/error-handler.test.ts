@@ -437,4 +437,18 @@ describe('errorHandlerPlugin', () => {
       expect(JSON.stringify(logged[0])).not.toContain('CanarySix');
     });
   });
+
+  describe('AIT-T09-004 unsupported media type', () => {
+    it('answers 415, not 500, for a Content-Type the route has no parser for', async () => {
+      app.post('/json-only', async () => ({ ok: true }));
+      const response = await app.inject({
+        method: 'POST',
+        url: '/json-only',
+        headers: { 'content-type': 'multipart/form-data; boundary=x' },
+        payload: '--x\r\nContent-Disposition: form-data; name="f"\r\n\r\nv\r\n--x--\r\n',
+      });
+      expect(response.statusCode).toBe(415);
+      expect(response.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE', statusCode: 415 });
+    });
+  });
 });
