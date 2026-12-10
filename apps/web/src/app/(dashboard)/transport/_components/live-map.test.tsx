@@ -58,6 +58,54 @@ describe('LiveMapSvg (PRC-L057)', () => {
   });
 });
 
+describe('LiveMapSvg focus order (AIT-T11-011)', () => {
+  const stop = (id: string, name: string, latitude: number, longitude: number, order: number) => ({
+    id,
+    routeId: 'r1',
+    name,
+    latitude,
+    longitude,
+    stopOrder: order,
+    pickupTime: null,
+    dropoffTime: null,
+    osmUrl: `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}`,
+  });
+
+  it('puts the markers in reading order (top to bottom, then left to right), not route order', () => {
+    render(
+      <LiveMapSvg
+        stops={[
+          // Route order goes south first, then north: Tab used to jump up the map.
+          stop('s1', 'South Gate', 28.6, 77.29, 1),
+          stop('s2', 'North Market', 28.62, 77.3, 2),
+          stop('s3', 'North West Corner', 28.62, 77.28, 3),
+        ]}
+        vehicles={[
+          {
+            vehicleId: 'v1',
+            registrationNumber: 'DL01AB1234',
+            latitude: 28.61,
+            longitude: 77.29,
+            recordedAt: '2025-01-01T00:00:00Z',
+            speedKph: null,
+            headingDeg: null,
+            osmUrl: 'https://www.openstreetmap.org/?mlat=28.61&mlon=77.29',
+          },
+        ]}
+      />,
+    );
+    const order = screen
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label')?.replace(' — open in OpenStreetMap', ''));
+    expect(order).toEqual([
+      'Stop North West Corner',
+      'Stop North Market',
+      'Bus DL01AB1234',
+      'Stop South Gate',
+    ]);
+  });
+});
+
 describe('LiveMapRefresher (PRC-L057)', () => {
   it('calls router.refresh exactly once per 15s tick', () => {
     vi.useFakeTimers();
