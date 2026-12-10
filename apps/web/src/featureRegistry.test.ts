@@ -7,11 +7,23 @@
  * Decision D6, so these tests assert only the surviving metadata contract:
  * unique ids, well-formed labels/prefixes/scopes, and `getModuleById`.
  */
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { featureRegistry, getModuleById } from './featureRegistry';
 import type { VisibilityScope } from './featureRegistry';
 
 const byScope = (scope: VisibilityScope) => featureRegistry.filter((m) => m.scope === scope);
+
+const APP_DIR = join(__dirname, 'app');
+
+/** True when `app/<groups…>/<path>/page.tsx` exists; route groups `(x)` are URL-less. */
+function hasPage(path: string, dir = APP_DIR): boolean {
+  if (existsSync(join(dir, path, 'page.tsx'))) return true;
+  return readdirSync(dir)
+    .filter((entry) => /^\(.*\)$/.test(entry) && statSync(join(dir, entry)).isDirectory())
+    .some((group) => hasPage(path, join(dir, group)));
+}
 
 describe('featureRegistry', () => {
   it('should have at least one module per scope', () => {
@@ -82,5 +94,12 @@ describe('featureRegistry', () => {
         expect(mod.requiredPermissions).toEqual([]);
       }
     });
+  });
+
+  it('every public-scope entry resolves to an App Router page (PRC-L534)', () => {
+    const dead = byScope('public')
+      .filter((m) => !hasPage(m.routePrefix))
+      .map((m) => `/${m.routePrefix}`);
+    expect(dead).toEqual([]);
   });
 });

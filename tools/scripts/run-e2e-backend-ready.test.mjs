@@ -84,6 +84,15 @@ test('harness enables sandbox fee payments for the E2E web server (parent fees f
   assert.ok(text.search(flag) < run, 'flag is exported before playwright test starts');
 });
 
+// PRC-L038 / PRC-L424: demo surfaces are hidden unless WEB_DEMO_SURFACES=true;
+// the E2E web server turns them on so the specs that cover them still run.
+test('harness enables the demo surfaces for the E2E web server', () => {
+  const text = readFileSync(script, 'utf8');
+  const flag = /export WEB_DEMO_SURFACES="\$\{WEB_DEMO_SURFACES:-true\}"/;
+  assert.match(text, flag);
+  assert.ok(text.search(flag) < text.search(/playwright test /), 'exported before playwright test');
+});
+
 test('workflow only allows a skip when the operator disabled require_live', () => {
   const wf = yaml.parse(readFileSync(workflowPath, 'utf8'));
   const steps = Object.values(wf.jobs).flatMap((j) => j.steps ?? []);
