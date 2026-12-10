@@ -44,6 +44,13 @@ export interface DocumentGenerationServiceOptions {
    * nothing.
    */
   sessionSource?: (tenantId: string, examinationId: string) => Promise<ExamSessionRecord[]>;
+  /**
+   * AIT-T04-003: true when the examination's results are published. Result
+   * certificates are refused until then (manual, Examinations > Documents:
+   * "after results are published"); marks stay editable until publication.
+   * When this is not configured, result certificates are refused (fail closed).
+   */
+  resultsPublished?: (tenantId: string, examinationId: string) => Promise<boolean>;
 }
 
 /** PRC-M236: one requested generation split into ≤ MAX_BATCH_SIZE chunk jobs. */
@@ -280,6 +287,20 @@ export class DocumentGenerationService {
 
     // Validate document type against examination state
     this.validateDocumentTypeForState(examination.status, input.documentType, errors);
+
+    // AIT-T04-003: result certificates only once the results are published.
+    if (
+      input.documentType === 'result_certificate' &&
+      examination.status === 'COMPLETED' &&
+      !(await this.options.resultsPublished?.(tenantId, examinationId))
+    ) {
+      errors.push({
+        field: 'documentType',
+        message:
+          'Cannot generate result certificates before the examination results are published. Publish results first.',
+        rule: 'resultsPublished',
+      });
+    }
 
     // Validate batch size
     const candidateIds = input.candidateIds ?? [];
@@ -540,6 +561,7 @@ export class DocumentGenerationService {
    * - Admit cards: can be generated when examination is SCHEDULED or IN_PROGRESS
    * - Seating plans: can be generated when examination is SCHEDULED or IN_PROGRESS
    * - Result certificates: can only be generated when examination is COMPLETED
+   *   (and, checked in requestGenerationBatch, its results are published)
    */
   private validateDocumentTypeForState(
     status: string,
