@@ -82,9 +82,9 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
     return {
       columns: [
         { name: 'grade', label: 'Grade' },
-        { name: 'present', label: 'Present' },
-        { name: 'absent', label: 'Absent' },
-        { name: 'late', label: 'Late' },
+        { name: 'present', label: 'Present', numeric: true },
+        { name: 'absent', label: 'Absent', numeric: true },
+        { name: 'late', label: 'Late', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -99,7 +99,7 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
         { name: 'studentId', label: 'Student' },
         { name: 'title', label: 'Invoice' },
         { name: 'status', label: 'Status' },
-        { name: 'amountCents', label: 'Amount (cents)' },
+        { name: 'amountCents', label: 'Amount (cents)', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -118,7 +118,7 @@ function demoTable(key: CatalogueReportKey, tenantId: string): ReportTable {
       columns: [
         { name: 'grade', label: 'Grade' },
         { name: 'status', label: 'Status' },
-        { name: 'headcount', label: 'Headcount' },
+        { name: 'headcount', label: 'Headcount', numeric: true },
         { name: 'tenantId', label: 'Tenant' },
       ],
       rows: [
@@ -222,9 +222,9 @@ async function loadAttendance(
   return {
     columns: [
       { name: 'grade', label: 'Grade' },
-      { name: 'present', label: 'Present' },
-      { name: 'absent', label: 'Absent' },
-      { name: 'late', label: 'Late' },
+      { name: 'present', label: 'Present', numeric: true },
+      { name: 'absent', label: 'Absent', numeric: true },
+      { name: 'late', label: 'Late', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (rows as Array<{ grade: string; present: number; absent: number; late: number }>).map(
@@ -254,7 +254,7 @@ async function loadFeeDues(client: PgQueryable, tenantId: string): Promise<Repor
       { name: 'studentId', label: 'Student' },
       { name: 'title', label: 'Invoice' },
       { name: 'status', label: 'Status' },
-      { name: 'amountCents', label: 'Amount (cents)' },
+      { name: 'amountCents', label: 'Amount (cents)', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (
@@ -297,7 +297,7 @@ async function loadEnrolment(
     columns: [
       { name: 'grade', label: 'Grade' },
       { name: 'status', label: 'Status' },
-      { name: 'headcount', label: 'Headcount' },
+      { name: 'headcount', label: 'Headcount', numeric: true },
       { name: 'tenantId', label: 'Tenant' },
     ],
     rows: (rows as Array<{ grade: string; status: string; headcount: number }>).map((r) => ({
@@ -368,7 +368,7 @@ async function loadExamResults(client: PgQueryable, tenantId: string): Promise<R
       { name: 'examination', label: 'Examination' },
       { name: 'studentId', label: 'Student' },
       { name: 'subjectId', label: 'Subject' },
-      { name: 'score', label: 'Marks' },
+      { name: 'score', label: 'Marks', numeric: true },
       { name: 'grade', label: 'Grade' },
       { name: 'result', label: 'Result' },
       { name: 'publishedAt', label: 'Published' },

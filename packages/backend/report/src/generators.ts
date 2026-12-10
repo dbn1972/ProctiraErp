@@ -9,6 +9,8 @@ import { buildXlsx } from './xlsx-writer.js';
 export interface ReportColumn {
   name: string;
   label: string;
+  /** AIT-T13-007: written as a number cell in XLSX (counts, amounts, marks). */
+  numeric?: boolean;
 }
 
 export interface ReportTable {
@@ -62,7 +64,12 @@ export function generateCsv(table: ReportTable): Buffer {
 export function generateXlsx(table: ReportTable, title: string): Buffer {
   const headers = table.columns.map((c) => c.label);
   const rows = table.rows.map((row) => table.columns.map((col) => cell(row[col.name])));
-  return buildXlsx(headers, rows, title.slice(0, 31) || 'Report');
+  return buildXlsx(
+    headers,
+    rows,
+    title.slice(0, 31) || 'Report',
+    table.columns.map((c) => c.numeric === true),
+  );
 }
 
 export async function generatePdf(table: ReportTable, title: string): Promise<Buffer> {
