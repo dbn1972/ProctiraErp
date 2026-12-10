@@ -162,9 +162,21 @@ Grace,Hopper,1906-12-09,EMP-GH-1,+15551111,Teacher,grace@school.test,permanent,2
       salaryBand: '30000.00',
       monthlyGrossCents: 3_000_000,
     });
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-01', status: 'absent' }, 'hr-1');
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-02', status: 'absent' }, 'hr-1');
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-03', status: 'absent' }, 'hr-1');
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-01', status: 'absent' },
+      'hr-1',
+    );
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-02', status: 'absent' },
+      'hr-1',
+    );
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-03', status: 'absent' },
+      'hr-1',
+    );
     const payroll = await hr.exportPayroll(TENANT_A, { month: '2026-09' });
     const row = payroll.rows.find((r) => r.staffId === created.id);
     expect(row?.absentDays).toBe(3);
