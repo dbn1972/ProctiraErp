@@ -21,6 +21,11 @@
 #               IMAGE_NAMESPACE (rollback needs only ENVIRONMENT)
 # Optional env: HELM (default: helm), REVISION (rollback; default 0 = previous),
 #               DRY_RUN=1 (print the helm argv one per line and exit 0)
+# PRC-M255 digests (sha256:<64 hex>, resolved and cosign-verified by deploy.yml
+# deploy-platform / rollback.yml): ETL_WORKER_DIGEST, EXAM_WORKER_DIGEST,
+# DR_TOOLS_DIGEST. Each renders <key>.image.digest (repository@digest).
+# `upgrade` refuses to run without all three (a DRY_RUN plan may omit them);
+# `template` renders by tag when they are absent (CI render contract).
 # =============================================================================
 set -euo pipefail
 
@@ -108,6 +113,19 @@ VALUE_ARGS=(
   --set adminConsole.enabled=false
   --set developerPortal.enabled=false
 )
+
+# PRC-M255: deploy the verified digests, not the mutable tag.
+for pair in etlWorker:ETL_WORKER_DIGEST examDocumentWorker:EXAM_WORKER_DIGEST dr:DR_TOOLS_DIGEST; do
+  key="${pair%%:*}"
+  var="${pair#*:}"
+  val="${!var:-}"
+  if [[ -n "$val" ]]; then
+    [[ "$val" =~ ^sha256:[0-9a-f]{64}$ ]] || die "${var} must be sha256:<64 hex> (got '${val}')"
+    VALUE_ARGS+=(--set-string "${key}.image.digest=${val}")
+  elif [[ "$MODE" == "upgrade" && "${DRY_RUN:-}" != "1" && "${DRY_RUN:-}" != "true" ]]; then
+    die "${var} must be set for upgrade (PRC-M255: deploy the cosign-verified digest)"
+  fi
+done
 
 # Optional extra values files (colon-separated), applied after the overlays
 # above; used only by the production rehearsal (workers off, local PVC).

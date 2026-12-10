@@ -733,6 +733,16 @@ jobs:
         with:
           version: 'v3.14.0'
 
+      # PRC-M255: resolve and verify the worker / DR image digests, as deploy does.
+      - name: Login to container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Deploy proctira-platform chart via Helm
         env:
           ENVIRONMENT: ${{ needs.prepare.outputs.environment }}
@@ -742,6 +752,7 @@ jobs:
           # The Secret NAME is a GitHub environment *variable*, never a value.
           PLATFORM_EXISTING_SECRET: ${{ vars.PLATFORM_EXISTING_SECRET }}
         run: |
+          set -euo pipefail
           # PRC-H062: fail closed. Without the operator-provisioned Secret the
           # pg-backup / phi-retention CronJobs would start with no DATABASE_URL
           # and silently never run — exactly the gap this job closes.
@@ -749,6 +760,36 @@ jobs:
             echo "::error::vars.PLATFORM_EXISTING_SECRET is not set for the ${ENVIRONMENT} environment (PRC-H062)" >&2
             exit 1
           fi
+
+          # PRC-M255: deploy the digests build-images pushed and signed, after
+          # cosign verify with release.yml's identity (same as the deploy job).
+          # deploy-platform-helm.sh upgrade refuses to run without all three.
+          # bash drops errexit inside $(...), so every failure path in the
+          # function returns 1 explicitly; the assignment then fails the step.
+          verified_digest() {
+            local repository digest
+            repository="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$1")"
+            digest="$(docker buildx imagetools inspect "${repository}:${IMAGE_TAG}" \
+              --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::PRC-M255: could not resolve a digest for ${repository}:${IMAGE_TAG}" >&2
+              return 1
+            fi
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${repository}@${digest}" > /dev/null || {
+              echo "::error::PRC-M255: cosign verify failed for ${repository}@${digest}" >&2
+              return 1
+            }
+            echo "verified ${repository}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+            printf '%s' "${digest}"
+          }
+          # Assigned one by one (not inside `export`) so a failed verify stops the step.
+          ETL_WORKER_DIGEST="$(verified_digest etl-worker)"
+          EXAM_WORKER_DIGEST="$(verified_digest exam-document-worker)"
+          DR_TOOLS_DIGEST="$(verified_digest dr-tools)"
+          export ETL_WORKER_DIGEST EXAM_WORKER_DIGEST DR_TOOLS_DIGEST
 
           # Render preflight: fail before touching the cluster if the chart or
           # the value arguments are broken.

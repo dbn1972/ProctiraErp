@@ -172,12 +172,12 @@ test('rollback.yml image-tag rollback keeps externalSecret.enabled=true (via the
  * called verify_image inside `$(...)`, where bash drops errexit, so the
  * failure was swallowed and the unverified image was rolled out.
  */
-function runRollbackStep(env) {
-  const wf = loadWorkflow(readFileSync(rollbackPath, 'utf8'), rollbackPath);
+function runRollbackStep(env, { path = rollbackPath, name = 'Plan / execute rollback' } = {}) {
+  const wf = loadWorkflow(readFileSync(path, 'utf8'), path);
   const step = Object.values(wf.jobs)
     .flatMap((j) => j.steps ?? [])
-    .find((s) => s.name === 'Plan / execute rollback');
-  assert.ok(step?.run, 'rollback.yml has a "Plan / execute rollback" run step');
+    .find((s) => s.name === name);
+  assert.ok(step?.run, `${path} has a "${name}" run step`);
   const dir = mkdtempSync(join(tmpdir(), 'rollback-step-'));
   const bin = join(dir, 'bin');
   mkdirSync(bin);
@@ -255,6 +255,34 @@ test('rollback.yml image-tag rollback deploys the verified digest when cosign ve
     res.summaryText,
     new RegExp(`^verified ghcr.io/dbn1972/proctira/api-gateway@${DIGEST}$`, 'm'),
   );
+});
+// PRC-M255: the platform paths deploy the digests they verified.
+test('rollback.yml platform image-tag rollback deploys the verified digests', () => {
+  const res = runRollbackStep({ COSIGN_STUB_STATUS: '0', SERVICES: '', PLATFORM: 'true' });
+  assert.equal(res.status, 0, res.stderr);
+  const helm = res.calls.filter((c) => c.startsWith('helm '));
+  assert.equal(helm.length, 1, res.calls.join('\n'));
+  assert.match(helm[0], /^helm upgrade --install proctira-platform /);
+  for (const key of ['etlWorker', 'examDocumentWorker', 'dr']) {
+    assert.ok(helm[0].includes(`${key}.image.digest=${DIGEST}`), `${key}: ${helm[0]}`);
+  }
+});
+test('deploy.yml deploy-platform stops before helm when cosign verify fails', () => {
+  const res = runRollbackStep(
+    { COSIGN_STUB_STATUS: '1', IMAGE_TAG: '0123abc-20260101000000' },
+    { path: deployPath, name: 'Deploy proctira-platform chart via Helm' },
+  );
+  assert.ok(
+    res.calls.some((c) => c.startsWith('cosign verify')),
+    res.calls.join('\n'),
+  );
+  assert.notEqual(res.status, 0, 'a failed signature check must fail the step');
+  assert.deepEqual(
+    res.calls.filter((c) => /^(helm|kubectl) /.test(c)),
+    [],
+    'no helm/kubectl call after a failed cosign verify',
+  );
+  assert.doesNotMatch(res.summaryText, /^verified /m);
 });
 test('deploy.yml deploy job calls the same script', () => {
   const wf = loadWorkflow(readFileSync(deployPath, 'utf8'), deployPath);

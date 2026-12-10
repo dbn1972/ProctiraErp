@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   deployContractViolations,
   deployReleaseViolations,
+  platformScriptViolations,
   PROD_MARKER,
   rollbackReleaseViolations,
   serviceScriptViolations,
@@ -162,4 +163,48 @@ test('rollback.yml mutations are detected', () => {
     mutate(wf);
     assert.ok(rollbackReleaseViolations(wf).length > 0, `rollback mutation #${i} was not detected`);
   });
+});
+
+// PRC-M255: the platform release (workers + DR CronJobs) is verified and
+// deployed by digest, like the thin-chart services.
+const platformScript = read('tools/scripts/deploy-platform-helm.sh');
+test('on-disk deploy-platform-helm.sh renders digests and refuses an upgrade without them', () => {
+  assert.deepEqual(platformScriptViolations(platformScript), []);
+});
+test('platform digest mutations are detected (PRC-M255)', () => {
+  const deployMutations = [
+    (wf) => {
+      wf.jobs['deploy-platform'].steps = wf.jobs['deploy-platform'].steps.map((st) => ({
+        ...st,
+        run: st.run?.replace(/cosign verify/g, 'true'),
+      }));
+    },
+    (wf) => {
+      wf.jobs['deploy-platform'].steps = wf.jobs['deploy-platform'].steps.map((st) => ({
+        ...st,
+        run: st.run?.replace(/ETL_WORKER_DIGEST=/g, 'ETL_WORKER_TAG='),
+      }));
+    },
+  ];
+  deployMutations.forEach((mutate, i) => {
+    const wf = clone(base);
+    mutate(wf);
+    assert.ok(
+      deployReleaseViolations(wf).length > 0,
+      `deploy-platform mutation #${i} not detected`,
+    );
+  });
+  const rb = clone(rollback);
+  const job = Object.values(rb.jobs)[0];
+  job.steps = job.steps.map((st) => ({
+    ...st,
+    run: st.run?.replace(/DR_TOOLS_DIGEST=/g, 'DR_TOOLS_TAG='),
+  }));
+  assert.match(rollbackReleaseViolations(rb).join('\n'), /DR_TOOLS_DIGEST/);
+  assert.match(
+    platformScriptViolations(
+      platformScript.replace(/must be set for upgrade \(PRC-M255/g, 'x'),
+    ).join('\n'),
+    /refuse to run without the verified digests/,
+  );
 });

@@ -21,6 +21,10 @@
  *   - deploy.yml: production dispatch only from main + staging first, Supply
  *     Chain gate, provenance/SBOM/cosign sign in build-images, cosign verify +
  *     digest in deploy, and predeploy-backup before migrate-database
+ *   - PRC-M255: deploy-platform and the rollback.yml platform path cosign
+ *     verify the worker / DR images and pass their digests to
+ *     deploy-platform-helm.sh, which renders image.digest and refuses an
+ *     upgrade without them
  *
  * Usage: node tools/scripts/check-deploy-workflow-contract.mjs [deploy.yml] [rollback.yml]
  * Exits 1 on any violation, invalid YAML, or missing file.
@@ -107,6 +111,7 @@ export const SERVICE_SCRIPT = 'tools/scripts/deploy-service-helm.sh';
 const SERVICE_UPGRADE = 'bash tools/scripts/deploy-service-helm.sh upgrade';
 const SERVICE_ROLLBACK = 'bash tools/scripts/deploy-service-helm.sh rollback';
 const PLATFORM_ROLLBACK = 'bash tools/scripts/deploy-platform-helm.sh rollback';
+const PLATFORM_UPGRADE = 'bash tools/scripts/deploy-platform-helm.sh upgrade';
 const INLINE_HELM = /(^|[\s;&|(])helm\s+(upgrade|rollback|install)\b/;
 const runOf = (job) => (job?.steps ?? []).map((s) => String(s?.run ?? '')).join('\n');
 const execOf = (job) => execLines(runOf(job)).join('\n');
@@ -181,6 +186,46 @@ export function deployReleaseViolations(wf) {
   if (!gateSteps.some((s) => /--workflow-file supply-chain\.yml/.test(String(s?.run ?? '')))) {
     out.push('ci-gate: must require a successful Supply Chain run (PRC-L307)');
   }
+  // PRC-M255: the platform release (workers + DR CronJobs) deploys the same
+  // signed digests as the thin chart: cosign verify, then upgrade by digest.
+  const platformExec = execOf(jobs['deploy-platform']);
+  const platformUpgradeAt = platformExec.indexOf(PLATFORM_UPGRADE);
+  const platformVerifyAt = platformExec.indexOf('cosign verify');
+  if (platformUpgradeAt < 0) {
+    out.push(`deploy-platform: must run "${PLATFORM_UPGRADE}"`);
+  } else if (platformVerifyAt < 0 || platformVerifyAt > platformUpgradeAt) {
+    out.push('deploy-platform: cosign verify must run before deploy-platform-helm.sh (PRC-M255)');
+  }
+  for (const v of PLATFORM_DIGEST_VARS) {
+    if (!new RegExp(`\\b${v}=`).test(platformExec)) {
+      out.push(`deploy-platform: must pass the verified ${v} (PRC-M255)`);
+    }
+  }
+  return out;
+}
+
+/** Per-image digest variables deploy-platform-helm.sh renders as image.digest. */
+export const PLATFORM_DIGEST_VARS = ['ETL_WORKER_DIGEST', 'EXAM_WORKER_DIGEST', 'DR_TOOLS_DIGEST'];
+export const PLATFORM_SCRIPT = 'tools/scripts/deploy-platform-helm.sh';
+/** PRC-M255: the platform script renders digests and refuses an upgrade without them. */
+export function platformScriptViolations(text) {
+  const out = [];
+  const lines = execLines(text).join('\n');
+  for (const [key, v] of [
+    ['etlWorker', 'ETL_WORKER_DIGEST'],
+    ['examDocumentWorker', 'EXAM_WORKER_DIGEST'],
+    ['dr', 'DR_TOOLS_DIGEST'],
+  ]) {
+    if (!lines.includes(`${key}:${v}`)) {
+      out.push(`${PLATFORM_SCRIPT}: must map ${v} to ${key}.image.digest`);
+    }
+  }
+  if (!/--set-string "\$\{key\}\.image\.digest=\$\{val\}"/.test(lines)) {
+    out.push(`${PLATFORM_SCRIPT}: must pass --set-string <key>.image.digest`);
+  }
+  if (!/must be set for upgrade \(PRC-M255/.test(lines)) {
+    out.push(`${PLATFORM_SCRIPT}: upgrade must refuse to run without the verified digests`);
+  }
   return out;
 }
 /** Release-shape contract for rollback.yml (c1-c2). */
@@ -208,6 +253,12 @@ export function rollbackReleaseViolations(wf) {
   if (!refusal || !/inputs\.environment == 'production'/.test(String(refusal.if ?? ''))) {
     out.push('rollback.yml: must refuse production dispatches from other refs (PRC-M513)');
   }
+  // PRC-M255: a platform image-tag rollback deploys the digests it verified.
+  for (const v of PLATFORM_DIGEST_VARS) {
+    if (!new RegExp(`\\b${v}=`).test(exec)) {
+      out.push(`rollback.yml: platform upgrade must pass the verified ${v} (PRC-M255)`);
+    }
+  }
   const inputs = (wf.on ?? wf[true])?.workflow_dispatch?.inputs ?? {};
   if (inputs.platform?.type !== 'boolean') out.push('rollback.yml: missing boolean platform input');
   return out;
@@ -219,7 +270,7 @@ if (isDirect) {
   const rollbackFile = process.argv[3] ?? '.github/workflows/rollback.yml';
   let failures;
   try {
-    for (const f of [file, rollbackFile, SERVICE_SCRIPT]) {
+    for (const f of [file, rollbackFile, SERVICE_SCRIPT, PLATFORM_SCRIPT]) {
       if (!existsSync(resolve(f))) throw new Error(`${f}: missing`);
     }
     const wf = loadWorkflow(readFileSync(resolve(file), 'utf8'), file);
@@ -230,6 +281,7 @@ if (isDirect) {
         loadWorkflow(readFileSync(resolve(rollbackFile), 'utf8'), rollbackFile),
       ),
       ...serviceScriptViolations(readFileSync(resolve(SERVICE_SCRIPT), 'utf8')),
+      ...platformScriptViolations(readFileSync(resolve(PLATFORM_SCRIPT), 'utf8')),
     ];
   } catch (err) {
     console.error(

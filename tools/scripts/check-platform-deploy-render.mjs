@@ -111,7 +111,14 @@ export function ciRepository(registry, namespace, service) {
 }
 
 /** `helm template` with exactly the deploy job's value arguments. */
-export function renderPlatformDeploy({ environment, registry, namespace, tag, secret }) {
+export function renderPlatformDeploy({
+  environment,
+  registry,
+  namespace,
+  tag,
+  secret,
+  digests = {},
+}) {
   return execFileSync('bash', [join(ROOT, 'tools/scripts/deploy-platform-helm.sh'), 'template'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -124,6 +131,8 @@ export function renderPlatformDeploy({ environment, registry, namespace, tag, se
       PLATFORM_EXISTING_SECRET: secret,
       REGISTRY: registry,
       IMAGE_NAMESPACE: namespace,
+      // PRC-M255: optional ETL_WORKER_DIGEST / EXAM_WORKER_DIGEST / DR_TOOLS_DIGEST.
+      ...digests,
     },
   });
 }
