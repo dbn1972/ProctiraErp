@@ -285,7 +285,7 @@ export default function InstallationPage() {
                     <h3 className="text-lg font-bold tracking-tight text-foreground">
                       {option.title}
                     </h3>
-                    <span className="ml-auto rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold text-accent">
+                    <span className="ml-auto rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold text-accent-strong">
                       {option.badge}
                     </span>
                   </div>

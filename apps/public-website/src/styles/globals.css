@@ -33,6 +33,9 @@
     /* Teal darkened so white accent-foreground meets WCAG AA on buttons */
     --accent: 174 62% 32%;
     --accent-foreground: 0 0% 100%;
+    /* AIT-T11-006: teal for text on an accent tint (bg-accent/15 badges): --accent
+     * measures 3.74:1 there; 26% lightness is 5.19:1 (WCAG AA 4.5:1). */
+    --accent-strong: 174 62% 26%;
 
     /* Neutrals */
     --muted: 210 40% 96%;
