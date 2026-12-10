@@ -1413,12 +1413,16 @@ export class GradebookService {
       );
     }
 
-    const candidates = await this.repo.listBoardExportCandidates(tenantId, {
+    // AIT-T13-001: the default cohort is every ENROLLED student of the institution
+    // (it used to stop silently at the first 100). An explicit `limit` keeps the
+    // first N in national-id order, and the job's `cohort` metadata reports what
+    // was left out and why.
+    const enrolled = await this.repo.listBoardExportCandidates(tenantId, {
       institutionId: input.institutionId,
       boardId: board.id,
       studentIds: input.studentIds,
-      limit: input.limit ?? (input.studentIds?.length ? input.studentIds.length : 100),
     });
+    const candidates = input.limit === undefined ? enrolled : enrolled.slice(0, input.limit);
 
     // Explicit studentIds → strict gate (any incomplete → 422).
     // Default cohort → export only complete candidates; 422 if none are ready.
@@ -1432,6 +1436,13 @@ export class GradebookService {
     } else {
       assertBoardExportCompleteness(pack, candidates);
     }
+    const cohort = {
+      enrolledCount: enrolled.length,
+      consideredCount: candidates.length,
+      exportedCount: exportCohort.length,
+      notBoardReadyCount: candidates.length - exportCohort.length,
+      beyondLimitCount: enrolled.length - candidates.length,
+    };
 
     const boardCodes = await this.repo.listBoardCodes(tenantId, {
       institutionId: input.institutionId,
@@ -1465,6 +1476,7 @@ export class GradebookService {
         packVersion: pack.version,
         securityMark: pack.securityMark,
         studentIds: exportCohort.map((c) => c.studentId),
+        cohort,
         asyncQueued: Boolean(input.async),
         prep: {
           institutionCode: institution.code,
@@ -1489,6 +1501,7 @@ export class GradebookService {
         institutionId: input.institutionId,
         async: Boolean(input.async),
         candidateCount: exportCohort.length,
+        cohort,
       },
     });
 
