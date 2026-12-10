@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { ValidationError } from '@proctira/common';
+import { BusinessRuleError, ConflictError, ValidationError } from '@proctira/common';
 
 import { InMemoryLifecycleCertificateRepository } from './in-memory-repository.js';
 import { LifecycleCertificateService } from './lifecycle-certificate-service.js';
@@ -10,10 +10,14 @@ const STUDENT = '00000000-0000-4000-8000-0000000000bb';
 describe('W2-REC-01 lifecycle certificates', () => {
   let repo: InMemoryLifecycleCertificateRepository;
   let service: LifecycleCertificateService;
+  let activeEnrollment: boolean;
 
   beforeEach(() => {
     repo = new InMemoryLifecycleCertificateRepository();
-    service = new LifecycleCertificateService(repo);
+    activeEnrollment = false;
+    service = new LifecycleCertificateService(repo, {
+      hasActiveEnrollment: async () => activeEnrollment,
+    });
   });
 
   it('issues a bonafide certificate with serial + checksum', async () => {
@@ -70,4 +74,44 @@ describe('W2-REC-01 lifecycle certificates', () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
   });
+
+  it.each(['transfer', 'leaving'] as const)(
+    'refuses a %s certificate while the student is still enrolled (AIT-T04-008)',
+    async (type) => {
+      activeEnrollment = true;
+      await expect(service.issue(TENANT, 'r', { studentId: STUDENT, type })).rejects.toBeInstanceOf(
+        BusinessRuleError,
+      );
+      expect(await service.listForStudent(TENANT, STUDENT)).toEqual([]);
+    },
+  );
+  it('issues a transfer certificate once the enrolment has ended (AIT-T04-008)', async () => {
+    activeEnrollment = false;
+    const cert = await service.issue(TENANT, 'r', { studentId: STUDENT, type: 'transfer' });
+    expect(cert.status).toBe('issued');
+  });
+  it('still issues bonafide and character certificates to an enrolled student', async () => {
+    activeEnrollment = true;
+    await expect(
+      service.issue(TENANT, 'r', { studentId: STUDENT, type: 'bonafide' }),
+    ).resolves.toMatchObject({ status: 'issued' });
+    await expect(
+      service.issue(TENANT, 'r', { studentId: STUDENT, type: 'character' }),
+    ).resolves.toMatchObject({ status: 'issued' });
+  });
+
+  it.each(['transfer', 'leaving'] as const)(
+    'refuses a second %s certificate while one is still valid; revoke-then-reissue works (AIT-T04-009)',
+    async (type) => {
+      const first = await service.issue(TENANT, 'r', { studentId: STUDENT, type });
+      await expect(service.issue(TENANT, 'r', { studentId: STUDENT, type })).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      expect(await service.listForStudent(TENANT, STUDENT)).toHaveLength(1);
+      await service.revoke(TENANT, first.id, 'issued in error');
+      const reissued = await service.issue(TENANT, 'r', { studentId: STUDENT, type });
+      expect(reissued.status).toBe('issued');
+      expect(reissued.serialNumber).not.toBe(first.serialNumber);
+    },
+  );
 });

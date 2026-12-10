@@ -74,7 +74,7 @@ export default function AboutPage() {
           <div className="mt-6 space-y-5 text-lg leading-relaxed text-muted-foreground">
             <p>
               ProctiraERP began with a familiar problem: dedicated educators spending evenings
-              re-typing the same attendance registers, scholarship lists, and exam results into a
+              re-typing the same attendance records, scholarship lists, and exam results into a
               patchwork of disconnected spreadsheets and portals.
             </p>
             <p>
