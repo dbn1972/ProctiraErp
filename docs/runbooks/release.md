@@ -11,8 +11,8 @@ release ticket with the run URL.
 
 ## 0. How a release reaches production
 
-- **Automatic:** a push to `main` → CI green → `deploy.yml` (`workflow_run`) deploys
-  to **production**. A push to `develop` deploys to **staging**.
+- **Automatic:** a push to `main` or `develop` → CI green → `deploy.yml` (`workflow_run`)
+  deploys to **staging** (PRC-M513 staging first). Nothing reaches production automatically.
 - **Manual:** Actions → **Deploy** → `Run workflow`:
 
   | Input         | Value                                                                                                                |
@@ -23,9 +23,13 @@ release ticket with the run URL.
 
   CLI: `gh workflow run deploy.yml --repo dbn1972/ProctiraErp --ref main -f environment=staging`.
 
-- The staging-first check (§1 item 3) applies to manual production dispatches only. The
-  automatic `workflow_run` deploy from `main` goes straight to production; staging sees the
-  change only from `develop` or a manual staging dispatch.
+- **Production** is always a manual dispatch from `main`, allowed only for a SHA that
+  staging already runs or an ancestor of it (§1 item 3).
+- **Auto-rollback (PRC-M513):** `--atomic` rolls back the release whose upgrade failed. If a
+  later service upgrade or the "Verify deployment health" step fails, the `deploy` job's
+  "Roll back this run's upgrades after a failure" step runs
+  `deploy-service-helm.sh rollback <svc>` (previous revision) for every release this run
+  already upgraded. The run stays red and the diff base does not advance.
 
 ### When the Supply Chain gate fails on a cancelled run
 

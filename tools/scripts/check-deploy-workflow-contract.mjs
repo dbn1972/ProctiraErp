@@ -203,6 +203,33 @@ export function deployReleaseViolations(wf) {
   if (!gateSteps.some((s) => /--workflow-file supply-chain\.yml/.test(String(s?.run ?? '')))) {
     out.push('ci-gate: must require a successful Supply Chain run (PRC-L307)');
   }
+  // PRC-M513: staging before production on every path. The automatic
+  // workflow_run deploy goes to staging; production comes only from a manual
+  // dispatch, which the ci-gate steps above restrict to main + staging first.
+  const envStep = (jobs.prepare?.steps ?? []).find((s) => s?.id === 'env');
+  const envRun = execLines(envStep?.run).join('\n');
+  if (!envStep || /environment=production/.test(envRun)) {
+    out.push('prepare: only a manual dispatch may select production (PRC-M513 staging first)');
+  }
+  if (!/environment=\$\{INPUT_ENVIRONMENT\}/.test(envRun)) {
+    out.push('prepare: a manual dispatch must use inputs.environment');
+  }
+  // PRC-M513: post-deploy auto-rollback. Each release this run upgraded is
+  // recorded; any later failure in the job rolls those back (--atomic only
+  // covers the release that failed).
+  if (!/>> "\$\{UPGRADED_LIST\}"/.test(deployExec)) {
+    out.push('deploy: must record each upgraded service for the auto-rollback (PRC-M513)');
+  }
+  const autoRollback = (deploy?.steps ?? []).find(
+    (s) =>
+      /\bfailure\(\)/.test(String(s?.if ?? '')) &&
+      execLines(s?.run).join('\n').includes(SERVICE_ROLLBACK),
+  );
+  if (!autoRollback || !String(autoRollback.run).includes('UPGRADED_LIST')) {
+    out.push(
+      'deploy: needs an if: failure() step that rolls back the recorded upgrades (PRC-M513)',
+    );
+  }
   // PRC-M255: the platform release (workers + DR CronJobs) deploys the same
   // signed digests as the thin chart: cosign verify, then upgrade by digest.
   const platformExec = execOf(jobs['deploy-platform']);

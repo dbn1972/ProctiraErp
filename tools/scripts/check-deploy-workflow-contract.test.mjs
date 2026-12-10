@@ -5,7 +5,9 @@
  * Run with: node --test tools/scripts/check-deploy-workflow-contract.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -207,4 +209,99 @@ test('platform digest mutations are detected (PRC-M255)', () => {
     ).join('\n'),
     /refuse to run without the verified digests/,
   );
+});
+
+// PRC-M513: staging before production on every path, and post-deploy
+// auto-rollback of the releases this run upgraded.
+function runStep(job, name, env, { upgraded } = {}) {
+  const step = base.jobs[job].steps.find((st) => st.name === name || st.id === name);
+  assert.ok(step?.run, `${job}: step ${name}`);
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-step-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const log = join(dir, 'calls.log');
+  writeFileSync(log, '');
+  writeFileSync(join(bin, 'helm'), `#!/usr/bin/env bash\necho "helm $*" >> '${log}'\n`);
+  chmodSync(join(bin, 'helm'), 0o755);
+  const out = join(dir, 'output');
+  const summary = join(dir, 'summary');
+  writeFileSync(out, '');
+  writeFileSync(summary, '');
+  if (upgraded !== undefined) writeFileSync(join(dir, 'upgraded-services.txt'), upgraded);
+  const script = join(dir, 'step.sh');
+  writeFileSync(script, step.run);
+  const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      GITHUB_OUTPUT: out,
+      GITHUB_STEP_SUMMARY: summary,
+      RUNNER_TEMP: dir,
+      ...env,
+    },
+  });
+  const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  const output = readFileSync(out, 'utf8');
+  rmSync(dir, { recursive: true, force: true });
+  return { ...res, calls, output };
+}
+test('the automatic workflow_run deploy from main goes to staging, not production', () => {
+  for (const branch of ['main', 'develop']) {
+    const r = runStep('prepare', 'env', {
+      EVENT_NAME: 'workflow_run',
+      RUN_EVENT: 'push',
+      HEAD_BRANCH: branch,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.output.trim(), 'environment=staging', branch);
+  }
+  const manual = runStep('prepare', 'env', {
+    EVENT_NAME: 'workflow_dispatch',
+    INPUT_ENVIRONMENT: 'production',
+  });
+  assert.equal(manual.output.trim(), 'environment=production');
+});
+const ROLLBACK_STEP = "Roll back this run's upgrades after a failure (PRC-M513)";
+test('a failure after upgrades rolls back exactly the releases this run upgraded', () => {
+  const r = runStep(
+    'deploy',
+    ROLLBACK_STEP,
+    { ENVIRONMENT: 'production' },
+    { upgraded: 'api-gateway\nweb\n' },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    r.calls.map((c) => c.split(' ').slice(0, 3).join(' ')),
+    ['helm rollback proctira-api-gateway', 'helm rollback proctira-web'],
+  );
+  const none = runStep('deploy', ROLLBACK_STEP, { ENVIRONMENT: 'production' });
+  assert.equal(none.status, 0, none.stderr);
+  assert.deepEqual(none.calls, [], 'nothing upgraded, nothing rolled back');
+});
+test('staging-first and auto-rollback mutations are detected (PRC-M513)', () => {
+  const mutations = [
+    (wf) => {
+      const st = wf.jobs.prepare.steps.find((x) => x.id === 'env');
+      st.run = st.run.replace('echo "environment=staging"', 'echo "environment=production"');
+    },
+    (wf) => {
+      wf.jobs.deploy.steps = wf.jobs.deploy.steps.filter((st) => st.name !== ROLLBACK_STEP);
+    },
+    (wf) => {
+      const st = wf.jobs.deploy.steps.find((x) => x.name === ROLLBACK_STEP);
+      st.if = 'always()';
+    },
+    (wf) => {
+      wf.jobs.deploy.steps = wf.jobs.deploy.steps.map((st) => ({
+        ...st,
+        run: st.run?.replace(/>> "\$\{UPGRADED_LIST\}"/g, '> /dev/null'),
+      }));
+    },
+  ];
+  mutations.forEach((mutate, i) => {
+    const wf = clone(base);
+    mutate(wf);
+    assert.ok(deployReleaseViolations(wf).length > 0, `M513 mutation #${i} was not detected`);
+  });
 });
