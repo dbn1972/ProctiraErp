@@ -317,6 +317,9 @@ describe('result certificate generation (PRC-H056)', () => {
       docRepo,
       new SimplePdfGenerator(),
       new NoOpDocumentTaskQueue(),
+      undefined,
+      undefined,
+      { resultsPublished: async () => true },
     );
     const job = await svc.requestGeneration(TENANT, 'exam-1', {
       documentType: 'result_certificate',

@@ -3,7 +3,10 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MemoryAccessTokenRevocationStore } from '../access-token-revocation.js';
+import {
+  MemoryAccessTokenRevocationStore,
+  type AccessTokenRevocationStore,
+} from '../access-token-revocation.js';
 
 import * as identityModule from './identity.js';
 import {
@@ -43,7 +46,10 @@ describe('Keycloak identity projection (PRC-L283)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  async function appWith(identityStore: KeycloakIdentityStore) {
+  async function appWith(
+    identityStore: KeycloakIdentityStore,
+    revocationStore: AccessTokenRevocationStore = new MemoryAccessTokenRevocationStore(),
+  ) {
     const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const jwk = publicKey.export({ format: 'jwk' });
     vi.spyOn(globalThis, 'fetch').mockImplementation(
@@ -57,7 +63,7 @@ describe('Keycloak identity projection (PRC-L283)', () => {
     await app.register(keycloakAuthPlugin, {
       config,
       identityStore,
-      revocationStore: new MemoryAccessTokenRevocationStore(),
+      revocationStore,
     });
     app.get('/protected', { preHandler: [app.authenticate] }, async (request) => ({
       tenantId: (request as unknown as { tenantId?: string }).tenantId,
@@ -96,6 +102,23 @@ describe('Keycloak identity projection (PRC-L283)', () => {
     await app.close();
   });
 
+  it('revocation store down -> 503 IDENTITY_UNAVAILABLE, not 401 TOKEN_REVOKED (AIT-T08-003)', async () => {
+    const store = new InMemoryKeycloakIdentityStore();
+    store.findTenantById = vi.fn().mockResolvedValue({ id: 'tenant-claim' });
+    const down: AccessTokenRevocationStore = {
+      revoke: vi.fn().mockRejectedValue(new Error('Stream is not writeable')),
+      isRevoked: vi.fn().mockRejectedValue(new Error('Stream is not writeable')),
+    };
+    const { app, token } = await appWith(store, down);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/protected',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('IDENTITY_UNAVAILABLE');
+    await app.close();
+  });
   it('authenticated requests in one session read the identity store once (per-sid cache)', async () => {
     const store = new InMemoryKeycloakIdentityStore();
     const { app, token } = await appWith(store);
