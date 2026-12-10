@@ -5,6 +5,9 @@
  *
  * Forms validate client-side; submit remains demo-only until the warehouse
  * import API is wired (see ImportSourceForms).
+ *
+ * PRC-L038: the "Continue to mapping" step links to the field-mapping demo,
+ * so it shows only when WEB_DEMO_SURFACES=true.
  */
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
@@ -24,6 +27,7 @@ import {
   TableRow,
 } from '@proctira/ui/components';
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
+import { demoSurfacesEnabled } from '@/lib/demo-surfaces';
 import { cn } from '@/lib/utils';
 import { listImportJobs, type DwImportJob } from '@/lib/api/data-warehouse';
 
@@ -35,6 +39,7 @@ const IMPORT_STEPS = ['Source', 'Mapping', 'Validate', 'Run'] as const;
 
 export default async function DataWarehouseImportPage() {
   const { jobs, source } = await listImportJobs();
+  const showDemo = demoSurfacesEnabled();
 
   return (
     <section aria-labelledby="dw-import-heading" className="space-y-6">
@@ -68,14 +73,16 @@ export default async function DataWarehouseImportPage() {
 
       <ImportStepper activeIndex={0} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
-        <p className="text-sm text-muted-foreground">
-          After choosing a source, map columns to warehouse fields (not the GIS map).
-        </p>
-        <Button asChild size="sm">
-          <Link href="/data-warehouse/field-mapping">Continue to mapping</Link>
-        </Button>
-      </div>
+      {showDemo && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
+          <p className="text-sm text-muted-foreground">
+            After choosing a source, map columns to warehouse fields (not the GIS map).
+          </p>
+          <Button asChild size="sm">
+            <Link href="/data-warehouse/field-mapping">Continue to mapping</Link>
+          </Button>
+        </div>
+      )}
 
       <ImportSourceForms liveImport={source === 'gateway'} />
 

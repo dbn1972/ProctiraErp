@@ -3,34 +3,29 @@
  * ProctiraERP Plugin CLI
  *
  * Command-line interface for plugin development:
- * - proctira-plugin init       Create a new plugin from the starter template
- * - proctira-plugin dev        Start the development server with hot reload
  * - proctira-plugin validate   Validate the plugin manifest
- * - proctira-plugin test       Run the plugin test harness
- * - proctira-plugin build      Build the plugin for distribution
+ *
+ * PRC-M605 (topic 15, owner-approved 2026-10-27): the init/dev/test/build
+ * commands only printed text and the dev server never loaded a plugin, so that
+ * dev tooling is retired. Use `createTestHarness` from
+ * `@proctira/plugin-sdk/testing` with your own test runner instead.
  */
 
 const COMMANDS = {
-  init: 'Create a new plugin from the starter template',
-  dev: 'Start the development server with hot reload',
   validate: 'Validate the plugin manifest and configuration',
-  test: 'Run the plugin test harness',
-  build: 'Build the plugin for distribution',
   help: 'Show this help message',
 } as const;
 
+/** Commands removed under PRC-M605; they fail instead of printing fake progress. */
+const RETIRED_COMMANDS: ReadonlySet<string> = new Set(['init', 'dev', 'test', 'build']);
+
 function printHelp(): void {
   console.log('ProctiraERP Plugin CLI\n');
-  console.log('Usage: proctira-plugin <command> [options]\n');
+  console.log('Usage: proctira-plugin <command>\n');
   console.log('Commands:');
   for (const [cmd, desc] of Object.entries(COMMANDS)) {
     console.log(`  ${cmd.padEnd(12)} ${desc}`);
   }
-  console.log('\nOptions:');
-  console.log('  --port <number>    Port for dev server (default: 4400)');
-  console.log('  --watch <dir>      Directory to watch (default: ./src)');
-  console.log('  --entry <file>     Plugin entry file (default: ./src/index.ts)');
-  console.log('  --no-hot-reload    Disable hot reload in dev mode');
 }
 
 async function main(): Promise<void> {
@@ -42,37 +37,19 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (RETIRED_COMMANDS.has(command)) {
+    console.error(
+      `The '${command}' command was retired (PRC-M605). Use 'validate', and run ` +
+        'createTestHarness from @proctira/plugin-sdk/testing in your own test runner.',
+    );
+    process.exit(1);
+    return;
+  }
+
   switch (command) {
-    case 'init':
-      console.log('[init] Creating new plugin from starter template...');
-      console.log('  Use: npx @proctira/plugin-sdk init <plugin-name>');
-      console.log('  This will scaffold a new plugin project with:');
-      console.log('    - manifest.json');
-      console.log('    - src/index.ts (plugin entry)');
-      console.log('    - src/handlers/ (hook and event handlers)');
-      console.log('    - tests/ (test harness setup)');
-      console.log('    - package.json with SDK dependency');
-      break;
-
-    case 'dev':
-      console.log('[dev] Starting plugin development server...');
-      console.log('  Watching for file changes with hot reload enabled.');
-      console.log('  Use --port to change the port (default: 4400)');
-      break;
-
     case 'validate':
       console.log('[validate] Validating plugin manifest...');
       await runValidation();
-      break;
-
-    case 'test':
-      console.log('[test] Running plugin test harness...');
-      console.log('  Executing manifest validation and handler tests.');
-      break;
-
-    case 'build':
-      console.log('[build] Building plugin for distribution...');
-      console.log('  Output will be in ./dist/');
       break;
 
     default:

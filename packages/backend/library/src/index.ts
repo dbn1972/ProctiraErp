@@ -67,6 +67,7 @@ export {
   createIsbnLookup,
   StubIsbnLookup,
   OpenLibraryIsbnLookup,
+  UnconfiguredIsbnLookup,
   normalizeIsbn,
 } from './isbn-lookup.js';
 export type { IsbnLookup, IsbnLookupResult } from './isbn-lookup.js';

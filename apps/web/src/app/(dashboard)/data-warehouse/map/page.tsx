@@ -12,8 +12,12 @@
  * - Back link + text-3xl font-extrabold page head with subtitle
  * - Map placeholder + mapped-institutions list restyled per house
  *   conventions; data fetching and aria labels unchanged
+ *
+ * PRC-L424: the map surface is a placeholder (no map library is wired), so the
+ * route is a 404 unless WEB_DEMO_SURFACES=true (see `@/lib/demo-surfaces`).
  */
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { ArrowLeft, MapPin } from 'lucide-react';
 
 import {
@@ -26,10 +30,13 @@ import {
 } from '@proctira/ui/components';
 import { listGeoFeatures } from '@/lib/api/data-warehouse';
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
+import { demoSurfacesEnabled } from '@/lib/demo-surfaces';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DataWarehouseMapPage() {
+  if (!demoSurfacesEnabled()) notFound();
+
   const { features, source } = await listGeoFeatures();
 
   return (
