@@ -20,6 +20,7 @@ import {
 import { getBoardPack } from './board-pack-registry.js';
 import { GradebookService } from './gradebook-service.js';
 import { InMemoryGradebookRepository } from './in-memory-repository.js';
+import { readReportCardArtifact, writeReportCardArtifact } from './report-card-artifact.js';
 import {
   DEV_TRANSCRIPT_ARTIFACT_DIR,
   isPathUnderRoot,
@@ -203,5 +204,25 @@ describe('board export download guard (PRC-M514)', () => {
     await expect(service.downloadBoardExport(TENANT, job.id, 'csv')).rejects.toBeInstanceOf(
       BusinessRuleError,
     );
+  });
+});
+
+describe('report-card artifact read is asynchronous (PRC-M514)', () => {
+  it('readReportCardArtifact returns a promise of the stored bytes', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sis-report-cards-'));
+    const saved = process.env.SIS_REPORT_CARD_DIR;
+    process.env.SIS_REPORT_CARD_DIR = root;
+    try {
+      const jobId = '55555555-5555-4555-8555-555555555555';
+      writeReportCardArtifact(TENANT, jobId, '<p>card</p>');
+      const pending = readReportCardArtifact(TENANT, jobId);
+      // A synchronous readFileSync returned a Buffer and blocked the event loop.
+      expect(pending).toBeInstanceOf(Promise);
+      expect((await pending).toString('utf8')).toBe('<p>card</p>');
+    } finally {
+      if (saved === undefined) delete process.env.SIS_REPORT_CARD_DIR;
+      else process.env.SIS_REPORT_CARD_DIR = saved;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
