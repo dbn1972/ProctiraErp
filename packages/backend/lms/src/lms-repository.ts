@@ -120,6 +120,20 @@ export interface SkillMasteryEntity {
   updatedAt: Date;
 }
 
+/** PRC-L132: a server-issued PAL practice item (lms_practice_items). */
+export interface PracticeItemEntity {
+  id: string;
+  tenantId: string;
+  studentId: string;
+  skillId: string;
+  bankQuestionId: string;
+  institutionId: string | null;
+  issuedAt: Date;
+  expiresAt: Date;
+  answeredAt: Date | null;
+  correct: boolean | null;
+}
+
 /** PRC-M301: server-recorded start of a timed quiz attempt (lms_quiz_attempt_starts). */
 export interface QuizAttemptStartEntity {
   id: string;
@@ -496,6 +510,22 @@ export interface LmsRepository {
    * student already started, the existing start is returned unchanged.
    */
   startQuizAttempt(data: QuizAttemptStartEntity): Promise<QuizAttemptStartEntity>;
+  /** PRC-L132: objective (non-essay) bank questions tagged with the skill. */
+  listPracticeQuestionsForSkill(tenantId: string, skillId: string): Promise<BankQuestionEntity[]>;
+  issuePracticeItem(data: PracticeItemEntity): Promise<PracticeItemEntity>;
+  findPracticeItem(tenantId: string, id: string): Promise<PracticeItemEntity | null>;
+  /** PRC-L132: practice items issued to the student at or after `since` (rate limit). */
+  countPracticeItemsIssuedSince(tenantId: string, studentId: string, since: Date): Promise<number>;
+  /**
+   * PRC-L132: mark an unanswered item answered; returns null when it was already
+   * answered (so each item feeds mastery once).
+   */
+  answerPracticeItem(
+    tenantId: string,
+    id: string,
+    correct: boolean,
+    answeredAt: Date,
+  ): Promise<PracticeItemEntity | null>;
   findQuizAttemptStart(
     tenantId: string,
     assignmentId: string,

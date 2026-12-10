@@ -26,7 +26,8 @@
  *   GET    /lms/pal/students/:studentId/plan        - Today's adaptive plan (reviews → reinforce → introduce)
  *   GET    /lms/pal/students/:studentId/progress    - Mastery per skill
  *   GET    /lms/pal/students/:studentId/attempts    - Attempt history
- *   POST   /lms/pal/students/:studentId/attempts    - Record a practice attempt
+ *   POST   /lms/pal/students/:studentId/practice-items - Issue a practice item (PRC-L132)
+ *   POST   /lms/pal/students/:studentId/attempts    - Answer an issued item (staff: observed attempt)
  */
 import { AppError } from '@proctira/common';
 import { resolveOptInPagination, sliceToPage, validate, validateQuery } from '@proctira/validation';
@@ -66,6 +67,7 @@ import {
   PinPostSchema,
   PlanQuerySchema,
   PostIdParamsSchema,
+  IssuePracticeItemSchema,
   RecordAttemptSchema,
   StartQuizAttemptSchema,
   SkillListQuerySchema,
@@ -522,6 +524,26 @@ export async function registerLmsRoutes(
     }
   });
 
+  // PRC-L132: issue a server-chosen practice item (no answer key; rate limited).
+  fastify.post(`${prefix}/pal/students/:studentId/practice-items`, async (request, reply) => {
+    const params = validate(StudentParamsSchema, plainParams(request));
+    if (!params.success) return validationFailed(reply, params.errors, 'Invalid student ID');
+    const body = validate(IssuePracticeItemSchema, request.body);
+    if (!body.success) return validationFailed(reply, body.errors);
+    const tenantId = getTenantId(request);
+    if (!tenantId) return tenantRequired(reply);
+    try {
+      const item = await lmsService.issuePracticeItem(
+        tenantId,
+        params.data.studentId,
+        body.data,
+        getLmsActor(request),
+      );
+      return reply.status(201).send(serialise(item));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
   fastify.post(`${prefix}/pal/students/:studentId/attempts`, async (request, reply) => {
     const params = validate(StudentParamsSchema, plainParams(request));
     if (!params.success) return validationFailed(reply, params.errors, 'Invalid student ID');

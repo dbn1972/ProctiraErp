@@ -110,6 +110,7 @@ export const DATABASE_SCHEMA_CONTRACTS = {
     'public.lms_submissions',
     'public.lms_skill_mastery',
     'public.lms_practice_attempts',
+    'public.lms_practice_items',
     'public.lms_quiz_attempt_starts',
     'public.lms_question_bank',
     'public.lms_rubrics',

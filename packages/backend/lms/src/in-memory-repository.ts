@@ -19,6 +19,7 @@ import type {
   LmsRepository,
   MasteryFilter,
   PracticeAttemptEntity,
+  PracticeItemEntity,
   QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
@@ -77,6 +78,7 @@ export class InMemoryLmsRepository implements LmsRepository {
   private mastery = new Map<string, SkillMasteryEntity>();
   private attempts: PracticeAttemptEntity[] = [];
   private quizStarts: QuizAttemptStartEntity[] = [];
+  private practiceItems = new Map<string, PracticeItemEntity>();
   private bank = new Map<string, BankQuestionEntity>();
   private rubrics = new Map<string, RubricEntity>();
   private rubricCriteria = new Map<string, RubricCriterionEntity[]>();
@@ -431,6 +433,50 @@ export class InMemoryLmsRepository implements LmsRepository {
     if (existing) return existing;
     this.quizStarts.push({ ...data });
     return { ...data };
+  }
+
+  async listPracticeQuestionsForSkill(
+    tenantId: string,
+    skillId: string,
+  ): Promise<BankQuestionEntity[]> {
+    return Array.from(this.bank.values()).filter(
+      (q) => q.tenantId === tenantId && q.skillId === skillId && q.questionType !== 'essay',
+    );
+  }
+
+  async issuePracticeItem(data: PracticeItemEntity): Promise<PracticeItemEntity> {
+    this.practiceItems.set(data.id, { ...data });
+    return { ...data };
+  }
+
+  async findPracticeItem(tenantId: string, id: string): Promise<PracticeItemEntity | null> {
+    const item = this.practiceItems.get(id);
+    return item && item.tenantId === tenantId ? { ...item } : null;
+  }
+
+  async countPracticeItemsIssuedSince(
+    tenantId: string,
+    studentId: string,
+    since: Date,
+  ): Promise<number> {
+    return Array.from(this.practiceItems.values()).filter(
+      (i) =>
+        i.tenantId === tenantId &&
+        i.studentId === studentId &&
+        i.issuedAt.getTime() >= since.getTime(),
+    ).length;
+  }
+
+  async answerPracticeItem(
+    tenantId: string,
+    id: string,
+    correct: boolean,
+    answeredAt: Date,
+  ): Promise<PracticeItemEntity | null> {
+    const item = this.practiceItems.get(id);
+    if (!item || item.tenantId !== tenantId || item.answeredAt) return null;
+    Object.assign(item, { answeredAt, correct });
+    return { ...item };
   }
 
   async findQuizAttemptStart(

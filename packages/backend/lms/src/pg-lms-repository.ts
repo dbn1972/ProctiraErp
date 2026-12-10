@@ -34,6 +34,7 @@ import type {
   LmsScope,
   MasteryFilter,
   PracticeAttemptEntity,
+  PracticeItemEntity,
   QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
@@ -205,6 +206,21 @@ function mapAttempt(row: Record<string, unknown>): PracticeAttemptEntity {
     responseTimeMs: row.response_time_ms == null ? null : Number(row.response_time_ms),
     masteryAfter: Number(row.mastery_after),
     createdAt: toDate(row.created_at),
+  };
+}
+
+function mapPracticeItem(row: Record<string, unknown>): PracticeItemEntity {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    studentId: String(row.student_id),
+    skillId: String(row.skill_id),
+    bankQuestionId: String(row.bank_question_id),
+    institutionId: str(row.institution_id),
+    issuedAt: toDate(row.issued_at),
+    expiresAt: toDate(row.expires_at),
+    answeredAt: row.answered_at == null ? null : toDate(row.answered_at),
+    correct: row.correct == null ? null : Boolean(row.correct),
   };
 }
 
@@ -1120,6 +1136,94 @@ export class PgLmsRepository implements LmsRepository {
         [data.tenantId, data.assignmentId, data.studentId],
       );
       return mapQuizStart(result.rows[0] as Record<string, unknown>);
+    });
+  }
+
+  async listPracticeQuestionsForSkill(
+    tenantId: string,
+    skillId: string,
+  ): Promise<BankQuestionEntity[]> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM lms_question_bank
+          WHERE tenant_id = $1 AND skill_id = $2 AND question_type <> 'essay'
+          ORDER BY created_at, id
+          LIMIT 200`,
+        [tenantId, skillId],
+      );
+      return result.rows.map((row) => mapBank(row as Record<string, unknown>));
+    });
+  }
+
+  async issuePracticeItem(data: PracticeItemEntity): Promise<PracticeItemEntity> {
+    await this.ensureSchema();
+    return this.withTenant(data.tenantId, async (client) => {
+      const result = await client.query(
+        `INSERT INTO lms_practice_items (
+           id, tenant_id, student_id, skill_id, bank_question_id, institution_id,
+           issued_at, expires_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [
+          data.id,
+          data.tenantId,
+          data.studentId,
+          data.skillId,
+          data.bankQuestionId,
+          data.institutionId,
+          data.issuedAt,
+          data.expiresAt,
+        ],
+      );
+      return mapPracticeItem(result.rows[0] as Record<string, unknown>);
+    });
+  }
+
+  async findPracticeItem(tenantId: string, id: string): Promise<PracticeItemEntity | null> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM lms_practice_items WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, id],
+      );
+      const row = result.rows[0] as Record<string, unknown> | undefined;
+      return row ? mapPracticeItem(row) : null;
+    });
+  }
+
+  async countPracticeItemsIssuedSince(
+    tenantId: string,
+    studentId: string,
+    since: Date,
+  ): Promise<number> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT count(*)::int AS n FROM lms_practice_items
+          WHERE tenant_id = $1 AND student_id = $2 AND issued_at >= $3`,
+        [tenantId, studentId, since],
+      );
+      return Number((result.rows[0] as { n: number }).n);
+    });
+  }
+
+  /** PRC-L132: one conditional UPDATE; a concurrent second answer updates nothing. */
+  async answerPracticeItem(
+    tenantId: string,
+    id: string,
+    correct: boolean,
+    answeredAt: Date,
+  ): Promise<PracticeItemEntity | null> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `UPDATE lms_practice_items SET answered_at = $3, correct = $4
+          WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL
+          RETURNING *`,
+        [tenantId, id, answeredAt, correct],
+      );
+      const row = result.rows[0] as Record<string, unknown> | undefined;
+      return row ? mapPracticeItem(row) : null;
     });
   }
 

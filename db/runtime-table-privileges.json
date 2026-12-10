@@ -184,6 +184,7 @@
     "lms_module_items": "dml",
     "lms_modules": "dml",
     "lms_practice_attempts": "dml",
+    "lms_practice_items": "dml",
     "lms_question_bank": "dml",
     "lms_quiz_attempt_starts": "dml",
     "lms_quiz_questions": "dml",
