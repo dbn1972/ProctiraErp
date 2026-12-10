@@ -1849,6 +1849,7 @@ jobs:
           tools/scripts/check-i18n.test.mjs
           tools/scripts/check-icon-only-button.test.mjs
           tools/scripts/check-gitleaks-allowlist.test.mjs
+          tools/scripts/__tests__/dockerfile-digest-pin.test.mjs
       # PRC-M434: locale catalog parity for every app/package catalog dir
       # (missing/extra keys, ICU syntax, argument drift). Known untranslated
       # keys live in tools/scripts/i18n-parity-baseline.json (may only shrink).
