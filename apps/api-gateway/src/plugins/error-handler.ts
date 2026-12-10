@@ -326,6 +326,18 @@ const errorHandlerPluginImpl: FastifyPluginAsync<ErrorHandlerOptions> = async (
       return reply.status(413).send(response);
     }
 
+    // AIT-T09-004: a Content-Type the route has no parser for
+    // (FST_ERR_CTP_INVALID_MEDIA_TYPE, e.g. multipart to a JSON-only route) is a
+    // client error, not a 500.
+    if (error.statusCode === 415) {
+      const response: ApiErrorResponse = {
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: 'This endpoint does not accept the request Content-Type.',
+        statusCode: 415,
+      };
+      return reply.status(415).send(response);
+    }
+
     // Handle forbidden errors
     if (error.statusCode === 403) {
       const response: ApiErrorResponse = {
