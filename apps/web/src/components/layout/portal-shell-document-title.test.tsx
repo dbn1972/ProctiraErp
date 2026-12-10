@@ -15,6 +15,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import React from 'react';
 
+import { NextIntlClientProvider } from 'next-intl';
+import en from '@/messages/en.json';
+
+/** The shells read their labels from the catalogue (AIT-T11-010). */
+function EnIntl({ children }: { children: React.ReactNode }) {
+  return (
+    <NextIntlClientProvider locale="en" messages={en}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
 let mockPathname = '/parent';
 
 vi.mock('next/navigation', () => ({
@@ -69,6 +81,7 @@ function renderShell(Shell: typeof ParentPortalShell) {
         <p>content</p>
       </Shell>
     </BrandConfigProvider>,
+    { wrapper: EnIntl },
   );
 }
 

@@ -8,6 +8,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 
+import { NextIntlClientProvider } from 'next-intl';
+import en from '@/messages/en.json';
+
+/** The shells read their labels from the catalogue (AIT-T11-010). */
+function EnIntl({ children }: { children: React.ReactNode }) {
+  return (
+    <NextIntlClientProvider locale="en" messages={en}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
 vi.mock('next/navigation', () => ({
   usePathname: () => '/parent',
 }));
@@ -40,6 +52,7 @@ describe('ParentPortalShell keyboard / landmark contract (W2-A11Y-01)', () => {
       <ParentPortalShell>
         <main>Child content</main>
       </ParentPortalShell>,
+      { wrapper: EnIntl },
     );
     const navs = screen.getAllByRole('navigation', { name: 'Parent portal navigation' });
     expect(navs.length).toBeGreaterThanOrEqual(1);
