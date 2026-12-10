@@ -110,6 +110,12 @@ regexes = [
   # files; not in any manifest, Helm values file or .env template; not a
   # credential for any real system.
   '''^m497-pre-mfa-ticket-secret-0123456789$''',
+  # packages/backend/install/src/install-audit-events.test.ts (branch history, PRC-L569, commit cadd41b8)
+  # Placeholder database password in an install-config fixture; the test asserts
+  # the value never reaches install_bootstrap_events. Referenced by zero non-test
+  # files; not in any manifest, Helm values file or .env template; not a
+  # credential for any real system.
+  '''^db-secret-L569$''',
 ]
 
 paths = [
