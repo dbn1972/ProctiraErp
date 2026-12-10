@@ -1050,7 +1050,9 @@ export class PgGradebookRepository implements GradebookRepository, GradebookSect
 
   listBoardExportCandidates(tenantId: string, filter: ListBoardExportCandidatesFilter) {
     return withSchemaCheck(async () => {
-      const limit = Math.min(Math.max(filter.limit ?? 50, 1), 500);
+      // AIT-T13-001: no limit means the whole cohort (it defaulted to 50 here).
+      const limit =
+        filter.limit === undefined ? undefined : Math.min(Math.max(filter.limit, 1), 500);
       // AIT-T13-002: the cohort is read as two single-table queries (the
       // institution's ENROLLED rows, then those students by id) instead of one
       // enrollments JOIN students ... ORDER BY national_id LIMIT n. Right after

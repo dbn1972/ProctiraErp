@@ -92,4 +92,11 @@ describe('AIT-T13-002 board-export cohort read', () => {
     expect(rows.map((r) => r.nationalId)).toEqual(['NID-0001', 'NID-0002']);
     expect(rows.every((r) => r.institutionId === INST)).toBe(true);
   });
+
+  it('AIT-T13-001: without a limit it returns the whole cohort (no default cap)', async () => {
+    const { pool } = fakePool(Array.from({ length: 120 }, (_, i) => student(i + 1)));
+    const repo = new PgGradebookRepository(pool as never);
+    const rows = await repo.listBoardExportCandidates(TENANT, { institutionId: INST });
+    expect(rows).toHaveLength(120);
+  });
 });
