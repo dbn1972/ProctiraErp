@@ -69,18 +69,25 @@ export class PdfDocument {
   private readonly title: string;
   private readonly author: string;
   private readonly creationDate: Date;
+  /** Page size in points; A4 portrait unless `landscape` (AIT-T13-010: wide tables). */
+  readonly pageWidth: number;
+  readonly pageHeight: number;
 
-  constructor(options: { title?: string; author?: string; creationDate?: Date } = {}) {
+  constructor(
+    options: { title?: string; author?: string; creationDate?: Date; landscape?: boolean } = {},
+  ) {
     this.title = options.title ?? 'Document';
     this.author = options.author ?? 'ProctiraERP';
     this.creationDate = options.creationDate ?? new Date();
+    this.pageWidth = options.landscape ? A4_HEIGHT_PT : A4_WIDTH_PT;
+    this.pageHeight = options.landscape ? A4_WIDTH_PT : A4_HEIGHT_PT;
   }
 
   get pageCount(): number {
     return this.pages.length;
   }
 
-  /** Starts a new A4 portrait page and returns its index. */
+  /** Starts a new A4 page (portrait, or landscape when the document is) and returns its index. */
   addPage(): number {
     this.pages.push({ ops: [] });
     return this.pages.length - 1;
@@ -149,7 +156,7 @@ export class PdfDocument {
     this.pages.forEach((page, i) => {
       const contentId = pageObjectIds[i]! + 1;
       objects.push(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(A4_WIDTH_PT)} ${num(A4_HEIGHT_PT)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(this.pageWidth)} ${num(this.pageHeight)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,
       );
       const stream = page.ops.join('\n');
       const streamBytes = Buffer.byteLength(stream, 'latin1');
@@ -227,7 +234,7 @@ export class PdfFlow {
   }
 
   get contentWidth(): number {
-    return A4_WIDTH_PT - this.margin * 2;
+    return this.doc.pageWidth - this.margin * 2;
   }
 
   private ensurePage(): void {
@@ -236,7 +243,7 @@ export class PdfFlow {
 
   newPage(): void {
     this.pageIndex = this.doc.addPage();
-    this.y = A4_HEIGHT_PT - this.margin;
+    this.y = this.doc.pageHeight - this.margin;
     if (this.header) {
       this.doc.text(this.pageIndex, this.margin, this.y, this.header, { size: 8, grey: 0.4 });
       this.y -= 6;
@@ -244,7 +251,7 @@ export class PdfFlow {
         this.pageIndex,
         this.margin,
         this.y,
-        A4_WIDTH_PT - this.margin,
+        this.doc.pageWidth - this.margin,
         this.y,
         0.5,
         0.6,
@@ -298,14 +305,23 @@ export class PdfFlow {
     });
   }
 
-  /** Simple ruled table with a shaded header row; rows break across pages. */
-  table(columns: TableColumn[], rows: string[][]): void {
-    const size = 9;
-    const rowHeight = size * 1.8;
+  /**
+   * Simple ruled table with a shaded header row; rows break across pages.
+   * AIT-T13-010: a cell wider than its column wraps onto more lines (words, then
+   * characters for a word longer than the column) instead of being cut to "...",
+   * so no value or header is lost.
+   */
+  table(columns: TableColumn[], rows: string[][], options: { size?: number } = {}): void {
+    const size = options.size ?? 9;
+    const lineHeight = size * 1.2;
+    const padY = size * 0.6;
     const totalWeight = columns.reduce((acc, c) => acc + (c.weight ?? 1), 0);
     const widths = columns.map((c) => ((c.weight ?? 1) / totalWeight) * this.contentWidth);
 
     const drawRow = (cells: string[], isHeader: boolean): void => {
+      const lines = columns.map((_, i) => wrapCell(cells[i] ?? '', widths[i]! - 8, size));
+      const rowLines = Math.max(...lines.map((l) => l.length));
+      const rowHeight = rowLines * lineHeight + padY;
       this.ensureSpace(rowHeight);
       const top = this.y;
       if (isHeader) {
@@ -321,12 +337,15 @@ export class PdfFlow {
       let x = this.margin;
       columns.forEach((col, i) => {
         const width = widths[i]!;
-        const raw = cells[i] ?? '';
-        const text = truncateToWidth(raw, width - 8, size);
-        const textX = col.align === 'right' ? x + width - 4 - measureText(text, size) : x + 4;
-        this.doc.text(this.pageIndex, textX, top - rowHeight + size * 0.55, text, {
-          size,
-          font: isHeader ? 'bold' : 'regular',
+        const cellLines = lines[i]!;
+        cellLines.forEach((text, line) => {
+          const textX = col.align === 'right' ? x + width - 4 - measureText(text, size) : x + 4;
+          // Top-aligned; a one-line row keeps the previous single-line baseline.
+          const baseline = top - rowHeight + size * 0.55 + (rowLines - 1 - line) * lineHeight;
+          this.doc.text(this.pageIndex, textX, baseline, text, {
+            size,
+            font: isHeader ? 'bold' : 'regular',
+          });
         });
         x += width;
       });
@@ -353,7 +372,15 @@ export class PdfFlow {
   horizontalRule(): void {
     this.ensureSpace(10);
     this.y -= 4;
-    this.doc.line(this.pageIndex, this.margin, this.y, A4_WIDTH_PT - this.margin, this.y, 0.6, 0.5);
+    this.doc.line(
+      this.pageIndex,
+      this.margin,
+      this.y,
+      this.doc.pageWidth - this.margin,
+      this.y,
+      0.6,
+      0.5,
+    );
     this.y -= 6;
   }
 
@@ -392,8 +419,21 @@ export function wrapText(text: string, maxWidth: number, size: number): string[]
   return lines;
 }
 
-function truncateToWidth(text: string, maxWidth: number, size: number): string {
-  if (measureText(text, size) <= maxWidth) return text;
-  const maxChars = Math.max(1, Math.floor(maxWidth / (size * AVG_GLYPH_WIDTH)) - 1);
-  return `${text.slice(0, maxChars)}...`;
+/**
+ * Lines of a table cell: the whole text when it fits, else word-wrapped, with a
+ * word longer than the column split into column-wide pieces. Never drops text.
+ */
+function wrapCell(text: string, maxWidth: number, size: number): string[] {
+  if (measureText(text, size) <= maxWidth) return [text];
+  const maxChars = Math.max(1, Math.floor(maxWidth / (size * AVG_GLYPH_WIDTH)));
+  const pieces = text
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((word) => {
+      if (word.length <= maxChars) return [word];
+      const parts: string[] = [];
+      for (let i = 0; i < word.length; i += maxChars) parts.push(word.slice(i, i + maxChars));
+      return parts;
+    });
+  return wrapText(pieces.join(' '), maxWidth, size);
 }
