@@ -161,6 +161,19 @@ function attachPoolErrorHandler(pool: pg.Pool): void {
     // eslint-disable-next-line no-console -- shared package has no logger dependency; stderr is the floor.
     console.error('[pg-pool] idle client error (connection evicted):', err.message);
   });
+  // AIT-T08-001: pg-pool removes its idle-client listener on checkout, so a
+  // connection reset while a caller holds the client (withPgTenant, outbox,
+  // document store, advisory-lock clients) emitted an unhandled `error` and
+  // crashed the process. A listener attached when the pool opens the client
+  // stays for the client's whole life. The in-flight query still rejects, the
+  // caller still sees the error, and pg-pool drops the dead client on release
+  // (`_queryable` is false), so the next checkout opens a fresh connection.
+  pool.on('connect', (client) => {
+    client.on('error', (err) => {
+      // eslint-disable-next-line no-console -- shared package has no logger dependency; stderr is the floor.
+      console.error('[pg-pool] client connection error (connection dropped):', err.message);
+    });
+  });
 }
 
 /** Returns the shared pool for `DATABASE_URL` (or the given url), or null when unset. */
