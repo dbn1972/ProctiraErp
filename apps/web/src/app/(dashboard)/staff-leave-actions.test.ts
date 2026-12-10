@@ -109,4 +109,23 @@ describe('staff leave actions (PRC-L412)', () => {
     expect(res.message).toMatch(/^You do not have permission to make this change\..*\(ref /);
     expect(res.message).not.toContain('Not your report');
   });
+  it('AIT-T12-010: says a leave balance must be set when approval is refused for that', async () => {
+    decideStaffLeave.mockRejectedValue(
+      new GatewayError({
+        status: 422,
+        code: 'BUSINESS_RULE_ERROR',
+        message:
+          "No casual leave balance is configured for staff 'staff-1'; set it via PUT /staff/:id/leave-balances before approving",
+        correlationId: 'corr-0123456789',
+      }),
+    );
+    const res = await decideStaffLeaveAction('leave-1', 'approved');
+    expect(res).toEqual({
+      status: 'error',
+      message:
+        'This staff member has no leave balance set for this leave type, so the leave cannot be approved yet. Ask HR to set the balance first. (ref corr-0123456789)',
+    });
+    expect(res.message).not.toContain('PUT /staff');
+    expect(res.message).not.toContain('staff-1');
+  });
 });
