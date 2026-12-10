@@ -581,3 +581,55 @@ describe('Keycloak auth routes', () => {
     });
   });
 });
+
+describe('password login during an IdP outage (AIT-T08-005)', () => {
+  const CONFIG = {
+    issuer: 'http://localhost:8180/realms/proctira',
+    clientId: 'proctira-gateway',
+    realm: 'proctira',
+    jwksUri: 'http://localhost:8180/realms/proctira/protocol/openid-connect/certs',
+    redirectUri: 'http://localhost:3200/api/v1/auth/callback',
+  };
+
+  async function passwordLogin() {
+    const app = Fastify();
+    await registerKeycloakAuthRoutes(app, CONFIG);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/password',
+      payload: { username: 'teacher@school.test', password: 'pw' },
+    });
+    await app.close();
+    return response;
+  }
+
+  it('Keycloak unreachable (network failure) → 503, not 500', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }));
+    const response = await passwordLogin();
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ code: 'SIGN_IN_UNAVAILABLE', statusCode: 503 });
+    fetchMock.mockRestore();
+  });
+
+  it('Keycloak 5xx → 503, not reported as a wrong password', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('upstream down', { status: 502 }));
+    const response = await passwordLogin();
+    expect(response.statusCode).toBe(503);
+    expect(response.json().code).toBe('SIGN_IN_UNAVAILABLE');
+    fetchMock.mockRestore();
+  });
+
+  it('a credential rejection is still 401 INVALID_CREDENTIALS', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 401 }));
+    const response = await passwordLogin();
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('INVALID_CREDENTIALS');
+    fetchMock.mockRestore();
+  });
+});
