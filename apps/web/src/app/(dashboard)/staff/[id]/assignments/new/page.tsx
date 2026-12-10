@@ -94,7 +94,7 @@ function WorkloadCard({
               <span
                 className={cn(
                   'tabular-nums',
-                  nearCap ? 'text-amber-600 dark:text-amber-400' : 'text-foreground',
+                  nearCap ? 'text-amber-700 dark:text-amber-400' : 'text-foreground',
                 )}
               >
                 {workloadBand(totalPct)} · {totalPct}%
