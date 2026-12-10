@@ -167,8 +167,25 @@ export function deployReleaseViolations(wf) {
   const backup = jobs['predeploy-backup'];
   if (!backup) {
     out.push('missing predeploy-backup job (PRC-M258)');
-  } else if (!execOf(backup).includes('bash tools/scripts/predeploy-backup.sh')) {
-    out.push('predeploy-backup: must run tools/scripts/predeploy-backup.sh');
+  } else {
+    if (!execOf(backup).includes('bash tools/scripts/predeploy-backup.sh')) {
+      out.push('predeploy-backup: must run tools/scripts/predeploy-backup.sh');
+    }
+    // PRC-M258 (DR4-5): the first-install branch is proven by the migrator
+    // (fresh database), never by a workflow input or variable bypass.
+    const backupJson = JSON.stringify(backup);
+    if (/ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP|vars\.ALLOW_|inputs\./.test(backupJson)) {
+      out.push('predeploy-backup: no input/variable may skip the pre-deploy backup (PRC-M258)');
+    }
+    const backupStep = (backup.steps ?? []).find((s) =>
+      String(s?.run ?? '').includes('predeploy-backup.sh'),
+    );
+    if (
+      String(backupStep?.env?.MIGRATOR_DATABASE_URL ?? '').replace(/\s/g, '') !==
+      '${{secrets.MIGRATOR_DATABASE_URL}}'
+    ) {
+      out.push('predeploy-backup: must pass MIGRATOR_DATABASE_URL for the fresh-database check');
+    }
   }
   if (!asArray(jobs['migrate-database']?.needs).includes('predeploy-backup')) {
     out.push('migrate-database must need predeploy-backup (PRC-M258)');

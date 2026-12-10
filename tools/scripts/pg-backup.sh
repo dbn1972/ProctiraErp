@@ -106,7 +106,15 @@ if [[ "$BYTES" -lt 1024 ]]; then
   echo "ERROR: dump is suspiciously small (${BYTES} bytes)" >&2
   exit 1
 fi
-echo "==> Dump OK (${BYTES} bytes): ${OUT}"
+# PRC-M258 (owner-tracks DR4-5): the dump must be a readable pg_dump archive
+# before it is encrypted and kept, so a Complete backup Job (predeploy-backup.sh)
+# implies a verified dump even where the CronJob holds only the age recipient.
+if ! pg_restore --list "$OUT" >/dev/null; then
+  rm -f "$OUT"
+  echo "ERROR: pg_restore --list cannot read ${OUT}; not keeping an unreadable dump" >&2
+  exit 1
+fi
+echo "==> Dump OK (${BYTES} bytes, pg_restore --list verified): ${OUT}"
 
 FINAL_OUT="$(backup_encrypt_if_configured "$OUT")"
 if [[ "$FINAL_OUT" != "$OUT" ]]; then

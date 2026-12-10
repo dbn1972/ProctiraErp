@@ -483,8 +483,9 @@ jobs:
   # ---------------------------------------------------------------------------
   # PRC-M258 — pre-deploy backup. One Job from the platform pg-backup CronJob
   # (in-cluster backup role, age recipient, offsite upload) must complete before
-  # any migration runs. Fails closed when the CronJob is missing, except on the
-  # very first install (vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP == 'true').
+  # any migration runs. Fails closed when the CronJob is missing, except on a
+  # fresh database: MIGRATOR_DATABASE_URL must show 0 application tables
+  # (first install). There is no input or variable that skips the backup.
   # Procedure: docs/operations/migration-deploy-procedure.md
   # ---------------------------------------------------------------------------
   predeploy-backup:
@@ -511,6 +512,12 @@ jobs:
         with:
           kubeconfig: ${{ secrets.KUBECONFIG }}
 
+      # Used only by the fresh-database check when the CronJob is missing.
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
       - name: Run pg-backup Job and wait for completion
         id: backup
         env:
@@ -518,7 +525,7 @@ jobs:
           HEAD_SHA: ${{ needs.ci-gate.outputs.head-sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP: ${{ vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP }}
+          MIGRATOR_DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
         run: bash tools/scripts/predeploy-backup.sh
 
   # ---------------------------------------------------------------------------

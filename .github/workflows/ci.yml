@@ -1861,10 +1861,11 @@ jobs:
 
       # Prod-readiness c1-c2: shared deploy/rollback helm script (DRY_RUN argv),
       # the release-shape contract and the same-SHA / Supply Chain deploy gate.
-      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307)
+      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307, PRC-M258)
         run: >-
           node --test
           tools/scripts/deploy-service-helm.test.mjs
+          tools/scripts/predeploy-backup.test.mjs
           tools/scripts/require-same-sha-ci.test.mjs
           tools/scripts/prod-rehearsal/probe.test.mjs
 
