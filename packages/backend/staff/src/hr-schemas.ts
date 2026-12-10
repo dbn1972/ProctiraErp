@@ -68,6 +68,19 @@ const ListPageFields = {
 export const ListPageQuerySchema = Type.Object(ListPageFields, { additionalProperties: false });
 export type ListPageQuery = Static<typeof ListPageQuerySchema>;
 
+/**
+ * AIT-T04-006: GET /staff/leaves. The gateway injects `institutionId` (the caller's primary
+ * school) for school-bound callers; the list then holds only leaves of that school's staff.
+ */
+export const LeaveListQuerySchema = Type.Object(
+  {
+    institutionId: Type.Optional(Type.String({ pattern: UUID_PATTERN })),
+    ...ListPageFields,
+  },
+  { additionalProperties: false },
+);
+export type LeaveListQuery = Static<typeof LeaveListQuerySchema>;
+
 export const ContractListQuerySchema = Type.Object(
   {
     staffId: Type.Optional(Type.String({ pattern: UUID_PATTERN })),

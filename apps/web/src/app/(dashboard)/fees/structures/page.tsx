@@ -23,7 +23,7 @@ export default async function FeesStructuresPage() {
     listFeeStructuresResult(),
     listInstitutions({ pageSize: MAX_API_PAGE_SIZE }).catch(() => []),
     listGrades().catch(() => []),
-    loadStudentOptions(),
+    loadStudentOptions('fees'),
   ]);
   // PRC-M087: invoices and enrolments key on the classes table, not timetable
   // sections, so the class picker must offer classes.

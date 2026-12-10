@@ -134,6 +134,8 @@ import {
 } from '@proctira/backend-notification';
 import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
 import {
+  createCommunicationRetentionScheduler,
+  createConsentRetentionScheduler,
   createPrivacyQueuePublishersFromEnv,
   createPrivacyRepository,
   PgDomainSubjectAnonymizer,
@@ -226,6 +228,7 @@ import { createRecipientContactsFromEnv } from './recipient-contacts.js';
 import { seedScholarshipDemoData } from './scholarship-demo-seed.js';
 import { createScholarshipDisbursementLookup } from './scholarship-disbursement-lookup.js';
 import { createScholarshipDownloadReplayGuard } from './scholarship-download-controls.js';
+import { registerStudentPickerRoutes } from './student-picker.js';
 import { sharedTeachingScopeDirectory } from './teaching-scope.js';
 import { tenantAdminPlugin } from './tenant-admin-plugin.js';
 import { invalidateTenantCustomRoles } from './tenant-custom-roles.js';
@@ -1137,6 +1140,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           const pool = getSharedPgPool();
           return pool ? createPgTeacherStudentScope(pool) : undefined;
         })(),
+        // AIT-T10-006: id-card PDF exports are read-audited in audit_log_entries.
+        studentAccessAuditSink: domainAuditSink('student'),
       });
     },
   },
@@ -1971,6 +1976,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         auditSink: domainAuditSink('hostel'),
         prefix: '/hostel',
       });
+      // AIT-T12-006: minimal resident picker read for the warden (no student grant, H-D2).
+      registerStudentPickerRoutes(scope, 'hostel');
     },
   },
   {
@@ -2001,6 +2008,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             parentRepo.hasActiveLink(tenantId, parentUserId, studentId),
         },
       });
+      // AIT-T12-004: minimal student picker read for the bursar (no student grant, F-D3).
+      registerStudentPickerRoutes(scope, 'fees');
     },
   },
   {
@@ -2061,6 +2070,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
             : undefined,
         },
       });
+      // AIT-T12-005: minimal borrower picker read for the librarian (no student grant).
+      registerStudentPickerRoutes(scope, 'library');
     },
   },
   {
@@ -2297,6 +2308,36 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         anonymizationWorkerQueue: queueHandle?.createConsumerAdapter(),
         offboardWorkerQueue: queueHandle?.createConsumerAdapter(),
       });
+      // AIT-T10-008: D5 communication-log retention (COMMUNICATION_RETENTION_MONTHS, default
+      // 18), daily; opt out with COMMUNICATION_RETENTION_SCHEDULER=0 as for audit retention.
+      if (
+        privacyPool &&
+        process.env.COMMUNICATION_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const communicationRetention = createCommunicationRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.COMMUNICATION_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => communicationRetention.start());
+        scope.addHook('onClose', async () => communicationRetention.stop());
+      }
+      // AIT-T10-009: D5 consent-record retention (CONSENT_RETENTION_YEARS after the
+      // relationship ends, default 3), daily; opt out with CONSENT_RETENTION_SCHEDULER=0.
+      if (
+        privacyPool &&
+        process.env.CONSENT_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const consentRetention = createConsentRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.CONSENT_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => consentRetention.start());
+        scope.addHook('onClose', async () => consentRetention.stop());
+      }
     },
   },
 ];

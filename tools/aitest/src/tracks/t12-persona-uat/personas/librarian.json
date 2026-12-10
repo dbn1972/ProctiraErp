@@ -166,7 +166,8 @@
           "manualText": "In Borrower (student), search for and choose the student.",
           "action": "select",
           "target": {
-            "label": "Borrower (student)"
+            "label": "Borrower (student)",
+            "exact": true
           },
           "value": "Aarav Mehta",
           "limitation": {

@@ -17,7 +17,7 @@ export default async function FeesScholarshipNettingPage() {
     return <RouteAccessDenied />;
   }
   const [studentOptions, invoicesResult, disbursementsResult] = await Promise.all([
-    loadStudentOptions(),
+    loadStudentOptions('fees'),
     listInvoicesResult('staff'),
     listNettableScholarshipDisbursementsResult(),
   ]);

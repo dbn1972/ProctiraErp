@@ -104,6 +104,8 @@ export {
   PgNurseIncidentStore,
 } from './pg-nurse-incident-store.js';
 export type { NurseIncidentEntity } from './health-repository.js';
+export { backfillPhiNameColumns, PHI_NAME_BACKFILL_COLUMNS } from './phi-name-backfill.js';
+export type { PhiNameBackfillCount } from './phi-name-backfill.js';
 export {
   assertPhiKeyConfigured,
   assertPhiEnvelopeConfigured,

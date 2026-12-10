@@ -126,6 +126,33 @@ describe('PRC-H077 domain anonymizers', () => {
     expect(probes[0]).toContain('tenant_id::text = $2');
   });
 
+  it('AIT-T10-005: revokes the student guardian links and ends custody, then completes', async () => {
+    const { pool, queries } = studentPool({
+      discovery: [
+        ['students', 'id'],
+        ['parent_child_links', 'student_id'],
+        ['guardian_student_custody', 'student_id'],
+      ],
+      // The link rows stay (ids only), so a probe would find them.
+      probeHit: ['parent_child_links', 'guardian_student_custody'],
+    });
+    const anonymizer = new PgDomainSubjectAnonymizer(pool as never, {
+      objectEraser: eraser([]),
+    });
+    const result = await anonymizer.anonymize({ ...input, subjectType: 'student' });
+    expect(result.residualNote).toBeUndefined();
+    const revoke = queries.find((q) => q.sql.includes('UPDATE parent_child_links'));
+    expect(revoke?.sql).toContain("SET status = 'revoked'");
+    expect(revoke?.sql).toContain('WHERE student_id::text = $1 AND tenant_id::text = $2');
+    expect(revoke?.values).toEqual([input.subjectId, input.tenantId]);
+    const custody = queries.find((q) => q.sql.includes('UPDATE guardian_student_custody'));
+    expect(custody?.sql).toContain("SET status = 'ended'");
+    expect(custody?.values).toEqual([input.subjectId, input.tenantId]);
+    expect(result.fieldsTouched).toEqual(
+      expect.arrayContaining(['parent_child_links.status', 'guardian_student_custody.status']),
+    );
+  });
+
   it('PRC-L036: clears the board registration number on the candidate registration', async () => {
     const { pool, queries } = studentPool({
       discovery: [

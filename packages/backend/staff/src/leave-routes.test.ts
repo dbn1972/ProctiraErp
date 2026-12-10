@@ -104,4 +104,37 @@ describe('Staff leave routes JWT actor', () => {
     expect(approved.statusCode).toBe(200);
     expect(approved.json().decisionReason).toBeNull();
   });
+
+  // AIT-T04-006: the gateway injects ?institutionId=<primary school> for school-bound callers.
+  it('lists the leave queue of one school when institutionId is given', async () => {
+    const SCHOOL_A = '11111111-1111-4111-8111-111111111111';
+    const SCHOOL_B = '22222222-2222-4222-8222-222222222222';
+    const OTHER_STAFF = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    await repo.setBalance(TENANT_ID, OTHER_STAFF, 'annual', 10);
+    repo.assignStaffToInstitution(STAFF_ID, SCHOOL_A);
+    repo.assignStaffToInstitution(OTHER_STAFF, SCHOOL_B);
+    for (const staffId of [STAFF_ID, OTHER_STAFF]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/staff/leaves',
+        payload: { staffId, leaveType: 'annual', startDate: '2026-09-21', endDate: '2026-09-21' },
+      });
+      expect(res.statusCode).toBe(201);
+    }
+
+    const school = await app.inject({
+      method: 'GET',
+      url: `/staff/leaves?institutionId=${SCHOOL_A}`,
+    });
+    expect(school.statusCode).toBe(200);
+    expect(school.json().data.map((l: { staffId: string }) => l.staffId)).toEqual([STAFF_ID]);
+    expect(school.json().meta.totalItems).toBe(1);
+
+    const all = await app.inject({ method: 'GET', url: '/staff/leaves' });
+    expect(all.statusCode).toBe(200);
+    expect(all.json().data).toHaveLength(2);
+
+    const bad = await app.inject({ method: 'GET', url: '/staff/leaves?institutionId=not-a-uuid' });
+    expect(bad.statusCode).toBe(400);
+  });
 });

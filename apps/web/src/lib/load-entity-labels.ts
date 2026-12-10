@@ -4,7 +4,12 @@
  */
 import { listInstitutions } from '@/lib/api/institutions';
 import { getStaff, listStaff } from '@/lib/api/staff';
-import { getStudent, listStudents } from '@/lib/api/students';
+import {
+  getStudent,
+  listStudentPicker,
+  listStudents,
+  type StudentPickerScope,
+} from '@/lib/api/students';
 import { MAX_API_PAGE_SIZE } from '@/lib/api/pagination';
 import { formatCodeNameLabel, formatPersonLabel, type EntityLabelOption } from '@/lib/entity-label';
 
@@ -49,7 +54,12 @@ export function toStudentOption(student: StudentRow): EntityLabelOption {
   };
 }
 
-export async function loadStudentOptions(): Promise<EntityLabelOption[]> {
+/**
+ * Every student page as picker options. AIT-T12-004/005/006: a fees, library or hostel form
+ * passes its `scope`; when GET /students gives nothing (the bursar, librarian and warden
+ * have no student grant), the options come from that domain's minimal student picker.
+ */
+export async function loadStudentOptions(scope?: StudentPickerScope): Promise<EntityLabelOption[]> {
   const rows: StudentRow[] = [];
   for (let page = 1; page <= STUDENT_OPTION_MAX_PAGES; page += 1) {
     const result = await listStudents({ page, pageSize: MAX_API_PAGE_SIZE }).catch(() => null);
@@ -58,7 +68,28 @@ export async function loadStudentOptions(): Promise<EntityLabelOption[]> {
     const totalPages = result.meta?.totalPages ?? 0;
     if ((result.data ?? []).length < MAX_API_PAGE_SIZE || page >= totalPages) break;
   }
-  return rows.map(toStudentOption);
+  if (rows.length > 0 || !scope) return rows.map(toStudentOption);
+  return loadStudentPickerOptions(scope);
+}
+async function loadStudentPickerOptions(scope: StudentPickerScope): Promise<EntityLabelOption[]> {
+  const options: EntityLabelOption[] = [];
+  for (let page = 1; page <= STUDENT_OPTION_MAX_PAGES; page += 1) {
+    const result = await listStudentPicker(scope, { page, pageSize: MAX_API_PAGE_SIZE }).catch(
+      () => null,
+    );
+    if (!result) break;
+    for (const row of result.data ?? []) {
+      const code = row.admissionNumber?.trim() || null;
+      options.push({
+        id: row.id,
+        label: formatPersonLabel(row.firstName, row.lastName, code),
+        searchText: [row.firstName, row.lastName, code, row.className].filter(Boolean).join(' '),
+      });
+    }
+    const totalPages = result.meta?.totalPages ?? 0;
+    if ((result.data ?? []).length < MAX_API_PAGE_SIZE || page >= totalPages) break;
+  }
+  return options;
 }
 
 type StaffRow = Awaited<ReturnType<typeof listStaff>>['data'][number];

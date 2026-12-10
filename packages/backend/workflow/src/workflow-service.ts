@@ -388,10 +388,15 @@ export class WorkflowService {
 
     let newStateId = instance.currentStateId;
     let newStatus: WorkflowInstanceStatus = 'ACTIVE';
+    let approvalsToStore = updatedApprovals;
 
     // Only transition if we have enough approvals
     if (approvalsForTransition.length >= requiredApprovals) {
       newStateId = validTransition.toStateId;
+      // AIT-T04-001/002: entering a state starts a new round there. Approvals recorded on
+      // an earlier visit (before a send-back) neither count towards requiredApprovals nor
+      // trip the one-approval-per-actor guard on the next visit.
+      approvalsToStore = updatedApprovals.filter((a) => a.stateId !== newStateId);
 
       // Check if the new state is a FINAL state
       const targetState = definition.states.find((s) => s.id === newStateId);
@@ -425,7 +430,7 @@ export class WorkflowService {
       {
         currentStateId: newStateId,
         status: newStatus,
-        approvals: updatedApprovals,
+        approvals: approvalsToStore,
       },
       { currentStateId: instance.currentStateId, approvalCount: instance.approvals.length },
     );

@@ -27,7 +27,7 @@ export default async function LibraryHoldsPage() {
   const [itemsResult, holdsResult, studentOptions] = await Promise.all([
     listLibraryItemsResult(),
     listLibraryHoldsResult(),
-    loadStudentOptions(),
+    loadStudentOptions('library'),
   ]);
 
   if (!holdsResult.ok) {

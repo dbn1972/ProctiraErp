@@ -11,6 +11,7 @@ import {
   type CancelLeaveAtomicInput,
   type CancelLeaveResult,
   type DecideLeaveAtomicInput,
+  type LeaveListFilter,
   type StaffLeaveBalanceEntity,
   type StaffLeaveEntity,
   type StaffLeaveRepository,
@@ -22,6 +23,16 @@ export class InMemoryStaffLeaveRepository implements StaffLeaveRepository {
   private balances = new Map<string, StaffLeaveBalanceEntity>();
   /** PRC-M373: staffId -> principal (`staff.user_id`); staff entities carry no userId. */
   private readonly principalLinks = new Map<string, string>();
+
+  /** AIT-T04-006: staffId -> schools (staff_assignments); staff with none match no school filter. */
+  private readonly staffSchools = new Map<string, Set<string>>();
+
+  /** Test helper: assign a staff id to a school (staff_assignments.institution_id). */
+  assignStaffToInstitution(staffId: string, institutionId: string): void {
+    const set = this.staffSchools.get(staffId) ?? new Set<string>();
+    set.add(institutionId);
+    this.staffSchools.set(staffId, set);
+  }
 
   /** Test helper: link a staff id to the login (`staff.user_id`) it belongs to. */
   linkPrincipalToStaff(principalId: string, staffId: string): void {
@@ -65,8 +76,11 @@ export class InMemoryStaffLeaveRepository implements StaffLeaveRepository {
     return entity;
   }
 
-  async listLeavesPage(tenantId: string, window: PageWindow) {
-    return pageSlice(await this.listLeaves(tenantId), window);
+  async listLeavesPage(tenantId: string, window: PageWindow, filter: LeaveListFilter = {}) {
+    const school = filter.institutionId;
+    const all = await this.listLeaves(tenantId);
+    const rows = school ? all.filter((l) => this.staffSchools.get(l.staffId)?.has(school)) : all;
+    return pageSlice(rows, window);
   }
 
   async listLeaves(tenantId: string): Promise<StaffLeaveEntity[]> {

@@ -33,6 +33,7 @@ import { loadManualIndex } from './extract-manual.js';
 import { loadPersonas } from './personas.js';
 import { MESSAGE_LOG_JS, runTask, type RunEnv } from './runner.js';
 import {
+  bindNurseToStaff,
   bindTeacherToStaff,
   linkPortalUsers,
   passwordFor,
@@ -60,6 +61,12 @@ async function main(): Promise<void> {
     teacherError = `teacher staff link failed: ${(err as Error).message}`;
   }
   if (teacherError) process.stdout.write(`[t12] ${teacherError}\n`);
+  try {
+    if ((await bindNurseToStaff(ctx)) !== 1)
+      process.stdout.write('[t12] nurse staff link not made\n');
+  } catch (err) {
+    process.stdout.write(`[t12] nurse staff link failed: ${(err as Error).message}\n`);
+  }
   try {
     await registerSsoCallback(ctx);
   } catch (err) {

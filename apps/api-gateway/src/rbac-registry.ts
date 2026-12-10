@@ -450,6 +450,10 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
     });
   }
 
+  // AIT-T12-007: gateway-only institution read/list, so the nurse's health forms can list
+  // the schools (school structure, not personal data), as the registrar's admissions
+  // lookups do (applyAdmissionsLookupReadGrants). Health writes stay school-bound in the
+  // health package.
   roles.push({
     roleId: 'nurse',
     roleName: 'Nurse',
@@ -458,6 +462,8 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
       { resource: 'student', action: 'read' },
       { resource: 'student', action: 'list' },
       { resource: 'parent', action: 'read' },
+      { resource: 'institution', action: 'read' },
+      { resource: 'institution', action: 'list' },
     ],
   });
 

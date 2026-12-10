@@ -272,7 +272,7 @@
         }
       ],
       "outcome": {
-        "expectText": "Assignment created.",
+        "expectText": "Aarav Mehta · bed Bed {{run}}",
         "manualResult": "The assignment appears in Active assignments (from the application code)."
       }
     },
@@ -382,7 +382,7 @@
           "manualText": "Find the pass in Passes.",
           "action": "expect",
           "target": {
-            "text": "Aarav Mehta"
+            "text": "Aarav Mehta · out"
           }
         },
         {
@@ -421,10 +421,19 @@
             "role": "button",
             "name": "Mark in"
           }
+        },
+        {
+          "n": 6,
+          "manualText": "When the student returns, select Mark in.",
+          "action": "expect",
+          "target": {
+            "text": "in",
+            "exact": true
+          }
         }
       ],
       "outcome": {
-        "expectText": "returned",
+        "expectUrl": "/hostel/gate-passes",
         "manualResult": "The pass status changes at each step. A pass not back by its expected time shows \"overdue return\" (from the application code)."
       }
     }

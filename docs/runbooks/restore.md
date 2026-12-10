@@ -87,6 +87,30 @@ MIGRATOR_DATABASE_URL=postgresql://proctira:<pw>@<host>:5432/proctira_restored M
   bash tools/scripts/run-target-database-migrations.sh
 ```
 
+## 3a. Re-apply erasures completed after the dump (AIT-T10-003)
+
+A dump taken before an erasure brings the erased child or staff member back (DPDP s.12(3)).
+Before any traffic reaches the restored database, re-run every erasure the source database
+completed. The source is the damaged database kept for forensics (§0), or the database the
+restore replaces. Run from a repository checkout at the deployed commit with dependencies
+installed (`pnpm install --frozen-lockfile`); the dr-tools image does not carry it.
+
+```bash
+DATABASE_URL=<runtime proctira_app URL of proctira_restored> \
+ERASURE_SOURCE_DATABASE_URL=<URL of the damaged/source database> \
+ARTIFACT_DIR=/secure/restore/erasures \
+  node tools/scripts/reapply-erasures.mjs
+```
+
+Or pass `ERASURE_SOURCE_DATABASE_URL` (and `RESTORE_REAPPLY_DATABASE_URL`) to `pg-restore.sh`
+in §3 and it runs this step itself. Each completed source request that the restored database
+does not show as `completed` is written back as `in_progress` with a new anonymization job and
+run through the gateway's privacy worker code (legal-hold check, domain anonymizers,
+fail-closed coverage audit). Exit 1 means at least one re-apply did not complete
+(`erasure-reapply.json` lists the request and job ids and the residual): do not switch until the
+DPO has resolved it. If the source database is lost too, the erasures completed after the dump
+must be re-raised from the DPO's request register before switching.
+
 ## 4. Verify before switching
 
 ```bash

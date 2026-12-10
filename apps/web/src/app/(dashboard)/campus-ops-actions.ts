@@ -410,7 +410,7 @@ export async function recordHostelAttendanceAction(input: {
   }
 }
 
-/** Directory for mess subscribe — names, not a UUID paste field. */
+/** Directory for mess subscribe — names, not a UUID paste field (AIT-T12-006: hostel picker). */
 export async function loadStudentDirectoryAction(): Promise<EntityLabelOption[]> {
-  return loadStudentOptions();
+  return loadStudentOptions('hostel');
 }

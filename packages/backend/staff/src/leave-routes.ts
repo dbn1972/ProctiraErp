@@ -5,7 +5,7 @@ import { AppError } from '@proctira/common';
 import { validate, validateQuery } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { ListPageQuerySchema, pageMeta, toPageWindow } from './hr-schemas.js';
+import { LeaveListQuerySchema, pageMeta, toPageWindow } from './hr-schemas.js';
 import {
   CreateStaffLeaveSchema,
   DecideStaffLeaveSchema,
@@ -128,7 +128,7 @@ export async function registerStaffLeaveRoutes(
       }
 
       // PRC-M379: bounded pages; invalid paging -> 400.
-      const query = validateQuery(ListPageQuerySchema, request.query ?? {});
+      const query = validateQuery(LeaveListQuerySchema, request.query ?? {});
       if (!query.success) {
         return reply.status(400).send({
           code: 'VALIDATION_ERROR',
@@ -138,7 +138,9 @@ export async function registerStaffLeaveRoutes(
         });
       }
       const w = toPageWindow(query.data);
-      const { rows, total } = await leaveService.listLeavesPage(tenantId, w);
+      const { rows, total } = await leaveService.listLeavesPage(tenantId, w, {
+        ...(query.data.institutionId ? { institutionId: query.data.institutionId } : {}),
+      });
       return reply.status(200).send({
         data: rows.map((row) => formatLeave(row, request)),
         meta: pageMeta(w.page, w.pageSize, total),
