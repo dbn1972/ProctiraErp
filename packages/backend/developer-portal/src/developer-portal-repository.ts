@@ -137,7 +137,11 @@ export interface DeveloperPortalRepository {
   createWebhook(webhook: WebhookEntity): Promise<WebhookEntity>;
   /** PRC-L299: as createApiKeyWithinLimit, for webhooks per (account, tenant). */
   createWebhookWithinLimit(webhook: WebhookEntity, limit: number): Promise<WebhookEntity | null>;
-  getWebhookById(id: string): Promise<WebhookEntity | null>;
+  /**
+   * PRC-L464: with `tenantId` the read runs under that tenant (RLS), which is the
+   * only way the runtime role sees the row; without it the read is platform-scoped.
+   */
+  getWebhookById(id: string, tenantId?: string): Promise<WebhookEntity | null>;
   listWebhooks(
     filter: WebhookFilter,
     page: number,
@@ -154,8 +158,13 @@ export interface DeveloperPortalRepository {
   deleteWebhook(id: string): Promise<boolean>;
 
   // Webhook Deliveries
-  createDelivery(delivery: WebhookDeliveryEntity): Promise<WebhookDeliveryEntity>;
-  getDeliveryById(id: string): Promise<WebhookDeliveryEntity | null>;
+  /** PRC-L464: `tenantId` (the webhook's tenant) skips the platform-scoped webhook lookup. */
+  createDelivery(
+    delivery: WebhookDeliveryEntity,
+    tenantId?: string,
+  ): Promise<WebhookDeliveryEntity>;
+  /** PRC-L464: tenant-scoped when `tenantId` is given (see getWebhookById). */
+  getDeliveryById(id: string, tenantId?: string): Promise<WebhookDeliveryEntity | null>;
   listDeliveries(
     filter: WebhookDeliveryFilter,
     page: number,
@@ -169,6 +178,7 @@ export interface DeveloperPortalRepository {
         'status' | 'httpStatus' | 'attempts' | 'lastAttemptAt' | 'nextRetryAt'
       >
     >,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity | null>;
   /**
    * PRC-L464: atomically claim a pending delivery for one send attempt. Succeeds

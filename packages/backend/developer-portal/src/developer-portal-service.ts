@@ -672,8 +672,10 @@ export class DeveloperPortalService {
     webhookId: string,
     event: string,
     payload: Record<string, unknown>,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity> {
-    const webhook = await this.repository.getWebhookById(webhookId);
+    // PRC-L464: tenant-scoped lookup when the caller knows the tenant (fan-out).
+    const webhook = await this.repository.getWebhookById(webhookId, tenantId);
     if (!webhook) {
       throw new NotFoundError(`Webhook '${webhookId}' not found`);
     }
@@ -697,7 +699,7 @@ export class DeveloperPortalService {
       createdAt: new Date(),
     };
 
-    const created = await this.repository.createDelivery(delivery);
+    const created = await this.repository.createDelivery(delivery, webhook.tenantId);
 
     // W2-JOB-07: enqueue durable HTTP delivery (no-op publisher = pending-only residual)
     if (this.deliveryPublisher) {
@@ -730,7 +732,7 @@ export class DeveloperPortalService {
     for (const webhook of webhooks) {
       if (webhook.tenantId !== tenantId || !webhook.active) continue;
       if (!webhook.events.includes(event) && !webhook.events.includes('*')) continue;
-      deliveries.push(await this.createDelivery(webhook.id, event, payload));
+      deliveries.push(await this.createDelivery(webhook.id, event, payload, tenantId));
     }
     return deliveries;
   }
@@ -745,12 +747,14 @@ export class DeveloperPortalService {
       throw new BusinessRuleError('Webhook delivery tenant context mismatch');
     }
 
-    const webhook = await this.repository.getWebhookById(job.webhookId);
+    // PRC-L464: every read and write on this path runs under the job's tenant, so
+    // the runtime role (tenant_isolation RLS only) can see the webhook and delivery.
+    const webhook = await this.repository.getWebhookById(job.webhookId, tenantId);
     if (!webhook || webhook.tenantId !== tenantId) {
       return;
     }
 
-    const delivery = await this.repository.getDeliveryById(job.deliveryId);
+    const delivery = await this.repository.getDeliveryById(job.deliveryId, tenantId);
     if (!delivery || delivery.webhookId !== webhook.id) {
       return;
     }
@@ -810,13 +814,17 @@ export class DeveloperPortalService {
             );
     }
     if (signingFailure || !signingSecret) {
-      await this.repository.updateDelivery(job.deliveryId, {
-        status: 'failed',
-        httpStatus: null,
-        attempts: delivery.attempts + 1,
-        lastAttemptAt: new Date(),
-        nextRetryAt: null,
-      });
+      await this.repository.updateDelivery(
+        job.deliveryId,
+        {
+          status: 'failed',
+          httpStatus: null,
+          attempts: delivery.attempts + 1,
+          lastAttemptAt: new Date(),
+          nextRetryAt: null,
+        },
+        tenantId,
+      );
       throw (
         signingFailure ??
         new WebhookSigningSecretUnavailableError('missing', 'Webhook signing secret missing')
@@ -842,14 +850,14 @@ export class DeveloperPortalService {
       assertPublicHttpsUrlShape(targetUrl);
       const res = await this.httpFetch(targetUrl, { method: 'POST', headers, body });
       if (res.ok) {
-        await this.markDeliverySuccess(job.deliveryId, res.status);
+        await this.markDeliverySuccess(job.deliveryId, res.status, tenantId);
         return;
       }
       failedStatus = res.status;
     } catch {
       failedStatus = null;
     }
-    const updated = await this.markDeliveryFailed(job.deliveryId, failedStatus);
+    const updated = await this.markDeliveryFailed(job.deliveryId, failedStatus, tenantId);
     if (updated.status === 'pending' && this.deliveryPublisher) {
       const delayMs = Math.pow(2, updated.attempts) * 30000;
       await this.deliveryPublisher.enqueueDelivery({ ...job, attempt: updated.attempts }, delayMs);
@@ -868,27 +876,33 @@ export class DeveloperPortalService {
   async markDeliverySuccess(
     deliveryId: string,
     httpStatus: number,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity> {
-    const delivery = await this.repository.getDeliveryById(deliveryId);
+    const delivery = await this.repository.getDeliveryById(deliveryId, tenantId);
     if (!delivery) {
       throw new NotFoundError(`Delivery '${deliveryId}' not found`);
     }
 
-    const updated = await this.repository.updateDelivery(deliveryId, {
-      status: 'delivered',
-      httpStatus,
-      attempts: delivery.attempts + 1,
-      lastAttemptAt: new Date(),
-      nextRetryAt: null,
-    });
+    const updated = await this.repository.updateDelivery(
+      deliveryId,
+      {
+        status: 'delivered',
+        httpStatus,
+        attempts: delivery.attempts + 1,
+        lastAttemptAt: new Date(),
+        nextRetryAt: null,
+      },
+      tenantId,
+    );
     return updated!;
   }
 
   async markDeliveryFailed(
     deliveryId: string,
     httpStatus: number | null,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity> {
-    const delivery = await this.repository.getDeliveryById(deliveryId);
+    const delivery = await this.repository.getDeliveryById(deliveryId, tenantId);
     if (!delivery) {
       throw new NotFoundError(`Delivery '${deliveryId}' not found`);
     }
@@ -901,13 +915,17 @@ export class DeveloperPortalService {
       ? null
       : new Date(Date.now() + Math.pow(2, newAttempts) * 30000);
 
-    const updated = await this.repository.updateDelivery(deliveryId, {
-      status: isFinalFailure ? 'failed' : 'pending',
-      httpStatus,
-      attempts: newAttempts,
-      lastAttemptAt: new Date(),
-      nextRetryAt,
-    });
+    const updated = await this.repository.updateDelivery(
+      deliveryId,
+      {
+        status: isFinalFailure ? 'failed' : 'pending',
+        httpStatus,
+        attempts: newAttempts,
+        lastAttemptAt: new Date(),
+        nextRetryAt,
+      },
+      tenantId,
+    );
     return updated!;
   }
 
