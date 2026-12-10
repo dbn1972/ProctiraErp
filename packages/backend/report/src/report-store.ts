@@ -47,7 +47,19 @@ export interface ReportRunRecord {
   error: string | null;
   createdAt: Date;
   completedAt: Date | null;
+  /** PRC-L144: actor that started the run (Idempotency-Key scope is tenant + actor). */
+  requestedBy?: string | null;
+  /** PRC-L144: client Idempotency-Key; null when none was sent. */
+  idempotencyKey?: string | null;
+  /** PRC-L144: sha256 of the canonical generate request. */
+  requestHash?: string | null;
 }
+
+/** PRC-L144: run fields written together with the artifact when generation completes. */
+export type ReportRunCompletion = Pick<
+  ReportRunRecord,
+  'artifactId' | 'sha256' | 'objectKey' | 'sizeBytes' | 'completedAt'
+>;
 
 export interface ReportStore {
   insertArtifact(record: ReportArtifactRecord): Promise<ReportArtifactRecord>;
@@ -100,6 +112,27 @@ export interface ReportStore {
       >
     >,
   ): Promise<ReportRunRecord | null>;
+  /**
+   * PRC-L144: insert the artifact row and mark the run completed in ONE transaction.
+   * Returns null (and writes nothing) when the run is not 'running' any more.
+   */
+  completeRun(
+    tenantId: string,
+    runId: string,
+    artifact: ReportArtifactRecord,
+    completion: ReportRunCompletion,
+  ): Promise<ReportRunRecord | null>;
+  /** PRC-L144: the live (not failed) run started by `requestedBy` with this key. */
+  findRunByIdempotencyKey(
+    tenantId: string,
+    requestedBy: string,
+    idempotencyKey: string,
+  ): Promise<ReportRunRecord | null>;
+  /**
+   * PRC-L144: mark every run still 'running' that started before `startedBefore`
+   * as failed with `error`, across tenants (scheduler sweep). Returns the count.
+   */
+  reapStaleRuns(startedBefore: Date, error: string, completedAt: Date): Promise<number>;
   listRuns(tenantId: string, filter?: ReportRunFilter): Promise<ReportRunRecord[]>;
   /**
    * PRC-L143: one page of runs (newest first) and the total over the same filter, both
@@ -111,6 +144,14 @@ export interface ReportStore {
     filter: ReportRunFilter,
     page: { page: number; pageSize: number },
   ): Promise<{ data: ReportRunRecord[]; totalItems: number }>;
+}
+
+/** PRC-L144: a live run already holds this (tenant, actor, Idempotency-Key). */
+export class ReportRunIdempotencyConflictError extends Error {
+  constructor() {
+    super('A report run already holds this Idempotency-Key');
+    this.name = 'ReportRunIdempotencyConflictError';
+  }
 }
 
 export interface ReportRunFilter {
@@ -224,6 +265,18 @@ export class InMemoryReportStore implements ReportStore {
   }
 
   async insertRun(record: ReportRunRecord): Promise<ReportRunRecord> {
+    // PRC-L144: same rule as report_runs_idempotency_uidx.
+    if (
+      record.idempotencyKey &&
+      record.requestedBy &&
+      (await this.findRunByIdempotencyKey(
+        record.tenantId,
+        record.requestedBy,
+        record.idempotencyKey,
+      ))
+    ) {
+      throw new ReportRunIdempotencyConflictError();
+    }
     const copy = { ...record };
     this.runs.push(copy);
     return { ...copy };
@@ -243,6 +296,44 @@ export class InMemoryReportStore implements ReportStore {
     if (!found) return null;
     Object.assign(found, patch);
     return { ...found };
+  }
+
+  async completeRun(
+    tenantId: string,
+    runId: string,
+    artifact: ReportArtifactRecord,
+    completion: ReportRunCompletion,
+  ): Promise<ReportRunRecord | null> {
+    const found = this.runs.find((r) => r.id === runId && r.tenantId === tenantId);
+    if (!found || found.status !== 'running') return null;
+    this.artifacts.push({ ...artifact });
+    Object.assign(found, completion, { status: 'completed' as const });
+    return { ...found };
+  }
+
+  async findRunByIdempotencyKey(
+    tenantId: string,
+    requestedBy: string,
+    idempotencyKey: string,
+  ): Promise<ReportRunRecord | null> {
+    const found = this.runs.find(
+      (r) =>
+        r.tenantId === tenantId &&
+        r.requestedBy === requestedBy &&
+        r.idempotencyKey === idempotencyKey &&
+        r.status !== 'failed',
+    );
+    return found ? { ...found } : null;
+  }
+
+  async reapStaleRuns(startedBefore: Date, error: string, completedAt: Date): Promise<number> {
+    let reaped = 0;
+    for (const run of this.runs) {
+      if (run.status !== 'running' || run.createdAt.getTime() >= startedBefore.getTime()) continue;
+      Object.assign(run, { status: 'failed' as const, error, completedAt });
+      reaped += 1;
+    }
+    return reaped;
   }
 
   async listRunsPage(
