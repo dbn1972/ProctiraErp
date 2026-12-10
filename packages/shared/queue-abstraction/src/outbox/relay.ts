@@ -64,6 +64,14 @@ export class OutboxRelay {
    * next interval retries, so timers cannot raise unhandled promise rejections.
    */
   private async runTick(): Promise<number> {
+    // AIT-T08-004: while the broker is unreachable, do not claim rows. A claim
+    // spends an attempt, so a ~1 minute outage used to exhaust maxAttempts and
+    // park every waiting row as failed for good. Rows stay pending and are
+    // delivered once the queue reconnects.
+    if (!this.queue.isConnected()) {
+      this.ensureConnected();
+      return 0;
+    }
     let rows: OutboxRecord[];
     try {
       rows = await this.store.claimPending(this.batchSize);
@@ -94,7 +102,15 @@ export class OutboxRelay {
         }
         this.logger?.error?.({ outboxId: row.id, err: message }, 'outbox publish failed');
         try {
-          if (row.attempts >= this.maxAttempts) {
+          // AIT-T08-004: the broker dropped mid-batch. A connection failure is not
+          // a delivery failure: reschedule the row and never park it as failed.
+          if (!this.queue.isConnected()) {
+            await this.store.markFailed(
+              row.id,
+              message,
+              new Date(Date.now() + this.retryBackoffMs),
+            );
+          } else if (row.attempts >= this.maxAttempts) {
             await this.store.markFailed(row.id, message);
           } else {
             const delay = this.retryBackoffMs * Math.max(1, row.attempts);
