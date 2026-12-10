@@ -26,7 +26,6 @@ export { KpiCard, type KpiCardProps, type KpiTrend, type KpiTrendDirection } fro
 export { KpiCardWithTrend, type KpiCardWithTrendProps } from './KpiCardWithTrend';
 export { DashboardSection, type DashboardSectionProps } from './DashboardSection';
 export { DataTableCard, type DataTableCardColumn, type DataTableCardProps } from './DataTableCard';
-export { MapDrillDown, type MapDrillDownProps, type MapRegion } from './MapDrillDown';
 export { RadarComparison, type RadarComparisonProps, type RadarSeries } from './RadarComparison';
 export {
   TimelineSchedule,

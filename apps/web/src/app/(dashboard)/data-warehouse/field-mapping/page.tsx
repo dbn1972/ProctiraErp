@@ -5,12 +5,17 @@
  * GIS remains at `/data-warehouse/map`.
  *
  * Validates: Requirement 15.1 — import pipeline Mapping step.
+ *
+ * PRC-L038: a demo surface (demo columns, local-only validation), so it is a
+ * 404 unless WEB_DEMO_SURFACES=true (see `@/lib/demo-surfaces`).
  */
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 import { Button } from '@proctira/ui/components';
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
+import { demoSurfacesEnabled } from '@/lib/demo-surfaces';
 import { cn } from '@/lib/utils';
 
 import { FieldMappingForm } from './field-mapping-form';
@@ -20,6 +25,8 @@ export const dynamic = 'force-dynamic';
 const IMPORT_STEPS = ['Source', 'Mapping', 'Validate', 'Run'] as const;
 
 export default function DataWarehouseFieldMappingPage() {
+  if (!demoSurfacesEnabled()) notFound();
+
   return (
     <section aria-labelledby="dw-mapping-heading" className="space-y-6">
       <Button asChild variant="ghost" size="sm" className="-ms-2 w-fit">

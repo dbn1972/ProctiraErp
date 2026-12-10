@@ -83,9 +83,8 @@ export interface LanguageSelectorProps {
 }
 
 /**
- * Native-name language dropdown. Mounted in `<Header>` and
- * `<MarketingHeader>` (and the login page) so every shell can switch
- * locale without leaving the current view.
+ * Native-name language dropdown. Mounted in `<Header>` (and the login
+ * page) so every shell can switch locale without leaving the current view.
  */
 export function LanguageSelector({ className }: LanguageSelectorProps = {}) {
   const { locale, setLocale, t } = useLanguage();
