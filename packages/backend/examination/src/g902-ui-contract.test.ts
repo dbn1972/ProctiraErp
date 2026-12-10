@@ -230,6 +230,28 @@ describe('G-902 examinations UI contract', () => {
       payload: { status: 'IN_PROGRESS' },
     });
     expect(moved.statusCode).toBe(200);
+    // AIT-T04-003: a COMPLETED examination with unpublished (still editable)
+    // marks gets no result certificate and no job.
+    const completed = await app.inject({
+      method: 'PUT',
+      url: `/examinations/${exam.id}`,
+      payload: { status: 'COMPLETED' },
+    });
+    expect(completed.statusCode, completed.body).toBe(200);
+    const early = await app.inject({
+      method: 'POST',
+      url: `/examinations/${exam.id}/documents/generate`,
+      payload: { documentType: 'result_certificate' },
+    });
+    expect(early.statusCode, early.body).toBe(400);
+    expect(early.json().errors).toEqual([
+      expect.objectContaining({ field: 'documentType', rule: 'resultsPublished' }),
+    ]);
+    const jobsBeforePublish = await app.inject({
+      method: 'GET',
+      url: `/examinations/${exam.id}/documents/jobs`,
+    });
+    expect(jobsBeforePublish.json().jobs).toHaveLength(1);
     const published = await app.inject({
       method: 'POST',
       url: `/examinations/${exam.id}/results/publish`,
