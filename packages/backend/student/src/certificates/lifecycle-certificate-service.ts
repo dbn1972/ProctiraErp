@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { NotFoundError, ValidationError } from '@proctira/common';
+import { BusinessRuleError, NotFoundError, ValidationError } from '@proctira/common';
 
 import type {
+  CertificateEnrollmentLookup,
   IssueLifecycleCertificateInput,
   LifecycleCertificate,
   LifecycleCertificateRepository,
@@ -16,6 +17,8 @@ const ALLOWED_TYPES: ReadonlySet<LifecycleCertificateType> = new Set([
   'leaving',
 ]);
 
+/** Certificates that record the student has left the school. */
+const LEAVING_TYPES: ReadonlySet<LifecycleCertificateType> = new Set(['transfer', 'leaving']);
 function checksumFor(parts: Record<string, string>): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
@@ -27,7 +30,10 @@ function serialFor(type: LifecycleCertificateType, now: Date): string {
 }
 
 export class LifecycleCertificateService {
-  constructor(private readonly repository: LifecycleCertificateRepository) {}
+  constructor(
+    private readonly repository: LifecycleCertificateRepository,
+    private readonly enrollments: CertificateEnrollmentLookup,
+  ) {}
 
   async issue(
     tenantId: string,
@@ -49,6 +55,17 @@ export class LifecycleCertificateService {
       ]);
     }
 
+    const studentId = input.studentId.trim();
+    if (LEAVING_TYPES.has(input.type)) {
+      // AIT-T04-008: a transfer / leaving certificate records that the student has
+      // left. Issue it only after the enrolment has ended (withdrawn, transferred
+      // or graduated); refused while an ENROLLED enrolment exists.
+      if (await this.enrollments.hasActiveEnrollment(tenantId, studentId)) {
+        throw new BusinessRuleError(
+          `A ${input.type} certificate can be issued only after the student's enrolment has ended (withdrawn, transferred or graduated)`,
+        );
+      }
+    }
     const now = new Date();
     const serialNumber = serialFor(input.type, now);
     const entity: LifecycleCertificate = {
@@ -94,11 +111,7 @@ export class LifecycleCertificateService {
     return this.repository.listByStudent(tenantId, studentId);
   }
 
-  async revoke(
-    tenantId: string,
-    id: string,
-    reason: string,
-  ): Promise<LifecycleCertificate> {
+  async revoke(tenantId: string, id: string, reason: string): Promise<LifecycleCertificate> {
     const existing = await this.get(tenantId, id);
     if (existing.status === 'revoked') return existing;
     const updated = await this.repository.update(tenantId, id, {
