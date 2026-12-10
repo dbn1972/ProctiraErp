@@ -138,6 +138,7 @@ import {
   wasRegulatedMutationAuditCommitted,
 } from './mutation-audit.js';
 import { MutationEventBus, registerMutationEventHook } from './mutation-events.js';
+import { registerNulByteGuard } from './nul-byte-guard.js';
 import { areaForPlatformRoute, hasAreaAccess } from './platform-area-rbac.js';
 import { registerReservedPlatformTenantGuard } from './platform-audit-tenant-guard.js';
 import { registerPlatformConsoleAudit } from './platform-console-audit.js';
@@ -145,7 +146,6 @@ import { registerPlatformPrivacyDeny } from './platform-privacy-deny.js';
 import { isPlatformOperatorControlPlaneRequest } from './platform-tenant.js';
 import { apiContractPlugin } from './plugins/api-contract.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
-import { registerNulByteGuard } from './nul-byte-guard.js';
 import healthPlugin from './plugins/health.js';
 import { resolveIdempotencyStore } from './plugins/idempotency-store.js';
 import idempotencyPlugin from './plugins/idempotency.js';
