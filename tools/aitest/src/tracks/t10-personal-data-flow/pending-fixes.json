@@ -1,7 +1,6 @@
 {
   "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to the finding id (P/t10-personal-data-flow/findings.csv). A pending case still runs and is reported pending-fix; P/t10-personal-data-flow/patches/<finding id>.patch removes its entries so the restore step re-asserts them once the fix merges.",
   "cases": {
-    "pii:api:GET /api/v1/students/:id/id-card.pdf:student.nationalId": "AIT-T10-001",
     "pii:at-rest:health_conditions.condition_name": "AIT-T10-002",
     "pii:at-rest:health_diagnoses.condition": "AIT-T10-002",
     "pii:backup:restore-reapplies-erasure": "AIT-T10-003",
