@@ -178,7 +178,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'prisma+rls',
     rbacWired: true,
     notes:
-      'Prisma when DATABASE_URL set, else in-memory. G-919: /attendance/regularisation, /leave-requests, /devices, /ingest on 042 (FORCE RLS); EARLY_DEPARTURE present-partial 0.5. Self-contained request/approve (not WorkflowService).',
+      'Prisma when DATABASE_URL set, else in-memory. G-919: /attendance/regularisation, /leave-requests, /devices, /ingest on 042 (FORCE RLS); EARLY_DEPARTURE present-partial 0.5. Self-contained request/approve (not WorkflowService). X2: ABSENT-today marks publish to the in-process absence-alert bus (tenant opt-in absenceAlertSmsTemplateId in attendance.settings).',
     registrarName: 'attendance',
   },
   {
@@ -275,7 +275,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'mixed',
     rbacWired: true,
     notes:
-      'Deliveries via HybridNotificationRepository (PG when DATABASE_URL); prefs/devices raw pg when DATABASE_URL (005); providers sandbox/WAIVED (G-207).',
+      'Deliveries via HybridNotificationRepository (PG when DATABASE_URL); prefs/devices raw pg when DATABASE_URL (005); providers sandbox/WAIVED (G-207). X2: absence-alert SMS consumer to actively linked guardians (category attendance).',
     registrarName: 'notification',
   },
   {

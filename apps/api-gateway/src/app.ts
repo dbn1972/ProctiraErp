@@ -82,6 +82,7 @@ import { observabilityPlugin, registerServiceSLO, SLO_CATALOG } from '@proctira/
 import { tenantPlugin } from '@proctira/tenant';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
+import { AbsenceAlertBus } from './absence-alerts.js';
 import { createGatewayAuditIngestDrain } from './audit-ingest-drain.js';
 import { registerAuthAudit } from './auth-audit.js';
 import {
@@ -1681,9 +1682,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M600: committed-mutation events for in-process subscribers (notification rules).
   const mutationEvents = new MutationEventBus();
   registerMutationEventHook(app, mutationEvents);
+  // X2 (D-UFG-04): attendance -> notification absence alerts (in-process, off the write path).
+  const absenceAlerts = new AbsenceAlertBus();
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
     mutationEvents,
+    absenceAlerts,
   });
 
   // 10. Register service router for the remaining domains (proxies to

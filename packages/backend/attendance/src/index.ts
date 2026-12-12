@@ -22,6 +22,7 @@ export type {
   RosterWithAttendance,
   AttendanceEventPublisher,
   AbsenceThresholdExceededEvent,
+  StudentMarkedAbsentEvent,
   AttendanceWriteActor,
   AttendanceServiceOptions,
 } from './attendance-service.js';
