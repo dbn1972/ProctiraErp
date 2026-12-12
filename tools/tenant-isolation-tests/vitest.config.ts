@@ -3,11 +3,10 @@ import { defineConfig } from 'vitest/config';
 /**
  * Vitest configuration for tenant isolation verification suite.
  *
- * The suite is split into seven independently-runnable categories:
+ * The suite is split into six independently-runnable categories:
  *   - src/unit         (tenant scoping in queries)
  *   - src/integration  (auth/authz boundaries)
  *   - src/queue        (queue/event routing isolation)
- *   - src/search       (search result trimming)
  *   - src/cache        (cache namespace collision)
  *   - src/report       (report/export isolation)
  *

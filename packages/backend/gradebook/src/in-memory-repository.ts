@@ -389,7 +389,8 @@ export class InMemoryGradebookRepository
   }
 
   async listBoardExportCandidates(tenantId: string, filter: ListBoardExportCandidatesFilter) {
-    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 500);
+    // AIT-T13-001: no limit means the whole cohort.
+    const limit = filter.limit === undefined ? undefined : Math.min(Math.max(filter.limit, 1), 500);
     // Prefer explicit seed candidates; fall back to synthesizing from grade entries.
     let rows = [...this.candidates.values()].filter((c) => {
       if (c.institutionId !== filter.institutionId) return false;

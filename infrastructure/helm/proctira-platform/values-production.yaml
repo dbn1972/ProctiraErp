@@ -276,22 +276,6 @@ examinationService:
       cpu: '2'
       memory: 1Gi
 
-reportService:
-  enabled: false
-  replicaCount: 2
-  autoscaling:
-    enabled: true
-    minReplicas: 2
-    maxReplicas: 8
-    targetCPUUtilizationPercentage: 70
-  resources:
-    requests:
-      cpu: 500m
-      memory: 1Gi
-    limits:
-      cpu: '2'
-      memory: 2Gi
-
 config:
   tenantBaseDomain: proctira.io
   # PRC-M011 — REQUIRED per environment before the gateway can boot (nodeEnv

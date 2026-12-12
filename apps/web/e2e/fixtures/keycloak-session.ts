@@ -236,6 +236,33 @@ export function keycloakSessionFor(
   return session;
 }
 
+/**
+ * E3R2-N2: the actor id the gateway records for the session matching the spec's tenant and roles.
+ * The gateway projects a verified Keycloak token onto the local identity (`hydrateKeycloakUser`),
+ * so the recorded id is neither the persona `sub` nor always the token `sub`; ask the gateway's
+ * `GET /api/v1/auth/me`, which answers with that projected `user.sub`.
+ */
+export async function keycloakActorSub(
+  request: { tenantId?: string; roles?: readonly HarnessRole[] },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
+  const session = keycloakSessionFor(request, env);
+  const res = await fetch(`${gatewayUrl(env)}/api/v1/auth/me`, {
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      ...(request.tenantId ? { 'X-Tenant-ID': request.tenantId } : {}),
+    },
+  });
+  const body = (await res.json().catch(() => ({}))) as { user?: { sub?: unknown } };
+  const sub = body.user?.sub;
+  if (!res.ok || typeof sub !== 'string' || sub === '') {
+    throw new Error(
+      `Keycloak session mode: GET /auth/me for ${session.username} gave no user.sub (status ${res.status})`,
+    );
+  }
+  return sub;
+}
+
 /** Test-only: forget cached users and sessions. */
 export function resetKeycloakSessionCache(): void {
   usersCache = undefined;

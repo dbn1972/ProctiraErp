@@ -133,14 +133,6 @@ examinationService:
     minReplicas: 2
     maxReplicas: 4
 
-reportService:
-  enabled: false
-  replicaCount: 2
-  autoscaling:
-    enabled: true
-    minReplicas: 2
-    maxReplicas: 4
-
 config:
   tenantBaseDomain: staging.proctira.io
   # PRC-M011 — REQUIRED per environment before the gateway can boot (nodeEnv

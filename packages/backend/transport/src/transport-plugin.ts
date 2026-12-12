@@ -6,6 +6,11 @@
  *
  * Requirements: 1.2 (Transport_Module)
  */
+import {
+  isProductionNodeEnv,
+  isSandboxProvidersExplicitlyAllowed,
+  readProviderModeEnv,
+} from '@proctira/common';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -35,6 +40,25 @@ export interface TransportPluginOptions {
    * default trip date are evaluated in it; UTC when absent.
    */
   timeZone?: (tenantId: string) => Promise<string>;
+  /**
+   * PRC-M445: G-602 sandbox GPS ping + attendance-on-bus endpoints. Default:
+   * on outside NODE_ENV=production; in production only with an explicit sandbox
+   * opt-in (PROVIDER_MODE=sandbox or ALLOW_SANDBOX_PROVIDERS=1).
+   */
+  sandboxDeviceStubs?: boolean;
+}
+
+/**
+ * PRC-M445 (topic 17, owner-approved 2026-10-27): keep the process-local sandbox
+ * GPS / attendance-on-bus stores off in production.
+ */
+export function sandboxDeviceStubsEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+  override?: boolean,
+): boolean {
+  if (override !== undefined) return override;
+  if (!isProductionNodeEnv(env['NODE_ENV'])) return true;
+  return isSandboxProvidersExplicitlyAllowed(readProviderModeEnv(env));
 }
 /** PRC-M451: default GPS retention sweep interval. */
 export const DEFAULT_GPS_RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -78,6 +102,7 @@ export const transportPlugin = fp(
     await registerTransportRoutes(fastify, {
       transportService,
       prefix,
+      sandboxDeviceStubs: sandboxDeviceStubsEnabled(process.env, options.sandboxDeviceStubs),
     });
     // PRC-M451 (DR35): erase GPS pings past the 90-day window on an interval,
     // single-flight per replica (the DELETE is idempotent across replicas).

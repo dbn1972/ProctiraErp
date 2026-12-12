@@ -39,7 +39,6 @@ export const FULL_BUNDLE_ALLOWLIST = new Set([
   'student-service',
   'assessment-service',
   'examination-service',
-  'report-service',
 ]);
 
 /** Minimal structural read of a single-document Deployment YAML. */

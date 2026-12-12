@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DEMO_SURFACES_ENABLED, expectDemoSurfaceNotFound } from './helpers/demo-surfaces';
 
 /**
  * Insights & System — ungated write-validation smoke.
@@ -6,6 +7,9 @@ import { expect, test, type Page } from '@playwright/test';
  * Always runs (no E2E_BACKEND_READY). Seeds a fake access_token so dashboard
  * `requireSession` passes. Asserts client validation on report builder and
  * field-mapping forms without claiming live generate/import APIs.
+ *
+ * PRC-L038: field mapping is a demo surface. Unless WEB_DEMO_SURFACES=true it
+ * is a 404, and this spec asserts that instead (see `helpers/demo-surfaces.ts`).
  */
 
 function createFakeJwt(payload: Record<string, unknown>): string {
@@ -85,16 +89,24 @@ test.describe('Insights & System — write validation (ungated)', () => {
     );
   });
 
-  test('/data-warehouse/field-mapping requires at least one mapped column', async ({ page }) => {
-    await page.goto('/data-warehouse/field-mapping');
-    await expect(page.locator('#dw-mapping-heading')).toHaveText(/field mapping/i);
-    await expect(page.getByTestId('scaffold-mode-banner')).toBeVisible();
+  if (DEMO_SURFACES_ENABLED) {
+    test('/data-warehouse/field-mapping requires at least one mapped column', async ({ page }) => {
+      await page.goto('/data-warehouse/field-mapping');
+      await expect(page.locator('#dw-mapping-heading')).toHaveText(/field mapping/i);
+      await expect(page.getByTestId('scaffold-mode-banner')).toBeVisible();
 
-    await page.getByRole('button', { name: /continue to validate/i }).click();
-    await expect(page.getByText(/map at least one source column/i)).toBeVisible();
+      await page.getByRole('button', { name: /continue to validate/i }).click();
+      await expect(page.getByText(/map at least one source column/i)).toBeVisible();
 
-    await page.getByLabel(/warehouse field for student_id/i).selectOption('student.externalId');
-    await page.getByRole('button', { name: /continue to validate/i }).click();
-    await expect(page.getByTestId('field-mapping-demo-submit')).toBeVisible();
-  });
+      await page.getByLabel(/warehouse field for student_id/i).selectOption('student.externalId');
+      await page.getByRole('button', { name: /continue to validate/i }).click();
+      await expect(page.getByTestId('field-mapping-demo-submit')).toBeVisible();
+    });
+  } else {
+    test('/data-warehouse/field-mapping is not found while WEB_DEMO_SURFACES is off', async ({
+      page,
+    }) => {
+      await expectDemoSurfaceNotFound(page, '/data-warehouse/field-mapping');
+    });
+  }
 });

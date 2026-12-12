@@ -8,7 +8,7 @@ fail CI and block the release.
 
 ## Coverage
 
-The suite is split into seven categories. Each category is independently
+The suite is split into six categories. Each category is independently
 runnable so service teams can debug a single failing facet without running
 the entire gate locally.
 
@@ -18,9 +18,8 @@ the entire gate locally.
 | 2. Integration (auth/authz + live RLS) | `src/integration/` | `pnpm test:tenant-isolation:integration` (needs `DATABASE_URL` for `rls-live.test.ts`) |
 | 3. E2E (HTTP cross-tenant)             | `e2e/`             | `pnpm test:tenant-isolation:e2e`                                                       |
 | 4. Queue / event routing               | `src/queue/`       | `pnpm test:tenant-isolation:queue`                                                     |
-| 5. Search result trimming              | `src/search/`      | `pnpm test:tenant-isolation:search`                                                    |
-| 6. Cache namespace collision           | `src/cache/`       | `pnpm test:tenant-isolation:cache`                                                     |
-| 7. Report export isolation             | `src/report/`      | `pnpm test:tenant-isolation:report`                                                    |
+| 5. Cache namespace collision           | `src/cache/`       | `pnpm test:tenant-isolation:cache`                                                     |
+| 6. Report export isolation             | `src/report/`      | `pnpm test:tenant-isolation:report`                                                    |
 
 The umbrella script that runs every category is:
 
@@ -33,7 +32,7 @@ It is invoked from the **CI tenant-isolation gate job** (see
 
 ## Test technique
 
-- **Unit / Integration / Queue / Search / Cache / Report** use
+- **Unit / Integration / Queue / Cache / Report** use
   [Vitest](https://vitest.dev) + [fast-check](https://fast-check.dev). Every
   property runs against random tenant IDs so a bug that only affects, say,
   one tenant out of millions is more likely to surface.
@@ -80,7 +79,6 @@ regressed:
 - Auth/authz tenant binding
 - HTTP-layer tenant resolution
 - Tenant prefixing in queues/events
-- Search index tenant filtering
 - Cache key namespacing
 - Report output isolation
 

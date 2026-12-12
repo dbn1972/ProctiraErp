@@ -34,18 +34,25 @@ test.describe('Notifications — live prefs (E2E_BACKEND_READY)', () => {
     'Requires E2E_BACKEND_READY=1 and live gateway (JWT uses JWT_SECRET or gateway default)',
   );
 
-  test('PATCH preferences and expose sandbox delivery capabilities', async ({ request }) => {
+  test('PATCH preferences and expose delivery capabilities for the provider mode', async ({
+    request,
+  }) => {
     const caps = await request.get(`${GATEWAY_URL}/api/v1/notifications/delivery-capabilities`, {
       headers: gatewayAuthHeaders(USER_SUB, TENANT_A),
     });
     const capsBody = await caps.json();
     expect(caps.status(), JSON.stringify(capsBody)).toBe(200);
-    expect(capsBody.sms.mode).toBe('sandbox');
-    expect(capsBody.email.mode).toBe('sandbox');
-    expect(capsBody.push.mode).toBe('sandbox');
-    expect(String(capsBody.sms.honestyNote)).toMatch(/sandbox/i);
-    expect(String(capsBody.email.honestyNote)).toMatch(/sandbox/i);
-    expect(String(capsBody.push.honestyNote)).toMatch(/sandbox/i);
+    // The gateway reports sandbox by default and live under PROVIDER_MODE(_NOTIFICATION)=live
+    // (UAT with the provider emulators, E3 X2-X4). Either way all channels share one mode and
+    // each note names it, so a live gateway never claims sandbox delivery or the reverse.
+    const mode = capsBody.sms.mode;
+    expect(['sandbox', 'live']).toContain(mode);
+    for (const channel of ['sms', 'email', 'push'] as const) {
+      expect(capsBody[channel].mode, channel).toBe(mode);
+      expect(String(capsBody[channel].honestyNote), channel).toMatch(
+        mode === 'live' ? /\blive\b/i : /sandbox/i,
+      );
+    }
 
     const patch = await request.patch(`${GATEWAY_URL}/api/v1/notifications/preferences`, {
       headers: gatewayAuthHeaders(USER_SUB, TENANT_A),

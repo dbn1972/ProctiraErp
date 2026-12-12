@@ -153,6 +153,56 @@ async function insertReplaceChainRow<T>(month: string, insert: Promise<T>): Prom
   }
 }
 
+/**
+ * AIT-T13-011: one staff_payroll_lines row per register row of a posted run, in
+ * the same transaction as the run, so per-staff payroll history readers
+ * (PRC-L157 dependent count, privacy tenant-data registry) see the run. A
+ * reversal run's lines stay on the run it reverses.
+ */
+async function insertPayrollLines(
+  client: PgQueryable,
+  record: Pick<StaffPayrollExportRecord, 'tenantId' | 'runId' | 'rowsJson'>,
+): Promise<void> {
+  const rows = JSON.parse(record.rowsJson) as Array<{
+    staffId: string;
+    salaryBand?: string;
+    daysPresent?: number;
+    leaveDays?: number;
+    absentDays?: number;
+    payableDays?: number;
+    grossCents: number;
+    deductionsCents: number;
+    netCents: number;
+  }>;
+  if (rows.length === 0) return;
+  await client.query(
+    `INSERT INTO staff_payroll_lines (
+       id, tenant_id, run_id, staff_id, salary_band, days_present, leave_days, absent_days,
+       payable_days, gross_cents, deductions_cents, net_cents
+     )
+     SELECT id, $1::uuid, $2::uuid, staff_id, salary_band, days_present, leave_days, absent_days,
+            payable_days, gross_cents, deductions_cents, net_cents
+       FROM unnest($3::uuid[], $4::uuid[], $5::text[], $6::int[], $7::int[], $8::int[],
+                   $9::numeric[], $10::bigint[], $11::bigint[], $12::bigint[])
+            AS l(id, staff_id, salary_band, days_present, leave_days, absent_days,
+                 payable_days, gross_cents, deductions_cents, net_cents)`,
+    [
+      record.tenantId,
+      record.runId,
+      rows.map(() => randomUUID()),
+      rows.map((r) => r.staffId),
+      rows.map((r) => r.salaryBand ?? ''),
+      rows.map((r) => r.daysPresent ?? 0),
+      rows.map((r) => r.leaveDays ?? 0),
+      rows.map((r) => r.absentDays ?? 0),
+      rows.map((r) => r.payableDays ?? 0),
+      rows.map((r) => r.grossCents),
+      rows.map((r) => r.deductionsCents),
+      rows.map((r) => r.netCents),
+    ],
+  );
+}
+
 async function selectCurrentPayrollExport(
   client: PgQueryable,
   tenantId: string,
@@ -653,6 +703,7 @@ export class PgStaffHrStore implements StaffHrStore {
           ],
         ),
       );
+      await insertPayrollLines(client, record);
       return {
         ...record,
         status: 'posted',
@@ -698,6 +749,7 @@ export class PgStaffHrStore implements StaffHrStore {
             ],
           ),
         );
+        await insertPayrollLines(client, replacement);
         return {
           ...replacement,
           status: 'posted',
@@ -759,7 +811,7 @@ export class PgStaffHrStore implements StaffHrStore {
           ],
         ),
       );
-
+      await insertPayrollLines(client, replacement);
       return {
         ...replacement,
         status: 'posted',

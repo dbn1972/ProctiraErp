@@ -96,7 +96,6 @@ docker build \
 | Student Service     | 3021 |
 | Assessment Service  | 3023 |
 | Examination Service | 3025 |
-| Report Service      | 3028 |
 | Install Wizard      | 3100 |
 
 ## Environment Variables

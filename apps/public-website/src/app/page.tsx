@@ -43,7 +43,7 @@ const FEATURES = [
     icon: BarChart3,
     title: 'Reporting & analytics',
     description:
-      'Operational dashboards and exportable reports for schools, districts, and ministries — UDISE+ ready, refreshed in near real time.',
+      'Operational dashboards and exportable reports for schools, districts, and ministries, refreshed in near real time.',
   },
   {
     icon: Boxes,
@@ -108,7 +108,7 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
     description: 'National EMIS reporting, policy rollouts, and sovereign data control at scale.',
     points: [
       'State-wide multi-tenant deployment',
-      'UDISE+ and census-grade data exports',
+      'Exportable enrolment and attendance reports',
       'Data residency on your own cloud',
       'Central policy rollout and audit',
     ],

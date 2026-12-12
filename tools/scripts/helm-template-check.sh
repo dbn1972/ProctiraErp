@@ -68,8 +68,8 @@ for env in development staging production; do
 done
 
 mapfile -t K8S_BASE_DEPLOYMENTS < <(find ./infrastructure/k8s/base -mindepth 2 -maxdepth 2 -name deployment.yaml -print | sort)
-[[ "${#K8S_BASE_DEPLOYMENTS[@]}" -eq 12 ]] \
-  || die "expected 12 Kustomize base Deployments, got ${#K8S_BASE_DEPLOYMENTS[@]}"
+[[ "${#K8S_BASE_DEPLOYMENTS[@]}" -eq 11 ]] \
+  || die "expected 11 Kustomize base Deployments, got ${#K8S_BASE_DEPLOYMENTS[@]}"
 for deployment in "${K8S_BASE_DEPLOYMENTS[@]}"; do
   assert_deployment_hardening "$deployment" "$deployment" 1
 done
@@ -414,9 +414,8 @@ helm template proctira "${PLATFORM_CHART}" \
   --set studentService.enabled=true \
   --set assessmentService.enabled=true \
   --set examinationService.enabled=true \
-  --set reportService.enabled=true \
   >"$split_out"
-assert_deployment_hardening "$split_out" "platform split lab" 12
+assert_deployment_hardening "$split_out" "platform split lab" 11
 rm -f "$split_out"
 
 # G-707 — DR CronJobs

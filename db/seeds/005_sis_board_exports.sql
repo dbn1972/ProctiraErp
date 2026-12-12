@@ -1,5 +1,7 @@
 -- WS4 board export pack fixtures: complete grades for one student per board
 -- (CBSE / ICSE / MH-STATE) plus one incomplete cohort student for 422 tests.
+-- The complete grades are locked and published, so each of those students is
+-- board-ready under PRC-H064 (AIT-T13-009); the incomplete student stays draft.
 -- Idempotent for slug proctira-multiboard-cert.
 
 \set ON_ERROR_STOP on
@@ -22,7 +24,14 @@ DECLARE
   stu_mh UUID;
   stu_incomplete UUID;
 BEGIN
+  -- AIT-T13-009 (PRC-L556): under FORCE RLS the tenants row is visible only in
+  -- platform scope, so the slug lookup binds app.platform_admin (transaction-local,
+  -- this DO block) and drops it again before any domain write; the writes below
+  -- run under the tenant GUC only. Without it the migrator saw no tenant and the
+  -- seed skipped itself.
+  PERFORM set_config('app.platform_admin', '1', true);
   SELECT id INTO tid FROM tenants WHERE slug = 'proctira-multiboard-cert' AND deleted_at IS NULL;
+  PERFORM set_config('app.platform_admin', '', true);
   IF tid IS NULL THEN
     RAISE NOTICE 'Tenant proctira-multiboard-cert not found — skipping board export seed';
     RETURN;
@@ -112,34 +121,34 @@ BEGIN
   DELETE FROM grade_entries
   WHERE tenant_id = tid AND student_id = stu_cbse AND section_id = sec_cbse
     AND assessment_code IN ('ENG','MATH','SCI','SST');
-  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, metadata)
+  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, locked_at, published_at, metadata)
   VALUES
-    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'ENG', 88, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'MATH', 95, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'SCI', 84, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'SST', 79, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb);
+    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'ENG', 88, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'MATH', 95, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'SCI', 84, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_cbse, stu_cbse, 'SST', 79, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"CBSE"}'::jsonb);
 
   -- ICSE required: ENG, MATH, SCI, HIST
   DELETE FROM grade_entries
   WHERE tenant_id = tid AND student_id = stu_icse AND section_id = sec_icse
     AND assessment_code IN ('ENG','MATH','SCI','HIST');
-  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, metadata)
+  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, locked_at, published_at, metadata)
   VALUES
-    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'ENG', 91, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'MATH', 86, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'SCI', 82, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'HIST', 77, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb);
+    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'ENG', 91, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'MATH', 86, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'SCI', 82, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_icse, stu_icse, 'HIST', 77, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"ICSE"}'::jsonb);
 
   -- MH-STATE required: ENG, MATH, SCI, SOC
   DELETE FROM grade_entries
   WHERE tenant_id = tid AND student_id = stu_mh AND section_id = sec_mh
     AND assessment_code IN ('ENG','MATH','SCI','SOC');
-  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, metadata)
+  INSERT INTO grade_entries (id, tenant_id, section_id, student_id, assessment_code, numeric_score, letter_grade, entered_at, locked_at, published_at, metadata)
   VALUES
-    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'ENG', 74, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'MATH', 68, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'SCI', 71, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
-    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'SOC', 66, NULL, NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb);
+    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'ENG', 74, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'MATH', 68, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'SCI', 71, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb),
+    (uuid_generate_v4(), tid, sec_mh, stu_mh, 'SOC', 66, NULL, NOW(), NOW(), NOW(), '{"seed":"005_sis_board_exports","board":"MH-STATE"}'::jsonb);
 
   -- Incomplete CBSE student: only MATH (for 422 smoke when studentIds scoped)
   IF stu_incomplete IS NOT NULL THEN

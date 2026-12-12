@@ -180,7 +180,7 @@ export type {
 } from './external-providers/index.js';
 
 // Optional Keycloak IdP (env-gated at gateway; local JWT remains default)
-export { keycloakAuthPlugin } from './keycloak/plugin.js';
+export { KeycloakIdentityUnavailableError, keycloakAuthPlugin } from './keycloak/plugin.js';
 export type { KeycloakAuthPluginOptions } from './keycloak/plugin.js';
 export {
   createMfaCompletionTicketIssuer,

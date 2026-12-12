@@ -20,10 +20,6 @@ export interface DashboardLabels {
   tableLoaded: (title: string, rowCount: number) => string;
   tableError: (title: string) => string;
   tableEmpty: string;
-  mapLoaded: (title: string) => string;
-  mapError: string;
-  mapEmpty: string;
-  mapRegion: (title: string) => string;
   radarLoaded: (title: string) => string;
   radarError: string;
   radarEmpty: string;
@@ -83,10 +79,6 @@ export const DEFAULT_DASHBOARD_LABELS: DashboardLabels = {
   tableLoaded: (title, count) => `${title} loaded: ${count} ${count === 1 ? 'row' : 'rows'}`,
   tableError: (title) => `Unable to load ${title.toLowerCase()}.`,
   tableEmpty: 'No data available',
-  mapLoaded: (title) => `${title} map loaded`,
-  mapError: 'Unable to load the regional map.',
-  mapEmpty: 'No regions to display',
-  mapRegion: (title) => `${title} — placeholder map. Region list available below.`,
   radarLoaded: (title) => `${title} radar loaded`,
   radarError: 'Unable to load the comparison radar.',
   radarEmpty: 'No comparison data available',

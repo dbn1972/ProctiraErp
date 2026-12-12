@@ -47,30 +47,10 @@ const WEB_SRC = join(__dirname, '..');
 const APP_DIR = __dirname;
 
 /**
- * Files whose links are not reachable, because nothing in this app routes them.
- *
- * `app/(marketing)/` contains a layout and **no `page.tsx`**, and nothing renders
- * `LandingPage`, `FeaturesPage`, `PricingPage`, `AboutPage`, `ContactPage`, `DemoPage`,
- * `MarketingHeader` or `MarketingFooter`. They are SPA-era components whose routing
- * mechanism (`featureRegistry.ts`) the App Router does not read.
- *
- * Between them the header and footer hold 45 targets with no route here — `/features`,
- * `/pricing`, `/docs/api`, `/solutions/ministries`, `/legal/dpa` and so on.
- * `apps/public-website` owns that surface but has only 12 pages and different paths
- * (`/privacy`, not `/legal/privacy`), so most of the 45 have no destination anywhere.
- * They are broken links, not cross-app destinations — which is why they are excluded as
- * *unreachable* rather than as *intentional*.
- *
- * This exclusion is only honest while the components stay unrouted. Routing a page that
- * renders `<MarketingLayout>` would publish all 45, which is exactly why the `/legal/*`
- * pages use `LegalDocumentChrome` and `/track` uses `PublicTrackHeader`. The assertion
- * below pins that: if any route starts rendering this chrome, the guard fails.
+ * PRC-L534: there is no exclusion list. The SPA-era `MarketingHeader` / `MarketingFooter`
+ * (45 link targets with no route here) and the page-less `app/(marketing)/` group that
+ * wrapped them were deleted, so every remaining source file is scanned.
  */
-const UNROUTED_MARKETING_COMPONENTS = [
-  'features/marketing/',
-  'components/layout/marketing-header.tsx',
-  'components/layout/marketing-footer.tsx',
-];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -110,12 +90,6 @@ export function resolves(path: string, patterns = routePatterns()): boolean {
   return patterns.some((pattern) => pattern.test(path));
 }
 
-/** True for a comment-only line, so documenting a component is not rendering it. */
-function isCommentLine(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*');
-}
-
 function normalise(href: string): string {
   const [withoutHash] = href.split('#');
   const [path] = (withoutHash ?? href).split('?');
@@ -136,7 +110,6 @@ export function findDeadLinks(): Map<string, string[]> {
   for (const file of walk(WEB_SRC)) {
     if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
     const rel = file.slice(WEB_SRC.length + 1);
-    if (UNROUTED_MARKETING_COMPONENTS.some((prefix) => rel.startsWith(prefix))) continue;
 
     const source = readFileSync(file, 'utf8');
     const targets = new Set<string>();
@@ -180,31 +153,18 @@ describe('internal links resolve to a route', () => {
     expect(resolves('/legal/privacy', patterns)).toBe(true);
   });
 
-  it('keeps the marketing chrome unrouted, so excluding it stays honest', () => {
-    // The exclusion above is justified by unreachability. If a page ever renders
-    // MarketingLayout — or the header/footer directly — those 45 dead targets become
-    // live and the exclusion becomes a way of hiding them.
-    const renderers: string[] = [];
+  it('has no route group or layout that wraps no page (PRC-L534)', () => {
+    // A layout with no page.tsx beneath it renders for no route: dead chrome whose links
+    // nothing exercises. `app/(marketing)/layout.tsx` was one, wrapping 45 dead links.
+    const pageless: string[] = [];
     for (const file of walk(APP_DIR)) {
-      if (!/\.tsx$/.test(file)) continue;
-      const rendersChrome = readFileSync(file, 'utf8')
-        .split('\n')
-        // Skip comments: this very file's own docstrings name the components.
-        .filter((line) => !isCommentLine(line))
-        .some((line) => /<MarketingLayout|<MarketingHeader|<MarketingFooter/.test(line));
-      if (rendersChrome) renderers.push(file.slice(APP_DIR.length + 1));
+      if (!/[/\\]layout\.tsx$/.test(file)) continue;
+      const dir = dirname(file);
+      if (!walk(dir).some((f) => /[/\\]page\.tsx?$/.test(f))) {
+        pageless.push(relative(APP_DIR, file));
+      }
     }
-
-    expect(
-      renderers.sort(),
-      `Routed file(s) render the marketing chrome, which carries 45 dead links: ` +
-        `${renderers.join(', ')}. Use LegalDocumentChrome (or fix the links) rather than ` +
-        `relying on the exclusion list.`,
-    ).toEqual([
-      // Has no `page.tsx` beneath it, so it renders for no route. Removing the group or
-      // adding a page is what would make its chrome live.
-      '(marketing)/layout.tsx',
-    ]);
+    expect(pageless.sort()).toEqual([]);
   });
 
   it('has no dead internal link targets', () => {
@@ -220,8 +180,8 @@ describe('internal links resolve to a route', () => {
 /**
  * Transitive import-closure deadness guard for the legacy Vite SPA (Decision D6).
  *
- * The marketing-chrome assertion above pins that the App Router does not *route* the SPA
- * components. This block proves the stronger property the deletion depends on: the SPA
+ * The page-less-layout assertion above pins that no layout renders for zero routes. This
+ * block proves the stronger property the deletion depends on: the SPA
  * feature tree and its entrypoints are not *in the production import graph at all*, so a
  * future edit cannot quietly pull a deleted page back into a live route.
  *

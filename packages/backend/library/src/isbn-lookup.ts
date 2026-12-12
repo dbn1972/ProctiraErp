@@ -2,10 +2,20 @@
  * ISBN lookup adapter (G-916).
  *
  * `LIBRARY_ISBN_PROVIDER=openlibrary` selects the HTTP implementation.
- * Tests and the default path use the offline stub — never the network.
+ * Tests and the non-production default use the offline stub — never the network.
+ *
+ * PRC-M293 (topic 17, owner-approved 2026-10-27): the stub fabricates a record for
+ * any ISBN, so it stays off in production. With NODE_ENV=production and no
+ * provider configured, lookups fail with a 503 unless the deployment explicitly
+ * opts into sandbox providers (PROVIDER_MODE=sandbox or ALLOW_SANDBOX_PROVIDERS=1).
  */
 
-import { AppError } from '@proctira/common';
+import {
+  AppError,
+  isProductionNodeEnv,
+  isSandboxProvidersExplicitlyAllowed,
+  readProviderModeEnv,
+} from '@proctira/common';
 
 export interface IsbnLookupResult {
   isbn: string;
@@ -127,8 +137,30 @@ export class OpenLibraryIsbnLookup implements IsbnLookup {
   }
 }
 
+/**
+ * PRC-M293: production lookup when no real provider is configured. Every lookup is a
+ * 503 so the catalog never stores stub-fabricated metadata as if it were real.
+ */
+export class UnconfiguredIsbnLookup implements IsbnLookup {
+  lookup(_isbn: string): Promise<IsbnLookupResult | null> {
+    return Promise.reject(
+      new AppError(
+        'ISBN catalog lookup is not configured (set LIBRARY_ISBN_PROVIDER=openlibrary)',
+        'ISBN_LOOKUP_UNAVAILABLE',
+        503,
+      ),
+    );
+  }
+}
+
 export function createIsbnLookup(env: NodeJS.ProcessEnv = process.env): IsbnLookup {
   const provider = env.LIBRARY_ISBN_PROVIDER?.trim().toLowerCase();
   if (provider === 'openlibrary') return new OpenLibraryIsbnLookup();
+  if (
+    isProductionNodeEnv(env.NODE_ENV) &&
+    !isSandboxProvidersExplicitlyAllowed(readProviderModeEnv(env))
+  ) {
+    return new UnconfiguredIsbnLookup();
+  }
   return new StubIsbnLookup();
 }

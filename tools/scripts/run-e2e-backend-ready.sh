@@ -32,6 +32,10 @@
 #   FEES_STAFF_SANDBOX_PAYMENTS  Default true: the E2E web server accepts
 #                    sandbox fee payments (parent fees Pay form, PRC-M484).
 #                    Set to false to test the fail-closed path.
+#   WEB_DEMO_SURFACES  Default true: the E2E web server shows the demo /
+#                    placeholder screens (data-warehouse field mapping, GIS
+#                    map) that are hidden by default (PRC-L038, PRC-L424), so
+#                    the specs that cover them keep running.
 #   PLAYWRIGHT_SHARD Optional i/n (for example 2/4). Passed as --shard so CI
 #                    can split the same spec list. Every shard still receives
 #                    the full E2E_SPECS list; Playwright selects the slice.
@@ -90,6 +94,8 @@ export E2E_BACKEND_READY=1
 # development) and isSandboxPaymentEnabled() still refuses under
 # NODE_ENV=production. Needed so /parent/fees saves through its Pay form.
 export FEES_STAFF_SANDBOX_PAYMENTS="${FEES_STAFF_SANDBOX_PAYMENTS:-true}"
+# PRC-L038 / PRC-L424: demo surfaces are off unless WEB_DEMO_SURFACES=true.
+export WEB_DEMO_SURFACES="${WEB_DEMO_SURFACES:-true}"
 export E2E_GATEWAY_URL="$GATEWAY_URL"
 export NEXT_PUBLIC_GATEWAY_URL="${NEXT_PUBLIC_GATEWAY_URL:-$GATEWAY_URL}"
 export GATEWAY_URL="${GATEWAY_URL}"

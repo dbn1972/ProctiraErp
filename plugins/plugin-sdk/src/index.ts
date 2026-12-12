@@ -6,7 +6,6 @@
  * - Plugin definition helpers (definePlugin, defineHook, defineEventHandler)
  * - Manifest schema and validation
  * - Testing harness for plugin validation
- * - Local development workflow utilities
  *
  * @example
  * ```typescript

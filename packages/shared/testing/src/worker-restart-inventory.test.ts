@@ -104,12 +104,8 @@ const WIRED_ENTRYPOINT_PROOFS: Array<{ domain: string; evidencePath: string }> =
 
 /** In-process schedulers / job runners with durable lease or hydrate proofs. */
 const LEASE_OR_HYDRATE_PROOFS: WorkerProofEntry[] = [
-  {
-    domain: 'report-jobs',
-    worker: 'packages/backend/report',
-    evidencePath: 'packages/backend/report/src/job-leasing-cancellation.test.ts',
-    kind: 'lease-reclaim',
-  },
+  // PRC-L488: the legacy report-jobs worker (ReportService) was retired with the
+  // legacy report engine; catalogue schedules below are the live report worker.
   {
     domain: 'report-schedules',
     worker: 'packages/backend/report',

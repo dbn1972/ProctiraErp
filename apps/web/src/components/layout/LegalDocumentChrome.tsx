@@ -3,18 +3,13 @@ import type { JSX } from 'react';
 /**
  * Minimal chrome for a standalone legal document.
  *
- * ## Why this is not `<MarketingLayout>`
+ * ## Why not the marketing chrome
  *
- * The legal components were written for the marketing surface and wrap themselves in
- * `<MarketingLayout>`, which composes `MarketingHeader` and a thirteen-column
- * `MarketingFooter`. That chrome carries 45 link targets with no route in this app
- * (`/features`, `/pricing`, `/docs/api`, `/solutions/ministries`, `/legal/dpa`, …) because
- * `app/(marketing)/` has a layout and no `page.tsx` — the whole surface is unrouted
- * SPA-era code, and `apps/public-website` owns marketing.
- *
- * Routing a legal document through it would have made all 45 reachable, on the one page
- * where a dead link matters most: the footer's own "Legal" and "Privacy" columns are half
- * dead. A consent document should also not be a navigation surface — it has one job.
+ * The legal components were written for the SPA-era `<MarketingLayout>` (`MarketingHeader`
+ * plus a thirteen-column `MarketingFooter`), which carried 45 link targets with no route in
+ * this app. `apps/public-website` owns marketing, and PRC-L534 deleted that chrome together
+ * with the page-less `app/(marketing)/` group that wrapped it. A consent document should
+ * also not be a navigation surface — it has one job.
  *
  * So the routed `/legal/*` pages get this instead: the tenant brand, a way back, and the
  * document. Every link here resolves, which is what keeps the dead-link gate meaningful

@@ -1,27 +1,11 @@
 /**
  * The routed legal pages must not publish the marketing chrome.
  *
- * ## Why this is a render test and not a source scan
- *
- * `app/legal/privacy/page.tsx` renders `<PrivacyPolicy chrome="minimal" />`. Whether the
- * marketing header and footer end up in the output is decided one level down, inside the
- * component — so grepping the `app/` tree for `<MarketingLayout>` cannot see it. A first
- * attempt at a source-level guard passed happily when the `chrome` prop was removed, which
- * is the whole failure it was meant to prevent.
- *
- * It renders the **route modules**, not the components, for the same reason: passing the
- * prop is the route's job, so a test that supplies the prop itself cannot notice the route
- * dropping it. Both sabotages — removing `chrome="minimal"` from the route, and making the
- * component ignore the prop — fail this file.
- *
- * ## What is at stake
- *
- * `MarketingHeader` + `MarketingFooter` carry 45 link targets with no route in this app
- * (`/features`, `/pricing`, `/docs/api`, `/solutions/ministries`, `/legal/dpa`, …), because
- * `app/(marketing)/` has a layout and no `page.tsx` and nothing else renders them.
- * `dead-internal-links.test.ts` excludes those two files precisely because they are
- * unreachable. Routing a page through `<MarketingLayout>` would make all 45 live — on a
- * consent document, whose own footer "Legal" and "Privacy" columns are half dead.
+ * It renders the **route modules**, so whatever chrome the route ends up with is what is
+ * checked. PRC-L534 deleted the SPA-era marketing chrome (`MarketingHeader` +
+ * `MarketingFooter`, 45 link targets with no route in this app) and the page-less
+ * `app/(marketing)/` group, so these assertions now pin that it does not come back on a
+ * consent document.
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';

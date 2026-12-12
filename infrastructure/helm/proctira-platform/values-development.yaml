@@ -149,19 +149,6 @@ examinationService:
       cpu: 500m
       memory: 256Mi
 
-reportService:
-  enabled: false
-  replicaCount: 1
-  autoscaling:
-    enabled: false
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-
 config:
   tenantBaseDomain: proctira.localhost
   # PRC-H027: localhost / port-forward access has no tenant subdomain; the web

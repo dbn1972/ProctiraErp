@@ -28,7 +28,6 @@ import fc from 'fast-check';
 import { KpiCard } from './KpiCard';
 import { DashboardSection } from './DashboardSection';
 import { DataTableCard } from './DataTableCard';
-import { MapDrillDown } from './MapDrillDown';
 import { WelcomeBanner } from './WelcomeBanner';
 import { TaskChecklist } from './TaskChecklist';
 import { ActionItemList } from './ActionItemList';
@@ -288,51 +287,6 @@ describe('Property F-8: Loading-State Skeleton and CLS', () => {
     );
   });
 
-  it('MapDrillDown: skeleton has explicit dimensions for any title', () => {
-    fc.assert(
-      fc.property(fc.string({ minLength: 1, maxLength: 80 }), (title) => {
-        cleanup();
-
-        const testId = 'map-cls-test';
-
-        // Render in loading state
-        const { container: loadingWrapper } = render(
-          <MapDrillDown title={title} regions={[]} loading data-testid={testId} />,
-        );
-
-        const loadingCard = loadingWrapper.querySelector(
-          `[data-testid="${testId}"]`,
-        ) as HTMLElement;
-
-        // PROPERTY 1: Skeleton elements have explicit dimensions
-        assertSkeletonsHaveExplicitDimensions(loadingCard);
-
-        // PROPERTY 2: Loading state signals aria-busy
-        expect(loadingCard.getAttribute('aria-busy')).toBe('true');
-
-        // PROPERTY 3: data-state is "loading"
-        expect(loadingCard.getAttribute('data-state')).toBe('loading');
-
-        cleanup();
-
-        // Render in loaded state
-        const regions = [{ id: 'r1', name: 'Region 1', value: 100 }];
-        const { container: loadedWrapper } = render(
-          <MapDrillDown title={title} regions={regions} data-testid={testId} />,
-        );
-
-        const loadedCard = loadedWrapper.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
-
-        // PROPERTY 4: Container structural consistency
-        assertContainerStructuralConsistency(loadingCard, loadedCard);
-
-        // PROPERTY 5: Loaded state has data-state="ready"
-        expect(loadedCard.getAttribute('data-state')).toBe('ready');
-      }),
-      { numRuns: 50 },
-    );
-  });
-
   it('WelcomeBanner: skeleton has explicit dimensions for any user/brand name', () => {
     fc.assert(
       fc.property(
@@ -398,7 +352,7 @@ describe('Property F-8: Loading-State Skeleton and CLS', () => {
   it('all widgets: skeleton outer container class includes "overflow-hidden" to prevent CLS bleed', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom('KpiCard', 'DataTableCard', 'MapDrillDown', 'WelcomeBanner'),
+        fc.constantFrom('KpiCard', 'DataTableCard', 'WelcomeBanner'),
         fc.string({ minLength: 1, maxLength: 40 }),
         (widgetType, label) => {
           cleanup();
@@ -421,9 +375,6 @@ describe('Property F-8: Loading-State Skeleton and CLS', () => {
                   data-testid={testId}
                 />
               );
-              break;
-            case 'MapDrillDown':
-              element = <MapDrillDown title={label} regions={[]} loading data-testid={testId} />;
               break;
             case 'WelcomeBanner':
               element = (

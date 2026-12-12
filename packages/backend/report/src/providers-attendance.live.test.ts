@@ -14,7 +14,11 @@ const DATABASE_URL = requireLiveDatabaseUrl({ suite: 'providers-attendance.live.
 const pool = DATABASE_URL ? getSharedPgPool(DATABASE_URL) : null;
 const live = Boolean(DATABASE_URL) && pool !== null;
 
-async function seedAttendance(): Promise<{ tenantId: string }> {
+async function seedAttendance(): Promise<{
+  tenantId: string;
+  institutionId: string;
+  periodId: string;
+}> {
   const tenantId = randomUUID();
   const areaId = randomUUID();
   const institutionId = randomUUID();
@@ -84,7 +88,25 @@ async function seedAttendance(): Promise<{ tenantId: string }> {
       );
     }
   });
-  return { tenantId };
+  return { tenantId, institutionId, periodId };
+}
+
+async function addCalendarEvent(
+  tenantId: string,
+  periodId: string,
+  institutionId: string | null,
+  kind: string,
+  startDate: string,
+  endDate: string,
+): Promise<void> {
+  await withPgTenant(pool!, tenantId, async (client) => {
+    await client.query(
+      `INSERT INTO academic_calendar_events
+         (id, tenant_id, academic_period_id, institution_id, kind, name, start_date, end_date)
+       VALUES ($1, $2, $3, $4, $5, 'Event', $6::date, $7::date)`,
+      [randomUUID(), tenantId, periodId, institutionId, kind, startDate, endDate],
+    );
+  });
 }
 
 describe('PRC-H081 attendance_summary (live Postgres)', () => {
@@ -109,4 +131,45 @@ describe('PRC-H081 attendance_summary (live Postgres)', () => {
       fetchCatalogueTable(tenantId, 'attendance_summary', { date: "2026-06-01' OR 1=1" }),
     ).rejects.toThrow(/date filter/);
   });
+  it.skipIf(!live)(
+    'does not count holiday or break days of the academic calendar (AIT-T13-006)',
+    async () => {
+      const { tenantId, institutionId, periodId } = await seedAttendance();
+      // Tenant-wide holiday on 2026-06-02; events that must not exclude 2026-06-01:
+      // another school's holiday and a non-holiday kind.
+      await addCalendarEvent(tenantId, periodId, null, 'holiday', '2026-06-02', '2026-06-02');
+      await addCalendarEvent(
+        tenantId,
+        periodId,
+        randomUUID(),
+        'holiday',
+        '2026-06-01',
+        '2026-06-01',
+      );
+      await addCalendarEvent(
+        tenantId,
+        periodId,
+        institutionId,
+        'exam_window',
+        '2026-06-01',
+        '2026-06-01',
+      );
+      const all = await fetchCatalogueTable(tenantId, 'attendance_summary');
+      expect(all.rows).toEqual([{ grade: 'Grade 8', present: 2, absent: 1, late: 1, tenantId }]);
+      const holiday = await fetchCatalogueTable(tenantId, 'attendance_summary', {
+        date: '2026-06-02',
+      });
+      expect(holiday.rows).toEqual([]);
+      // A school-scoped break also excludes its own school's rows.
+      await addCalendarEvent(
+        tenantId,
+        periodId,
+        institutionId,
+        'break',
+        '2026-06-01',
+        '2026-06-01',
+      );
+      expect((await fetchCatalogueTable(tenantId, 'attendance_summary')).rows).toEqual([]);
+    },
+  );
 });

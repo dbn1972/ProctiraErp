@@ -234,6 +234,20 @@ export type ReconcileOfferResources = (input: {
   status: 'declined' | 'expired';
 }) => Promise<void>;
 
+/**
+ * AIT-T04-004: a rejected application is final (manual: "Approved and Rejected
+ * are final"), so it cannot receive, be sent or accept an offer. Checked at
+ * create, send and accept, because an application can be rejected after its
+ * offer was drafted. Refused before any write.
+ */
+function assertApplicationOpenForOffer(application: RegistrationEntity): void {
+  if (application.status === 'rejected') {
+    throw new BusinessRuleError(
+      `Application '${application.id}' is rejected; a rejected application cannot have an offer`,
+    );
+  }
+}
+
 export class AdmissionsPipelineService {
   constructor(
     private readonly store: AdmissionsPipelineStore,
@@ -573,6 +587,7 @@ export class AdmissionsPipelineService {
       ]);
     }
     const application = await this.requireApplication(tenantId, input.applicationId);
+    assertApplicationOpenForOffer(application);
     const placement = await this.store.getPlacement(tenantId, application.id);
     if (!placement) {
       throw new BusinessRuleError(
@@ -648,6 +663,7 @@ export class AdmissionsPipelineService {
     if (offer.status !== 'draft') {
       throw new BusinessRuleError(`Cannot send an offer in '${offer.status}' status`);
     }
+    assertApplicationOpenForOffer(await this.requireApplication(tenantId, offer.applicationId));
     await this.assertSeatAvailable(tenantId, offer);
     let offerFeeInvoiceId = offer.offerFeeInvoiceId;
     if (offerFeeInvoiceId) {
@@ -745,6 +761,7 @@ export class AdmissionsPipelineService {
     assertOfferDocumentAuthentic(effective);
     await this.assertSeatAvailable(tenantId, effective);
     const application = await this.requireApplication(tenantId, effective.applicationId);
+    assertApplicationOpenForOffer(application);
 
     if (effective.feeAmount > 0 && effective.offerFeeInvoiceId && this.assertOfferFeePaid) {
       await this.assertOfferFeePaid({

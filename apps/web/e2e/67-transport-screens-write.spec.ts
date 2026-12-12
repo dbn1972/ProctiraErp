@@ -48,6 +48,7 @@ import {
   type StudentAssignmentRow,
   type VehicleRow,
 } from './fixtures/transport-screens';
+import { sessionActorSub } from './fixtures/fake-session';
 import { waitForStreamedContent } from './helpers/streamed-content';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
@@ -366,7 +367,8 @@ test.describe('Transport screens — form saves (E2E_BACKEND_READY)', () => {
     expect(api.summary).toEqual({ boarded: 1, alighted: 1, absent: 0, unmarked: 0 });
     expect(api.data.find((r) => r.studentId === st2.id)).toMatchObject({
       status: 'alighted',
-      recordedBy: sub,
+      // E3R2-N2: the actor is the signed-in user (the realm user in Keycloak session mode).
+      recordedBy: await sessionActorSub(principalUser(sub)),
     });
   });
 

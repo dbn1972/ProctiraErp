@@ -22,7 +22,7 @@ import 'package:proctira_mobile/core/l10n/l10n.dart';
 /// Offline-first attendance marking screen.
 ///
 /// Workflow:
-/// 1. The user enters an institution id, optional class, and date.
+/// 1. The user picks a cached institution, optional class, and date.
 /// 2. The screen loads the roster from `students_cache` (or the API when the
 ///    cache is empty), merges in any existing offline marks for that date,
 ///    and displays a geofence banner.
@@ -72,11 +72,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   late final InstitutionRepository _institutionRepository =
       getIt<InstitutionRepository>();
 
-  /// Cached institutions (PRC-L011): drives the picker below the free-text
-  /// fallback. Empty only when this device has never cached any institution
-  /// (e.g. a teacher who has not opened Institutions yet), in which case the
-  /// screen must not dead-end offline and keeps the manual entry field.
+  /// Cached institutions (PRC-L011): drives the institution picker. Empty
+  /// only when this device has never cached any institution (e.g. a teacher
+  /// who has not opened Institutions yet); the screen then offers a refresh
+  /// instead of a free-text institution id field.
   List<CachedInstitution> _institutions = const <CachedInstitution>[];
+  bool _institutionsRefreshing = false;
+  String? _institutionsError;
   late final SyncStatusController _syncStatus = EngineSyncStatusController(
     engine: getIt<SyncEngine>(),
     resolver: ConflictResolver(database: getIt<AppDatabase>()),
@@ -102,6 +104,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         .list();
     if (!mounted) return;
     setState(() => _institutions = institutions);
+  }
+
+  /// PRC-L011: fetch institutions into the cache (needs the network), then
+  /// reload the picker from the cache even if the fetch failed.
+  Future<void> _refreshInstitutions() async {
+    setState(() {
+      _institutionsRefreshing = true;
+      _institutionsError = null;
+    });
+    String? error;
+    try {
+      await _institutionRepository.refreshAll();
+    } catch (e) {
+      error = userErrorMessage(e, context: 'institutions');
+    }
+    await _loadInstitutions();
+    if (!mounted) return;
+    setState(() {
+      _institutionsRefreshing = false;
+      _institutionsError = _institutions.isEmpty ? error : null;
+    });
   }
 
   void _onInstitutionSelected(String? institutionId) {
@@ -198,7 +221,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final String institution = _institutionCtrl.text.trim();
     if (institution.isEmpty) {
       setState(() {
-        _loadError = 'Enter an institution id to load the roster.';
+        _loadError = 'Choose an institution to load the roster.';
         _roster = const <AttendanceRosterEntry>[];
       });
       return;
@@ -286,9 +309,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }) async {
     if (!_canMark) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.attendanceSelectClassFirst),
-        ),
+        SnackBar(content: Text(context.l10n.attendanceSelectClassFirst)),
       );
       return;
     }
@@ -448,17 +469,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // PRC-L011: pick a cached institution by name instead of
-              // typing a raw id; when the cache is empty (nothing synced
-              // yet on this device) keep a manual-entry fallback so the
-              // screen never dead-ends offline.
+              // PRC-L011: pick a cached institution by name; there is no
+              // free-text institution id entry. When the cache is empty
+              // (nothing synced yet on this device) offer a refresh.
               _institutions.isEmpty
-                  ? TextField(
-                      controller: _institutionCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Institution ID',
-                        prefixIcon: Icon(Icons.school_outlined),
-                      ),
+                  ? _NoInstitutionsNotice(
+                      key: const ValueKey<String>('no-institutions-notice'),
+                      refreshing: _institutionsRefreshing,
+                      error: _institutionsError,
+                      onRefresh: _refreshInstitutions,
                     )
                   : DropdownButtonFormField<String?>(
                       key: ValueKey<String?>(
@@ -924,6 +943,49 @@ class _SegmentedAttendance extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// PRC-L011: shown instead of a free-text institution id field when this
+/// device has no cached institutions yet.
+class _NoInstitutionsNotice extends StatelessWidget {
+  const _NoInstitutionsNotice({
+    super.key,
+    required this.refreshing,
+    required this.error,
+    required this.onRefresh,
+  });
+
+  final bool refreshing;
+  final String? error;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: 'Institution',
+        prefixIcon: const Icon(Icons.school_outlined),
+        errorText: error,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'No institutions on this device yet. Connect to the network '
+            'and refresh to choose one.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: refreshing ? null : onRefresh,
+            icon: const Icon(Icons.refresh),
+            label: Text(refreshing ? 'Refreshing…' : 'Refresh institutions'),
+          ),
+        ],
       ),
     );
   }

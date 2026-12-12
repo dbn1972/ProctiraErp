@@ -6,7 +6,6 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./plugin": "./src/report-plugin.ts",
     "./catalogue-plugin": "./src/catalogue-plugin.ts"
   },
   "scripts": {

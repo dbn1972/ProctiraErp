@@ -43,13 +43,13 @@ k8s/
 Container images use the `proctira/<service>` naming prefix consistently across
 kustomize, Helm, deploy, and release.
 
-| Layer | Tag policy |
-| ----- | ---------- |
-| `base/**/deployment.yaml` | `proctira/<svc>:sha-pending` — explicit non-runnable default (never the mutable `latest` tag) |
-| `components/image-tag` | Single kustomize `images:` list; CD rewrites every `newTag` |
-| `overlays/*` | Include the image-tag component so staging/production never fall back to an unpinned mutable tag |
-| Helm `proctira-service` | Default `tag: sha-pending`; deploy.yml `--set image.tag=` to an immutable tag |
-| `deploy.yml` / `release.yml` | Push `proctira/<service>:<immutable>` only — no `:latest` |
+| Layer                        | Tag policy                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `base/**/deployment.yaml`    | `proctira/<svc>:sha-pending` — explicit non-runnable default (never the mutable `latest` tag)    |
+| `components/image-tag`       | Single kustomize `images:` list; CD rewrites every `newTag`                                      |
+| `overlays/*`                 | Include the image-tag component so staging/production never fall back to an unpinned mutable tag |
+| Helm `proctira-service`      | Default `tag: sha-pending`; deploy.yml `--set image.tag=` to an immutable tag                    |
+| `deploy.yml` / `release.yml` | Push `proctira/<service>:<immutable>` only — no `:latest`                                        |
 
 Update the shared pin:
 
@@ -122,13 +122,13 @@ kubectl apply -k base/ -n proctira-tenant-abc
 
 ## Port Assignments
 
-| Service             | Container Port | Description                                      |
-| ------------------- | -------------- | ------------------------------------------------ |
-| api-gateway         | 3000           | API Gateway (canonical — in-process domains)     |
-| web                 | 3001           | Web frontend (Next.js)                           |
-| registration-portal | 3002           | Public registration                              |
-| public-website      | 3003           | Marketing site                                   |
-| admin-console       | 3004           | Platform admin                                   |
-| developer-portal    | 3005           | Developer portal                                 |
-| etl-worker          | 3010           | ETL pipeline worker                              |
-| institution…report  | 3020–3028      | **Lab only** split-domain services (W1-OPS-16)   |
+| Service             | Container Port | Description                                    |
+| ------------------- | -------------- | ---------------------------------------------- |
+| api-gateway         | 3000           | API Gateway (canonical — in-process domains)   |
+| web                 | 3001           | Web frontend (Next.js)                         |
+| registration-portal | 3002           | Public registration                            |
+| public-website      | 3003           | Marketing site                                 |
+| admin-console       | 3004           | Platform admin                                 |
+| developer-portal    | 3005           | Developer portal                               |
+| etl-worker          | 3010           | ETL pipeline worker                            |
+| student…examination | 3021–3025      | **Lab only** split-domain services (W1-OPS-16) |

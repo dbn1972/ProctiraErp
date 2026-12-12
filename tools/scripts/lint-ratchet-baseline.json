@@ -56,8 +56,6 @@
     "packages/ui/dashboards/src/test-setup.ts": 1,
     "packages/ui/dashboards/src/WelcomeBanner.tsx": 3,
     "plugins/plugin-sdk/src/core/define-hook.ts": 2,
-    "plugins/plugin-sdk/src/dev/dev-server.ts": 2,
-    "plugins/plugin-sdk/src/dev/plugin-watcher.ts": 1,
     "plugins/plugin-sdk/src/testing/assertions.ts": 3,
     "themes/default-theme/src/index.ts": 1,
     "themes/theme-sdk/src/preview.ts": 1,

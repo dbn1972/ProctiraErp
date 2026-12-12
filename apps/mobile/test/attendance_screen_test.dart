@@ -138,6 +138,14 @@ Future<AppDatabase> _bootstrapGetIt({
   return db;
 }
 
+const Institution _greenfield = Institution(
+  id: 'inst-1',
+  name: 'Greenfield Primary',
+  code: 'GP-1',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -228,8 +236,8 @@ void main() {
   );
 
   testWidgets(
-    'manual institution id entry is still available when no institutions '
-    'are cached (offline-first fallback)',
+    'no free-text institution id entry when no institutions are cached; '
+    'refresh reloads the picker from the cache',
     (WidgetTester tester) async {
       late final AppDatabase db;
       await tester.runAsync(() async {
@@ -242,11 +250,36 @@ void main() {
       });
       await tester.pump();
 
-      expect(find.text('Institution ID'), findsOneWidget);
-      // The screen also renders academic-period and class
-      // DropdownButtonFormField<String?> pickers regardless of institution
-      // cache state, so assert on the institution picker's own ValueKey
-      // prefix rather than the (now ambiguous) widget type.
+      // PRC-L011: the raw-id TextField fallback is gone.
+      expect(find.text('Institution ID'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('no-institutions-notice')),
+        findsOneWidget,
+      );
+
+      // Another screen caches an institution; Refresh shows it in the picker
+      // even though the network refresh itself fails in this test.
+      await tester.runAsync(() async {
+        final Database raw = await db.database;
+        await raw.insert('institutions_cache', <String, Object?>{
+          'id': 'inst-9',
+          'tenant_id': 'tenant-a',
+          'name': 'Hillside Secondary',
+          'code': 'HS-9',
+          'payload': '{}',
+          'updated_at': 1,
+        });
+      });
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Refresh institutions'));
+        for (int i = 0; i < 20; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+      });
+      await tester.pump();
+
       expect(
         find.byWidgetPredicate(
           (Widget w) =>
@@ -254,8 +287,13 @@ void main() {
               w.key is ValueKey<String?> &&
               (w.key! as ValueKey<String?>).value!.startsWith('institution-'),
         ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('no-institutions-notice')),
         findsNothing,
       );
+      expect(find.byType(TextField), findsNothing);
 
       await tester.runAsync(() => db.close());
     },
@@ -271,6 +309,7 @@ void main() {
       late final AppDatabase db;
       await tester.runAsync(() async {
         db = await _bootstrapGetIt(
+          institutions: const <Institution>[_greenfield],
           students: <Map<String, Object?>>[
             <String, Object?>{
               'id': 'stu-1',
@@ -285,7 +324,14 @@ void main() {
           ],
         );
         await tester.pumpWidget(_hostedScreen(const AttendanceScreen()));
-        await tester.enterText(find.byType(TextField).first, 'inst-1');
+        for (int i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        // PRC-L011: pick the cached institution (no free-text id field).
+        await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Greenfield Primary').last);
         for (int i = 0; i < 10; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
           await tester.pump();
@@ -338,6 +384,7 @@ void main() {
       late final AppDatabase db;
       await tester.runAsync(() async {
         db = await _bootstrapGetIt(
+          institutions: const <Institution>[_greenfield],
           students: <Map<String, Object?>>[
             <String, Object?>{
               'id': 'stu-1',
@@ -347,7 +394,14 @@ void main() {
           ],
         );
         await tester.pumpWidget(_hostedScreen(const AttendanceScreen()));
-        await tester.enterText(find.byType(TextField).first, 'inst-1');
+        for (int i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        // PRC-L011: pick the cached institution (no free-text id field).
+        await tester.tap(find.byType(DropdownButtonFormField<String?>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Greenfield Primary').last);
         for (int i = 0; i < 10; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
           await tester.pump();

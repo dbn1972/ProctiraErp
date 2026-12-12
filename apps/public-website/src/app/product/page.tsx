@@ -52,7 +52,7 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     points: [
       'One-tap class marking with biometric and RFID options',
       'SMS alerts to guardians for unexplained absences',
-      'Mid-day meal counts generated from the same register',
+      'Attendance summaries by grade from the same register',
     ],
   },
   {
@@ -97,7 +97,6 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
 ];
 
 const INTEGRATIONS: ReadonlyArray<{ label: string; color: string }> = [
-  { label: 'UDISE+', color: 'bg-primary' },
   { label: 'DigiLocker', color: 'bg-accent' },
   { label: 'Aadhaar eKYC', color: 'bg-yellow-500' },
   { label: 'SMS gateways', color: 'bg-sky-500' },

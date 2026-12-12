@@ -31,6 +31,7 @@ import { expect, test } from '@playwright/test';
 
 import { setupGatewayTenantSession } from './fixtures/fake-session';
 import { runAxe } from './helpers/axe';
+import { isRenderedSurface } from './helpers/demo-surfaces';
 
 const BACKEND_READY = !!process.env.E2E_BACKEND_READY;
 /**
@@ -280,6 +281,8 @@ test.describe('a11y — authenticated surfaces (E2E_BACKEND_READY=1)', () => {
     '/transport/alerts',
     '/transport/fees',
   ] as const) {
+    // PRC-L038 / PRC-L424: demo routes are 404s unless WEB_DEMO_SURFACES=true.
+    if (!isRenderedSurface(path)) continue;
     test(`${path} is WCAG 2.1 AA clean`, async ({ page }) => {
       // PRC-L034: platform surfaces are gated on platform read at the layout.
       await setupGatewayTenantSession(

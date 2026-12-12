@@ -76,7 +76,10 @@ export interface FeatureModule {
  * Order within each scope determines navigation order.
  */
 export const featureRegistry: FeatureModule[] = [
-  // ─── PUBLIC scope (anonymous, marketing + legal) ───────────────────────
+  // ─── PUBLIC scope (anonymous, legal) ──────────────────────────────────
+  // PRC-L534: the SPA-era marketing entries (about, features, pricing, contact, demo,
+  // registration) had no App Router page and were removed; every public entry must
+  // resolve to a route (featureRegistry.test.ts).
   {
     id: 'landing',
     label: 'Home',
@@ -85,46 +88,6 @@ export const featureRegistry: FeatureModule[] = [
     requiredPermissions: [],
     scope: 'public',
     isIndex: true,
-  },
-  {
-    id: 'about',
-    label: 'About',
-    icon: 'book-open',
-    routePrefix: 'about',
-    requiredPermissions: [],
-    scope: 'public',
-  },
-  {
-    id: 'features',
-    label: 'Features',
-    icon: 'megaphone',
-    routePrefix: 'features',
-    requiredPermissions: [],
-    scope: 'public',
-  },
-  {
-    id: 'pricing',
-    label: 'Pricing',
-    icon: 'scale',
-    routePrefix: 'pricing',
-    requiredPermissions: [],
-    scope: 'public',
-  },
-  {
-    id: 'contact',
-    label: 'Contact',
-    icon: 'megaphone',
-    routePrefix: 'contact',
-    requiredPermissions: [],
-    scope: 'public',
-  },
-  {
-    id: 'demo',
-    label: 'Demo',
-    icon: 'globe',
-    routePrefix: 'demo',
-    requiredPermissions: [],
-    scope: 'public',
   },
   {
     id: 'privacy',
@@ -141,15 +104,6 @@ export const featureRegistry: FeatureModule[] = [
     routePrefix: 'legal/terms',
     requiredPermissions: [],
     scope: 'public',
-  },
-  {
-    id: 'registration',
-    label: 'Registration',
-    icon: 'user-plus',
-    routePrefix: 'registration',
-    requiredPermissions: [],
-    scope: 'public',
-    hasSubRoutes: true,
   },
 
   // ─── AUTH scope (anonymous-only auth flows) ────────────────────────────

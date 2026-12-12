@@ -8,19 +8,10 @@ The ProctiraERP Plugin SDK enables developers to extend the platform with custom
 
 ### 1. Create a New Plugin
 
-```bash
-npx @proctira/plugin-sdk init my-plugin
-cd my-plugin
-npm install
-```
-
-This scaffolds a new plugin project with:
-
-- `manifest.json` — Plugin metadata and permissions
-- `src/index.ts` — Plugin entry point
-- `src/handlers/` — Hook and event handler implementations
-- `tests/` — Test harness setup
-- `package.json` — Dependencies including the SDK
+Create a package that depends on `@proctira/plugin-sdk` with a `manifest.json`
+(plugin metadata and permissions) and a `src/index.ts` entry point. The SDK has no
+scaffolder: the `init`, `dev`, `test` and `build` CLI commands were retired
+(PRC-M605) because they only printed text.
 
 ### 2. Define Your Plugin
 
@@ -49,15 +40,7 @@ export default definePlugin({
 });
 ```
 
-### 3. Run in Development Mode
-
-```bash
-npx proctira-plugin dev
-```
-
-This starts a development server with hot reload that watches your source files and validates your manifest on each change.
-
-### 4. Test Your Plugin
+### 3. Test Your Plugin
 
 ```typescript
 // tests/plugin.test.ts
@@ -82,7 +65,7 @@ describe('My Plugin', () => {
 });
 ```
 
-### 5. Validate Before Submission
+### 4. Validate Before Submission
 
 ```bash
 npx proctira-plugin validate
