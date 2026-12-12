@@ -5,8 +5,6 @@
  * half, a staff member offboarded on the 1st is still paid that day, LOP after
  * the offboard date is charged under full_month, the stored run totals equal
  * the row sums, and every input guard fails closed.
- * payableDays is not asserted here: the register's value contradicts gross/LOP
- * (AIT-T13-008), and its correct-behaviour assertion waits in that finding's patch.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -79,6 +77,7 @@ describe('t14 payroll run', () => {
       daysPresent: 3,
       leaveDays: 1,
       absentDays: 0,
+      payableDays: 29,
       grossCents: GROSS,
       deductionsCents: 100_000,
       netCents: GROSS - 100_000,
