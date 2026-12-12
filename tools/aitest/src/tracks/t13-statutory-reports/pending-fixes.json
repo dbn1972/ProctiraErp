@@ -11,7 +11,6 @@
     "report:catalogue:enrolment_by_grade:xlsx:numeric-cells": "AIT-T13-007",
     "report:catalogue:exam_results:pdf:text": "AIT-T13-010",
     "report:catalogue:exam_results:xlsx:numeric-cells": "AIT-T13-007",
-    "report:catalogue:fee_dues:csv:rows": "AIT-T13-004",
     "report:catalogue:fee_dues:pdf:text": "AIT-T13-010",
     "report:catalogue:fee_dues:xlsx:numeric-cells": "AIT-T13-007",
     "report:catalogue:students_roster:pdf:text": "AIT-T13-010",
