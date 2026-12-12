@@ -1,7 +1,6 @@
 {
   "$comment": "Cases whose correct-behaviour assertion fails today, mapped to their finding id (program plan D9). Each still runs and reports pending-fix; a pending sequence also steers the model run away from its defect. Restore by applying P/t04-model-based-workflows/patches/<finding id>.patch after the fix merges.",
   "cases": {
-    "wf:promotion-no-section:enrolled:promote": "AIT-T04-005",
-    "wf:transfer-certificate:tc-issued:issue-tc": "AIT-T04-009"
+    "wf:promotion-no-section:enrolled:promote": "AIT-T04-005"
   }
 }
