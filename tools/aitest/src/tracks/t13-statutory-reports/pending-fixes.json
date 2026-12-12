@@ -7,7 +7,6 @@
     "report:fees-dues:asOf+1:overdue-list": "AIT-T13-003",
     "report:fees-dues:now:by-class": "AIT-T13-003",
     "report:fees-dues:now:overdue-list": "AIT-T13-003",
-    "report:payroll:per-staff-lines-persisted": "AIT-T13-011",
     "report:payroll:replace-via-query": "AIT-T13-005"
   }
 }
