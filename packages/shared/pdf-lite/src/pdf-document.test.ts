@@ -87,6 +87,28 @@ describe('pdf-lite — PdfFlow', () => {
     }
   });
 
+  it('wraps a table cell wider than its column instead of cutting it to "..." (AIT-T13-010)', () => {
+    const flow = new PdfFlow(new PdfDocument());
+    const long = 'Term one tuition fee and transport charges for the academic year';
+    const token = 'a'.repeat(120);
+    flow.table(
+      [{ header: 'Invoice' }, { header: 'Ref' }, { header: 'A very long header label' }],
+      [[long, token, 'x']],
+    );
+    const strings = inspectPdf(flow.finish()).literalStrings;
+    expect(strings.filter((s) => s.endsWith('...'))).toEqual([]);
+    const joined = strings.join(' ');
+    for (const word of long.split(' ')) expect(joined).toContain(word);
+    // A token longer than the column is split across lines; every character is kept.
+    expect(strings.filter((s) => /^a+$/.test(s)).join('')).toBe(token);
+  });
+  it('lays landscape documents out on an A4 landscape page', () => {
+    const doc = new PdfDocument({ landscape: true });
+    const flow = new PdfFlow(doc);
+    expect(flow.contentWidth).toBeCloseTo(841.89 - 96, 1);
+    flow.paragraph('x');
+    expect(flow.finish().toString('latin1')).toContain('/MediaBox [0 0 841.89 595.28]');
+  });
   it('wraps text greedily by approximate width', () => {
     const lines = wrapText('one two three four five six seven eight nine ten', 100, 10);
     expect(lines.length).toBeGreaterThan(1);

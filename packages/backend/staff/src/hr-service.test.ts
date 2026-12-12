@@ -141,7 +141,8 @@ Grace,Hopper,1906-12-09,EMP-GH-1,+15551111,Teacher,grace@school.test,permanent,2
     expect(row?.deductionsPlaceholder).toBe(0);
     expect(row?.grossCents).toBe(0);
     expect(row?.netCents).toBe(0);
-    expect(row?.payableDays).toBe(1);
+    // AIT-T13-008: one present day and no LOP in September -> all 30 days payable.
+    expect(row?.payableDays).toBe(30);
     expect(payroll.idempotent).toBe(false);
     expect(payroll.trialBalance.debitCents).toBe(payroll.trialBalance.creditCents);
 
@@ -161,9 +162,21 @@ Grace,Hopper,1906-12-09,EMP-GH-1,+15551111,Teacher,grace@school.test,permanent,2
       salaryBand: '30000.00',
       monthlyGrossCents: 3_000_000,
     });
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-01', status: 'absent' }, 'hr-1');
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-02', status: 'absent' }, 'hr-1');
-    await hr.markAttendance(TENANT_A, { staffId: created.id, date: '2026-09-03', status: 'absent' }, 'hr-1');
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-01', status: 'absent' },
+      'hr-1',
+    );
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-02', status: 'absent' },
+      'hr-1',
+    );
+    await hr.markAttendance(
+      TENANT_A,
+      { staffId: created.id, date: '2026-09-03', status: 'absent' },
+      'hr-1',
+    );
     const payroll = await hr.exportPayroll(TENANT_A, { month: '2026-09' });
     const row = payroll.rows.find((r) => r.staffId === created.id);
     expect(row?.absentDays).toBe(3);
