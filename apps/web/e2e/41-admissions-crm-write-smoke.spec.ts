@@ -28,7 +28,10 @@ const INSTITUTION_A = 'a2e96cd1-0232-4cce-97e2-00ebbfb9a374';
 const GUARDIAN_SUB = 'guardian-a5';
 const GUARDIAN_EMAIL = `${GUARDIAN_SUB}@tenant.test`;
 
-/** Record the offer-fee payment through the staff sandbox cashier path (PRC-H079). */
+/**
+ * Record the offer-fee payment through the staff cashier (cash) path (PRC-H079), valid in
+ * sandbox and live fees mode (E3 item 9 41:239; `sandbox` is refused while fees are live).
+ */
 /** Pays the offer-fee invoice and returns the recorded receipt number. */
 async function payOfferFeeInvoice(
   request: APIRequestContext,
@@ -37,7 +40,7 @@ async function payOfferFeeInvoice(
   expect(invoiceId, 'offer send must raise an offer-fee invoice').toBeTruthy();
   const pay = await request.post(`${GATEWAY_URL}/api/v1/fees/invoices/${invoiceId}/pay`, {
     headers: headers(),
-    data: { method: 'sandbox' },
+    data: { method: 'cash' },
   });
   expect(pay.status(), await pay.text()).toBe(201);
   const body = (await pay.json()) as { receipt: { receiptNumber: string } };
