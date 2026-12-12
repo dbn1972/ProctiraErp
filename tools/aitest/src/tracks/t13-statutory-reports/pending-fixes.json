@@ -11,8 +11,6 @@
     "report:fees-dues:now:by-class": "AIT-T13-003",
     "report:fees-dues:now:overdue-list": "AIT-T13-003",
     "report:payroll:per-staff-lines-persisted": "AIT-T13-011",
-    "report:payroll:replace-via-query": "AIT-T13-005",
-    "seed:board-fixtures:005-applies-as-migrator": "AIT-T13-009",
-    "seed:board-fixtures:005-candidates-board-ready": "AIT-T13-009"
+    "report:payroll:replace-via-query": "AIT-T13-005"
   }
 }
