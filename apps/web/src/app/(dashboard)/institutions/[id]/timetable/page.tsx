@@ -28,6 +28,7 @@ import {
   listPeriods,
   listRooms,
   listSections,
+  listTimetableStaffNames,
 } from '@/lib/api/timetable';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
@@ -122,7 +123,17 @@ export default async function InstitutionTimetablePage(props: PageProps) {
     id: s.id,
     label: formatPersonLabel(s.firstName, s.lastName),
   }));
-  const staffLabel = new Map(staffOptions.map((s) => [s.id, s.label]));
+  // AIT-T12-008: a role that may read the timetable but not list staff (a teacher) names the
+  // teachers through the timetable's id+names read. Grid and list labels only; the Add-meeting
+  // picker keeps the full Staff read.
+  const staffNamesResult = staffResult.ok ? null : await listTimetableStaffNames(institutionId);
+  const staffLabel = new Map(
+    staffResult.ok
+      ? staffOptions.map((s) => [s.id, s.label])
+      : staffNamesResult?.ok
+        ? staffNamesResult.data.map((s) => [s.id, formatPersonLabel(s.firstName, s.lastName)])
+        : [],
+  );
 
   const periodRows: {
     id: string;
@@ -192,8 +203,9 @@ export default async function InstitutionTimetablePage(props: PageProps) {
 
   // AIT-T12-008: the Staff read only names teachers in the grid (and fills the teacher
   // picker). A teacher or office user whose role cannot list staff still sees the week grid,
-  // with "Teacher" in place of names and a notice; only the other reads block the screen.
-  const staffFailure = failureOf('Staff', staffResult);
+  // named through the staff-names read; only when that also fails do "Teacher" labels and a
+  // notice appear. Only the other reads block the screen.
+  const staffFailure = staffNamesResult?.ok ? null : failureOf('Staff', staffResult);
   const blockingFailures = collectFailures([
     ['Academic periods', academicPeriodsError ? { ok: false, error: academicPeriodsError } : null],
     ['Section meetings', meetingsResult],

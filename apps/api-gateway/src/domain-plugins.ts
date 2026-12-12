@@ -237,6 +237,7 @@ import { sharedTeachingScopeDirectory } from './teaching-scope.js';
 import { tenantAdminPlugin } from './tenant-admin-plugin.js';
 import { invalidateTenantCustomRoles } from './tenant-custom-roles.js';
 import { createTenantTimeZoneResolver, pgTenantTimeZoneSources } from './tenant-timezone.js';
+import { registerTimetableStaffNamesRoutes } from './timetable-staff-names.js';
 import { createWebhookSigningSecretsFromEnv } from './webhook-signing-secrets-wiring.js';
 import { EngineBackedWorkflowUiStore } from './workflow-ui-engine-store.js';
 import { workflowUiPlugin } from './workflow-ui-plugin.js';
@@ -1475,6 +1476,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         service: shared.service,
         prefix: '/timetable',
       });
+      // AIT-T12-008: id + names of the school's staff for the grid (teachers have no staff grant).
+      registerTimetableStaffNamesRoutes(scope);
     },
   },
   {
