@@ -4,7 +4,6 @@
     "claims:public-website:attendance-register-daywise": "AIT-T13-012",
     "claims:public-website:pm-poshan": "AIT-T13-012",
     "claims:public-website:udise-plus-dcf": "AIT-T13-012",
-    "report:board:CBSE:default:cohort-complete": "AIT-T13-001",
     "report:board:CBSE:limit500:generated": "AIT-T13-002",
     "report:catalogue:attendance_summary:csv:rows": "AIT-T13-006",
     "report:catalogue:attendance_summary:xlsx:numeric-cells": "AIT-T13-007",
