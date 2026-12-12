@@ -18,10 +18,6 @@
     "sec:inj:path-traversal:body:POST /api/v1/academic-periods:path-etc-passwd": "AIT-T09-006",
     "sec:inj:path-traversal:body:POST /api/v1/academic-periods:path-nullbyte": "AIT-T09-006",
     "sec:inj:path-traversal:body:POST /api/v1/academic-periods:path-win": "AIT-T09-006",
-    "sec:inj:path-traversal:body:POST /api/v1/areas:path-nullbyte": "AIT-T09-005",
-    "sec:inj:path-traversal:body:POST /api/v1/communication/campaigns:path-nullbyte": "AIT-T09-005",
-    "sec:inj:path-traversal:query:GET /api/v1/examinations:path-nullbyte": "AIT-T09-005",
-    "sec:inj:path-traversal:query:GET /api/v1/grading-schemes:path-nullbyte": "AIT-T09-005",
     "sec:inj:sql-sleep:body:POST /api/v1/academic-periods:sql-pgsleep": "AIT-T09-006",
     "sec:inj:sql-sleep:body:POST /api/v1/academic-periods:sql-pgsleep-or": "AIT-T09-006",
     "sec:inj:sql:body:POST /api/v1/academic-periods:sql-comment": "AIT-T09-006",
@@ -36,10 +32,6 @@
     "sec:inj:unicode:body:POST /api/v1/academic-periods:unicode-homoglyph": "AIT-T09-006",
     "sec:inj:unicode:body:POST /api/v1/academic-periods:unicode-null": "AIT-T09-006",
     "sec:inj:unicode:body:POST /api/v1/academic-periods:unicode-overlong": "AIT-T09-006",
-    "sec:inj:unicode:body:POST /api/v1/academic-periods:unicode-rtl": "AIT-T09-006",
-    "sec:inj:unicode:body:POST /api/v1/areas:unicode-null": "AIT-T09-005",
-    "sec:inj:unicode:body:POST /api/v1/communication/campaigns:unicode-null": "AIT-T09-005",
-    "sec:inj:unicode:query:GET /api/v1/examinations:unicode-null": "AIT-T09-005",
-    "sec:inj:unicode:query:GET /api/v1/grading-schemes:unicode-null": "AIT-T09-005"
+    "sec:inj:unicode:body:POST /api/v1/academic-periods:unicode-rtl": "AIT-T09-006"
   }
 }
