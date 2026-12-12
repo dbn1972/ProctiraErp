@@ -16,11 +16,13 @@
  * After finalize, configure/finalize return 409 (bootstrap lock).
  */
 
+import { createHash } from 'node:crypto';
+
 import { createLogger } from '@proctira/logging';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 
-import { InMemoryBootstrapStore } from './bootstrap-store';
+import { createPgBootstrapStore, InMemoryBootstrapStore } from './bootstrap-store';
 import type { BootstrapStore } from './bootstrap-store';
 import {
   createEndpointPolicy,
@@ -34,8 +36,10 @@ import {
   statusForInstallResult,
 } from './install-security';
 import { InstallServiceImpl } from './install-service';
-import type { ConnectivityTester } from './install-service';
+import type { ConnectivityTester, InstallAuditSink } from './install-service';
+import type { InstallSecretSink } from './secret-redaction';
 import type {
+  InstallRequestContext,
   CdnConfigInput,
   DatabaseConfigInput,
   StorageConfigInput,
@@ -56,8 +60,17 @@ import {
 export interface InstallPluginOptions {
   /** Route prefix (default: '/install') */
   prefix?: string;
-  /** Custom bootstrap store (default: InMemoryBootstrapStore) */
+  /** Custom bootstrap store (default: Postgres when `pool` is given, else in-memory) */
   store?: BootstrapStore;
+  /**
+   * PRC-M626: Postgres pool for the durable install_bootstrap_runs store (db/sql/372).
+   * Ignored when `store` is given.
+   */
+  pool?: Parameters<typeof createPgBootstrapStore>[0];
+  /** PRC-M626: vault writer for adapter secrets; run records keep only its references. */
+  secretSink?: InstallSecretSink;
+  /** PRC-L569: audit sink for configure/finalize events (default: structured log line). */
+  auditSink?: InstallAuditSink;
   /** Custom connectivity tester for adapter validation */
   connectivityTester?: ConnectivityTester;
   /** Logger name override */
@@ -91,7 +104,7 @@ export const installPlugin = fp(
   async function installPluginImpl(fastify: FastifyInstance, options: InstallPluginOptions) {
     const {
       prefix = '/install',
-      store = new InMemoryBootstrapStore(),
+      store = options.pool ? createPgBootstrapStore(options.pool) : new InMemoryBootstrapStore(),
       connectivityTester,
       loggerName = 'install-service',
     } = options;
@@ -111,7 +124,22 @@ export const installPlugin = fp(
       store,
       connectivityTester,
       endpointPolicy,
+      ...(options.secretSink ? { secretSink: options.secretSink } : {}),
+      ...(options.auditSink ? { auditSink: options.auditSink } : {}),
     });
+
+    // PRC-L569: every caller holds the same install token, so the actor is the
+    // token's fingerprint (rotating the token changes it); IP and User-Agent
+    // identify the client.
+    const actor = `install-token:${createHash('sha256').update(expectedToken).digest('hex').slice(0, 12)}`;
+    const contextOf = (request: FastifyRequest): InstallRequestContext => {
+      const ua = request.headers['user-agent'];
+      return {
+        actor,
+        ip: request.ip ?? null,
+        userAgent: typeof ua === 'string' ? ua.slice(0, 512) : null,
+      };
+    };
 
     // Decorate fastify instance with the service
     fastify.decorate('installService', installService);
@@ -149,7 +177,7 @@ export const installPlugin = fp(
             preHandler: requireToken,
           },
           async (request, reply) => {
-            const result = await installService.configureCDN(request.body);
+            const result = await installService.configureCDN(request.body, contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );
@@ -165,7 +193,7 @@ export const installPlugin = fp(
             preHandler: requireToken,
           },
           async (request, reply) => {
-            const result = await installService.configureDatabase(request.body);
+            const result = await installService.configureDatabase(request.body, contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );
@@ -181,7 +209,7 @@ export const installPlugin = fp(
             preHandler: requireToken,
           },
           async (request, reply) => {
-            const result = await installService.configureStorage(request.body);
+            const result = await installService.configureStorage(request.body, contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );
@@ -197,7 +225,7 @@ export const installPlugin = fp(
             preHandler: requireToken,
           },
           async (request, reply) => {
-            const result = await installService.configureCache(request.body);
+            const result = await installService.configureCache(request.body, contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );
@@ -213,7 +241,7 @@ export const installPlugin = fp(
             preHandler: requireToken,
           },
           async (request, reply) => {
-            const result = await installService.configureQueue(request.body);
+            const result = await installService.configureQueue(request.body, contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );
@@ -225,8 +253,8 @@ export const installPlugin = fp(
             // eslint-disable-next-line @typescript-eslint/no-misused-promises -- Fastify async preHandler
             preHandler: requireToken,
           },
-          async (_request: FastifyRequest, reply: FastifyReply) => {
-            const result = await installService.finalizeBootstrap();
+          async (request: FastifyRequest, reply: FastifyReply) => {
+            const result = await installService.finalizeBootstrap(contextOf(request));
             return reply.status(statusForInstallResult(result.success, result.error)).send(result);
           },
         );

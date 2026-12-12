@@ -451,11 +451,35 @@ test.describe('Parent portal screens — read path (E2E_BACKEND_READY)', () => {
       },
       201,
     );
+    // PRC-L132: the child answers a server-issued practice item for the skill.
+    await send(
+      request,
+      'post',
+      '/lms/bank',
+      {
+        scope: 'school',
+        institutionId: INSTITUTION_A,
+        subject: 'Mathematics',
+        questionType: 'mcq',
+        prompt: `PP ${tag}: 1 + 1 = ?`,
+        payload: { options: ['1', '2'], correctOptionIndex: 1 },
+        skillId: skill.id,
+      },
+      201,
+    );
+    const practiceItem = await send(
+      request,
+      'post',
+      `/lms/pal/students/${c1.id}/practice-items`,
+      { skillId: skill.id },
+      201,
+      studentHeaders(c1.id),
+    );
     await send(
       request,
       'post',
       `/lms/pal/students/${c1.id}/attempts`,
-      { skillId: skill.id, correct: true },
+      { itemId: practiceItem.id, answer: { selectedOptionIndex: 1 } },
       201,
       studentHeaders(c1.id),
     );

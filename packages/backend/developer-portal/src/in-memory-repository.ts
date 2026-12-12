@@ -160,9 +160,10 @@ export class InMemoryDeveloperPortalRepository implements DeveloperPortalExtende
     return { ...webhook };
   }
 
-  async getWebhookById(id: string): Promise<WebhookEntity | null> {
+  async getWebhookById(id: string, tenantId?: string): Promise<WebhookEntity | null> {
     const webhook = this.webhooks.get(id);
-    return webhook ? { ...webhook } : null;
+    if (!webhook || (tenantId !== undefined && webhook.tenantId !== tenantId)) return null;
+    return { ...webhook };
   }
 
   async listWebhooks(
@@ -215,9 +216,15 @@ export class InMemoryDeveloperPortalRepository implements DeveloperPortalExtende
     return { ...delivery };
   }
 
-  async getDeliveryById(id: string): Promise<WebhookDeliveryEntity | null> {
+  async getDeliveryById(id: string, tenantId?: string): Promise<WebhookDeliveryEntity | null> {
     const delivery = this.deliveries.get(id);
-    return delivery ? { ...delivery } : null;
+    if (!delivery || !this.deliveryVisible(delivery, tenantId)) return null;
+    return { ...delivery };
+  }
+  /** PRC-L464: a tenant-scoped read sees only deliveries of that tenant's webhooks (RLS). */
+  private deliveryVisible(delivery: WebhookDeliveryEntity, tenantId?: string): boolean {
+    if (tenantId === undefined) return true;
+    return this.webhooks.get(delivery.webhookId)?.tenantId === tenantId;
   }
 
   async listDeliveries(
@@ -245,9 +252,10 @@ export class InMemoryDeveloperPortalRepository implements DeveloperPortalExtende
         'status' | 'httpStatus' | 'attempts' | 'lastAttemptAt' | 'nextRetryAt'
       >
     >,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity | null> {
     const delivery = this.deliveries.get(id);
-    if (!delivery) return null;
+    if (!delivery || !this.deliveryVisible(delivery, tenantId)) return null;
     const updated = { ...delivery, ...updates };
     this.deliveries.set(id, updated);
     // PRC-L464: writing the attempt result releases the claim.

@@ -123,6 +123,18 @@ function resolveUserId(request: FastifyRequest): string {
   return user?.sub ?? user?.userId ?? 'system';
 }
 
+/**
+ * PRC-L144: the Idempotency-Key header. Returns undefined when absent and false
+ * when present but not 1-255 visible ASCII characters (one header value only).
+ */
+function readIdempotencyKey(request: FastifyRequest): string | undefined | false {
+  const raw = request.headers['idempotency-key'];
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string') return false;
+  const key = raw.trim();
+  return /^[\x21-\x7e]{1,255}$/.test(key) ? key : false;
+}
+
 function resolveRoles(request: FastifyRequest): Array<{ roleId?: string; roleName?: string }> {
   const user = (
     request as FastifyRequest & {
@@ -298,8 +310,28 @@ export function registerCatalogueRoutes(
         statusCode: 403,
       });
     }
+    // PRC-L144: optional Idempotency-Key; a retry with the same key returns the same run.
+    const idempotencyKey = readIdempotencyKey(request);
+    if (idempotencyKey === false) {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Idempotency-Key must be 1-255 visible ASCII characters',
+        statusCode: 400,
+      });
+    }
     try {
-      const result = await service.generate(tenantId, resolveUserId(request), parsed.data);
+      const result = await service.generate(
+        tenantId,
+        resolveUserId(request),
+        parsed.data,
+        idempotencyKey ? { idempotencyKey } : {},
+      );
+      if (result.replayed) {
+        return reply
+          .status(200)
+          .header('idempotent-replayed', 'true')
+          .send(service.toInsightsRun(result, resolveUserId(request)));
+      }
       // PRC-L340: audit the generate action (field names + ids, no PHI values).
       await emitAudit(request, {
         tenantId,

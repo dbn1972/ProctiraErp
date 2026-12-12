@@ -68,11 +68,16 @@ export function assertLmsAccess(
   }
 }
 
-/** Learner-facing mutating surfaces (submit / PAL attempt / discussion post). */
+/**
+ * Learner-facing mutating surfaces (quiz start / submit / PAL practice item and
+ * attempt / discussion post). The service still pins learners to their own record.
+ */
 export function isLmsLearnPath(path: string): boolean {
   const bare = (path.split('?')[0] ?? path).replace(/^\/api\/v1/, '').replace(/\/+$/, '') || '/';
   const under = bare.startsWith('/lms') ? bare.slice('/lms'.length) || '/' : bare;
   if (/^\/assignments\/[^/]+\/submissions$/.test(under)) return true;
+  if (/^\/assignments\/[^/]+\/attempts\/start$/.test(under)) return true;
+  if (/^\/pal\/students\/[^/]+\/practice-items$/.test(under)) return true;
   if (/^\/pal\/students\/[^/]+\/attempts$/.test(under)) return true;
   if (/^\/discussions\/[^/]+\/posts$/.test(under)) return true;
   return false;

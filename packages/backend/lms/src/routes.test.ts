@@ -579,10 +579,11 @@ describe('LMS routes', () => {
     it('builds a spiral plan: due review first, blocked prerequisite excluded', async () => {
       const { frac, dec } = await createQuiz();
       // Miss FRAC → due tomorrow, low mastery; DEC blocked until FRAC mastered.
+      // PRC-L132: a self-reported { skillId, correct } is a staff-observed attempt.
       const miss = await app.inject({
         method: 'POST',
         url: `/lms/pal/students/${STUDENT}/attempts`,
-        headers: as(student),
+        headers: as(teacherSchool1),
         payload: { skillId: frac.id, correct: false },
       });
       expect(miss.statusCode).toBe(201);

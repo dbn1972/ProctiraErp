@@ -7,7 +7,7 @@
  *    only author or read school-scoped rows for its own institutions.
  *  - Student actors can only submit / practise as themselves (`sub` binding).
  */
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
 import {
   AppError,
@@ -23,6 +23,7 @@ import {
 
 import {
   gradeEssay,
+  gradeObjectiveItem,
   gradeObjectiveQuiz,
   itemDifficulty,
   mean,
@@ -52,6 +53,7 @@ import type {
   LmsModuleEntity,
   LmsRepository,
   PracticeAttemptEntity,
+  QuizAttemptStartEntity,
   QuizQuestionEntity,
   RubricCriterionEntity,
   SkillEntity,
@@ -73,9 +75,11 @@ import type {
   CreateSubmissionInput,
   GradeRubricInput,
   GradeSubmissionInput,
+  IssuePracticeItemInput,
   PlanQuery,
   QuizQuestionInput,
   RecordAttemptInput,
+  StartQuizAttemptInput,
   UpdateAssignmentInput,
   UploadFileInput,
 } from './schemas.js';
@@ -97,6 +101,38 @@ export interface LmsActor {
 export const ANONYMOUS_ACTOR: LmsActor = { userId: null, roles: [], institutions: [] };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** PRC-L132: practice items a student may be issued per rolling hour. */
+export const PAL_PRACTICE_ITEMS_PER_HOUR = 60;
+/** PRC-L132: an issued practice item must be answered within this window. */
+export const PAL_PRACTICE_ITEM_TTL_MS = 30 * 60_000;
+
+/** PRC-L132: what a learner sees of an issued practice item (no answer key). */
+export interface IssuedPracticeItem {
+  id: string;
+  skillId: string;
+  issuedAt: Date;
+  expiresAt: Date;
+  question: {
+    prompt: string;
+    questionType: string;
+    options: string[];
+    points: number;
+    payload: Record<string, unknown>;
+  };
+}
+
+/** PRC-M301: network/clock slack allowed after a timed quiz's deadline. */
+export const QUIZ_TIME_LIMIT_GRACE_MS = 60_000;
+
+/**
+ * PRC-M301: points earned on the quiz questions, on the assignment's scale
+ * (2 decimals). Unscaled when the questions carry no points.
+ */
+function scaleToAssignment(points: number, questionMax: number, assignmentMax: number): number {
+  if (questionMax <= 0) return Math.round(points * 100) / 100;
+  return Math.round((points / questionMax) * assignmentMax * 100) / 100;
+}
 
 /**
  * `created_by` / `graded_by` are UUID columns; IdP subjects are not guaranteed
@@ -834,6 +870,69 @@ export class LmsService {
 
   // ─── Submissions ───────────────────────────────────────────────────────
 
+  /**
+   * PRC-M301: record when the learner opens a quiz. The first start wins; calling
+   * again returns it unchanged, so the time-limit clock cannot be reset.
+   */
+  async startQuizAttempt(
+    tenantId: string,
+    assignmentId: string,
+    input: StartQuizAttemptInput,
+    actor: LmsActor,
+    now: Date = new Date(),
+  ): Promise<QuizAttemptStartEntity> {
+    const assignment = await this.requireAssignment(tenantId, assignmentId, actor);
+    await this.assertOwnLearnerRecord(
+      tenantId,
+      actor,
+      input.studentId,
+      'Students can only start their own quiz attempts',
+    );
+    assertInstitutionAllowed(actor, input.institutionId);
+    await this.assertLearnerMember(tenantId, actor, assignment);
+    if (assignment.kind !== 'quiz') {
+      throw new BusinessRuleError('Only quizzes have attempts to start');
+    }
+    if (assignment.status !== 'published') {
+      throw new BusinessRuleError('Assignment is not open for submissions');
+    }
+    if (await this.repository.findSubmission(tenantId, assignmentId, input.studentId)) {
+      throw new ConflictError('Student already submitted this assignment');
+    }
+    return this.repository.startQuizAttempt({
+      id: randomUUID(),
+      tenantId,
+      assignmentId,
+      studentId: input.studentId,
+      institutionId: input.institutionId ?? assignment.institutionId,
+      startedAt: now,
+      deadlineAt:
+        assignment.timeLimitMinutes != null
+          ? new Date(now.getTime() + assignment.timeLimitMinutes * 60_000)
+          : null,
+    });
+  }
+
+  /** PRC-M301: a timed quiz needs a recorded start and must arrive before its deadline. */
+  private async assertWithinTimeLimit(
+    tenantId: string,
+    assignment: AssignmentEntity,
+    studentId: string,
+    now: Date,
+  ): Promise<void> {
+    if (assignment.kind !== 'quiz' || assignment.timeLimitMinutes == null) return;
+    const start = await this.repository.findQuizAttemptStart(tenantId, assignment.id, studentId);
+    if (!start) {
+      throw new BusinessRuleError('Start this timed quiz before submitting it');
+    }
+    const deadline =
+      start.deadlineAt ??
+      new Date(start.startedAt.getTime() + assignment.timeLimitMinutes * 60_000);
+    if (now.getTime() > deadline.getTime() + QUIZ_TIME_LIMIT_GRACE_MS) {
+      throw new BusinessRuleError('The time limit for this quiz has passed');
+    }
+  }
+
   async submit(
     tenantId: string,
     assignmentId: string,
@@ -860,6 +959,7 @@ export class LmsService {
     if (late && !assignment.allowLate) {
       throw new BusinessRuleError('Deadline has passed and late submissions are not allowed');
     }
+    await this.assertWithinTimeLimit(tenantId, assignment, input.studentId, now);
 
     let score: number | null = null;
     let status: SubmissionEntity['status'] = late ? 'late' : 'submitted';
@@ -876,10 +976,9 @@ export class LmsService {
         ]);
       }
       const graded = gradeObjectiveQuiz(questions.map(toBankLike), answers);
-      score =
-        !graded.pendingEssay && graded.maxScore > 0
-          ? Math.round((graded.score / graded.maxScore) * assignment.maxScore * 100) / 100
-          : graded.score;
+      // PRC-M301: the partial score of an essay-pending quiz is on the same
+      // assignment scale as a fully auto-graded one (and as the rubric total).
+      score = scaleToAssignment(graded.score, graded.maxScore, assignment.maxScore);
       if (!graded.pendingEssay) {
         status = 'graded';
         autoGraded = true;
@@ -1086,6 +1185,17 @@ export class LmsService {
       'Students can only practise as themselves',
     );
     assertInstitutionAllowed(actor, input.institutionId);
+    if (input.itemId) return this.answerPracticeItem(tenantId, studentId, input, now);
+    // PRC-L132: a self-reported { skillId, correct } is accepted from staff only
+    // (an observed attempt). Learners answer a server-issued practice item.
+    if (!canAuthor(actor)) {
+      throw new ForbiddenError('Learners record practice by answering a server-issued item');
+    }
+    if (!input.skillId || input.correct === undefined) {
+      throw new ValidationError('skillId and correct are required', [
+        { field: 'skillId', rule: 'required', message: 'Provide skillId and correct, or itemId' },
+      ]);
+    }
     const skill = await this.repository.findSkillById(tenantId, input.skillId);
     if (!skill) throw new NotFoundError('Skill not found');
     return this.applyPalAttempt(tenantId, studentId, input.skillId, {
@@ -1094,6 +1204,120 @@ export class LmsService {
       source: 'practice',
       sourceId: null,
       institutionId: input.institutionId ?? null,
+      now,
+    });
+  }
+
+  /**
+   * PRC-L132: issue one practice item for a skill: an objective question-bank item
+   * tagged with the skill, returned without its answer key. Rate limited per student.
+   */
+  async issuePracticeItem(
+    tenantId: string,
+    studentId: string,
+    input: IssuePracticeItemInput,
+    actor: LmsActor,
+    now: Date = new Date(),
+  ): Promise<IssuedPracticeItem> {
+    await this.assertOwnLearnerRecord(
+      tenantId,
+      actor,
+      studentId,
+      'Students can only practise as themselves',
+    );
+    assertInstitutionAllowed(actor, input.institutionId);
+    const skill = await this.repository.findSkillById(tenantId, input.skillId);
+    if (!skill) throw new NotFoundError('Skill not found');
+    const issued = await this.repository.countPracticeItemsIssuedSince(
+      tenantId,
+      studentId,
+      new Date(now.getTime() - 60 * 60_000),
+    );
+    if (issued >= PAL_PRACTICE_ITEMS_PER_HOUR) {
+      throw new AppError(
+        `Practice limit reached (${PAL_PRACTICE_ITEMS_PER_HOUR} items per hour); try again later`,
+        'RATE_LIMITED',
+        429,
+      );
+    }
+    const candidates = await this.repository.listPracticeQuestionsForSkill(tenantId, skill.id);
+    if (candidates.length === 0) {
+      throw new BusinessRuleError('No practice questions are tagged with this skill yet');
+    }
+    const bank = candidates[randomInt(candidates.length)]!;
+    const item = await this.repository.issuePracticeItem({
+      id: randomUUID(),
+      tenantId,
+      studentId,
+      skillId: skill.id,
+      bankQuestionId: bank.id,
+      institutionId: input.institutionId ?? null,
+      issuedAt: now,
+      expiresAt: new Date(now.getTime() + PAL_PRACTICE_ITEM_TTL_MS),
+      answeredAt: null,
+      correct: null,
+    });
+    const view = stripAnswerKey({
+      ...bankToQuizQuestion(tenantId, item.id, bank, 0),
+      createdAt: item.issuedAt,
+    });
+    const { explanation: _explanation, ...payload } = view.payload ?? {};
+    return {
+      id: item.id,
+      skillId: item.skillId,
+      issuedAt: item.issuedAt,
+      expiresAt: item.expiresAt,
+      question: {
+        prompt: view.prompt,
+        questionType: view.questionType ?? 'mcq',
+        options: view.options,
+        points: view.points,
+        payload,
+      },
+    };
+  }
+
+  /**
+   * PRC-L132: grade the answer to an issued item on the server, consume the item
+   * (once), then feed mastery with the server-derived result and response time.
+   */
+  private async answerPracticeItem(
+    tenantId: string,
+    studentId: string,
+    input: RecordAttemptInput,
+    now: Date,
+  ): Promise<SkillMasteryEntity> {
+    const item = await this.repository.findPracticeItem(tenantId, input.itemId!);
+    if (!item || item.studentId !== studentId) throw new NotFoundError('Practice item not found');
+    if (item.answeredAt) throw new ConflictError('This practice item was already answered');
+    if (now.getTime() > item.expiresAt.getTime()) {
+      throw new BusinessRuleError('This practice item has expired; request a new one');
+    }
+    if (!input.answer) {
+      throw new ValidationError('answer is required', [
+        { field: 'answer', rule: 'required', message: 'Answer the practice item' },
+      ]);
+    }
+    const [bank] = await this.repository.findBankQuestionsByIds(tenantId, [item.bankQuestionId]);
+    if (!bank) throw new NotFoundError('Practice item not found');
+    const question = toBankLike({
+      ...bankToQuizQuestion(tenantId, item.id, bank, 0),
+      createdAt: item.issuedAt,
+    });
+    const graded = gradeObjectiveItem(question, { ...input.answer, questionId: question.id });
+    const answered = await this.repository.answerPracticeItem(
+      tenantId,
+      item.id,
+      graded.correct,
+      now,
+    );
+    if (!answered) throw new ConflictError('This practice item was already answered');
+    return this.applyPalAttempt(tenantId, studentId, item.skillId, {
+      correct: graded.correct,
+      responseTimeMs: Math.min(now.getTime() - item.issuedAt.getTime(), 3_600_000),
+      source: 'practice',
+      sourceId: item.id,
+      institutionId: item.institutionId,
       now,
     });
   }
@@ -1456,7 +1680,12 @@ export class LmsService {
     const combined = objective.results
       .filter((r) => r.questionType !== 'essay')
       .reduce((s, r) => s + r.score, 0);
-    const total = combined + essayResult.score;
+    // PRC-M301: question points scale to the assignment maximum, as at submit.
+    const total = scaleToAssignment(
+      combined + essayResult.score,
+      objective.maxScore,
+      assignment.maxScore,
+    );
     // PRC-M479: a graded total can never exceed the assignment maximum.
     if (total > assignment.maxScore + 1e-9) {
       throw new ValidationError('Graded total exceeds the assignment maximum', [

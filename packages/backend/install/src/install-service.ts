@@ -20,6 +20,7 @@ import {
 } from './adapter-validators';
 import type { BootstrapStore } from './bootstrap-store';
 import type { EndpointPolicy } from './endpoint-policy';
+import { redactAdapterConfigs, type InstallSecretSink } from './secret-redaction';
 import type {
   InstallService,
   BootstrapStatus,
@@ -30,6 +31,8 @@ import type {
   AdapterStatus,
   BootstrapStep,
   BootstrapRunRecord,
+  InstallAuditEvent,
+  InstallRequestContext,
   CdnConfigInput,
   DatabaseConfigInput,
   StorageConfigInput,
@@ -69,6 +72,19 @@ export interface InstallServiceDependencies {
   endpointPolicy?: EndpointPolicy;
   /** PRC-L568: time box for each connectivity test (default 10 s). */
   connectivityTimeoutMs?: number;
+  /**
+   * PRC-M626: where adapter secrets go (a vault writer). Run records only ever hold
+   * redacted configs plus the references this sink returns. Without a sink the
+   * secrets are kept in process memory only and never persisted.
+   */
+  secretSink?: InstallSecretSink;
+  /** PRC-L569: audit sink for configure/finalize events (default: structured log line). */
+  auditSink?: InstallAuditSink;
+}
+
+/** PRC-L569: receives one event per install mutation attempt. */
+export interface InstallAuditSink {
+  record(event: InstallAuditEvent): Promise<void>;
 }
 
 /** PRC-L568: default connectivity-test time box. */
@@ -110,6 +126,8 @@ export class InstallServiceImpl implements InstallService {
   private readonly connectivityTester: ConnectivityTester;
   private readonly endpointPolicy?: EndpointPolicy;
   private readonly connectivityTimeoutMs: number;
+  private readonly secretSink?: InstallSecretSink;
+  private readonly auditSink?: InstallAuditSink;
 
   // Validators for each step
   private readonly cdnValidator = new CdnValidator();
@@ -130,6 +148,13 @@ export class InstallServiceImpl implements InstallService {
     this.connectivityTester = deps.connectivityTester ?? {};
     this.endpointPolicy = deps.endpointPolicy;
     this.connectivityTimeoutMs = deps.connectivityTimeoutMs ?? DEFAULT_CONNECTIVITY_TIMEOUT_MS;
+    this.secretSink = deps.secretSink;
+    this.auditSink = deps.auditSink;
+  }
+
+  /** PRC-M626: the configs as persisted: secrets redacted, references alongside. */
+  private async persistableConfigs(runId: string) {
+    return redactAdapterConfigs(this.adapterConfigs, runId, this.secretSink);
   }
 
   /**
@@ -232,17 +257,114 @@ export class InstallServiceImpl implements InstallService {
     };
   }
 
+  // ─── Audited mutations (PRC-L569) ──────────────────────────────────────────
+
+  async configureCDN(config: CdnConfigInput, ctx?: InstallRequestContext) {
+    return this.auditedConfigure('cdn', ctx, () => this.doConfigureCDN(config, ctx));
+  }
+
+  async configureDatabase(config: DatabaseConfigInput, ctx?: InstallRequestContext) {
+    return this.auditedConfigure('database', ctx, () => this.doConfigureDatabase(config, ctx));
+  }
+
+  async configureStorage(config: StorageConfigInput, ctx?: InstallRequestContext) {
+    return this.auditedConfigure('storage', ctx, () => this.doConfigureStorage(config, ctx));
+  }
+
+  async configureCache(config: CacheConfigInput, ctx?: InstallRequestContext) {
+    return this.auditedConfigure('cache', ctx, () => this.doConfigureCache(config, ctx));
+  }
+
+  async configureQueue(config: QueueConfigInput, ctx?: InstallRequestContext) {
+    return this.auditedConfigure('queue', ctx, () => this.doConfigureQueue(config, ctx));
+  }
+
+  /**
+   * Finalize the bootstrap process (all-or-nothing gate). PRC-L569: the attempt is
+   * audited with its actor and outcome.
+   */
+  async finalizeBootstrap(ctx?: InstallRequestContext): Promise<BootstrapResult> {
+    const result = await this.doFinalizeBootstrap(ctx);
+    const refused = !result.success && /already finalized|missing steps/i.test(result.error ?? '');
+    await this.recordAudit(ctx, {
+      action: 'install.finalize',
+      step: null,
+      outcome: result.success ? 'succeeded' : refused ? 'refused' : 'failed',
+      detail: result.error ?? null,
+    });
+    return result;
+  }
+
+  private async auditedConfigure(
+    step: BootstrapStep,
+    ctx: InstallRequestContext | undefined,
+    run: () => Promise<ValidationResult>,
+  ): Promise<ValidationResult> {
+    const result = await run();
+    const refused =
+      !result.success &&
+      (result.message === 'Bootstrap locked' || /prerequisite/i.test(result.message));
+    await this.recordAudit(ctx, {
+      action: 'install.configure',
+      step,
+      outcome: result.success ? 'succeeded' : refused ? 'refused' : 'failed',
+      detail: result.success ? null : (result.error ?? result.message),
+    });
+    return result;
+  }
+
+  /**
+   * PRC-L569: one audit event per mutation attempt: appended to the store's ledger
+   * (install_bootstrap_events) and emitted to the audit sink. A recording fault is
+   * logged and does not undo or fail the mutation that already happened.
+   */
+  private async recordAudit(
+    ctx: InstallRequestContext | undefined,
+    fields: Pick<InstallAuditEvent, 'action' | 'step' | 'outcome' | 'detail'>,
+  ): Promise<void> {
+    const event: InstallAuditEvent = {
+      id: uuid(),
+      runId: this.currentRunId,
+      ...fields,
+      detail: fields.detail ? fields.detail.slice(0, 1000) : null,
+      actor: ctx?.actor ?? 'install-service',
+      ip: ctx?.ip ?? null,
+      userAgent: ctx?.userAgent ? ctx.userAgent.slice(0, 512) : null,
+      createdAt: new Date().toISOString(),
+    };
+    try {
+      await this.store.appendEvent?.(event);
+    } catch (err) {
+      this.logger.error(
+        { err: err instanceof Error ? err.message : String(err), eventId: event.id },
+        'install audit event could not be stored',
+      );
+    }
+    try {
+      if (this.auditSink) await this.auditSink.record(event);
+      else this.logger.info({ audit: event }, 'install audit event');
+    } catch (err) {
+      this.logger.error(
+        { err: err instanceof Error ? err.message : String(err), eventId: event.id },
+        'install audit sink failed',
+      );
+    }
+  }
+
   /**
    * Configure CDN adapter (Step 1).
    */
-  async configureCDN(config: CdnConfigInput): Promise<ValidationResult> {
+  private async doConfigureCDN(
+    config: CdnConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult> {
     this.logger.info({ adapter: config.adapter }, 'Configuring CDN adapter');
 
     const locked = await this.assertBootstrapUnlocked('cdn');
     if (locked) return locked;
 
     // Ensure we have an active run
-    await this.ensureActiveRun();
+    await this.ensureActiveRun(ctx);
 
     // Validate configuration structure
     const result = await this.cdnValidator.validate(config);
@@ -284,13 +406,16 @@ export class InstallServiceImpl implements InstallService {
   /**
    * Configure Database adapter (Step 2).
    */
-  async configureDatabase(config: DatabaseConfigInput): Promise<ValidationResult> {
+  private async doConfigureDatabase(
+    config: DatabaseConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult> {
     this.logger.info({ provider: config.provider, host: config.host }, 'Configuring database');
 
     const locked = await this.assertBootstrapUnlocked('database');
     if (locked) return locked;
 
-    await this.ensureActiveRun();
+    await this.ensureActiveRun(ctx);
 
     // Enforce step ordering: CDN must be configured first
     const orderError = this.checkStepOrder('database');
@@ -332,13 +457,16 @@ export class InstallServiceImpl implements InstallService {
   /**
    * Configure Storage adapter (Step 3).
    */
-  async configureStorage(config: StorageConfigInput): Promise<ValidationResult> {
+  private async doConfigureStorage(
+    config: StorageConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult> {
     this.logger.info({ adapter: config.adapter, bucket: config.bucket }, 'Configuring storage');
 
     const locked = await this.assertBootstrapUnlocked('storage');
     if (locked) return locked;
 
-    await this.ensureActiveRun();
+    await this.ensureActiveRun(ctx);
 
     const orderError = this.checkStepOrder('storage');
     if (orderError) return orderError;
@@ -382,13 +510,16 @@ export class InstallServiceImpl implements InstallService {
   /**
    * Configure Cache adapter (Step 4).
    */
-  async configureCache(config: CacheConfigInput): Promise<ValidationResult> {
+  private async doConfigureCache(
+    config: CacheConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult> {
     this.logger.info({ adapter: config.adapter }, 'Configuring cache');
 
     const locked = await this.assertBootstrapUnlocked('cache');
     if (locked) return locked;
 
-    await this.ensureActiveRun();
+    await this.ensureActiveRun(ctx);
 
     const orderError = this.checkStepOrder('cache');
     if (orderError) return orderError;
@@ -425,13 +556,16 @@ export class InstallServiceImpl implements InstallService {
   /**
    * Configure Queue adapter (Step 5).
    */
-  async configureQueue(config: QueueConfigInput): Promise<ValidationResult> {
+  private async doConfigureQueue(
+    config: QueueConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult> {
     this.logger.info({ backend: config.backend }, 'Configuring queue');
 
     const locked = await this.assertBootstrapUnlocked('queue');
     if (locked) return locked;
 
-    await this.ensureActiveRun();
+    await this.ensureActiveRun(ctx);
 
     const orderError = this.checkStepOrder('queue');
     if (orderError) return orderError;
@@ -476,7 +610,7 @@ export class InstallServiceImpl implements InstallService {
    * All steps must be completed before finalization.
    * This is the all-or-nothing gate.
    */
-  async finalizeBootstrap(): Promise<BootstrapResult> {
+  private async doFinalizeBootstrap(ctx?: InstallRequestContext): Promise<BootstrapResult> {
     this.logger.info('Finalizing bootstrap');
 
     if (await this.isBootstrapLocked()) {
@@ -522,11 +656,20 @@ export class InstallServiceImpl implements InstallService {
     // Mark run as completed
     const completedAt = new Date().toISOString();
     if (this.currentRunId) {
+      const { adapterConfigs, secretRefs } = await this.persistableConfigs(this.currentRunId);
       await this.store.updateRun(this.currentRunId, {
         status: 'completed',
         completedSteps: [...BOOTSTRAP_STEPS],
-        adapterConfigs: this.adapterConfigs as Record<BootstrapStep, unknown>,
+        adapterConfigs,
+        secretRefs,
         completedAt,
+        ...(ctx
+          ? {
+              completedBy: ctx.actor,
+              completedIp: ctx.ip ?? null,
+              completedUserAgent: ctx.userAgent ?? null,
+            }
+          : {}),
       });
     }
 
@@ -618,7 +761,7 @@ export class InstallServiceImpl implements InstallService {
   /**
    * Ensures there's an active bootstrap run. Creates one if needed.
    */
-  private async ensureActiveRun(): Promise<void> {
+  private async ensureActiveRun(ctx?: InstallRequestContext): Promise<void> {
     if (this.currentRunId) return;
 
     this.currentRunId = uuid();
@@ -628,6 +771,13 @@ export class InstallServiceImpl implements InstallService {
       completedSteps: [],
       adapterConfigs: {} as Record<BootstrapStep, unknown>,
       startedAt: new Date().toISOString(),
+      ...(ctx
+        ? {
+            startedBy: ctx.actor,
+            startedIp: ctx.ip ?? null,
+            startedUserAgent: ctx.userAgent ?? null,
+          }
+        : {}),
     };
 
     await this.store.createRun(run);
@@ -661,9 +811,11 @@ export class InstallServiceImpl implements InstallService {
   private async persistStepCompletion(_step: BootstrapStep): Promise<void> {
     if (!this.currentRunId) return;
 
+    const { adapterConfigs, secretRefs } = await this.persistableConfigs(this.currentRunId);
     await this.store.updateRun(this.currentRunId, {
       completedSteps: Array.from(this.completedSteps),
-      adapterConfigs: this.adapterConfigs as Record<BootstrapStep, unknown>,
+      adapterConfigs,
+      secretRefs,
     });
   }
 

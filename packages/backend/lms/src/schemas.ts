@@ -184,9 +184,32 @@ export const SubmissionListQuerySchema = Type.Object({
 });
 export type SubmissionListQuery = Static<typeof SubmissionListQuerySchema>;
 
-export const RecordAttemptSchema = Type.Object({
+/** PRC-M301: a learner opens a (timed) quiz. */
+export const StartQuizAttemptSchema = Type.Object({
+  studentId: Uuid,
+  institutionId: Type.Optional(Uuid),
+});
+export type StartQuizAttemptInput = Static<typeof StartQuizAttemptSchema>;
+
+/** PRC-L132: a learner asks the server for a practice item on a skill. */
+export const IssuePracticeItemSchema = Type.Object({
   skillId: Uuid,
-  correct: Type.Boolean(),
+  institutionId: Type.Optional(Uuid),
+});
+export type IssuePracticeItemInput = Static<typeof IssuePracticeItemSchema>;
+
+/** PRC-L132: the answer to a server-issued practice item (no questionId: the item binds it). */
+export const PracticeAnswerSchema = Type.Omit(SubmissionAnswerSchema, ['questionId', 'essayText']);
+
+/**
+ * PRC-L132: learners send { itemId, answer } for a server-issued item (graded by the
+ * server). Staff may record an observed attempt as { skillId, correct }.
+ */
+export const RecordAttemptSchema = Type.Object({
+  itemId: Type.Optional(Uuid),
+  answer: Type.Optional(PracticeAnswerSchema),
+  skillId: Type.Optional(Uuid),
+  correct: Type.Optional(Type.Boolean()),
   responseTimeMs: Type.Optional(Type.Integer({ minimum: 0, maximum: 3_600_000 })),
   institutionId: Type.Optional(Uuid),
 });
