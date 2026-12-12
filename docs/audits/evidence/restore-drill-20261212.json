@@ -11,7 +11,7 @@
     "method": "age",
     "ciRoundTripProven": true,
     "productionAtRestEnabled": false,
-    "note": "Encrypted round-trip with an ephemeral age keypair (age 1.3.2, Alpine package as in the dr-tools image): pg-backup.sh BACKUP_ENCRYPT=1 + BACKUP_VERIFY_DECRYPT=1, then pg-restore.sh into proctira_encrypted_drill with row parity. ciRoundTripProven also rests on the cited restore-drill.yml run, which runs the same step. Helm dr.backup.encrypt.enabled defaults off, so this is not a production at-rest encrypt proof."
+    "note": "Encrypted round-trip with an ephemeral age keypair (age 1.3.2, Alpine package as in the dr-tools image): pg-backup.sh BACKUP_ENCRYPT=1 + BACKUP_VERIFY_DECRYPT=1, then pg-restore.sh into proctira_encrypted_drill with row parity. ciRoundTripProven also rests on the cited restore-drill.yml run 49019681155, which ran the same step and passed. Helm dr.backup.encrypt.enabled defaults off, so this is not a production at-rest encrypt proof."
   },
   "offsiteTarget": {
     "uri": null,
@@ -53,14 +53,21 @@
   "ciCrossRef": {
     "workflow": ".github/workflows/restore-drill.yml",
     "latestSuccessfulRun": {
-      "id": 48516476214,
-      "url": "https://github.com/dbn1972/ProctiraErp/actions/runs/48516476214",
+      "id": 49019681155,
+      "url": "https://github.com/dbn1972/ProctiraErp/actions/runs/49019681155",
       "conclusion": "success",
       "event": "pull_request",
-      "headBranch": "fix/infra-supply-deploy-batch1",
-      "headSha": "94cbc5eb0264ee8b00b1a9defd410bce1c20dc54",
-      "createdAt": "2026-12-10T09:37:38Z",
-      "note": "Latest successful restore-drill.yml run when this pack was written. Adding this pack triggers this PR's own pull_request run of restore-drill.yml, which is the fresh CI drill; once it passes, this cross-reference is updated to that run."
+      "headBranch": "test/aitest-restore-fixed-assertions",
+      "headSha": "1f9eceb98f388f0159d9e7faa34c9958b3f9eb8e",
+      "createdAt": "2026-12-12T20:01:31Z",
+      "mode": "full-db",
+      "dumpListEntries": 3565,
+      "counts": {
+        "tenants": 3,
+        "boards": 3,
+        "institutions": 0
+      },
+      "note": "This PR's own pull_request run of restore-drill.yml, triggered by adding this pack (the fresh CI drill). Job 'backup → restore → verify' succeeded, including the encrypted age round-trip, the migrator restore, the dr-tools image build and smoke, and the tip-pack check; restored and encrypted-restored counts equal source. The production-like volume job is schedule/dispatch only and was skipped. Previously cited: run 48516476214 (success, 2026-12-10)."
     },
     "artifactName": "restore-drill",
     "artifactRetentionDays": 90
