@@ -15,7 +15,14 @@ DECLARE
   scale_mh UUID;
   inst RECORD;
 BEGIN
+  -- AIT-T13-009 (PRC-L556): under FORCE RLS the tenants row is visible only in
+  -- platform scope, so the slug lookup binds app.platform_admin (transaction-local,
+  -- this DO block) and drops it again before any domain write; the writes below
+  -- run under the tenant GUC only. Without it the migrator saw no tenant and the
+  -- seed skipped itself.
+  PERFORM set_config('app.platform_admin', '1', true);
   SELECT id INTO tid FROM tenants WHERE slug = 'proctira-multiboard-cert' AND deleted_at IS NULL;
+  PERFORM set_config('app.platform_admin', '', true);
   IF tid IS NULL THEN
     RAISE NOTICE 'Tenant proctira-multiboard-cert not found — skipping board scale seed';
     RETURN;
