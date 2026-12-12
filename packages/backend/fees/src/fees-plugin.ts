@@ -1153,6 +1153,9 @@ export const feesPlugin = fp(
           // Ignore any client-supplied payerUserId: the payer is the authenticated actor.
           payload.payerUserId = actorId;
         }
+        // D-UFG-01: a staff caller's payment is a counter tender (settled offline in live
+        // mode for cash/upi/card). Always set from the role, so a body value never counts.
+        payload.counterTender = !isSelfPayCaller(request);
         try {
           const result = await feesService.recordPayment(
             tenantId,
@@ -1239,11 +1242,16 @@ export const feesPlugin = fp(
           }
           result.data.payerUserId = actorId;
         }
+        // D-UFG-01: counter tender from the caller's role only (see /invoices/:id/pay).
+        const paymentInput: RecordPaymentInput = {
+          ...result.data,
+          counterTender: !isSelfPayCaller(request),
+        };
         try {
           const paid = await feesService.recordPayment(
             tenantId,
             actorId,
-            result.data,
+            paymentInput,
             buildPaymentAuditBinder(request, tenantId),
           );
           return reply.status(paid.idempotent ? 200 : 201).send({
