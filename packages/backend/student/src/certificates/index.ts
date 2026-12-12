@@ -4,6 +4,7 @@ export type {
   LifecycleCertificateStatus,
   IssueLifecycleCertificateInput,
   LifecycleCertificateRepository,
+  CertificateEnrollmentLookup,
 } from './types.js';
 export { LifecycleCertificateService } from './lifecycle-certificate-service.js';
 export { InMemoryLifecycleCertificateRepository } from './in-memory-repository.js';

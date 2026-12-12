@@ -909,14 +909,35 @@ export async function registerKeycloakAuthRoutes(
       });
       if (config.clientSecret) body.set('client_secret', config.clientSecret);
 
-      const tokenResponse = await fetch(
-        `${config.issuer.replace(/\/$/, '')}/protocol/openid-connect/token`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body,
-        },
-      );
+      // AIT-T08-005: an unreachable IdP (network failure) or an IdP 5xx is an
+      // outage, not a wrong password: answer 503 and record no failed attempt.
+      const idpUnavailable = () =>
+        reply.status(503).send({
+          code: 'SIGN_IN_UNAVAILABLE',
+          message: 'Sign-in is temporarily unavailable. Try again shortly.',
+          statusCode: 503,
+        });
+      let tokenResponse: Response;
+      try {
+        tokenResponse = await fetch(
+          `${config.issuer.replace(/\/$/, '')}/protocol/openid-connect/token`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body,
+          },
+        );
+      } catch (error) {
+        request.log.error({ err: error }, 'Keycloak token endpoint unreachable');
+        return idpUnavailable();
+      }
+      if (tokenResponse.status >= 500) {
+        request.log.error(
+          { status: tokenResponse.status },
+          'Keycloak token endpoint answered a server error',
+        );
+        return idpUnavailable();
+      }
 
       if (!tokenResponse.ok) {
         // Only credential rejections count; IdP outages (5xx) must not lock users out.

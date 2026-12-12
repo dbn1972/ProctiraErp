@@ -150,6 +150,17 @@ export const studentPlugin = fp(
 
     const lifecycleCertService = new LifecycleCertificateService(
       options.lifecycleCertificateRepository ?? createLifecycleCertificateRepository(),
+      {
+        // AIT-T04-008: transfer / leaving certificates need the enrolment to have ended.
+        async hasActiveEnrollment(tenantId, studentId) {
+          const active = await enrollmentRepository.listEnrollments(
+            tenantId,
+            { studentId, status: 'ENROLLED' },
+            { page: 1, pageSize: 1 },
+          );
+          return active.data.length > 0;
+        },
+      },
     );
     await registerLifecycleCertificateRoutes(fastify, {
       service: lifecycleCertService,

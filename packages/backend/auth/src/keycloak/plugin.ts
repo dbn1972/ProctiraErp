@@ -110,12 +110,17 @@ export const keycloakAuthPlugin = fp(
             { store: revocationStore },
           );
           if (!revocation.ok) {
+            // AIT-T08-003: store outage → 503 (retryable), same as jwtVerify below.
+            if (revocation.reason === 'store_unavailable') {
+              return reply.status(503).send({
+                code: 'IDENTITY_UNAVAILABLE',
+                message: 'Access token revocation check unavailable',
+                statusCode: 503,
+              });
+            }
             return reply.status(401).send({
               code: 'TOKEN_REVOKED',
-              message:
-                revocation.reason === 'store_unavailable'
-                  ? 'Access token revocation check unavailable'
-                  : 'Access token has been revoked',
+              message: 'Access token has been revoked',
               statusCode: 401,
               reason: revocation.reason,
             });
@@ -151,11 +156,12 @@ export const keycloakAuthPlugin = fp(
           { store: revocationStore },
         );
         if (!revocation.ok) {
-          throw new KeycloakTokenError(
-            revocation.reason === 'store_unavailable'
-              ? 'Access token revocation check unavailable'
-              : 'Access token has been revoked',
-          );
+          // AIT-T08-003: a revocation-store outage is a dependency failure (503,
+          // retryable), not a dead token. Still fail-closed: no principal is set.
+          if (revocation.reason === 'store_unavailable') {
+            throw new KeycloakIdentityUnavailableError('Access token revocation check unavailable');
+          }
+          throw new KeycloakTokenError('Access token has been revoked');
         }
         (this as FastifyRequest & { user: JwtPayload }).user = payload;
         return payload;
@@ -195,8 +201,8 @@ export const keycloakAuthPlugin = fp(
 /** Identity store failure while projecting a verified token (HTTP 503). */
 export class KeycloakIdentityUnavailableError extends Error {
   readonly statusCode = 503;
-  constructor() {
-    super('Identity service temporarily unavailable');
+  constructor(message = 'Identity service temporarily unavailable') {
+    super(message);
     this.name = 'KeycloakIdentityUnavailableError';
   }
 }

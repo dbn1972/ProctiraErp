@@ -116,7 +116,7 @@ describe('outbox-scheduled delay (PRC-M360)', () => {
     const dispatch = vi.fn(async (m: QueueMessage, o?: { delay?: number }) => {
       if (requestedDelayMs(m, o) > 0) throw new QueueUnsupportedOperationError('no delay');
     });
-    const queue = { dispatch, publish: vi.fn() } as never;
+    const queue = { dispatch, publish: vi.fn(), isConnected: () => true } as never;
     const relay = new OutboxRelay({ store: outbox, queue });
     expect(await relay.tick()).toBe(0);
     const [row] = await outbox.listPending();

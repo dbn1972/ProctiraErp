@@ -81,8 +81,10 @@ describe('POST /auth/password failed-attempt limiting (PRC-H043)', () => {
       async () => new Response('down', { status: 503 }),
     );
     const app = await buildApp(new PasswordLoginThrottle({ maxAccountFailures: 2 }));
+    // Never locked out (no 429). AIT-T08-005: the outage itself is a 503, not a
+    // 401 wrong-password answer.
     for (let i = 0; i < 5; i += 1) {
-      expect((await login(app, 'admin@proctira.in', '10.0.0.1')).statusCode).toBe(401);
+      expect((await login(app, 'admin@proctira.in', '10.0.0.1')).statusCode).toBe(503);
     }
     await app.close();
   });

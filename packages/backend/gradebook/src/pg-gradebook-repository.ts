@@ -1050,26 +1050,45 @@ export class PgGradebookRepository implements GradebookRepository, GradebookSect
 
   listBoardExportCandidates(tenantId: string, filter: ListBoardExportCandidatesFilter) {
     return withSchemaCheck(async () => {
-      const limit = Math.min(Math.max(filter.limit ?? 50, 1), 500);
-      const params: unknown[] = [tenantId, filter.institutionId];
-      let sql = `
-        SELECT s.id AS student_id, s.first_name, s.last_name, s.national_id,
-               e.institution_id
-        FROM enrollments e
-        JOIN students s ON s.id = e.student_id AND s.tenant_id = e.tenant_id
-        WHERE e.tenant_id = $1
-          AND e.institution_id = $2
-          AND e.status = 'ENROLLED'
-          AND s.deleted_at IS NULL`;
+      // AIT-T13-001: no limit means the whole cohort (it defaulted to 50 here).
+      const limit =
+        filter.limit === undefined ? undefined : Math.min(Math.max(filter.limit, 1), 500);
+      // AIT-T13-002: the cohort is read as two single-table queries (the
+      // institution's ENROLLED rows, then those students by id) instead of one
+      // enrollments JOIN students ... ORDER BY national_id LIMIT n. Right after
+      // a bulk load (statistics not yet refreshed) that join was planned as a
+      // nested loop over students in national-id order that re-scanned the
+      // tenant's ENROLLED rows for every student (no lock wait, CPU only), and
+      // the 500-candidate pack hit the 30 s statement timeout.
+      const cohortParams: unknown[] = [tenantId, filter.institutionId];
+      let cohortSql = `
+        SELECT DISTINCT student_id::text AS student_id
+        FROM enrollments
+        WHERE tenant_id = $1
+          AND institution_id = $2
+          AND status = 'ENROLLED'`;
       if (filter.studentIds && filter.studentIds.length > 0) {
-        params.push(filter.studentIds);
-        sql += ` AND s.id = ANY($${params.length}::uuid[])`;
+        cohortParams.push(filter.studentIds);
+        cohortSql += ` AND student_id = ANY($${cohortParams.length}::uuid[])`;
       }
-      sql += ` ORDER BY s.national_id NULLS LAST, s.last_name, s.first_name LIMIT $${params.length + 1}`;
-      params.push(limit);
+      const cohortRes = await this.query(tenantId, cohortSql, cohortParams);
+      const cohortIds = (cohortRes.rows as Record<string, unknown>[]).map((r) =>
+        String(r.student_id),
+      );
+      if (cohortIds.length === 0) return [];
 
-      const studentsRes = await this.query(tenantId, sql, params);
-      const students = studentsRes.rows as Record<string, unknown>[];
+      // Same order as before (national id, nulls last, then name); id breaks ties.
+      const studentsRes = await this.query(
+        tenantId,
+        `SELECT id::text AS student_id, first_name, last_name, national_id
+         FROM students
+         WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+         ORDER BY national_id NULLS LAST, last_name, first_name, id`,
+        [tenantId, cohortIds],
+      );
+      const students = (studentsRes.rows as Record<string, unknown>[])
+        .slice(0, limit)
+        .map((r): Record<string, unknown> => ({ ...r, institution_id: filter.institutionId }));
       if (students.length === 0) return [];
 
       const studentIds = students.map((r) => String(r.student_id));

@@ -204,7 +204,7 @@ export type ListBoardExportCandidatesFilter = {
   institutionId: string;
   boardId?: string;
   studentIds?: string[];
-  /** Cap cohort size for pack generation (default applied in service). */
+  /** Cap on the cohort (first N in national-id order); absent = the whole cohort (AIT-T13-001). */
   limit?: number;
 };
 

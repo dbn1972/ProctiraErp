@@ -9,7 +9,10 @@ import { OutboxRelay } from '../relay';
 
 function fakeQueue() {
   const dispatch = vi.fn(async () => undefined);
-  return { dispatch, queue: { dispatch, publish: vi.fn() } as unknown as QueueAdapter };
+  return {
+    dispatch,
+    queue: { dispatch, publish: vi.fn(), isConnected: () => true } as unknown as QueueAdapter,
+  };
 }
 
 describe('OutboxRelay remaining delay (PRC-H110)', () => {
