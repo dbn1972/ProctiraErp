@@ -227,11 +227,16 @@ jobs:
                 echo "::error::vars.PLATFORM_EXISTING_SECRET is not set for the ${ENVIRONMENT} environment (PRC-H062)"
                 exit 1
               fi
-              for IMG in etl-worker exam-document-worker dr-tools; do
-                IMG_REPOSITORY="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$IMG")"
-                verify_image "${IMG_REPOSITORY}"
-              done
-              plan_or_apply bash tools/scripts/deploy-platform-helm.sh upgrade
+              # PRC-M255: roll out the digests just verified, not the tag again.
+              verify_image "$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" etl-worker)"
+              ETL_WORKER_DIGEST="${VERIFIED_DIGEST}"
+              verify_image "$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" exam-document-worker)"
+              EXAM_WORKER_DIGEST="${VERIFIED_DIGEST}"
+              verify_image "$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" dr-tools)"
+              DR_TOOLS_DIGEST="${VERIFIED_DIGEST}"
+              ETL_WORKER_DIGEST="${ETL_WORKER_DIGEST}" EXAM_WORKER_DIGEST="${EXAM_WORKER_DIGEST}" \
+                DR_TOOLS_DIGEST="${DR_TOOLS_DIGEST}" \
+                plan_or_apply bash tools/scripts/deploy-platform-helm.sh upgrade
             else
               REVISION="${REVISION:-0}" plan_or_apply bash tools/scripts/deploy-platform-helm.sh rollback
             fi

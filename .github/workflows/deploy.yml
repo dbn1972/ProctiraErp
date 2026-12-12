@@ -20,10 +20,11 @@
 # digest through tools/scripts/deploy-service-helm.sh.
 #
 # Triggers:
-#   - workflow_run: After CI completes successfully on main/develop
+#   - workflow_run: After CI completes successfully on main/develop. Deploys to
+#     staging only (PRC-M513 staging first).
 #   - workflow_dispatch: Manual deploy (with optional service list). PRC-M513:
-#     production only from refs/heads/main and only for a SHA staging already
-#     runs (or an ancestor of it).
+#     the only way to production: from refs/heads/main and only for a SHA
+#     staging already runs (or an ancestor of it).
 #
 # Job order: ci-gate -> prepare -> build-images -> predeploy-backup (PRC-M258)
 #   -> migrate-database -> runtime-role-gate -> deploy + deploy-platform
@@ -51,8 +52,10 @@ on:
         required: false
         type: string
 
+# One deploy per target environment at a time (main and develop both reach
+# staging automatically since PRC-M513).
 concurrency:
-  group: deploy-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 permissions:
@@ -250,13 +253,14 @@ jobs:
           ref: ${{ needs.ci-gate.outputs.head-sha }}
           fetch-depth: 0
 
+      # PRC-M513: staging before production. The automatic workflow_run deploy
+      # (main or develop) goes to staging; production is a manual dispatch from
+      # main that ci-gate allows only for a SHA staging already runs.
       - name: Determine environment
         id: env
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_ENVIRONMENT: ${{ inputs.environment }}
-          RUN_EVENT: ${{ github.event.workflow_run.event }}
-          HEAD_BRANCH: ${{ needs.ci-gate.outputs.head-branch }}
         run: |
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             case "${INPUT_ENVIRONMENT}" in
@@ -264,8 +268,6 @@ jobs:
               *) echo "::error::Unknown environment"; exit 1 ;;
             esac
             echo "environment=${INPUT_ENVIRONMENT}" >> "$GITHUB_OUTPUT"
-          elif [ "${RUN_EVENT}" = "push" ] && [ "${HEAD_BRANCH}" = "main" ]; then
-            echo "environment=production" >> "$GITHUB_OUTPUT"
           else
             echo "environment=staging" >> "$GITHUB_OUTPUT"
           fi
@@ -483,8 +485,9 @@ jobs:
   # ---------------------------------------------------------------------------
   # PRC-M258 — pre-deploy backup. One Job from the platform pg-backup CronJob
   # (in-cluster backup role, age recipient, offsite upload) must complete before
-  # any migration runs. Fails closed when the CronJob is missing, except on the
-  # very first install (vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP == 'true').
+  # any migration runs. Fails closed when the CronJob is missing, except on a
+  # fresh database: MIGRATOR_DATABASE_URL must show 0 application tables
+  # (first install). There is no input or variable that skips the backup.
   # Procedure: docs/operations/migration-deploy-procedure.md
   # ---------------------------------------------------------------------------
   predeploy-backup:
@@ -511,6 +514,12 @@ jobs:
         with:
           kubeconfig: ${{ secrets.KUBECONFIG }}
 
+      # Used only by the fresh-database check when the CronJob is missing.
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
       - name: Run pg-backup Job and wait for completion
         id: backup
         env:
@@ -518,7 +527,7 @@ jobs:
           HEAD_SHA: ${{ needs.ci-gate.outputs.head-sha }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP: ${{ vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP }}
+          MIGRATOR_DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
         run: bash tools/scripts/predeploy-backup.sh
 
   # ---------------------------------------------------------------------------
@@ -617,6 +626,8 @@ jobs:
           fi
 
           IFS=',' read -ra SERVICE_ARRAY <<< "$SERVICE_LIST"
+          # PRC-M513: every release upgraded in this run, for the auto-rollback step.
+          UPGRADED_LIST="${RUNNER_TEMP}/upgraded-services.txt"
 
           for SERVICE in "${SERVICE_ARRAY[@]}"; do
             # PRC-H062: durable workers (etl-worker, exam-document-worker) are
@@ -656,6 +667,7 @@ jobs:
             # script, so a rollback renders the same release shape.
             IMAGE_REPOSITORY="${IMAGE_REPOSITORY}" IMAGE_DIGEST="${IMAGE_DIGEST}" \
               bash tools/scripts/deploy-service-helm.sh upgrade "${SERVICE}"
+            echo "${SERVICE}" >> "${UPGRADED_LIST}"
           done
 
       - name: Verify deployment health
@@ -678,6 +690,35 @@ jobs:
               --namespace "${NAMESPACE}" \
               --timeout=120s
           done
+
+      # PRC-M513: post-deploy auto-rollback. --atomic rolls back only the release
+      # whose upgrade failed. When a later upgrade or the health check fails,
+      # roll the releases this run already upgraded back to their previous
+      # revision so the environment does not run a half-deployed SHA. The job
+      # stays failed, so record-diff-base does not advance.
+      - name: Roll back this run's upgrades after a failure (PRC-M513)
+        if: failure()
+        env:
+          ENVIRONMENT: ${{ needs.prepare.outputs.environment }}
+        run: |
+          set -euo pipefail
+          UPGRADED_LIST="${RUNNER_TEMP}/upgraded-services.txt"
+          if [ ! -s "${UPGRADED_LIST}" ]; then
+            echo "No thin-chart release was upgraded in this run; nothing to roll back."
+            exit 0
+          fi
+          STATUS=0
+          while IFS= read -r SERVICE; do
+            [[ "${SERVICE}" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || continue
+            echo "Rolling back proctira-${SERVICE} to its previous revision"
+            if REVISION=0 bash tools/scripts/deploy-service-helm.sh rollback "${SERVICE}"; then
+              echo "- auto-rollback: proctira-${SERVICE} back to its previous revision" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::auto-rollback of proctira-${SERVICE} failed; roll back by hand (docs/runbooks/deploy-rollback.md)"
+              STATUS=1
+            fi
+          done < "${UPGRADED_LIST}"
+          exit "${STATUS}"
 
       - name: Post deployment notification
         if: always()
@@ -733,6 +774,16 @@ jobs:
         with:
           version: 'v3.14.0'
 
+      # PRC-M255: resolve and verify the worker / DR image digests, as deploy does.
+      - name: Login to container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Deploy proctira-platform chart via Helm
         env:
           ENVIRONMENT: ${{ needs.prepare.outputs.environment }}
@@ -742,6 +793,7 @@ jobs:
           # The Secret NAME is a GitHub environment *variable*, never a value.
           PLATFORM_EXISTING_SECRET: ${{ vars.PLATFORM_EXISTING_SECRET }}
         run: |
+          set -euo pipefail
           # PRC-H062: fail closed. Without the operator-provisioned Secret the
           # pg-backup / phi-retention CronJobs would start with no DATABASE_URL
           # and silently never run — exactly the gap this job closes.
@@ -749,6 +801,36 @@ jobs:
             echo "::error::vars.PLATFORM_EXISTING_SECRET is not set for the ${ENVIRONMENT} environment (PRC-H062)" >&2
             exit 1
           fi
+
+          # PRC-M255: deploy the digests build-images pushed and signed, after
+          # cosign verify with release.yml's identity (same as the deploy job).
+          # deploy-platform-helm.sh upgrade refuses to run without all three.
+          # bash drops errexit inside $(...), so every failure path in the
+          # function returns 1 explicitly; the assignment then fails the step.
+          verified_digest() {
+            local repository digest
+            repository="$(bash tools/scripts/image-repository.sh "$REGISTRY" "$IMAGE_NAMESPACE" "$1")"
+            digest="$(docker buildx imagetools inspect "${repository}:${IMAGE_TAG}" \
+              --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::PRC-M255: could not resolve a digest for ${repository}:${IMAGE_TAG}" >&2
+              return 1
+            fi
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${repository}@${digest}" > /dev/null || {
+              echo "::error::PRC-M255: cosign verify failed for ${repository}@${digest}" >&2
+              return 1
+            }
+            echo "verified ${repository}@${digest}" >> "$GITHUB_STEP_SUMMARY"
+            printf '%s' "${digest}"
+          }
+          # Assigned one by one (not inside `export`) so a failed verify stops the step.
+          ETL_WORKER_DIGEST="$(verified_digest etl-worker)"
+          EXAM_WORKER_DIGEST="$(verified_digest exam-document-worker)"
+          DR_TOOLS_DIGEST="$(verified_digest dr-tools)"
+          export ETL_WORKER_DIGEST EXAM_WORKER_DIGEST DR_TOOLS_DIGEST
 
           # Render preflight: fail before touching the cluster if the chart or
           # the value arguments are broken.

@@ -78,10 +78,21 @@ plus deploy.yml's CI tag `<gitsha>-<YYYYMMDDHHMMSS>`.
 {{- fail (printf "PRC-M599: image %s has mutable or default tag %q; staging/production renders require sha-<gitsha>, <gitsha>-<timestamp>, semver (not the chart appVersion) or sha-pending" $repository $t) -}}
 {{- end -}}
 {{- end -}}
+{{- $name := $repository -}}
 {{- if $registry -}}
-{{- printf "%s/%s:%s" $registry $repository $tag -}}
+{{- $name = printf "%s/%s" $registry $repository -}}
+{{- end -}}
+{{- /*
+PRC-M255: image.digest (set by tools/scripts/deploy-platform-helm.sh after
+cosign verify) renders repository@digest, so the pods run the signed bytes.
+*/ -}}
+{{- with .image.digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (toString .)) -}}
+{{- fail (printf "PRC-M255: image.digest for %s must be sha256:<64 hex>, got %q" $repository (toString .)) -}}
+{{- end -}}
+{{- printf "%s@%s" $name . -}}
 {{- else -}}
-{{- printf "%s:%s" $repository $tag -}}
+{{- printf "%s:%s" $name $tag -}}
 {{- end -}}
 {{- end }}
 
