@@ -31,6 +31,7 @@ import type { StaffLeaveRepository } from './leave-repository.js';
 import { readOffboardMeta } from './offboard-meta.js';
 import {
   assertPayrollRowBalanced,
+  calendarDaysInMonth,
   countLopDays,
   DEFAULT_PAYROLL_LOP_DIVISOR,
   DEFAULT_PAYROLL_PRORATION,
@@ -882,6 +883,13 @@ export class StaffHrService {
         }),
       );
       const netCents = grossCents - deductionsCents;
+      // AIT-T13-008 (PRC-M370): payable days = calendar days paid in the month − LOP
+      // days, the same days gross − deductions pays for. Paid leave and unmarked days
+      // are payable; pay that stops at an offboard date counts the days up to it.
+      const paidDays =
+        lopCutoff === null
+          ? calendarDaysInMonth(query.month)
+          : isoDaysBetween(from, lopCutoff).length;
       const row: PayrollRow = {
         staffId: staff.id,
         name: `${staff.firstName} ${staff.lastName}`.trim(),
@@ -893,7 +901,7 @@ export class StaffHrService {
         deductionsCents,
         grossCents,
         netCents,
-        payableDays: summary?.payableDays ?? 0,
+        payableDays: Math.max(0, paidDays - lop.lopDays),
       };
       if (lastDay && lastDay < to) {
         row.proration = {
