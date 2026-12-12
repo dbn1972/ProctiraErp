@@ -19,8 +19,6 @@
     "net:postgres:reset_peer:no-crash": "AIT-T08-001",
     "net:postgres:reset_peer:recovery": "AIT-T08-001",
     "net:postgres:reset_peer:replay-exactly-once": "AIT-T08-001",
-    "chaos:redis:kill:auth-not-misreported": "AIT-T08-003",
-    "net:redis:timeout:auth-not-misreported": "AIT-T08-003",
     "chaos:rabbitmq:kill:outbox": "AIT-T08-004",
     "chaos:keycloak:kill:login-graceful": "AIT-T08-005",
     "restore:restore-as-migrator": "AIT-T08-006",
