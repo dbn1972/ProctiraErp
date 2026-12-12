@@ -556,29 +556,30 @@ export class TrainingService {
     const updatedCerts: CertificationEntity[] = [];
 
     for (const cert of expiredCerts) {
+      // PRC-M543: notify before the status flip. Only ACTIVE certifications are
+      // selected, so flipping first meant a failed notification was never
+      // retried. A failed send now leaves the certification ACTIVE (reads still
+      // show EXPIRED through withEffectiveStatus) and the next run retries it.
+      // PRC-M380: one failing notification must not abort expiry for the rest.
+      if (this.notificationIntegration) {
+        try {
+          await this.notificationIntegration.sendCertificationExpiryNotification(
+            tenantId,
+            cert.staffId,
+            cert.certificationName,
+            cert.expiryDate!,
+          );
+        } catch (error) {
+          options.onNotificationError?.(cert.id, error);
+          continue;
+        }
+      }
+
       // Update status to EXPIRED
       const updated = await this.certificationRepository.update(cert.id, tenantId, {
         status: CertificationStatus.EXPIRED,
       });
-
-      if (updated) {
-        updatedCerts.push(updated);
-
-        // Trigger notification. PRC-M380: the status change is already durable;
-        // one failing notification must not abort expiry for the rest.
-        if (this.notificationIntegration) {
-          try {
-            await this.notificationIntegration.sendCertificationExpiryNotification(
-              tenantId,
-              cert.staffId,
-              cert.certificationName,
-              cert.expiryDate!,
-            );
-          } catch (error) {
-            options.onNotificationError?.(cert.id, error);
-          }
-        }
-      }
+      if (updated) updatedCerts.push(updated);
     }
 
     return updatedCerts;

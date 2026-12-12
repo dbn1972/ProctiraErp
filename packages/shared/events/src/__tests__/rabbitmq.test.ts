@@ -12,17 +12,25 @@ const mocks = vi.hoisted(() => {
     assertExchange: vi.fn().mockResolvedValue(undefined),
     assertQueue: vi.fn().mockResolvedValue({ queue: 'test-queue' }),
     bindQueue: vi.fn().mockResolvedValue(undefined),
-    publish: vi.fn().mockReturnValue(true),
+    // PRC-M612: confirm channel — the callback is the broker confirm.
+    publish: vi.fn(
+      (_ex: string, _rk: string, _c: Buffer, _o: unknown, cb?: (err: unknown) => void) => {
+        cb?.(null);
+        return true;
+      },
+    ),
     consume: vi.fn().mockResolvedValue({ consumerTag: 'tag-1' }),
     ack: vi.fn(),
     nack: vi.fn(),
     cancel: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
     prefetch: vi.fn().mockResolvedValue(undefined),
+    once: vi.fn(),
   };
 
   const mockConnection = {
     createChannel: vi.fn().mockResolvedValue(mockChannel),
+    createConfirmChannel: vi.fn().mockResolvedValue(mockChannel),
     close: vi.fn().mockResolvedValue(undefined),
   };
 
@@ -131,10 +139,11 @@ describe('RabbitMQPublisher', () => {
         messageId: 'task-001',
         contentType: 'application/json',
       }),
+      expect.any(Function),
     );
   });
 
-  it('should include delay headers when delay > 0', async () => {
+  it('should route a delayed task through the delay bucket exchange (PRC-M612)', async () => {
     await publisher.connect();
     const delayedTask: TaskMessage = {
       ...testTask,
@@ -142,15 +151,15 @@ describe('RabbitMQPublisher', () => {
     };
     await publisher.publish(delayedTask);
     expect(mocks.mockChannel.publish).toHaveBeenCalledWith(
-      'proctira.tasks',
+      'proctira.tasks.task-delay',
       'tenant.tenant-001.report.generate',
       expect.any(Buffer),
       expect.objectContaining({
-        expiration: '5000',
         headers: expect.objectContaining({
-          'x-delay': 5000,
+          'x-delay-bucket': '5000',
         }),
       }),
+      expect.any(Function),
     );
   });
 
@@ -286,7 +295,7 @@ describe('RabbitMQSubscriber', () => {
     };
 
     await messageHandler!(mockMsg);
-    expect(mocks.mockChannel.ack).toHaveBeenCalledWith(mockMsg);
+    await vi.waitFor(() => expect(mocks.mockChannel.ack).toHaveBeenCalledWith(mockMsg));
   });
 
   it('should nack messages that exceed max retries', async () => {
@@ -325,7 +334,9 @@ describe('RabbitMQSubscriber', () => {
 
     await messageHandler!(mockMsg);
     // Should nack (send to DLQ) since retryCount >= maxRetries
-    expect(mocks.mockChannel.nack).toHaveBeenCalledWith(mockMsg, false, false);
+    await vi.waitFor(() =>
+      expect(mocks.mockChannel.nack).toHaveBeenCalledWith(mockMsg, false, false),
+    );
   });
 
   it('should retry messages that have not exceeded max retries', async () => {
@@ -363,8 +374,8 @@ describe('RabbitMQSubscriber', () => {
     };
 
     await messageHandler!(mockMsg);
-    // Should ack original and republish with incremented retry count
-    expect(mocks.mockChannel.ack).toHaveBeenCalledWith(mockMsg);
+    // Should republish with incremented retry count, then ack the original
+    await vi.waitFor(() => expect(mocks.mockChannel.ack).toHaveBeenCalledWith(mockMsg));
     expect(mocks.mockChannel.publish).toHaveBeenCalled();
   });
 

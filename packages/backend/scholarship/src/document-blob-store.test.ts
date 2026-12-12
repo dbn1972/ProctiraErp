@@ -2,13 +2,16 @@
  * PRC-M355: scholarship document storage fails closed in a deployed
  * environment (no silent fallback to local/tmp disk, also on S3 init failure),
  * and each application has a document count cap and an optional lower
- * per-document byte cap. AV scanning is still a residual (no scanner client).
+ * per-document byte cap. Malware scanning: document-malware-scan.test.ts.
  */
 import { Buffer } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const storage = vi.hoisted(() => ({ createStorageAdapter: vi.fn() }));
-vi.mock('@proctira/storage', () => ({ createStorageAdapter: storage.createStorageAdapter }));
+vi.mock('@proctira/storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@proctira/storage')>()),
+  createStorageAdapter: storage.createStorageAdapter,
+}));
 
 import type { ScholarshipActor } from './document-access.js';
 import {

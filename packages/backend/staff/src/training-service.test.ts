@@ -740,7 +740,35 @@ describe('PRC-M380 certification expiry job', () => {
       },
     });
     const result = await runCertificationExpiryJob(service, [TENANT_ID]);
-    expect(result.expired[TENANT_ID]).toBe(1);
+    // PRC-M543: the failed certification stays ACTIVE so the next run retries it.
+    expect(result.expired[TENANT_ID]).toBe(0);
     expect(result.failures).toHaveLength(1);
+  });
+
+  it('PRC-M543: a failed notification is retried on the next run, then expired', async () => {
+    let down = true;
+    const sent: string[] = [];
+    const { service, cert } = await setup({
+      sendCertificationExpiryNotification: async (_t, staffId) => {
+        if (down) throw new Error('smtp down');
+        sent.push(staffId);
+      },
+    });
+
+    const first = await runCertificationExpiryJob(service, [TENANT_ID]);
+    expect(first.failures).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+    // Reads still show EXPIRED while the notification is pending.
+    expect((await service.getCertification(TENANT_ID, cert.id)).status).toBe('EXPIRED');
+
+    down = false;
+    const second = await runCertificationExpiryJob(service, [TENANT_ID]);
+    expect(second.failures).toHaveLength(0);
+    expect(second.expired[TENANT_ID]).toBe(1);
+    expect(sent).toEqual([cert.staffId]);
+
+    const third = await runCertificationExpiryJob(service, [TENANT_ID]);
+    expect(third.expired[TENANT_ID]).toBe(0);
+    expect(sent).toHaveLength(1);
   });
 });

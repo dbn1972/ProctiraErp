@@ -2,7 +2,8 @@
  * PRC-M265: report-card HTML artifacts persisted to storage so a SUCCEEDED job
  * is always downloadable. Layout: `<root>/<tenant>/<jobId>.html`.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 
 import { AppError } from '@proctira/common';
@@ -44,6 +45,7 @@ export function writeReportCardArtifact(tenantId: string, jobId: string, html: s
   return path;
 }
 
-export function readReportCardArtifact(tenantId: string, jobId: string): Buffer {
-  return readFileSync(reportCardArtifactPath(tenantId, jobId));
+/** PRC-M514: asynchronous read, so a download never blocks the event loop. */
+export async function readReportCardArtifact(tenantId: string, jobId: string): Promise<Buffer> {
+  return readFile(reportCardArtifactPath(tenantId, jobId));
 }

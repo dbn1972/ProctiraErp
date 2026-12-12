@@ -1,7 +1,7 @@
 /**
  * Scholarship supporting-document bytes: allow-list, magic-byte sniff,
  * filename sanitisation, and a stable placeholder PDF for seeds/tests.
- * No ClamAV client exists in this repo; callers pass an optional scan hook.
+ * Malware scanning happens in ScholarshipDocumentService (PRC-M355).
  */
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
