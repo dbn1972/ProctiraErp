@@ -18,6 +18,7 @@
 import { createPool as createMysqlPool } from 'mysql2/promise';
 import { Pool } from 'pg';
 
+import { filterSql, quoteIdent } from './sql-safety.js';
 import { TABLE_MAPPINGS } from './table-mappings.js';
 import type { MigrationConfig, MigrationStepResult, MySQLConfig } from './types.js';
 
@@ -196,15 +197,15 @@ export class ParallelOperationManager {
     try {
       for (const mapping of TABLE_MAPPINGS) {
         try {
-          const filterClause = mapping.sourceFilter ? `WHERE ${mapping.sourceFilter}` : '';
+          const filterClause = filterSql(mapping.sourceFilter, 'WHERE');
 
           const legacyResult = await client.query<{ count: string }>(
-            `SELECT COUNT(*) as count FROM "${this.config.stagingSchema}"."${mapping.sourceTable}" ${filterClause}`,
+            `SELECT COUNT(*) as count FROM ${quoteIdent(this.config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} ${filterClause}`,
           );
           const legacyCount = parseInt(legacyResult.rows[0]!.count, 10);
 
           const newResult = await client.query<{ count: string }>(
-            `SELECT COUNT(*) as count FROM "${this.config.pg.schema}"."${mapping.targetTable}"`,
+            `SELECT COUNT(*) as count FROM ${quoteIdent(this.config.pg.schema)}.${quoteIdent(mapping.targetTable)}`,
           );
           const newCount = parseInt(newResult.rows[0]!.count, 10);
 
