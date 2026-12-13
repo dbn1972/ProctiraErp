@@ -1,0 +1,168 @@
+/**
+ * X3 (D-UFG-06/07) through the composed gateway (Keycloak mode, stubbed JWKS and Keycloak admin
+ * API): POST /api/v1/auth/forgot-password is anonymous and always 202; tenant invites are emailed
+ * through Keycloak (`emailSent: true`), and an address bound to another tenant gets no email
+ * (`emailSent: false`).
+ */
+import { generateKeyPairSync, sign } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestConfig } from './__tests__/gateway-test-kit.js';
+import { buildApp } from './app.js';
+delete process.env['DATABASE_URL'];
+vi.mock('@proctira/backend-auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@proctira/backend-auth')>();
+  return {
+    ...actual,
+    createKeycloakIdentityStore: () => {
+      const store = new actual.InMemoryKeycloakIdentityStore();
+      store.seedTenant({ id: '770e8400-e29b-41d4-a716-446655440078', slug: 'x3' });
+      return store;
+    },
+  };
+});
+const ISSUER = 'https://keycloak.test/realms/proctira';
+const KC_ADMIN = 'http://keycloak-admin.test';
+const TENANT = '770e8400-e29b-41d4-a716-446655440078';
+const OTHER_TENANT = '880e8400-e29b-41d4-a716-446655440088';
+const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'x3', kty: 'RSA' };
+function token(sub: string, roles: string[]): string {
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const signed = `${enc({ alg: 'RS256', typ: 'JWT', kid: 'x3' })}.${enc({
+    sub,
+    iss: ISSUER,
+    azp: 'proctira-gateway',
+    exp: now + 600,
+    iat: now,
+    email: `${sub}@school.test`,
+    email_verified: true,
+    tenant_id: TENANT,
+    realm_access: { roles },
+    jti: `jti-${sub}`,
+    sid: `sid-${sub}`,
+  })}`;
+  return `${signed}.${sign('RSA-SHA256', Buffer.from(signed), privateKey).toString('base64url')}`;
+}
+type RealmUser = {
+  id: string;
+  email: string;
+  enabled: boolean;
+  attributes: Record<string, string[]>;
+};
+const realmUsers: RealmUser[] = [];
+const adminCalls: Array<{ method: string; url: string }> = [];
+describe('X3 account emails through the gateway', () => {
+  let app: FastifyInstance;
+  const saved = { ...process.env };
+  beforeAll(async () => {
+    process.env['KEYCLOAK_ISSUER'] = ISSUER;
+    process.env['KEYCLOAK_CLIENT_ID'] = 'proctira-gateway';
+    process.env['KEYCLOAK_CLIENT_SECRET'] = 'test-secret';
+    process.env['KEYCLOAK_ADMIN_URL'] = KC_ADMIN;
+    process.env['KEYCLOAK_ADMIN_CLIENT_ID'] = 'proctira-admin-api';
+    process.env['KEYCLOAK_ADMIN_CLIENT_SECRET'] = 'admin-secret';
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/protocol/openid-connect/certs')) {
+        return new Response(JSON.stringify({ keys: [jwk] }));
+      }
+      if (url.startsWith(KC_ADMIN)) {
+        const method = init?.method ?? 'GET';
+        adminCalls.push({ method, url });
+        if (url.endsWith('/protocol/openid-connect/token')) {
+          return new Response(JSON.stringify({ access_token: 'svc' }));
+        }
+        if (method === 'GET' && url.includes('/users?')) {
+          const email = new URL(url).searchParams.get('email');
+          return new Response(JSON.stringify(realmUsers.filter((u) => u.email === email)));
+        }
+        if (method === 'POST' && url.endsWith('/users')) {
+          return new Response(null, {
+            status: 201,
+            headers: { location: `${KC_ADMIN}/admin/realms/proctira/users/kc-new` },
+          });
+        }
+        if (method === 'PUT' && url.includes('/execute-actions-email')) {
+          return new Response(null, { status: 204 });
+        }
+        return new Response('{}', { status: 500 });
+      }
+      return realFetch(input as never, init as never);
+    });
+    app = await buildApp({ config: createTestConfig() });
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app.close();
+    vi.unstubAllGlobals();
+    process.env = saved;
+  });
+  beforeEach(() => {
+    adminCalls.length = 0;
+    realmUsers.length = 0;
+  });
+  const headers = () => ({
+    authorization: `Bearer ${token('admin-1', ['admin'])}`,
+    'content-type': 'application/json',
+  });
+  const emails = () => adminCalls.filter((c) => c.url.includes('/execute-actions-email'));
+  async function settle() {
+    for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  it('forgot-password is anonymous and answers 202 { accepted: true } (unknown tenant: no email)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'someone@school.test', tenant: 'no-such-school' },
+    });
+    expect(res.statusCode, res.body).toBe(202);
+    expect(res.json()).toEqual({ accepted: true });
+    await settle();
+    expect(emails()).toHaveLength(0);
+  });
+
+  it('forgot-password with an invalid body is 400, not 401', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'nope' },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('invite of a new address: 201, emailSent true, Keycloak user created for the tenant and emailed', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tenant/users/invite',
+      headers: headers(),
+      payload: { email: 'x3.new.teacher@school.test', displayName: 'X3 Teacher' },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ emailSent: true });
+    expect(adminCalls.some((c) => c.method === 'POST' && c.url.endsWith('/users'))).toBe(true);
+    expect(emails()).toHaveLength(1);
+  });
+
+  it('invite of an address bound to another tenant: emailSent false and no email', async () => {
+    realmUsers.push({
+      id: 'kc-other',
+      email: 'x3.taken@school.test',
+      enabled: true,
+      attributes: { tenant_id: [OTHER_TENANT] },
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tenant/users/invite',
+      headers: headers(),
+      payload: { email: 'x3.taken@school.test', displayName: 'Taken' },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ emailSent: false });
+    expect(emails()).toHaveLength(0);
+    expect(adminCalls.some((c) => c.method === 'POST' && c.url.endsWith('/users'))).toBe(false);
+  });
+});

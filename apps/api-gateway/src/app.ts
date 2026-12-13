@@ -113,6 +113,7 @@ import {
   type InstitutionScopeUser,
 } from './institution-scope.js';
 import { verifySecretCandidates } from './jwt-secrets.js';
+import { createKeycloakAccountEmails } from './keycloak-account-emails.js';
 import { loadGatewayKeycloakConfig } from './keycloak-config.js';
 import { gatewayLoggerOptions } from './log-redaction.js';
 import { PARKED_GATEWAY_PREFIXES } from './mount-matrix.js';
@@ -580,6 +581,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     '/api/v1/auth/login',
     '/api/v1/auth/callback',
     '/api/v1/auth/password',
+    // X3 (D-UFG-06): anonymous reset request; always 202, rate limited, never enumerates.
+    '/api/v1/auth/forgot-password',
     '/api/v1/auth/ticket',
     '/api/v1/auth/logout',
     '/api/v1/auth/refresh',
@@ -619,6 +622,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ? new RedisWebTicketStore(rateLimitRedis, 'auth:mfa-complete:')
     : new MemoryWebTicketStore();
 
+  // X3 (D-UFG-06/07): Keycloak-sent reset and invite emails (KEYCLOAK_ADMIN_* service account).
+  const accountEmails = keycloak
+    ? createKeycloakAccountEmails({
+        tenantDirectory: getTenantRepository(),
+        redis: rateLimitRedis,
+        log: { warn: (msg) => app.log.warn(msg) },
+      })
+    : undefined;
+
   if (keycloak) {
     // G-704: identities persist in Postgres when DATABASE_URL is set.
     const identityStore = createKeycloakIdentityStore();
@@ -644,6 +656,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       // PRC-M497: /password mints the pre-MFA ticket; /password/mfa redeems completion tickets.
       ...(preMfaTicket ? { preMfaTicket } : {}),
       mfaCompletionStore,
+      // X3 (D-UFG-06): POST /forgot-password asks Keycloak to email a reset link.
+      ...(accountEmails?.passwordReset ? { passwordReset: accountEmails.passwordReset } : {}),
+      forgotPasswordThrottle: accountEmails?.forgotPasswordThrottle,
       // PRC-H008 / PRC-H098: suspended tenants cannot sign in or refresh.
       tenantAuthGate: suspendBlocksAuth ? (tenantId) => resolveTenantBlocked(tenantId) : undefined,
       tenantSessionRevocation: suspendBlocksAuth ? tenantSessionRevocation : undefined,
@@ -738,6 +753,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (keycloak) {
     const inviteService = new InviteService({
       repository: createUserInviteRepository(),
+      // X3 (D-UFG-07): Keycloak emails the set-password link for a tenant-bound realm user.
+      ...(accountEmails?.inviteEmailSender ? { emailSender: accountEmails.inviteEmailSender } : {}),
     });
     await registerInviteAndTenantDirectoryRoutes(app, {
       inviteService,
