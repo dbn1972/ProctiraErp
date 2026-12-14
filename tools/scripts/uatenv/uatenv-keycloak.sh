@@ -159,6 +159,62 @@ print(json.dumps(p))'
   kc PUT /users/profile "$TMP/profile-new.json" >/dev/null
 }
 
+# X3 (D-UFG-08): confidential service-account-only client for Keycloak-sent reset and invite
+# emails. Its secret is read from gateway.env inside python (never argv or stdout); its service
+# account holds exactly the realm-management roles in ADMIN_API_ROLES (extras are removed).
+ADMIN_API_CLIENT=proctira-admin-api
+ADMIN_API_ROLES=(view-users manage-users)
+apply_admin_api_client() {
+  local gw="$UATENV_SEC/gateway.env" cid sa rm role
+  [[ -f "$gw" ]] || uatenv_die "gateway.env missing: run uatenv-secrets.sh first"
+  uatenv_log "client $ADMIN_API_CLIENT (service account: realm-management ${ADMIN_API_ROLES[*]})"
+  cid="$(kc GET "/clients?clientId=$ADMIN_API_CLIENT" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0]["id"] if d else "")')"
+  if [[ -n "$cid" ]]; then kc GET "/clients/$cid" >"$TMP/admin-client-current.json"; else echo '{}' >"$TMP/admin-client-current.json"; fi
+  GW_FILE="$gw" CUR="$TMP/admin-client-current.json" CLIENT="$ADMIN_API_CLIENT" json_body "$TMP/admin-client.json" '
+import json, os
+secret = next((l.split("=", 1)[1].rstrip("\n") for l in open(os.environ["GW_FILE"]) if l.startswith("KEYCLOAK_ADMIN_CLIENT_SECRET=")), "")
+if not secret:
+    raise SystemExit("KEYCLOAK_ADMIN_CLIENT_SECRET missing from gateway.env")
+cur = json.load(open(os.environ["CUR"]))
+cur.update({
+  "clientId": os.environ["CLIENT"], "name": "Proctira gateway admin API (UAT)", "enabled": True,
+  "protocol": "openid-connect", "publicClient": False, "clientAuthenticatorType": "client-secret",
+  "secret": secret, "serviceAccountsEnabled": True, "standardFlowEnabled": False,
+  "implicitFlowEnabled": False, "directAccessGrantsEnabled": False,
+  "redirectUris": [], "webOrigins": [],
+})
+print(json.dumps(cur))'
+  rm -f "$TMP/admin-client-current.json"
+  if [[ -n "$cid" ]]; then
+    kc PUT "/clients/$cid" "$TMP/admin-client.json" >/dev/null
+  else
+    kc POST /clients "$TMP/admin-client.json" >/dev/null
+    cid="$(kc GET "/clients?clientId=$ADMIN_API_CLIENT" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+    uatenv_log "  created client $ADMIN_API_CLIENT"
+  fi
+  rm -f "$TMP/admin-client.json"
+  sa="$(kc GET "/clients/$cid/service-account-user" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+  rm="$(kc GET '/clients?clientId=realm-management' | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+  for role in "${ADMIN_API_ROLES[@]}"; do
+    kc GET "/clients/$rm/roles/$role" >>"$TMP/admin-roles.jsonl"
+    printf '\n' >>"$TMP/admin-roles.jsonl"
+  done
+  python3 -c 'import json,sys; print(json.dumps([json.loads(l) for l in open(sys.argv[1]) if l.strip()]))' \
+    "$TMP/admin-roles.jsonl" >"$TMP/admin-roles.json"
+  rm -f "$TMP/admin-roles.jsonl"
+  kc POST "/users/$sa/role-mappings/clients/$rm" "$TMP/admin-roles.json" >/dev/null
+  # Least privilege: drop any other realm-management role from the service account.
+  kc GET "/users/$sa/role-mappings/clients/$rm" | KEEP="${ADMIN_API_ROLES[*]}" json_body "$TMP/admin-extra.json" '
+import json, os, sys
+keep = set(os.environ["KEEP"].split())
+print(json.dumps([r for r in json.load(sys.stdin) if r.get("name") not in keep]))'
+  if [[ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/admin-extra.json")" != 0 ]]; then
+    kc DELETE "/users/$sa/role-mappings/clients/$rm" "$TMP/admin-extra.json" >/dev/null
+    uatenv_log "  removed extra realm-management roles from $ADMIN_API_CLIENT"
+  fi
+  rm -f "$TMP/admin-roles.json" "$TMP/admin-extra.json"
+}
+
 new_password() { openssl rand -base64 18 | tr '+/' 'kq'; }
 
 tsv_password() { # existing password for username, if any
@@ -248,6 +304,7 @@ case "${1:-}" in
   --verify) verify_users ;;
   '')
     apply_realm_deltas
+    apply_admin_api_client
     apply_users
     ;;
   *) uatenv_die "usage: uatenv-keycloak.sh [--verify]" ;;

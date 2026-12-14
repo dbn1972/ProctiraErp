@@ -6,15 +6,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ABSENCE_ALERT_MARKER,
+  combineX3,
   decideX1,
   decideX2,
   decideX3,
+  decideX3c,
+  decideX3d,
   decideX4,
   extractForgotPasswordHref,
   extractFormAction,
   extractResetLink,
   FAIL,
   findUser,
+  isAbsenceAlertFor,
+  localDate,
   maskPhone,
   MET,
   parseArgs,
@@ -23,7 +29,7 @@ import {
   renderMarkdown,
   TARGETS,
   UAT_PARENT_PHONE_DEFAULT,
-  X2_RESIDUALS,
+  X2_DECISIONS,
 } from './uatenv-x-providers.mjs';
 
 test('parseArgs: items, targets, endpoint overrides, required --out', () => {
@@ -144,18 +150,111 @@ test('X1 is MET only when every step holds', () => {
   }
 });
 
-test('X2 is MET only when MSG91 captured the SMS for the guardian phone on file', () => {
-  const ok = { notificationStatus: 'delivered', capturedSms: 1, capturedForPhone: true };
+test('X2 is MET only when the notification SMS and the absence-alert SMS reach the guardian phone', () => {
+  const ok = {
+    notificationStatus: 'delivered',
+    capturedSms: 1,
+    capturedForPhone: true,
+    absenceSettingsStatus: 200,
+    absenceMarkStatus: 201,
+    absenceAlertForPhone: true,
+  };
   assert.equal(decideX2(ok).result, MET);
+  assert.equal(decideX2({ ...ok, absenceMarkStatus: 200 }).result, MET);
   assert.equal(decideX2({ ...ok, notificationStatus: 'failed', capturedSms: 0 }).result, FAIL);
   assert.equal(decideX2({ ...ok, capturedSms: 0 }).result, FAIL);
   // An SMS captured for another number is not the guardian's phone.
   const other = decideX2({ ...ok, capturedForPhone: false });
   assert.equal(other.result, FAIL);
   assert.deepEqual(other.failed, ['MSG91 captured the SMS for the guardian phone on file']);
-  assert.equal(X2_RESIDUALS.length, 2);
-  assert.match(X2_RESIDUALS.join(' '), /mfaPolicy/);
-  assert.match(X2_RESIDUALS.join(' '), /AbsenceThresholdExceeded/);
+  // X2 absence alert (D-UFG-04): no absence SMS, no opt-in or a refused mark is a FAIL.
+  const noAlert = decideX2({ ...ok, absenceAlertForPhone: false });
+  assert.equal(noAlert.result, FAIL);
+  assert.deepEqual(noAlert.failed, ['absence-alert SMS captured for the guardian phone on file']);
+  assert.equal(decideX2({ ...ok, absenceSettingsStatus: 403 }).result, FAIL);
+  assert.equal(decideX2({ ...ok, absenceMarkStatus: 403 }).result, FAIL);
+  const before = decideX2({
+    notificationStatus: 'delivered',
+    capturedSms: 1,
+    capturedForPhone: true,
+  });
+  assert.equal(before.result, FAIL, 'the pre-X2-consumer evidence alone is no longer MET');
+  // D-UFG-03: the OTP item is a decision, not a gap.
+  assert.equal(X2_DECISIONS.length, 1);
+  assert.match(X2_DECISIONS[0], /^D-UFG-03: SMS OTP at sign-in is not required/);
+  assert.match(X2_DECISIONS[0], /absence-alert SMS delivered via the emulator/);
+});
+
+test('isAbsenceAlertFor matches the marker on the guardian number only', () => {
+  const digits = UAT_PARENT_PHONE_DEFAULT.replace(/\D/g, '');
+  const msg = {
+    kind: 'sms',
+    mobile: digits,
+    vars: { body: `${ABSENCE_ALERT_MARKER}: Asha was marked absent on 2026-12-12.` },
+  };
+  assert.equal(isAbsenceAlertFor(msg, digits), true);
+  assert.equal(isAbsenceAlertFor({ ...msg, mobile: '919999999999' }, digits), false);
+  assert.equal(
+    isAbsenceAlertFor({ ...msg, vars: { body: 'Proctira UAT X2 note' } }, digits),
+    false,
+  );
+  assert.equal(isAbsenceAlertFor({ ...msg, kind: 'otp' }, digits), false);
+  assert.equal(isAbsenceAlertFor(undefined, digits), false);
+});
+
+test('localDate is the school calendar day, not the UTC day', () => {
+  const at = new Date('2026-12-11T20:00:00Z'); // 01:30 on 12 Dec in India
+  assert.equal(localDate('Asia/Kolkata', at), '2026-12-12');
+  assert.equal(localDate('UTC', at), '2026-12-11');
+});
+
+test('X3c, X3d and the combined X3 rule', () => {
+  const x3c = {
+    knownStatus: 200,
+    knownSuccess: true,
+    unknownStatus: 200,
+    sameBody: true,
+    mailId: 'm1',
+    linkFound: true,
+    linkStatus: 200,
+    updatePasswordForm: true,
+    unknownMail: false,
+  };
+  assert.equal(decideX3c(x3c).result, MET);
+  for (const [key, bad] of [
+    ['knownSuccess', false],
+    ['sameBody', false],
+    ['unknownStatus', 400],
+    ['mailId', undefined],
+    ['updatePasswordForm', false],
+    ['unknownMail', true],
+  ]) {
+    assert.equal(decideX3c({ ...x3c, [key]: bad }).result, FAIL, key);
+  }
+  const x3d = {
+    inviteStatus: 201,
+    emailSent: true,
+    mailId: 'm2',
+    linkFound: true,
+    linkStatus: 200,
+    updatePasswordForm: true,
+    cleanup: true,
+  };
+  assert.equal(decideX3d(x3d).result, MET);
+  for (const [key, bad] of [
+    ['emailSent', false],
+    ['mailId', undefined],
+    ['linkFound', false],
+    ['cleanup', false],
+  ]) {
+    assert.equal(decideX3d({ ...x3d, [key]: bad }).result, FAIL, key);
+  }
+  const met = { result: MET, failed: [] };
+  assert.deepEqual(combineX3(met, decideX3c(x3c), decideX3d(x3d)), met);
+  const c = combineX3(met, decideX3c({ ...x3c, mailId: undefined }), decideX3d(x3d));
+  assert.equal(c.result, FAIL);
+  assert.deepEqual(c.failed, ['X3c: Keycloak reset mail reached the SMTP sink']);
+  assert.equal(combineX3({ result: FAIL, failed: ['a'] }, met, met).result, FAIL);
 });
 
 test('maskPhone keeps the country code and last 2 digits only', () => {
@@ -211,4 +310,15 @@ test('markdown table carries results, failed checks and gaps, and escapes pipes'
   assert.match(md, /\| X1 t1 \| MET \(emulated\) \| invoiceId=i\\\|1 \| - \|/);
   assert.match(md, /\| X2 t2 \| FAIL \| {2}\| a \/ g \|/);
   assert.match(md, /not certification against the real provider/);
+  assert.doesNotMatch(md, /## Decisions/);
+  const withDecision = renderMarkdown({
+    target: 'uat',
+    label: '',
+    startedAt: 's',
+    finishedAt: 'f',
+    items: [{ id: 'x2', title: 't', result: MET, evidence: {}, failed: [], decisions: ['D-1'] }],
+  });
+  assert.match(withDecision, /## Decisions \(owner-delegated, confirm at E4\)\n\n- X2: D-1/);
+  // A decision is not reported as a failed check or gap.
+  assert.match(withDecision, /\| X2 t \| MET \(emulated\) \| {2}\| - \|/);
 });
