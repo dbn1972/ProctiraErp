@@ -2,7 +2,7 @@
  * Artifact bytes: object storage when S3_* is configured, else local disk
  * (REPORT_ARTIFACT_DIR), else in-memory for tests.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize, sep } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -16,6 +16,11 @@ export interface ReportBlobStore {
    */
   put(key: string, bytes: Buffer, contentType?: string): Promise<void>;
   get(key: string): Promise<Buffer | null>;
+  /**
+   * PRC-L144: remove a blob whose artifact row never committed. A missing key is
+   * not an error. Optional: a store without it leaves the orphan to lifecycle expiry.
+   */
+  delete?(key: string): Promise<void>;
 }
 
 /**
@@ -44,6 +49,10 @@ export class InMemoryReportBlobStore implements ReportBlobStore {
   async get(key: string): Promise<Buffer | null> {
     const found = this.items.get(key);
     return found ? Buffer.from(found) : null;
+  }
+
+  async delete(key: string): Promise<void> {
+    this.items.delete(key);
   }
 }
 
@@ -77,6 +86,10 @@ export class FilesystemReportBlobStore implements ReportBlobStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
+  }
+
+  async delete(key: string): Promise<void> {
+    await rm(this.resolve(key), { force: true });
   }
 }
 
@@ -115,6 +128,8 @@ export interface S3BlobStoreAdapter {
     },
   ): Promise<unknown>;
   download(key: string, callerTenantId: string): Promise<Readable>;
+  /** PRC-L144: full tenant key, like download. */
+  delete?(key: string, callerTenantId: string): Promise<void>;
 }
 
 const DEFAULT_REPORT_CONTENT_TYPE = 'application/octet-stream';
@@ -228,6 +243,15 @@ export function createS3ReportBlobStore(
       } catch (error) {
         // Fail closed: never mask a decrypt/permission/network fault as a 404.
         throw new ReportBlobReadError(key, error);
+      }
+    },
+    async delete(key: string) {
+      if (!adapter.delete) return;
+      const { tenantId, rest } = splitKey(key);
+      try {
+        await adapter.delete(await buildTenantKey(tenantId, rest), tenantId);
+      } catch (error) {
+        if (!isGenuineNotFound(error)) throw error;
       }
     },
   };
