@@ -208,10 +208,45 @@ export interface BootstrapRunRecord {
   id: string;
   status: 'in_progress' | 'completed' | 'failed';
   completedSteps: BootstrapStep[];
+  /** PRC-M626: always redacted (no plain secret); see secret-redaction.ts. */
   adapterConfigs: Record<BootstrapStep, unknown>;
+  /** PRC-M626: "<step>.<field>" -> reference returned by the secret sink. */
+  secretRefs?: Record<string, string>;
   startedAt: string;
   completedAt?: string;
   error?: string;
+  /** PRC-L569: who opened the run (actor, client IP, User-Agent). */
+  startedBy?: string;
+  startedIp?: string | null;
+  startedUserAgent?: string | null;
+  /** PRC-L569: who finalized the run. */
+  completedBy?: string;
+  completedIp?: string | null;
+  completedUserAgent?: string | null;
+}
+
+// ─── Audit (PRC-L569) ────────────────────────────────────────────────────────
+
+/** Who is calling a mutating install route. */
+export interface InstallRequestContext {
+  /** install-token:<sha256 prefix> of the token that passed the gate, or another stable id. */
+  actor: string;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+/** One configure/finalize attempt (never carries adapter configs or secrets). */
+export interface InstallAuditEvent {
+  id: string;
+  runId: string | null;
+  action: 'install.configure' | 'install.finalize';
+  step: BootstrapStep | null;
+  outcome: 'succeeded' | 'failed' | 'refused';
+  actor: string;
+  ip: string | null;
+  userAgent: string | null;
+  detail: string | null;
+  createdAt: string;
 }
 
 // ─── Service Interface ───────────────────────────────────────────────────────
@@ -221,11 +256,17 @@ export interface BootstrapRunRecord {
  */
 export interface InstallService {
   getBootstrapStatus(): Promise<BootstrapStatus>;
-  configureCDN(config: CdnConfigInput): Promise<ValidationResult>;
-  configureDatabase(config: DatabaseConfigInput): Promise<ValidationResult>;
-  configureStorage(config: StorageConfigInput): Promise<ValidationResult>;
-  configureCache(config: CacheConfigInput): Promise<ValidationResult>;
-  configureQueue(config: QueueConfigInput): Promise<ValidationResult>;
-  finalizeBootstrap(): Promise<BootstrapResult>;
+  configureCDN(config: CdnConfigInput, ctx?: InstallRequestContext): Promise<ValidationResult>;
+  configureDatabase(
+    config: DatabaseConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult>;
+  configureStorage(
+    config: StorageConfigInput,
+    ctx?: InstallRequestContext,
+  ): Promise<ValidationResult>;
+  configureCache(config: CacheConfigInput, ctx?: InstallRequestContext): Promise<ValidationResult>;
+  configureQueue(config: QueueConfigInput, ctx?: InstallRequestContext): Promise<ValidationResult>;
+  finalizeBootstrap(ctx?: InstallRequestContext): Promise<BootstrapResult>;
   getAdapterHealth(): Promise<AggregatedHealth>;
 }

@@ -440,7 +440,11 @@ export async function createHomework(
   return body.id as string;
 }
 
-/** School skill plus one correct practice attempt by the student (student JWT). */
+/**
+ * School skill plus one correct practice attempt by the student (student JWT).
+ * PRC-L132: the student answers a server-issued practice item (a bank question
+ * tagged with the skill); a self-reported { skillId, correct } is staff-only.
+ */
 export async function practiseSkill(
   request: APIRequestContext,
   input: { tag: string; name: string; studentId: string },
@@ -461,8 +465,31 @@ export async function practiseSkill(
   await send(
     request,
     'post',
+    '/lms/bank',
+    {
+      scope: 'school',
+      institutionId: INSTITUTION_A,
+      subject: 'Mathematics',
+      questionType: 'mcq',
+      prompt: `SP ${input.tag}: 1 + 1 = ?`,
+      payload: { options: ['1', '2'], correctOptionIndex: 1 },
+      skillId: skill.id,
+    },
+    201,
+  );
+  const item = await send(
+    request,
+    'post',
+    `/lms/pal/students/${input.studentId}/practice-items`,
+    { skillId: skill.id },
+    201,
+    studentHeaders(input.studentId),
+  );
+  await send(
+    request,
+    'post',
     `/lms/pal/students/${input.studentId}/attempts`,
-    { skillId: skill.id, correct: true },
+    { itemId: item.id, answer: { selectedOptionIndex: 1 } },
     201,
     studentHeaders(input.studentId),
   );

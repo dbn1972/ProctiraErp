@@ -137,7 +137,7 @@ Coverage kinds: `functional` (page-wise functional / write flow), `a11y` (axe WC
 | `/lms/analytics` | a11y, dark, functional, touch | `47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/lms/assignments/[id]` | a11y, dark, functional, touch | `26-lms-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/lms/assignments/new` | a11y, dark, functional, touch | `26-lms-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
-| `/lms/bank` | a11y, dark, functional, smoke, touch | `09-route-permission-coupling.spec.ts`<br>`47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
+| `/lms/bank` | a11y, dark, functional, smoke, touch | `09-route-permission-coupling.spec.ts`<br>`47-lms-depth-write-smoke.spec.ts`<br>`57-parent-portal-screens-read.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/lms/content` | a11y, dark, functional, touch | `47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/lms/discussions` | a11y, dark, functional, touch | `47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/lms/lessons` | a11y, dark, functional, touch | `47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |

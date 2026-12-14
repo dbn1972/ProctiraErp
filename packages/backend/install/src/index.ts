@@ -19,7 +19,11 @@
 
 // Core service
 export { InstallServiceImpl } from './install-service';
-export type { InstallServiceDependencies, ConnectivityTester } from './install-service';
+export type {
+  InstallServiceDependencies,
+  ConnectivityTester,
+  InstallAuditSink,
+} from './install-service';
 export { DEFAULT_CONNECTIVITY_TIMEOUT_MS } from './install-service';
 
 // Fastify plugin
@@ -47,7 +51,14 @@ export {
 } from './endpoint-policy';
 export type { EndpointPolicy, EndpointPolicyOptions, ResolveHost } from './endpoint-policy';
 // Store
-export { InMemoryBootstrapStore, DatabaseBootstrapStore } from './bootstrap-store';
+export {
+  InMemoryBootstrapStore,
+  DatabaseBootstrapStore,
+  createPgBootstrapStore,
+} from './bootstrap-store';
+// PRC-M626: adapter secret redaction
+export { REDACTED, redactAdapterConfigs } from './secret-redaction';
+export type { InstallSecretSink } from './secret-redaction';
 export type { BootstrapStore } from './bootstrap-store';
 
 // Validators
@@ -71,6 +82,8 @@ export type {
   AdapterStatus,
   BootstrapStep,
   BootstrapRunRecord,
+  InstallAuditEvent,
+  InstallRequestContext,
   CdnConfigInput,
   DatabaseConfigInput,
   StorageConfigInput,
