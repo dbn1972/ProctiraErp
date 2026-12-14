@@ -33,7 +33,7 @@
     "@proctira/backend-report": "workspace:*",
     "@proctira/cache": "workspace:*",
     "@proctira/database": "workspace:*",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^20.12.0",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
