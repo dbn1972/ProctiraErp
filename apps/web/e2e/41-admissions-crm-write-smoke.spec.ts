@@ -31,8 +31,8 @@ const GUARDIAN_EMAIL = `${GUARDIAN_SUB}@tenant.test`;
 /**
  * Record the offer-fee payment through the staff cashier (cash) path (PRC-H079), valid in
  * sandbox and live fees mode (E3 item 9 41:239; `sandbox` is refused while fees are live).
+ * Returns the recorded receipt number.
  */
-/** Pays the offer-fee invoice and returns the recorded receipt number. */
 async function payOfferFeeInvoice(
   request: APIRequestContext,
   invoiceId: string | null,

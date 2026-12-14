@@ -12,8 +12,10 @@ import { feesPlugin } from './fees-plugin.js';
 import { FeesService } from './fees-service.js';
 import { OfflineTenderPaymentAdapter } from './payment-adapter.js';
 import type { ChargeInput, ChargeResult, PaymentAdapter } from './payment-adapter.js';
+
 const TENANT = '00000000-0000-4000-8000-000000000001';
 const STUDENT = '00000000-0000-4000-8000-000000000091';
+
 describe('staff record payment (PRC-M089)', () => {
   it('records a partial cash payment for that amount only, with its reference', async () => {
     const repository = new InMemoryFeesRepository();
@@ -35,6 +37,7 @@ describe('staff record payment (PRC-M089)', () => {
     expect(first.invoice.status).toBe('open');
     const ledger = await repository.listLedgerForInvoice(TENANT, invoice.id);
     expect(ledger.some((e) => e.memo === 'payment received · ref RB-0042')).toBe(true);
+
     const replay = await service.recordPayment(TENANT, 'clerk', {
       invoiceId: invoice.id,
       method: 'cash',
