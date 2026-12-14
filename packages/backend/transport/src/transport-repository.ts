@@ -133,6 +133,11 @@ export interface VehicleDeviceEntity {
   deviceId: string;
   deviceKeyHash: string;
   isActive: boolean;
+  /** PRC-M443: last key rotation (db/sql/376). */
+  keyRotatedAt?: Date | null;
+  /** PRC-M443: set when the device is deactivated; the row is kept for audit. */
+  deactivatedAt?: Date | null;
+  deactivatedBy?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -331,8 +336,25 @@ export interface TransportRepository {
   registerVehicleDevice(
     data: Omit<VehicleDeviceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<VehicleDeviceEntity>;
-  findDeviceByDeviceId(deviceId: string, tenantId: string): Promise<VehicleDeviceEntity | null>;
+  /** Active devices only, unless `includeInactive` (device ids are never reused). */
+  findDeviceByDeviceId(
+    deviceId: string,
+    tenantId: string,
+    options?: { includeInactive?: boolean },
+  ): Promise<VehicleDeviceEntity | null>;
   findDeviceByVehicleId(vehicleId: string, tenantId: string): Promise<VehicleDeviceEntity | null>;
+  /** PRC-M443: replace the key hash of an active device; null when it is not active. */
+  rotateVehicleDeviceKey(
+    tenantId: string,
+    id: string,
+    deviceKeyHash: string,
+  ): Promise<VehicleDeviceEntity | null>;
+  /** PRC-M443: deactivate an active device (kept for audit); null when it is not active. */
+  deactivateVehicleDevice(
+    tenantId: string,
+    id: string,
+    actorId: string,
+  ): Promise<VehicleDeviceEntity | null>;
 
   ingestGpsPing(
     data: Omit<GpsPingEntity, 'createdAt'>,
