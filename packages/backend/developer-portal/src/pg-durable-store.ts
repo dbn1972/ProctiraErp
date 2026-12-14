@@ -292,8 +292,18 @@ export class PgDeveloperPortalDurableStore {
     return withPgTenant(this.pool, webhook.tenantId, (client) => insertWebhook(client, webhook));
   }
 
-  async getWebhookById(id: string): Promise<WebhookEntity | null> {
-    return withPlatformScope(this.pool, async (client) => {
+  /**
+   * PRC-L464: developer_portal_webhooks / _deliveries have only the tenant_isolation
+   * policy, so under the runtime role a platform-scoped read returns nothing. Callers
+   * that know the tenant (the delivery worker, fan-out) pass it and read under RLS.
+   */
+  private scoped<T>(tenantId: string | undefined, fn: (client: PgQueryable) => Promise<T>) {
+    return tenantId === undefined
+      ? withPlatformScope(this.pool, fn)
+      : withPgTenant(this.pool, tenantId, fn);
+  }
+  async getWebhookById(id: string, tenantId?: string): Promise<WebhookEntity | null> {
+    return this.scoped(tenantId, async (client) => {
       const result = await client.query(`SELECT * FROM developer_portal_webhooks WHERE id = $1`, [
         id,
       ]);
@@ -403,8 +413,11 @@ export class PgDeveloperPortalDurableStore {
 
   // ─── Deliveries (tenant via webhook) ──────────────────────────────────────
 
-  async createDelivery(delivery: WebhookDeliveryEntity): Promise<WebhookDeliveryEntity> {
-    const webhook = await this.getWebhookById(delivery.webhookId);
+  async createDelivery(
+    delivery: WebhookDeliveryEntity,
+    tenantId?: string,
+  ): Promise<WebhookDeliveryEntity> {
+    const webhook = await this.getWebhookById(delivery.webhookId, tenantId);
     if (!webhook) {
       throw new Error(`Webhook '${delivery.webhookId}' not found for delivery persistence`);
     }
@@ -433,8 +446,8 @@ export class PgDeveloperPortalDurableStore {
     });
   }
 
-  async getDeliveryById(id: string): Promise<WebhookDeliveryEntity | null> {
-    return withPlatformScope(this.pool, async (client: PgQueryable) => {
+  async getDeliveryById(id: string, tenantId?: string): Promise<WebhookDeliveryEntity | null> {
+    return this.scoped(tenantId, async (client: PgQueryable) => {
       const result = await client.query(
         `SELECT * FROM developer_portal_webhook_deliveries WHERE id = $1`,
         [id],
@@ -490,10 +503,11 @@ export class PgDeveloperPortalDurableStore {
         'status' | 'httpStatus' | 'attempts' | 'lastAttemptAt' | 'nextRetryAt'
       >
     >,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity | null> {
-    const existing = await this.getDeliveryById(id);
+    const existing = await this.getDeliveryById(id, tenantId);
     if (!existing) return null;
-    const webhook = await this.getWebhookById(existing.webhookId);
+    const webhook = await this.getWebhookById(existing.webhookId, tenantId);
     if (!webhook) return null;
     return withPgTenant(this.pool, webhook.tenantId, async (client) => {
       const next = {

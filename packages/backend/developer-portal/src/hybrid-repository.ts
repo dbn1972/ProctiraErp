@@ -125,9 +125,9 @@ export class HybridDeveloperPortalRepository implements DeveloperPortalExtendedR
     return this.memory.createWebhookWithinLimit(webhook, limit);
   }
 
-  getWebhookById(id: string): Promise<WebhookEntity | null> {
-    if (this.durable) return this.durable.getWebhookById(id);
-    return this.memory.getWebhookById(id);
+  getWebhookById(id: string, tenantId?: string): Promise<WebhookEntity | null> {
+    if (this.durable) return this.durable.getWebhookById(id, tenantId);
+    return this.memory.getWebhookById(id, tenantId);
   }
 
   listWebhooks(
@@ -161,14 +161,17 @@ export class HybridDeveloperPortalRepository implements DeveloperPortalExtendedR
 
   // ─── Webhook Deliveries (Postgres when durable store configured) ──────────
 
-  createDelivery(delivery: WebhookDeliveryEntity): Promise<WebhookDeliveryEntity> {
-    if (this.durable) return this.durable.createDelivery(delivery);
+  createDelivery(
+    delivery: WebhookDeliveryEntity,
+    tenantId?: string,
+  ): Promise<WebhookDeliveryEntity> {
+    if (this.durable) return this.durable.createDelivery(delivery, tenantId);
     return this.memory.createDelivery(delivery);
   }
 
-  getDeliveryById(id: string): Promise<WebhookDeliveryEntity | null> {
-    if (this.durable) return this.durable.getDeliveryById(id);
-    return this.memory.getDeliveryById(id);
+  getDeliveryById(id: string, tenantId?: string): Promise<WebhookDeliveryEntity | null> {
+    if (this.durable) return this.durable.getDeliveryById(id, tenantId);
+    return this.memory.getDeliveryById(id, tenantId);
   }
 
   listDeliveries(
@@ -188,9 +191,10 @@ export class HybridDeveloperPortalRepository implements DeveloperPortalExtendedR
         'status' | 'httpStatus' | 'attempts' | 'lastAttemptAt' | 'nextRetryAt'
       >
     >,
+    tenantId?: string,
   ): Promise<WebhookDeliveryEntity | null> {
-    if (this.durable) return this.durable.updateDelivery(id, updates);
-    return this.memory.updateDelivery(id, updates);
+    if (this.durable) return this.durable.updateDelivery(id, updates, tenantId);
+    return this.memory.updateDelivery(id, updates, tenantId);
   }
 
   claimDelivery(
