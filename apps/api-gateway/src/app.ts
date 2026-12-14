@@ -730,8 +730,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M497: the Keycloak /password step mints the pre-MFA ticket (above); /auth/mfa/verify
   // answers with a completion ticket that /auth/password/mfa redeems for the held tokens.
   // UAT X2: the OTP phone is resolved server-side from the staff / guardian contact
-  // phone on file (E.164 or none). No mfaPolicy is wired, so SMS OTP is not yet
-  // required at sign-in.
+  // phone on file (E.164 or none). D-UFG-03 (owner-delegated, confirm at E4): SMS OTP at
+  // sign-in is not part of the product design, so no mfaPolicy is wired and
+  // /auth/mfa/otp/send stays unreachable without a pre-MFA ticket. Keycloak is the IdP
+  // (ADR-001) and admin MFA is TOTP/WebAuthn (docs/PRODUCTION_READINESS.md 2.10). The
+  // PRC-H043 mfaPolicy option stays available for an owner who wants SMS OTP.
   const recipientContacts = createRecipientContactsFromEnv(process.env, {
     warn: (obj, msg) => app.log.warn(obj, msg),
   });
