@@ -282,8 +282,9 @@ export const caseMachine: Machine<CaseEntity, WfEnv> = {
         }),
     },
     {
+      // PRC-M460 (DR49): only a resolved case closes (its resolution is recorded first).
       name: 'close',
-      from: ['open', 'in_progress', 'resolved', 'escalated'],
+      from: ['resolved'],
       to: 'closed',
       noopFrom: ['closed'],
       role: 'admin',
