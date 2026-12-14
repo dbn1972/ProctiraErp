@@ -69,7 +69,7 @@ services:
       - alertmanager_config:/out
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.35.1
     container_name: proctira-alertmanager
     restart: unless-stopped
     depends_on:
