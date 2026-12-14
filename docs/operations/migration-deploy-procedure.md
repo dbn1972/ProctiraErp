@@ -13,12 +13,12 @@ migrations while N-1 serves (`tools/scripts/prod-rehearsal/run.sh R3`).
 
 ## 1. What the pipeline does
 
-| Order | deploy.yml job              | What it runs                                                                                                                                                                                                 | Fails closed when                                                                                                        |
-| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| 1     | `predeploy-backup`          | `bash tools/scripts/predeploy-backup.sh`: one Job from the platform `pg-backup` CronJob, waits for `Complete` (default 1800 s) and prints the artifact                                                       | the CronJob is missing (except first install, `vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP=true`), the Job fails or times out |
-| 2     | `migrate-database`          | `bash tools/scripts/run-target-database-migrations.sh` as `MIGRATOR_DATABASE_URL`: role check (NOSUPERUSER, NOBYPASSRLS), `prisma migrate deploy`, `apply-sql.sh` with `APPLY_STRICT_FKS=1`, schema contract | the role is wrong, any statement fails, a lock is not acquired within `lock_timeout`                                     |
-| 3     | `runtime-role-gate`         | `bash tools/scripts/assert-runtime-database-role.sh` and `bash tools/scripts/assert-runtime-schema-ready.sh` against the runtime `DATABASE_URL`                                                              | the runtime role is owner/superuser/BYPASSRLS or the schema lags the build                                               |
-| 4     | `deploy`, `deploy-platform` | rollout of N (`tools/scripts/deploy-service-helm.sh`, `tools/scripts/deploy-platform-helm.sh`)                                                                                                               | `--atomic` rolls the release back on failure                                                                             |
+| Order | deploy.yml job              | What it runs                                                                                                                                                                                                 | Fails closed when                                                                                                                                           |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `predeploy-backup`          | `bash tools/scripts/predeploy-backup.sh`: one Job from the platform `pg-backup` CronJob, waits for `Complete` (default 1800 s) and prints the artifact                                                       | the CronJob is missing (except on a fresh database: `MIGRATOR_DATABASE_URL` shows 0 application tables), the CronJob list fails, the Job fails or times out |
+| 2     | `migrate-database`          | `bash tools/scripts/run-target-database-migrations.sh` as `MIGRATOR_DATABASE_URL`: role check (NOSUPERUSER, NOBYPASSRLS), `prisma migrate deploy`, `apply-sql.sh` with `APPLY_STRICT_FKS=1`, schema contract | the role is wrong, any statement fails, a lock is not acquired within `lock_timeout`                                                                        |
+| 3     | `runtime-role-gate`         | `bash tools/scripts/assert-runtime-database-role.sh` and `bash tools/scripts/assert-runtime-schema-ready.sh` against the runtime `DATABASE_URL`                                                              | the runtime role is owner/superuser/BYPASSRLS or the schema lags the build                                                                                  |
+| 4     | `deploy`, `deploy-platform` | rollout of N (`tools/scripts/deploy-service-helm.sh`, `tools/scripts/deploy-platform-helm.sh`)                                                                                                               | `--atomic` rolls the release back on failure                                                                                                                |
 
 Migrations only run after a fresh backup exists, and no pod of N starts before
 the schema is migrated.
@@ -85,8 +85,18 @@ The Job uses the CronJob's backup role, age recipient and offsite upload, so the
 artifact lands where the daily dumps land. The job summary prints the artifact
 name; record it in the release ticket as the rollback point.
 
-First production install only: set the environment variable
-`ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP=true`, deploy once, then delete the variable.
+First install: the CronJob does not exist yet (deploy-platform creates it after
+migrate-database). The job then counts application tables as the migrator
+(ordinary/partitioned tables outside the system schemas that no extension owns)
+and continues only at 0, with a warning in the summary. Any table, a failed query
+or a missing `MIGRATOR_DATABASE_URL` fails the deploy. There is no variable or
+input that skips the backup.
+
+`pg-backup.sh` checks every dump with `pg_restore --list` before it encrypts and
+keeps it, so a `Complete` Job means a readable archive. The Job runs the dr-tools
+image already in the cluster: the first deploy that carries this check still
+backs up with the previous image's script (no `--list` check); later deploys use
+the new one.
 
 Manual equivalent (break-glass, kube context set):
 
