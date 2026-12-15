@@ -11,8 +11,8 @@ release ticket with the run URL.
 
 ## 0. How a release reaches production
 
-- **Automatic:** a push to `main` → CI green → `deploy.yml` (`workflow_run`) deploys
-  to **production**. A push to `develop` deploys to **staging**.
+- **Automatic:** a push to `main` or `develop` → CI green → `deploy.yml` (`workflow_run`)
+  deploys to **staging** (PRC-M513 staging first). Nothing reaches production automatically.
 - **Manual:** Actions → **Deploy** → `Run workflow`:
 
   | Input         | Value                                                                                                                |
@@ -23,9 +23,13 @@ release ticket with the run URL.
 
   CLI: `gh workflow run deploy.yml --repo dbn1972/ProctiraErp --ref main -f environment=staging`.
 
-- The staging-first check (§1 item 3) applies to manual production dispatches only. The
-  automatic `workflow_run` deploy from `main` goes straight to production; staging sees the
-  change only from `develop` or a manual staging dispatch.
+- **Production** is always a manual dispatch from `main`, allowed only for a SHA that
+  staging already runs or an ancestor of it (§1 item 3).
+- **Auto-rollback (PRC-M513):** `--atomic` rolls back the release whose upgrade failed. If a
+  later service upgrade or the "Verify deployment health" step fails, the `deploy` job's
+  "Roll back this run's upgrades after a failure" step runs
+  `deploy-service-helm.sh rollback <svc>` (previous revision) for every release this run
+  already upgraded. The run stays red and the diff base does not advance.
 
 ### When the Supply Chain gate fails on a cancelled run
 
@@ -53,15 +57,15 @@ keeps the `push` event; a fresh `workflow_dispatch` Supply Chain run does not sa
 
 ## 2. Deploy (what the pipeline runs, in order)
 
-| Order | Job                 | Runs                                                                                                                                                                                                                                         | Stop condition                                                                                          |
-| ----- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1     | `build-images`      | build + push `<registry>/<ns>/proctira/<svc>:<sha7>-<timestamp>` with provenance `mode=max` + SBOM, then keyless `cosign sign` of the digest                                                                                                 | build or sign failure                                                                                   |
-| 2     | `predeploy-backup`  | `bash tools/scripts/predeploy-backup.sh` (Job from the platform `pg-backup` CronJob)                                                                                                                                                         | CronJob missing (first install: `vars.ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP=true` once), Job failed/timeout |
-| 3     | `migrate-database`  | `bash tools/scripts/run-target-database-migrations.sh` as `MIGRATOR_DATABASE_URL`                                                                                                                                                            | role not NOSUPERUSER/NOBYPASSRLS, lock timeout, failed file                                             |
-| 4     | `runtime-role-gate` | `bash tools/scripts/assert-runtime-database-role.sh`, `bash tools/scripts/assert-runtime-schema-ready.sh`                                                                                                                                    | runtime role unsafe, schema behind the build                                                            |
-| 5     | `deploy`            | per service: resolve digest (`docker buildx imagetools inspect`), `cosign verify`, then `bash tools/scripts/deploy-service-helm.sh upgrade <svc>` (`helm upgrade --install --atomic --wait`, ExternalSecret on) and `kubectl rollout status` | verify failure; `--atomic` rolls back a failed release                                                  |
-| 6     | `deploy-platform`   | `bash tools/scripts/deploy-platform-helm.sh template` + `bash tools/scripts/check-phi-retention-secret-key.sh`, then `bash tools/scripts/deploy-platform-helm.sh upgrade`; DR CronJobs and workers verified                                  | missing `PLATFORM_EXISTING_SECRET`, render failure                                                      |
-| 7     | `record-diff-base`  | `node tools/scripts/deploy-diff-base.mjs record --scope <env> --sha <sha>`                                                                                                                                                                   | only after a full deploy                                                                                |
+| Order | Job                 | Runs                                                                                                                                                                                                                                                                                                                  | Stop condition                                                                                                    |
+| ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1     | `build-images`      | build + push `<registry>/<ns>/proctira/<svc>:<sha7>-<timestamp>` with provenance `mode=max` + SBOM, then keyless `cosign sign` of the digest                                                                                                                                                                          | build or sign failure                                                                                             |
+| 2     | `predeploy-backup`  | `bash tools/scripts/predeploy-backup.sh` (Job from the platform `pg-backup` CronJob)                                                                                                                                                                                                                                  | CronJob missing on a non-empty database (first install passes only with 0 application tables), Job failed/timeout |
+| 3     | `migrate-database`  | `bash tools/scripts/run-target-database-migrations.sh` as `MIGRATOR_DATABASE_URL`                                                                                                                                                                                                                                     | role not NOSUPERUSER/NOBYPASSRLS, lock timeout, failed file                                                       |
+| 4     | `runtime-role-gate` | `bash tools/scripts/assert-runtime-database-role.sh`, `bash tools/scripts/assert-runtime-schema-ready.sh`                                                                                                                                                                                                             | runtime role unsafe, schema behind the build                                                                      |
+| 5     | `deploy`            | per service: resolve digest (`docker buildx imagetools inspect`), `cosign verify`, then `bash tools/scripts/deploy-service-helm.sh upgrade <svc>` (`helm upgrade --install --atomic --wait`, ExternalSecret on) and `kubectl rollout status`                                                                          | verify failure; `--atomic` rolls back a failed release                                                            |
+| 6     | `deploy-platform`   | resolve + `cosign verify` the etl-worker, exam-document-worker and dr-tools digests, `bash tools/scripts/deploy-platform-helm.sh template` + `bash tools/scripts/check-phi-retention-secret-key.sh`, then `bash tools/scripts/deploy-platform-helm.sh upgrade` by digest (PRC-M255); DR CronJobs and workers verified | verify failure, missing `PLATFORM_EXISTING_SECRET`, render failure                                                |
+| 7     | `record-diff-base`  | `node tools/scripts/deploy-diff-base.mjs record --scope <env> --sha <sha>`                                                                                                                                                                                                                                            | only after a full deploy                                                                                          |
 
 Record the pre-deploy backup artifact from the `predeploy-backup` summary in the ticket.
 

@@ -7,14 +7,19 @@ import {
 } from '@proctira/database';
 
 import type { CatalogueReportFormat, CatalogueReportKey } from './catalogue.js';
-import type {
-  ReportArtifactRecord,
-  ReportRunRecord,
-  ReportScheduleRecord,
-  ReportStore,
-  ScheduleCadence,
-  ReportRunFilter,
+import {
+  ReportRunIdempotencyConflictError,
+  type ReportArtifactRecord,
+  type ReportRunCompletion,
+  type ReportRunRecord,
+  type ReportScheduleRecord,
+  type ReportStore,
+  type ScheduleCadence,
+  type ReportRunFilter,
 } from './report-store.js';
+
+/** PRC-L144: cap on stale runs reaped per scheduler sweep. */
+const STALE_RUN_REAP_BATCH = 500;
 
 const ensureReportSchemaReady = createDatabaseSchemaReadinessCheck('reports', 'reports');
 
@@ -113,7 +118,29 @@ function mapRun(row: Record<string, unknown>): ReportRunRecord {
     error: row.error == null ? null : String(row.error),
     createdAt: asDate(row.created_at),
     completedAt: row.completed_at == null ? null : asDate(row.completed_at),
+    requestedBy: row.requested_by == null ? null : String(row.requested_by),
+    idempotencyKey: row.idempotency_key == null ? null : String(row.idempotency_key),
+    requestHash: row.request_hash == null ? null : String(row.request_hash),
   };
+}
+
+const INSERT_ARTIFACT_SQL = `INSERT INTO report_artifacts
+           (id, tenant_id, report_key, format, object_key, sha256, size_bytes, requested_by, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING *`;
+
+function artifactValues(record: ReportArtifactRecord): unknown[] {
+  return [
+    record.id,
+    record.tenantId,
+    record.reportKey,
+    record.format,
+    record.objectKey,
+    record.sha256,
+    record.sizeBytes,
+    record.requestedBy,
+    record.createdAt,
+  ];
 }
 
 export class PgReportStore implements ReportStore {
@@ -126,23 +153,7 @@ export class PgReportStore implements ReportStore {
 
   async insertArtifact(record: ReportArtifactRecord): Promise<ReportArtifactRecord> {
     return this.tenant(record.tenantId, async (client) => {
-      const { rows } = await client.query(
-        `INSERT INTO report_artifacts
-           (id, tenant_id, report_key, format, object_key, sha256, size_bytes, requested_by, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-         RETURNING *`,
-        [
-          record.id,
-          record.tenantId,
-          record.reportKey,
-          record.format,
-          record.objectKey,
-          record.sha256,
-          record.sizeBytes,
-          record.requestedBy,
-          record.createdAt,
-        ],
-      );
+      const { rows } = await client.query(INSERT_ARTIFACT_SQL, artifactValues(record));
       return mapArtifact(rows[0] as Record<string, unknown>);
     });
   }
@@ -344,29 +355,43 @@ export class PgReportStore implements ReportStore {
 
   async insertRun(record: ReportRunRecord): Promise<ReportRunRecord> {
     return this.tenant(record.tenantId, async (client) => {
-      const { rows } = await client.query(
-        `INSERT INTO report_runs
-           (id, tenant_id, schedule_id, artifact_id, report_key, format, source, status, sha256, object_key, size_bytes, error, created_at, completed_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      let result;
+      try {
+        result = await client.query(
+          `INSERT INTO report_runs
+           (id, tenant_id, schedule_id, artifact_id, report_key, format, source, status, sha256,
+            object_key, size_bytes, error, created_at, completed_at, requested_by,
+            idempotency_key, request_hash)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
          RETURNING *`,
-        [
-          record.id,
-          record.tenantId,
-          record.scheduleId,
-          record.artifactId,
-          record.reportKey,
-          record.format,
-          record.source,
-          record.status,
-          record.sha256,
-          record.objectKey,
-          record.sizeBytes,
-          record.error,
-          record.createdAt,
-          record.completedAt,
-        ],
-      );
-      return mapRun(rows[0] as Record<string, unknown>);
+          [
+            record.id,
+            record.tenantId,
+            record.scheduleId,
+            record.artifactId,
+            record.reportKey,
+            record.format,
+            record.source,
+            record.status,
+            record.sha256,
+            record.objectKey,
+            record.sizeBytes,
+            record.error,
+            record.createdAt,
+            record.completedAt,
+            record.requestedBy ?? null,
+            record.idempotencyKey ?? null,
+            record.requestHash ?? null,
+          ],
+        );
+      } catch (error) {
+        const pgError = error as { code?: string; constraint?: string };
+        if (pgError.code === '23505' && pgError.constraint === 'report_runs_idempotency_uidx') {
+          throw new ReportRunIdempotencyConflictError();
+        }
+        throw error;
+      }
+      return mapRun(result.rows[0] as Record<string, unknown>);
     });
   }
 
@@ -428,6 +453,94 @@ export class PgReportStore implements ReportStore {
       );
       return rows[0] ? mapRun(rows[0] as Record<string, unknown>) : null;
     });
+  }
+
+  /** PRC-L144: artifact row + completed run commit together (one withPgTenant transaction). */
+  async completeRun(
+    tenantId: string,
+    runId: string,
+    artifact: ReportArtifactRecord,
+    completion: ReportRunCompletion,
+  ): Promise<ReportRunRecord | null> {
+    return this.tenant(tenantId, async (client) => {
+      // Lock the run first: a run the reaper already failed is not completed.
+      const locked = await client.query(
+        `SELECT status FROM report_runs WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+        [tenantId, runId],
+      );
+      if ((locked.rows[0] as { status?: string } | undefined)?.status !== 'running') return null;
+      await client.query(INSERT_ARTIFACT_SQL, artifactValues(artifact));
+      const { rows } = await client.query(
+        `UPDATE report_runs
+            SET status = 'completed', artifact_id = $3, sha256 = $4, object_key = $5,
+                size_bytes = $6, completed_at = $7
+          WHERE tenant_id = $1 AND id = $2
+          RETURNING *`,
+        [
+          tenantId,
+          runId,
+          completion.artifactId,
+          completion.sha256,
+          completion.objectKey,
+          completion.sizeBytes,
+          completion.completedAt,
+        ],
+      );
+      return rows[0] ? mapRun(rows[0] as Record<string, unknown>) : null;
+    });
+  }
+
+  async findRunByIdempotencyKey(
+    tenantId: string,
+    requestedBy: string,
+    idempotencyKey: string,
+  ): Promise<ReportRunRecord | null> {
+    return this.tenant(tenantId, async (client) => {
+      const { rows } = await client.query(
+        `SELECT * FROM report_runs
+          WHERE tenant_id = $1 AND requested_by = $2 AND idempotency_key = $3
+            AND status <> 'failed'
+          LIMIT 1`,
+        [tenantId, requestedBy, idempotencyKey],
+      );
+      return rows[0] ? mapRun(rows[0] as Record<string, unknown>) : null;
+    });
+  }
+
+  /**
+   * PRC-L144: the platform_admin_read policy (037) lists stale runs across tenants;
+   * each tenant's runs are then failed under withPgTenant, re-checking the status so a
+   * run that completed meanwhile is left alone.
+   */
+  async reapStaleRuns(startedBefore: Date, error: string, completedAt: Date): Promise<number> {
+    await ensureSchema(this.pool);
+    const stale = await withPlatformScope(this.pool as never, async (client) => {
+      const { rows } = await client.query(
+        `SELECT id, tenant_id FROM report_runs
+          WHERE status = 'running' AND created_at < $1
+          ORDER BY created_at ASC
+          LIMIT $2`,
+        [startedBefore, STALE_RUN_REAP_BATCH],
+      );
+      return rows as Array<{ id: string; tenant_id: string }>;
+    });
+    const byTenant = new Map<string, string[]>();
+    for (const row of stale) {
+      const tenant = String(row.tenant_id);
+      byTenant.set(tenant, [...(byTenant.get(tenant) ?? []), String(row.id)]);
+    }
+    let reaped = 0;
+    for (const [tenantId, ids] of byTenant) {
+      reaped += await this.tenant(tenantId, async (client) => {
+        const { rowCount } = await client.query(
+          `UPDATE report_runs SET status = 'failed', error = $3, completed_at = $4
+            WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND status = 'running'`,
+          [tenantId, ids, error, completedAt],
+        );
+        return Number(rowCount ?? 0);
+      });
+    }
+    return reaped;
   }
 
   async listRuns(tenantId: string, filter?: ReportRunFilter): Promise<ReportRunRecord[]> {

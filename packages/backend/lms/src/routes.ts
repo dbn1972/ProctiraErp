@@ -13,6 +13,7 @@
  *   POST   /lms/assignments/:id/publish             - Publish
  *   POST   /lms/assignments/:id/close               - Close
  *   DELETE /lms/assignments/:id                     - Delete a draft
+ *   POST   /lms/assignments/:id/attempts/start   - Start a quiz attempt (PRC-M301 time limit)
  *   POST   /lms/assignments/:id/submissions         - Submit (quizzes auto-grade + feed PAL)
  *   GET    /lms/assignments/:id/submissions         - List submissions for an assignment
  *
@@ -25,7 +26,8 @@
  *   GET    /lms/pal/students/:studentId/plan        - Today's adaptive plan (reviews → reinforce → introduce)
  *   GET    /lms/pal/students/:studentId/progress    - Mastery per skill
  *   GET    /lms/pal/students/:studentId/attempts    - Attempt history
- *   POST   /lms/pal/students/:studentId/attempts    - Record a practice attempt
+ *   POST   /lms/pal/students/:studentId/practice-items - Issue a practice item (PRC-L132)
+ *   POST   /lms/pal/students/:studentId/attempts    - Answer an issued item (staff: observed attempt)
  */
 import { AppError } from '@proctira/common';
 import { resolveOptInPagination, sliceToPage, validate, validateQuery } from '@proctira/validation';
@@ -65,7 +67,9 @@ import {
   PinPostSchema,
   PlanQuerySchema,
   PostIdParamsSchema,
+  IssuePracticeItemSchema,
   RecordAttemptSchema,
+  StartQuizAttemptSchema,
   SkillListQuerySchema,
   StudentParamsSchema,
   SubmissionListQuerySchema,
@@ -326,6 +330,26 @@ export async function registerLmsRoutes(
     }
   });
 
+  // PRC-M301: record the start of a quiz attempt (idempotent; timed quizzes need it).
+  fastify.post(`${prefix}/assignments/:id/attempts/start`, async (request, reply) => {
+    const params = validate(IdParamsSchema, plainParams(request));
+    if (!params.success) return validationFailed(reply, params.errors, 'Invalid ID');
+    const body = validate(StartQuizAttemptSchema, request.body);
+    if (!body.success) return validationFailed(reply, body.errors);
+    const tenantId = getTenantId(request);
+    if (!tenantId) return tenantRequired(reply);
+    try {
+      const start = await lmsService.startQuizAttempt(
+        tenantId,
+        params.data.id,
+        body.data,
+        getLmsActor(request),
+      );
+      return reply.status(201).send(serialise(start));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
   fastify.post(`${prefix}/assignments/:id/submissions`, async (request, reply) => {
     const params = validate(IdParamsSchema, plainParams(request));
     if (!params.success) return validationFailed(reply, params.errors, 'Invalid ID');
@@ -500,6 +524,26 @@ export async function registerLmsRoutes(
     }
   });
 
+  // PRC-L132: issue a server-chosen practice item (no answer key; rate limited).
+  fastify.post(`${prefix}/pal/students/:studentId/practice-items`, async (request, reply) => {
+    const params = validate(StudentParamsSchema, plainParams(request));
+    if (!params.success) return validationFailed(reply, params.errors, 'Invalid student ID');
+    const body = validate(IssuePracticeItemSchema, request.body);
+    if (!body.success) return validationFailed(reply, body.errors);
+    const tenantId = getTenantId(request);
+    if (!tenantId) return tenantRequired(reply);
+    try {
+      const item = await lmsService.issuePracticeItem(
+        tenantId,
+        params.data.studentId,
+        body.data,
+        getLmsActor(request),
+      );
+      return reply.status(201).send(serialise(item));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
   fastify.post(`${prefix}/pal/students/:studentId/attempts`, async (request, reply) => {
     const params = validate(StudentParamsSchema, plainParams(request));
     if (!params.success) return validationFailed(reply, params.errors, 'Invalid student ID');
