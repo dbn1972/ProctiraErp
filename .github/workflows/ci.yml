@@ -1840,6 +1840,7 @@ jobs:
           node --test
           tools/scripts/bootstrap-db-roles-secrets.test.mjs
           tools/scripts/backup-crypto.test.mjs
+          tools/scripts/__tests__/backup-restore-contract.test.mjs
           tools/scripts/check-bundle-gate.test.mjs
           tools/scripts/setup-live-db-and-onboard.test.mjs
           tools/scripts/run-e2e-backend-ready.test.mjs
@@ -1849,6 +1850,7 @@ jobs:
           tools/scripts/check-i18n.test.mjs
           tools/scripts/check-icon-only-button.test.mjs
           tools/scripts/check-gitleaks-allowlist.test.mjs
+          tools/scripts/__tests__/dockerfile-digest-pin.test.mjs
       # PRC-M434: locale catalog parity for every app/package catalog dir
       # (missing/extra keys, ICU syntax, argument drift). Known untranslated
       # keys live in tools/scripts/i18n-parity-baseline.json (may only shrink).
@@ -1860,10 +1862,11 @@ jobs:
 
       # Prod-readiness c1-c2: shared deploy/rollback helm script (DRY_RUN argv),
       # the release-shape contract and the same-SHA / Supply Chain deploy gate.
-      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307)
+      - name: Unit-test deploy/rollback helm script and deploy gates (PRC-M513, PRC-L307, PRC-M258)
         run: >-
           node --test
           tools/scripts/deploy-service-helm.test.mjs
+          tools/scripts/predeploy-backup.test.mjs
           tools/scripts/require-same-sha-ci.test.mjs
           tools/scripts/prod-rehearsal/probe.test.mjs
 

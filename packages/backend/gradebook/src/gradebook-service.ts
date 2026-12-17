@@ -397,7 +397,7 @@ export class GradebookService {
     }
     let body: Buffer;
     try {
-      body = readReportCardArtifact(tenantId, jobId);
+      body = await readReportCardArtifact(tenantId, jobId);
     } catch {
       throw new NotFoundError('Report card artifact missing');
     }

@@ -9,8 +9,9 @@
  *    HELM to a helm binary or wrapper (fails, never silently skips, under CI).
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   CI_COORDS,
   ciRepository,
@@ -135,6 +136,86 @@ for (const environment of ['staging', 'production']) {
   );
 }
 
+// PRC-M255: deploy.yml passes the cosign-verified digests; every worker and DR
+// container then runs repository@digest. An upgrade without them is refused.
+const DIGESTS = {
+  ETL_WORKER_DIGEST: `sha256:${'1'.repeat(64)}`,
+  EXAM_WORKER_DIGEST: `sha256:${'2'.repeat(64)}`,
+  DR_TOOLS_DIGEST: `sha256:${'3'.repeat(64)}`,
+};
+const imagesOf = (d) =>
+  (d.kind === 'CronJob'
+    ? d.spec.jobTemplate.spec.template.spec.containers
+    : (d.spec?.template?.spec?.containers ?? [])
+  ).map((c) => c.image);
+test(
+  'real deploy-platform render with digests runs every worker / DR image by digest (PRC-M255)',
+  { skip: !haveHelm },
+  () => {
+    const docs = parseManifests(
+      renderPlatformDeploy({ environment: 'production', ...coords, digests: DIGESTS }),
+    );
+    const want = {
+      'etl-worker': `${ciRepository(coords.registry, coords.namespace, 'etl-worker')}@${DIGESTS.ETL_WORKER_DIGEST}`,
+      'exam-document-worker': `${ciRepository(coords.registry, coords.namespace, 'exam-document-worker')}@${DIGESTS.EXAM_WORKER_DIGEST}`,
+      'dr-tools': `${ciRepository(coords.registry, coords.namespace, 'dr-tools')}@${DIGESTS.DR_TOOLS_DIGEST}`,
+    };
+    const seen = new Set();
+    for (const d of docs.filter((x) => x.kind === 'Deployment' || x.kind === 'CronJob')) {
+      for (const image of imagesOf(d)) {
+        assert.ok(Object.values(want).includes(image), `${d.kind}/${d.metadata.name}: ${image}`);
+        seen.add(image);
+      }
+    }
+    assert.deepEqual([...seen].sort(), Object.values(want).sort());
+  },
+);
+test('a malformed digest fails the render (PRC-M255)', { skip: !haveHelm }, () => {
+  assert.throws(() =>
+    renderPlatformDeploy({
+      environment: 'staging',
+      ...coords,
+      digests: { ...DIGESTS, DR_TOOLS_DIGEST: 'sha256:abc' },
+    }),
+  );
+});
+test('deploy-platform-helm.sh upgrade refuses to run without the verified digests (PRC-M255)', () => {
+  const run = (extra) =>
+    spawnSync(
+      'bash',
+      [fileURLToPath(new URL('./deploy-platform-helm.sh', import.meta.url)), 'upgrade'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          ENVIRONMENT: 'production',
+          IMAGE_TAG: coords.tag,
+          PLATFORM_EXISTING_SECRET: coords.secret,
+          REGISTRY: coords.registry,
+          IMAGE_NAMESPACE: coords.namespace,
+          HELM: 'false',
+          DRY_RUN: '0',
+          ...extra,
+        },
+      },
+    );
+  const missing = run({
+    DR_TOOLS_DIGEST: '',
+    ETL_WORKER_DIGEST: DIGESTS.ETL_WORKER_DIGEST,
+    EXAM_WORKER_DIGEST: DIGESTS.EXAM_WORKER_DIGEST,
+  });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /DR_TOOLS_DIGEST must be set for upgrade \(PRC-M255/);
+  const plan = run({ ...DIGESTS, DRY_RUN: '1' });
+  assert.equal(plan.status, 0, plan.stderr);
+  for (const [key, v] of [
+    ['etlWorker', 'ETL_WORKER_DIGEST'],
+    ['examDocumentWorker', 'EXAM_WORKER_DIGEST'],
+    ['dr', 'DR_TOOLS_DIGEST'],
+  ]) {
+    assert.ok(plan.stdout.includes(`${key}.image.digest=${DIGESTS[v]}`), `${key} digest in argv`);
+  }
+});
 test('ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)', async () => {
   const { ALLOWED_KINDS } = await import('./check-platform-deploy-render.mjs');
   assert.ok(ALLOWED_KINDS.has('ExternalSecret'));

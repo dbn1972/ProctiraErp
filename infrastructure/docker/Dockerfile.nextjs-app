@@ -31,10 +31,13 @@
 #     -t proctira/registration-portal .
 # =============================================================================
 
-ARG NODE_VERSION=20-alpine
+# PRC-L223: base images are pinned to the multi-arch index digest of
+# node:20-alpine. Dependabot (docker ecosystem, .github/dependabot.yml) bumps the
+# tag and digest together; tools/scripts/__tests__/dockerfile-digest-pin.test.mjs
+# rejects a tag-only or build-arg FROM.
 
 # ---------- 1. base ----------
-FROM node:${NODE_VERSION} AS base
+FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS base
 RUN apk add --no-cache libc6-compat curl
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -60,7 +63,7 @@ ENV NODE_ENV=production
 RUN pnpm --filter "@proctira/${APP_NAME}..." run build
 
 # ---------- 4. runner ----------
-FROM node:${NODE_VERSION} AS runner
+FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS runner
 ARG APP_NAME=web
 ARG APP_PORT=3000
 RUN apk add --no-cache curl
