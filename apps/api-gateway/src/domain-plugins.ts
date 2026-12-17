@@ -1352,7 +1352,10 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           ? createAbsenceAlertPublisher({
               bus: dependencies.absenceAlerts,
               settings: attendanceSettingsStore,
-              log: { warn: (obj, msg) => scope.log.warn(obj, msg) },
+              log: {
+                warn: (obj, msg) => scope.log.warn(obj, msg),
+                info: (obj, msg) => scope.log.info(obj, msg),
+              },
             })
           : undefined,
         // PRC-M172 (Charter §32): teacher-only roles must own the class (active
@@ -1922,7 +1925,10 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         const absenceAlertConsumer = createAbsenceAlertConsumer({
           send: (tenantId, input) => scope.notificationService.send(tenantId, input),
           sources: pgAbsenceAlertSources(),
-          log: { warn: (obj, msg) => scope.log.warn(obj, msg) },
+          log: {
+            warn: (obj, msg) => scope.log.warn(obj, msg),
+            info: (obj, msg) => scope.log.info(obj, msg),
+          },
         });
         dependencies.absenceAlerts.subscribe((alert) => absenceAlertConsumer(alert));
       }

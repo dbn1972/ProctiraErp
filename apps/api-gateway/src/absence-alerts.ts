@@ -43,6 +43,8 @@ export type AbsenceAlertSubscriber = (alert: AbsenceAlert) => Promise<unknown>;
 
 export interface AbsenceAlertLog {
   warn(obj: Record<string, unknown>, msg: string): void;
+  /** Outcome lines: tenant id, counts and outcome codes only. */
+  info?(obj: Record<string, unknown>, msg: string): void;
 }
 
 /** In-process bus between the attendance scope and the notification scope. */
@@ -96,7 +98,9 @@ export function createAbsenceAlertPublisher(options: {
     async publishStudentsMarkedAbsent(events: StudentMarkedAbsentEvent[]) {
       if (bus.size === 0 || events.length === 0) return;
       const templates = new Map<string, string | null>();
+      const counts = new Map<string, number>();
       for (const event of events) {
+        counts.set(event.tenantId, (counts.get(event.tenantId) ?? 0) + 1);
         if (!templates.has(event.tenantId)) {
           let templateId: string | null = null;
           try {
@@ -109,6 +113,12 @@ export function createAbsenceAlertPublisher(options: {
         const templateId = templates.get(event.tenantId);
         if (!templateId) continue; // Tenant has not opted in (default off).
         await bus.emit({ event, templateId }, onError(event.tenantId));
+      }
+      for (const [tenantId, count] of counts) {
+        log?.info?.(
+          { tenantId, events: count, optedIn: Boolean(templates.get(tenantId)) },
+          'absence alert events (X2)',
+        );
       }
     },
   };
@@ -174,7 +184,7 @@ export function createAbsenceAlertConsumer(options: {
   log?: AbsenceAlertLog;
 }): (alert: AbsenceAlert) => Promise<AbsenceAlertOutcome> {
   const { send, sources, log } = options;
-  return async ({ event, templateId }) => {
+  const consume = async ({ event, templateId }: AbsenceAlert): Promise<AbsenceAlertOutcome> => {
     const { tenantId, studentId } = event;
     if (!sources) return 'no_sources';
     if (!UUID.test(tenantId) || !UUID.test(studentId) || !UUID.test(templateId)) {
@@ -201,5 +211,10 @@ export function createAbsenceAlertConsumer(options: {
       log?.warn({ tenantId, code: absenceAlertErrorCode(err) }, 'absence alert send failed (X2)');
       return 'failed';
     }
+  };
+  return async (alert) => {
+    const outcome = await consume(alert);
+    log?.info?.({ tenantId: alert.event.tenantId, outcome }, 'absence alert processed (X2)');
+    return outcome;
   };
 }

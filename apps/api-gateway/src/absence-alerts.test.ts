@@ -11,6 +11,7 @@ import {
   type StudentMarkedAbsentEvent,
 } from '@proctira/backend-attendance';
 import {
+  InMemoryNotificationPrefsStore,
   InMemoryNotificationRepository,
   NotificationService,
   type SendNotificationInput,
@@ -268,6 +269,84 @@ describe('absence-alert consumer', () => {
       expect(await statusOf(GUARDIAN_A)).toBe('delivered');
       expect(await statusOf(GUARDIAN_B)).toBe('failed');
       expect(JSON.stringify(log.entries)).not.toContain(PHONE);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('absence-alert consent (guardian notification preferences, PRC-M310)', () => {
+  async function serviceWith(prefs: InMemoryNotificationPrefsStore) {
+    const repository = new InMemoryNotificationRepository();
+    await repository.createTemplate({
+      id: TEMPLATE,
+      tenantId: TENANT,
+      name: 'UAT absence alert',
+      channel: 'sms',
+      subject: null,
+      body: '{{student_name}} was absent on {{attendance_date}}',
+      variables: ['student_name', 'attendance_date'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Parameters<InMemoryNotificationRepository['createTemplate']>[0]);
+    const smsSend = vi.fn(async (_params: { to: string; body: string; tenantId: string }) => ({
+      success: true,
+      mode: 'live' as const,
+    }));
+    const service = new NotificationService(
+      repository,
+      undefined,
+      undefined,
+      undefined,
+      { send: smsSend },
+      undefined,
+      {
+        preferences: prefs,
+        contactResolver: { email: async () => null, phone: async () => PHONE },
+      },
+    );
+    const consumer = createAbsenceAlertConsumer({
+      send: (tenantId, input) => service.send(tenantId, input),
+      sources: sources({ [STUDENT]: [GUARDIAN_A] }),
+    });
+    return { consumer, smsSend, repository };
+  }
+  const attendanceSms = (sms: boolean) => [
+    {
+      category: 'attendance' as const,
+      channels: { email: true, in_app: true, push: true, webhook: false, sms },
+    },
+  ];
+
+  it('SMS is off by default: a guardian who never opted in gets no SMS and no row', async () => {
+    vi.stubEnv('PROVIDER_MODE_NOTIFICATION', 'live');
+    try {
+      const { consumer, smsSend, repository } = await serviceWith(
+        new InMemoryNotificationPrefsStore(),
+      );
+      await consumer({ event: event(), templateId: TEMPLATE });
+      expect(smsSend).not.toHaveBeenCalled();
+      const rows = await repository.getUserNotifications(TENANT, GUARDIAN_A, {
+        page: 1,
+        pageSize: 10,
+      } as never);
+      expect(rows.data).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('a guardian who turned on attendance SMS gets the alert; turning it off again stops it', async () => {
+    vi.stubEnv('PROVIDER_MODE_NOTIFICATION', 'live');
+    try {
+      const prefs = new InMemoryNotificationPrefsStore();
+      await prefs.updatePreferences(TENANT, GUARDIAN_A, { categories: attendanceSms(true) });
+      const { consumer, smsSend } = await serviceWith(prefs);
+      await consumer({ event: event(), templateId: TEMPLATE });
+      expect(smsSend).toHaveBeenCalledTimes(1);
+      await prefs.updatePreferences(TENANT, GUARDIAN_A, { categories: attendanceSms(false) });
+      await consumer({ event: event(), templateId: TEMPLATE });
+      expect(smsSend).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllEnvs();
     }
