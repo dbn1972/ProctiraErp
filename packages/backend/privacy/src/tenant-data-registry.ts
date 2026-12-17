@@ -303,6 +303,8 @@ const WIPE: Record<string, readonly string[]> = {
     'etl_pipelines',
     'insights_ui_import_jobs',
     'insights_ui_runs',
+    'insights_ui_tenant_geo_features',
+    'insights_ui_tenant_indicators',
   ],
   library: ['library_copies', 'library_holds', 'library_items', 'library_loans'],
   lms: [
