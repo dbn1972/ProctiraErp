@@ -427,4 +427,62 @@ describe('PgInsightsUiStore restart-safe smoke (G-209)', () => {
       }
     },
   );
+
+  it.skipIf(!isPgInsightsUiEnabled())(
+    'PRC-M196: demo rows are never persisted, so switching demo mode off serves not_connected',
+    async () => {
+      const pool = getSharedPgPool()!;
+      const tenantId = randomUUID();
+      await ensurePgTestTenant(pool, tenantId);
+      const previous = process.env.SEED_DEMO_DATA;
+      const buildPgApp = async () => {
+        const app = Fastify();
+        app.addHook('onRequest', async (request) => {
+          (request as { tenantId?: string }).tenantId = request.headers['x-tenant-id'] as string;
+        });
+        await app.register(insightsUiPlugin, { store: createInsightsUiStore() });
+        await app.ready();
+        return app;
+      };
+      const urls = ['/data-warehouse/indicators', '/data-warehouse/map/features'];
+      try {
+        process.env.SEED_DEMO_DATA = '1';
+        const demoApp = await buildPgApp();
+        try {
+          for (const url of urls) {
+            const res = await demoApp.inject({
+              method: 'GET',
+              url,
+              headers: { 'x-tenant-id': tenantId },
+            });
+            const body = res.json() as { data: unknown[]; meta: { source: string } };
+            expect(body.meta.source).toBe('demo');
+            expect(body.data.length).toBeGreaterThan(0);
+          }
+        } finally {
+          await demoApp.close();
+        }
+        process.env.SEED_DEMO_DATA = '0';
+        const liveApp = await buildPgApp();
+        try {
+          for (const url of urls) {
+            const res = await liveApp.inject({
+              method: 'GET',
+              url,
+              headers: { 'x-tenant-id': tenantId },
+            });
+            expect(res.json()).toMatchObject({
+              data: [],
+              meta: { source: 'not_connected', connected: false },
+            });
+          }
+        } finally {
+          await liveApp.close();
+        }
+      } finally {
+        if (previous === undefined) delete process.env.SEED_DEMO_DATA;
+        else process.env.SEED_DEMO_DATA = previous;
+      }
+    },
+  );
 });

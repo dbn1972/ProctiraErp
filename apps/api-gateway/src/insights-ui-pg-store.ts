@@ -11,10 +11,7 @@ import {
 } from '@proctira/database';
 import type pg from 'pg';
 
-import { shouldSeedDemoData } from './demo-seed-policy.js';
 import {
-  seedGeoFeatures,
-  seedIndicators,
   seedTemplates,
   type DwGeoFeature,
   type DwImportJob,
@@ -128,11 +125,14 @@ export interface InsightsUiStore {
   createTemplate(template: ReportTemplate): Promise<ReportTemplate>;
   listRuns(tenantId: string, templateId?: string): Promise<ReportRun[]>;
   createRun(tenantId: string, run: ReportRun): Promise<ReportRun>;
-  /** PRC-M196: the tenant's own indicators only (db/sql/378). */
+  /**
+   * PRC-M196: the tenant's own feed-written indicators only (db/sql/378). Demo rows are
+   * never stored; the plugin serves them from memory in demo mode.
+   */
   listIndicators(tenantId: string): Promise<DwIndicator[]>;
   listImportJobs(tenantId: string): Promise<DwImportJob[]>;
   createImportJob(tenantId: string, job: DwImportJob): Promise<DwImportJob>;
-  /** PRC-M196: the tenant's own map features only (db/sql/378). */
+  /** PRC-M196: the tenant's own feed-written map features only (db/sql/378). */
   listGeoFeatures(tenantId: string): Promise<DwGeoFeature[]>;
 }
 
@@ -143,9 +143,6 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
   );
   private readonly runsByTenant = new Map<string, ReportRun[]>();
   private readonly jobsByTenant = new Map<string, DwImportJob[]>();
-  // PRC-M196: each tenant gets its own copy of the demo rows.
-  private readonly indicatorsByTenant = new Map<string, DwIndicator[]>();
-  private readonly geoByTenant = new Map<string, DwGeoFeature[]>();
 
   async listTemplates(): Promise<ReportTemplate[]> {
     return Array.from(this.templates.values());
@@ -173,13 +170,8 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
     return run;
   }
 
-  async listIndicators(tenantId: string): Promise<DwIndicator[]> {
-    let rows = this.indicatorsByTenant.get(tenantId);
-    if (!rows) {
-      rows = seedIndicators();
-      this.indicatorsByTenant.set(tenantId, rows);
-    }
-    return rows;
+  async listIndicators(_tenantId: string): Promise<DwIndicator[]> {
+    return [];
   }
 
   async listImportJobs(tenantId: string): Promise<DwImportJob[]> {
@@ -193,13 +185,8 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
     return job;
   }
 
-  async listGeoFeatures(tenantId: string): Promise<DwGeoFeature[]> {
-    let rows = this.geoByTenant.get(tenantId);
-    if (!rows) {
-      rows = seedGeoFeatures();
-      this.geoByTenant.set(tenantId, rows);
-    }
-    return rows;
+  async listGeoFeatures(_tenantId: string): Promise<DwGeoFeature[]> {
+    return [];
   }
 }
 
@@ -316,51 +303,9 @@ export class PgInsightsUiStore implements InsightsUiStore {
     });
   }
 
-  /** PRC-M196: demo rows are written per tenant, never into shared tables. */
-  private async seedDemoForTenant(client: PgQueryable, tenantId: string): Promise<void> {
-    if (!shouldSeedDemoData()) return;
-    for (const ind of seedIndicators()) {
-      await client.query(
-        `INSERT INTO insights_ui_tenant_indicators
-           (tenant_id, id, code, name, category, unit, latest_value, trend, last_updated)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-         ON CONFLICT DO NOTHING`,
-        [
-          tenantId,
-          ind.id,
-          ind.code,
-          ind.name,
-          ind.category,
-          ind.unit,
-          ind.latestValue,
-          ind.trend,
-          ind.lastUpdated,
-        ],
-      );
-    }
-    for (const geo of seedGeoFeatures()) {
-      await client.query(
-        `INSERT INTO insights_ui_tenant_geo_features
-           (tenant_id, institution_id, name, latitude, longitude, type, enrolment)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT DO NOTHING`,
-        [
-          tenantId,
-          geo.institutionId,
-          geo.name,
-          geo.latitude,
-          geo.longitude,
-          geo.type,
-          geo.enrolment,
-        ],
-      );
-    }
-  }
-
   async listIndicators(tenantId: string): Promise<DwIndicator[]> {
     await this.ensureReady();
     return this.withTenant(tenantId, async (client) => {
-      await this.seedDemoForTenant(client, tenantId);
       const result = await client.query(
         `SELECT * FROM insights_ui_tenant_indicators WHERE tenant_id = $1 ORDER BY code ASC`,
         [tenantId],
@@ -408,7 +353,6 @@ export class PgInsightsUiStore implements InsightsUiStore {
   async listGeoFeatures(tenantId: string): Promise<DwGeoFeature[]> {
     await this.ensureReady();
     return this.withTenant(tenantId, async (client) => {
-      await this.seedDemoForTenant(client, tenantId);
       const result = await client.query(
         `SELECT * FROM insights_ui_tenant_geo_features WHERE tenant_id = $1 ORDER BY name ASC`,
         [tenantId],

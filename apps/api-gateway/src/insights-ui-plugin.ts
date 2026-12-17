@@ -33,6 +33,7 @@ import {
 } from './board-summary.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
 import { createInsightsUiStore, type InsightsUiStore } from './insights-ui-pg-store.js';
+import { seedGeoFeatures, seedIndicators } from './insights-ui-types.js';
 import { PLATFORM_ADMIN_ROLE_IDS } from './rbac-registry.js';
 
 export type { BoardSummary };
@@ -179,14 +180,12 @@ export const insightsUiPlugin = fp(
       },
     );
 
-    // PRC-M196: indicators and map features are the requesting tenant's rows only
-    // (db/sql/378). Outside demo mode only Postgres rows a feed wrote for the tenant
-    // are served (the memory store holds demo rows only); none means "not connected".
+    // PRC-M196: demo mode serves the fixed demo rows from memory and never stores them,
+    // so they cannot later pass for feed data. Otherwise only the rows a feed wrote for
+    // the requesting tenant are served (db/sql/378); none means "not connected".
     fastify.get('/data-warehouse/indicators', async (request, reply) => {
-      const tenantId = resolveTenantId(request);
-      if (demoData)
-        return reply.send({ data: await store.listIndicators(tenantId), meta: DEMO_META });
-      const data = store.persistence === 'postgres' ? await store.listIndicators(tenantId) : [];
+      if (demoData) return reply.send({ data: seedIndicators(), meta: DEMO_META });
+      const data = await store.listIndicators(resolveTenantId(request));
       return reply.send({ data, meta: data.length > 0 ? TENANT_META : NOT_CONNECTED_META });
     });
 
@@ -228,11 +227,8 @@ export const insightsUiPlugin = fp(
     });
 
     fastify.get('/data-warehouse/map/features', async (request, reply) => {
-      const tenantId = resolveTenantId(request);
-      if (demoData) {
-        return reply.send({ data: await store.listGeoFeatures(tenantId), meta: DEMO_META });
-      }
-      const data = store.persistence === 'postgres' ? await store.listGeoFeatures(tenantId) : [];
+      if (demoData) return reply.send({ data: seedGeoFeatures(), meta: DEMO_META });
+      const data = await store.listGeoFeatures(resolveTenantId(request));
       return reply.send({ data, meta: data.length > 0 ? TENANT_META : NOT_CONNECTED_META });
     });
   },
