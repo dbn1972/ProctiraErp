@@ -567,6 +567,8 @@ test('X3 Keycloak admin client: gateway-only keys, view-users + manage-users onl
     assert.match(kc, new RegExp(`"${flow}": False`), flow);
   }
   assert.match(kc, /"publicClient": False/);
+  // Keycloak 26.8+: admin REST needs the kc-admin-api scope in the service-account token.
+  assert.match(kc, /default-client-scopes\/\$scope/);
   // The secret is read from gateway.env inside python, never passed on argv or echoed.
   assert.doesNotMatch(
     kc,

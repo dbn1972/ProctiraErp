@@ -21,6 +21,7 @@ import {
   findUser,
   isAbsenceAlertFor,
   localDate,
+  withCategorySms,
   maskPhone,
   MET,
   parseArgs,
@@ -156,6 +157,7 @@ test('X2 is MET only when the notification SMS and the absence-alert SMS reach t
     capturedSms: 1,
     capturedForPhone: true,
     absenceSettingsStatus: 200,
+    guardianConsentStatus: 200,
     absenceMarkStatus: 201,
     absenceAlertForPhone: true,
   };
@@ -173,6 +175,7 @@ test('X2 is MET only when the notification SMS and the absence-alert SMS reach t
   assert.deepEqual(noAlert.failed, ['absence-alert SMS captured for the guardian phone on file']);
   assert.equal(decideX2({ ...ok, absenceSettingsStatus: 403 }).result, FAIL);
   assert.equal(decideX2({ ...ok, absenceMarkStatus: 403 }).result, FAIL);
+  assert.equal(decideX2({ ...ok, guardianConsentStatus: 400 }).result, FAIL);
   const before = decideX2({
     notificationStatus: 'delivered',
     capturedSms: 1,
@@ -200,6 +203,30 @@ test('isAbsenceAlertFor matches the marker on the guardian number only', () => {
   );
   assert.equal(isAbsenceAlertFor({ ...msg, kind: 'otp' }, digits), false);
   assert.equal(isAbsenceAlertFor(undefined, digits), false);
+});
+
+test('withCategorySms turns on only the chosen category SMS and keeps other toggles', () => {
+  const before = [
+    {
+      category: 'attendance',
+      channels: { email: true, in_app: true, push: false, webhook: false, sms: false },
+    },
+    {
+      category: 'academic',
+      channels: { email: false, in_app: true, push: true, webhook: false, sms: false },
+    },
+  ];
+  const after = withCategorySms(before, 'attendance');
+  assert.deepEqual(after[0].channels, {
+    email: true,
+    in_app: true,
+    push: false,
+    webhook: false,
+    sms: true,
+  });
+  assert.deepEqual(after[1], before[1]);
+  assert.equal(before[0].channels.sms, false, 'input not mutated');
+  assert.deepEqual(withCategorySms(undefined, 'attendance')[0].channels.sms, true);
 });
 
 test('localDate is the school calendar day, not the UTC day', () => {

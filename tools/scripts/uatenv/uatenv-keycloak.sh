@@ -193,6 +193,15 @@ print(json.dumps(cur))'
     uatenv_log "  created client $ADMIN_API_CLIENT"
   fi
   rm -f "$TMP/admin-client.json"
+  # Keycloak 26.8+ refuses Admin REST calls (401) unless the token carries the built-in
+  # kc-admin-api client scope; make it a default scope of this client when the realm has it.
+  local scope
+  scope="$(kc GET /client-scopes | python3 -c 'import json,sys; print(next((s["id"] for s in json.load(sys.stdin) if s.get("name") == "kc-admin-api"), ""))')"
+  if [[ -n "$scope" ]]; then
+    kc PUT "/clients/$cid/default-client-scopes/$scope" >/dev/null
+  else
+    uatenv_log "  realm has no kc-admin-api client scope (Keycloak before 26.8): none needed"
+  fi
   sa="$(kc GET "/clients/$cid/service-account-user" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
   rm="$(kc GET '/clients?clientId=realm-management' | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
   for role in "${ADMIN_API_ROLES[@]}"; do

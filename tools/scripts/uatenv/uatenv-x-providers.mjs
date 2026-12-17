@@ -211,6 +211,7 @@ export function decideX2(o) {
     ['MSG91 emulator captured the SMS', (o.capturedSms ?? 0) > 0],
     ['MSG91 captured the SMS for the guardian phone on file', o.capturedForPhone === true],
     ['absence-alert template opted in (settings 200)', o.absenceSettingsStatus === 200],
+    ['guardian consented to attendance SMS (own preferences 200)', o.guardianConsentStatus === 200],
     [
       'child marked ABSENT for today through the attendance API',
       o.absenceMarkStatus === 200 || o.absenceMarkStatus === 201,
@@ -230,6 +231,24 @@ export function isAbsenceAlertFor(message, phoneDigits) {
     String(message.mobile ?? '').replace(/\D/g, '') === phoneDigits &&
     String(message.vars?.body ?? '').includes(ABSENCE_ALERT_MARKER)
   );
+}
+
+/**
+ * Guardian preference categories with SMS turned on for `category` (other toggles kept). SMS is
+ * off by default for every category (PRC-M310 defaults), so the guardian must opt in.
+ */
+export function withCategorySms(categories, category, on = true) {
+  const list = Array.isArray(categories)
+    ? categories.map((c) => ({ ...c, channels: { ...c.channels } }))
+    : [];
+  const entry = list.find((c) => c.category === category);
+  if (entry) entry.channels.sms = on;
+  else
+    list.push({
+      category,
+      channels: { email: true, in_app: true, push: true, webhook: false, sms: on },
+    });
+  return list;
 }
 
 /** School-local calendar date (YYYY-MM-DD) in `timeZone`. */
@@ -731,10 +750,12 @@ async function ensureAbsenceTemplate(ctx, admin) {
 }
 
 /**
- * X2 absence alert (D-UFG-04/05): opt the tenant in with the "UAT absence alert" template, mark
- * the parent's child PRESENT then ABSENT for the school's today (as uat-teacher; the tenant
- * admin only when the teacher is refused, recorded as markedBy), poll the MSG91 emulator for
- * the alert to the guardian phone, then write PRESENT back and restore the previous setting.
+ * X2 absence alert (D-UFG-04/05): opt the tenant in with the "UAT absence alert" template, the
+ * guardian (uat-parent, as themself) turns on attendance SMS in their own preferences (SMS is
+ * off by default: consent), mark the parent's child PRESENT then ABSENT for the school's today
+ * (as uat-teacher; the tenant admin only when the teacher is refused, recorded as markedBy),
+ * poll the MSG91 emulator for the alert to the guardian phone, then write PRESENT back and
+ * restore the previous tenant setting and guardian preferences.
  */
 async function runAbsenceAlert(ctx, admin, parent, phoneDigits) {
   const evidence = {};
@@ -763,6 +784,14 @@ async function runAbsenceAlert(ctx, admin, parent, phoneDigits) {
   });
   o.absenceSettingsStatus = optIn.status;
   evidence.settingsPut = optIn.status;
+  const prefsBefore = await api(ctx, parent, 'GET', '/api/v1/notifications/preferences');
+  const previousCategories = prefsBefore.json?.categories;
+  evidence.guardianQuietHours = prefsBefore.json?.quietHours?.enabled === true;
+  const consent = await api(ctx, parent, 'PATCH', '/api/v1/notifications/preferences', {
+    categories: withCategorySms(previousCategories, 'attendance', true),
+  });
+  o.guardianConsentStatus = consent.status;
+  evidence.guardianConsent = consent.status;
   const date = localDate(ctx.schoolTimeZone);
   evidence.date = date;
   const body = (status) => ({
@@ -809,6 +838,13 @@ async function runAbsenceAlert(ctx, admin, parent, phoneDigits) {
       absenceAlertSmsTemplateId: previousTemplate,
     })
   ).status;
+  if (Array.isArray(previousCategories)) {
+    evidence.restoreGuardianPreferences = (
+      await api(ctx, parent, 'PATCH', '/api/v1/notifications/preferences', {
+        categories: previousCategories,
+      })
+    ).status;
+  }
   return { o, evidence };
 }
 
