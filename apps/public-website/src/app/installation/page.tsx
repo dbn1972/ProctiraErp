@@ -141,7 +141,7 @@ function CodeCard({ code }: { code: string }) {
         <span className="h-2.5 w-2.5 rounded-full bg-destructive/70" />
         <span className="h-2.5 w-2.5 rounded-full bg-yellow-400/70" />
         <span className="h-2.5 w-2.5 rounded-full bg-accent/70" />
-        <span className="ml-2 text-[0.65rem] font-semibold uppercase tracking-wider text-primary-foreground/50">
+        <span className="ml-2 text-[0.65rem] font-semibold uppercase tracking-wider text-primary-foreground/70">
           terminal
         </span>
       </div>
@@ -285,7 +285,7 @@ export default function InstallationPage() {
                     <h3 className="text-lg font-bold tracking-tight text-foreground">
                       {option.title}
                     </h3>
-                    <span className="ml-auto rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold text-accent">
+                    <span className="ml-auto rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold text-accent-strong">
                       {option.badge}
                     </span>
                   </div>

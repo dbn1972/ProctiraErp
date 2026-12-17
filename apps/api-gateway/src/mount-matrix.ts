@@ -215,7 +215,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'raw-pg',
     rbacWired: true,
     notes:
-      'Raw pg (003 + 041) when DATABASE_URL set. Domain RBAC via timetable-access; meeting/substitution clashes → 409. G-917 generation-jobs + teacher-absences. iCal/federation = PRD-013 NON-GOAL.',
+      'Raw pg (003 + 041) when DATABASE_URL set. Domain RBAC via timetable-access; meeting/substitution clashes → 409. G-917 generation-jobs + teacher-absences. AIT-T12-008 GET /timetable/staff-names (id + names, school-staff roles). iCal/federation = PRD-013 NON-GOAL.',
     registrarName: 'timetable',
   },
   {

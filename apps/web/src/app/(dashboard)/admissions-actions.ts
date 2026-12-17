@@ -30,7 +30,7 @@ import {
   seatMatrixFormSchema,
   updateEnquiryStageSchema,
 } from '@/lib/admissions/validation';
-import { genericActionErrorMessage } from '@/lib/api/action-error';
+import { genericActionErrorMessage, type BusinessRuleCopy } from '@/lib/api/action-error';
 
 export interface AdmissionsActionState {
   status: 'idle' | 'success' | 'error';
@@ -64,12 +64,28 @@ function invalid(error: z.ZodError, fallback: string): AdmissionsActionState {
   return { status: 'error', message: error.issues[0]?.message ?? fallback };
 }
 
-function fail(error: unknown, fallback: string): AdmissionsActionState {
+function fail(
+  error: unknown,
+  fallback: string,
+  businessRules?: readonly BusinessRuleCopy[],
+): AdmissionsActionState {
   return {
     status: 'error',
-    message: genericActionErrorMessage(error, fallback),
+    message: genericActionErrorMessage(error, fallback, businessRules ? { businessRules } : {}),
   };
 }
+
+/**
+ * AIT-T12-009: drafting an offer for a class and quota with no seat-matrix row is refused with
+ * 422 (pipeline-service assertSeatAvailable). Say what to set up instead of a bare failure.
+ */
+const OFFER_BUSINESS_RULES: readonly BusinessRuleCopy[] = [
+  {
+    match: /^No seat matrix row configured for this class quota/,
+    message:
+      'No seats are set up for this class and quota. Add them in Admissions > Seat matrix, then draft the offer again.',
+  },
+];
 
 export async function updateApplicationStatusAction(input: {
   id: string;
@@ -251,7 +267,7 @@ export async function createOfferAction(input: unknown): Promise<AdmissionsActio
     revalidatePath(`/admissions/${parsed.data.applicationId}`);
     return { status: 'success', message: 'Offer drafted.', id: offer.id };
   } catch (error) {
-    return fail(error, 'Failed to create offer');
+    return fail(error, 'Failed to create offer', OFFER_BUSINESS_RULES);
   }
 }
 

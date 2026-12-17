@@ -29,6 +29,25 @@ function project(
   return { x, y };
 }
 
+/** Markers closer than this (SVG units, the marker size) vertically sit in one row. */
+const ROW_TOLERANCE = 20;
+
+/**
+ * AIT-T11-011 (WCAG 2.4.3 Focus Order): markers are placed by geography, so DOM (Tab) order
+ * in route or ping order made focus jump up and back across the map. Markers are emitted in
+ * reading order instead: top to bottom, and left to right within a row.
+ */
+export function readingOrder<T extends { x: number; y: number }>(markers: T[]): T[] {
+  const byY = [...markers].sort((a, b) => a.y - b.y);
+  const rows: T[][] = [];
+  for (const marker of byY) {
+    const row = rows[rows.length - 1];
+    if (row && marker.y - row[0]!.y < ROW_TOLERANCE) row.push(marker);
+    else rows.push([marker]);
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.x - b.x));
+}
+
 export function LiveMapSvg({ vehicles, stops }: { vehicles: LiveVehicle[]; stops: LiveStop[] }) {
   const points = [
     ...stops.map((s) => ({ latitude: s.latitude, longitude: s.longitude })),
@@ -43,6 +62,19 @@ export function LiveMapSvg({ vehicles, stops }: { vehicles: LiveVehicle[]; stops
     );
   }
 
+  const markers = readingOrder([
+    ...stops.map((stop) => ({
+      kind: 'stop' as const,
+      stop,
+      ...project(points, stop.latitude, stop.longitude),
+    })),
+    ...vehicles.map((bus) => ({
+      kind: 'bus' as const,
+      bus,
+      label: bus.registrationNumber ?? 'Bus',
+      ...project(points, bus.latitude, bus.longitude),
+    })),
+  ]);
   return (
     <figure className="space-y-2">
       <svg
@@ -53,55 +85,55 @@ export function LiveMapSvg({ vehicles, stops }: { vehicles: LiveVehicle[]; stops
         data-testid="transport-live-map"
       >
         <title>Stops (circles) and buses (squares) on an equirectangular projection</title>
-        {stops.map((stop) => {
-          const { x, y } = project(points, stop.latitude, stop.longitude);
-          return (
+        {markers.map((marker) =>
+          marker.kind === 'stop' ? (
             <a
-              key={stop.id}
-              href={stop.osmUrl}
-              aria-label={`Stop ${stop.name} — open in OpenStreetMap`}
+              key={`stop-${marker.stop.id}`}
+              href={marker.stop.osmUrl}
+              aria-label={`Stop ${marker.stop.name} — open in OpenStreetMap`}
               data-testid="transport-live-stop-marker"
               className="focus:outline-none [&:focus-visible>circle]:stroke-foreground [&:focus-visible>circle]:stroke-[3]"
             >
-              <title>{stop.name}</title>
-              <circle cx={x} cy={y} r={10} fill="hsl(var(--primary))" />
+              <title>{marker.stop.name}</title>
+              <circle cx={marker.x} cy={marker.y} r={10} fill="hsl(var(--primary))" />
               <text
-                x={x + 12}
-                y={y + 4}
+                x={marker.x + 12}
+                y={marker.y + 4}
                 fontSize="17"
                 fill="currentColor"
                 className="max-sm:hidden"
               >
-                {stop.name}
+                {marker.stop.name}
               </text>
             </a>
-          );
-        })}
-        {vehicles.map((bus) => {
-          const { x, y } = project(points, bus.latitude, bus.longitude);
-          const label = bus.registrationNumber ?? 'Bus';
-          return (
+          ) : (
             <a
-              key={bus.vehicleId}
-              href={bus.osmUrl}
-              aria-label={`Bus ${label} — open in OpenStreetMap`}
+              key={`bus-${marker.bus.vehicleId}`}
+              href={marker.bus.osmUrl}
+              aria-label={`Bus ${marker.label} — open in OpenStreetMap`}
               data-testid="transport-live-bus-marker"
               className="focus:outline-none [&:focus-visible>rect]:stroke-foreground [&:focus-visible>rect]:stroke-[3]"
             >
-              <title>{label}</title>
-              <rect x={x - 9} y={y - 9} width={18} height={18} fill="hsl(var(--destructive))" />
+              <title>{marker.label}</title>
+              <rect
+                x={marker.x - 9}
+                y={marker.y - 9}
+                width={18}
+                height={18}
+                fill="hsl(var(--destructive))"
+              />
               <text
-                x={x + 12}
-                y={y + 4}
+                x={marker.x + 12}
+                y={marker.y + 4}
                 fontSize="17"
                 fill="currentColor"
                 className="max-sm:hidden"
               >
-                {label}
+                {marker.label}
               </text>
             </a>
-          );
-        })}
+          ),
+        )}
       </svg>
       <figcaption className="flex flex-wrap gap-4 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">

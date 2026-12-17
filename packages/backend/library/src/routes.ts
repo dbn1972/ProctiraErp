@@ -51,6 +51,13 @@ import {
  */
 export interface PatronBinding {
   isLinked(tenantId: string, parentUserId: string, studentId: string): Promise<boolean>;
+  /**
+   * AIT-T11-008: the `students.id` a student principal is bound to (PRC-H075 identity link:
+   * `students.id = sub` or `custom_data.user_id = sub`), or null when no single row matches.
+   * Loans and holds are keyed by `students.id`, not by the JWT subject. Without it the
+   * subject itself is used (legacy wiring where the two are equal).
+   */
+  resolveOwnStudentId?(tenantId: string, subject: string): Promise<string | null>;
 }
 
 export interface LibraryRoutesOptions {
@@ -159,14 +166,25 @@ async function bindPatronStudent(
   const scope = portalScope(request);
   if (scope.kind === 'staff') return { studentId: requested };
   if (scope.kind === 'student') {
-    if (requested && requested !== scope.subject) {
+    const own = binding?.resolveOwnStudentId
+      ? await binding.resolveOwnStudentId(tenantId, scope.subject)
+      : scope.subject;
+    if (!own) {
+      return reply.status(404).send({
+        code: 'NOT_FOUND',
+        message: 'No student record is linked to this account',
+        statusCode: 404,
+      });
+    }
+    // The subject stays accepted as an alias for "my own" record (the student portal names it).
+    if (requested && requested !== own && requested !== scope.subject) {
       return reply.status(403).send({
         code: 'FORBIDDEN',
         message: 'Students may only read their own loans and holds',
         statusCode: 403,
       });
     }
-    return { studentId: scope.subject };
+    return { studentId: own };
   }
   if (!requested) {
     return reply.status(400).send({

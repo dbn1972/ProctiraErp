@@ -21,8 +21,9 @@ import type { ListResult } from '@/lib/api/list-result';
 import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import { listInstitutions } from '@/lib/api/institutions';
 import { listAttendancePeriods } from '@/lib/api/timetable';
-import { listAcademicPeriods, listClassesByInstitution } from '@/lib/institutions/api';
-import type { AcademicPeriod, ClassSection } from '@/lib/institutions/types';
+import { listAcademicPeriods, listClassesByInstitution, listGrades } from '@/lib/institutions/api';
+import type { AcademicPeriod, ClassSection, Grade } from '@/lib/institutions/types';
+import { attendanceClassOptions } from './_components/class-options';
 
 import { AttendanceMarkingForm } from './_components/attendance-marking-form';
 import { MAX_API_PAGE_SIZE } from '@/lib/api/pagination';
@@ -58,7 +59,7 @@ export default async function AttendancePage(props: PageProps) {
   // PRC-M079: scope local drafts to the signed-in tenant + user.
   const session = await getSession();
   const draftScope = session ? `${session.user.tenantId}:${session.user.sub}` : undefined;
-  const [institutions, classes, academicPeriods, rosterResult, publishedPeriods] =
+  const [institutions, classes, academicPeriods, rosterResult, publishedPeriods, grades] =
     await Promise.all([
       listInstitutions({ pageSize: MAX_API_PAGE_SIZE }),
       institutionId
@@ -75,6 +76,8 @@ export default async function AttendancePage(props: PageProps) {
       institutionId
         ? listAttendancePeriods({ institutionId, dayOfWeek })
         : Promise.resolve({ ok: true as const, data: [] }),
+      // AIT-T12-011: grade names label the classes (sections repeat across grades).
+      institutionId ? listGrades().catch(() => [] as Grade[]) : Promise.resolve<Grade[]>([]),
     ]);
 
   const roster = rosterResult.ok ? rosterResult.items : [];
@@ -168,7 +171,7 @@ export default async function AttendancePage(props: PageProps) {
           ) : null}
           <AttendanceMarkingForm
             institutions={institutions.map((i) => ({ id: i.id, name: i.name }))}
-            classes={classes.map((c) => ({ id: c.id, name: c.name }))}
+            classes={attendanceClassOptions(classes, grades, academicPeriods)}
             academicPeriods={academicPeriods.map((p) => ({
               id: p.id,
               name: p.name,

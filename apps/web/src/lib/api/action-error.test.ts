@@ -99,3 +99,53 @@ describe('genericActionErrorMessage (PRC-L250, RAW-WEB)', () => {
     spy.mockRestore();
   });
 });
+
+describe('genericActionErrorMessage business-rule copy (AIT-T12-009/010)', () => {
+  const rules = [{ match: /^No seat matrix row configured/, message: 'Set up seats first.' }];
+
+  it('shows the caller copy for a matching 422, never the gateway text', () => {
+    const spy = quiet();
+    const error = new GatewayError({
+      status: 422,
+      code: 'BUSINESS_RULE_ERROR',
+      message: 'No seat matrix row configured for this class quota',
+      correlationId: 'corr-0123456789',
+    });
+    const message = genericActionErrorMessage(error, 'Failed to create offer', {
+      businessRules: rules,
+    });
+    expect(message).toBe('Set up seats first. (ref corr-0123456789)');
+    expect(message).not.toContain('seat matrix row');
+    spy.mockRestore();
+  });
+
+  it('also matches the envelope message in details', () => {
+    const spy = quiet();
+    const error = new GatewayError({
+      status: 422,
+      code: 'BUSINESS_RULE_ERROR',
+      message: 'Failed to create offer',
+      details: { message: 'No seat matrix row configured for this class quota' },
+    });
+    expect(
+      genericActionErrorMessage(error, 'Failed to create offer', { businessRules: rules }),
+    ).toMatch(/^Set up seats first\. \(ref /);
+    spy.mockRestore();
+  });
+
+  it('keeps the fallback for other 422s and for non-422 statuses with the same text', () => {
+    const spy = quiet();
+    const other = new GatewayError({ status: 422, code: 'BUSINESS_RULE_ERROR', message: RAW });
+    const notRule = new GatewayError({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'No seat matrix row configured for this class quota',
+    });
+    for (const error of [other, notRule]) {
+      expect(genericActionErrorMessage(error, 'Failed', { businessRules: rules })).toMatch(
+        /^Failed \(ref /,
+      );
+    }
+    spy.mockRestore();
+  });
+});

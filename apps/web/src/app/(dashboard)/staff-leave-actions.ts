@@ -8,7 +8,20 @@ import {
   listStaffLeaveBalancesResult,
   type CreateStaffLeaveInput,
 } from '@/lib/api/staff';
-import { genericActionErrorMessage } from '@/lib/api/action-error';
+import { genericActionErrorMessage, type BusinessRuleCopy } from '@/lib/api/action-error';
+
+/**
+ * AIT-T12-010: approving a balance-tracked leave with no balance row is refused with 422
+ * (leave-service decideLeave, PRC-H091). Say what is missing instead of a bare failure; the
+ * gateway text (staff id, API path) is never shown.
+ */
+const DECIDE_LEAVE_BUSINESS_RULES: readonly BusinessRuleCopy[] = [
+  {
+    match: /^No \w+ leave balance is configured for staff /,
+    message:
+      'This staff member has no leave balance set for this leave type, so the leave cannot be approved yet. Ask HR to set the balance first.',
+  },
+];
 
 export interface StaffActionState {
   status: 'idle' | 'success' | 'error';
@@ -51,7 +64,9 @@ export async function decideStaffLeaveAction(
   } catch (error) {
     return {
       status: 'error',
-      message: genericActionErrorMessage(error, 'Failed to decide leave'),
+      message: genericActionErrorMessage(error, 'Failed to decide leave', {
+        businessRules: DECIDE_LEAVE_BUSINESS_RULES,
+      }),
     };
   }
 }

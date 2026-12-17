@@ -108,7 +108,7 @@ export default async function DashboardPage() {
             </div>
             <Link
               href="/audit"
-              className="whitespace-nowrap text-sm font-medium text-[hsl(var(--accent))] hover:underline"
+              className="whitespace-nowrap text-sm font-medium text-[hsl(var(--accent-text))] hover:underline"
             >
               Full audit log →
             </Link>
@@ -156,7 +156,7 @@ export default async function DashboardPage() {
               </div>
               <Link
                 href="/health"
-                className="whitespace-nowrap text-sm font-medium text-[hsl(var(--accent))] hover:underline"
+                className="whitespace-nowrap text-sm font-medium text-[hsl(var(--accent-text))] hover:underline"
               >
                 Details →
               </Link>

@@ -986,5 +986,53 @@
     "markRead": "Mark as read",
     "markAllRead": "Mark all as read",
     "markReadFailed": "Could not mark as read. Try again."
+  },
+  "portal": {
+    "signOut": "Sign out",
+    "parent": {
+      "title": "Family portal",
+      "navLabel": "Parent portal navigation",
+      "nav": {
+        "home": "Home",
+        "attendance": "Attendance",
+        "grades": "Grades",
+        "timetable": "Timetable",
+        "homework": "Homework",
+        "lms": "LMS",
+        "reportCards": "Report cards",
+        "pal": "PAL",
+        "library": "Library",
+        "calendar": "Calendar",
+        "notices": "Notices",
+        "messages": "Messages",
+        "consents": "Consents",
+        "scholarships": "Scholarships",
+        "fees": "Fees",
+        "offers": "Offers"
+      },
+      "home": {
+        "title": "Welcome",
+        "description": "Stay connected with your school — attendance, grades, timetable, homework, messages, permission requests, and fees for your children."
+      }
+    },
+    "student": {
+      "title": "Student portal",
+      "navLabel": "Student portal navigation",
+      "nav": {
+        "home": "Today",
+        "attendance": "Attendance",
+        "grades": "Grades",
+        "timetable": "Timetable",
+        "homework": "Homework",
+        "library": "Library",
+        "calendar": "Calendar",
+        "notices": "Notices",
+        "pal": "PAL plan"
+      },
+      "home": {
+        "title": "Today",
+        "description": "Attendance, grades, timetable, homework, and your Spiral PAL plan — only for you."
+      }
+    }
   }
 }

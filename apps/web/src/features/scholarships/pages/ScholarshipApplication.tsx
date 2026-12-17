@@ -307,12 +307,17 @@ export default function ScholarshipApplication({
       {/* Step indicator */}
       <nav aria-label="Application steps" className="flex gap-1">
         {STEPS.map((step, idx) => (
+          // AIT-T11-004: a named bar needs a role (aria-label is prohibited on a
+          // plain div); the current step is "current", not "completed".
           <div
             key={step.key}
+            role="img"
             className={`flex-1 h-1.5 rounded-full ${
               idx <= currentStepIndex ? 'bg-primary' : 'bg-muted'
             }`}
-            aria-label={`${step.label}${idx <= currentStepIndex ? ' (completed)' : ''}`}
+            aria-label={`${step.label}${
+              idx < currentStepIndex ? ' (completed)' : idx === currentStepIndex ? ' (current)' : ''
+            }`}
           />
         ))}
       </nav>
