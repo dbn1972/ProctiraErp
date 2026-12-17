@@ -124,6 +124,11 @@ export interface RecordPaymentInput {
    * the payment's ledger journal memo.
    */
   reference?: string;
+  /**
+   * D-UFG-01: set by the fees routes from the caller's role (true for a staff,
+   * non-self-pay caller). Not part of any request schema; a body value is overwritten.
+   */
+  counterTender?: boolean;
 }
 
 export interface CreateFeeStructureInput {
@@ -1046,6 +1051,7 @@ export class FeesService {
           amountCents: paymentAmountCents,
           currency: invoice.currency,
           method: input.method ?? 'sandbox',
+          counterTender: input.counterTender === true,
         });
 
         if (charge.status !== 'succeeded') {

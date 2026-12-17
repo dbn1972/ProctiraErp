@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Link the UAT portal users and the UAT teacher to Sunrise records, so the parent and student
-# portals show data and uat-teacher can mark attendance for its classes.
+# Link the UAT portal users, the UAT teacher and the UAT nurse to Sunrise records, so the parent
+# and student portals show data, uat-teacher can mark attendance for its classes and uat-nurse
+# can work with health records at Mayur Vihar.
 #   uatenv-link-portal-users.sh
 # The gateway creates a local user id for a Keycloak user on that user's first login, so this
-#   1. signs uat-parent, uat-student and uat-teacher in once through the gateway password route
+#   1. signs uat-parent, uat-student, uat-teacher and uat-nurse in once through the gateway
+#      password route
 #      (POST /api/v1/auth/password; credentials read in-process from uat-users.tsv, never on argv);
 #   2. reads their local user ids from control_plane_documents (auth.keycloak_users);
 #   3. as the migrator, with app.tenant_id bound to Sunrise, adds uat-parent to the student's
@@ -13,6 +15,10 @@
 #   4. UATENV-D39: sets staff.user_id of the UAT teacher staff row (UAT-only seed,
 #      uatenv-detail-records.sql) to the uat-teacher local id, then checks the PRC-M172
 #      predicate: that row holds an ACTIVE, current assignment for at least one class.
+#   4b. AIT-T12-001: sets staff.user_id and custom_data.userId (the key the health package
+#      reads) of the UAT nurse staff row (uatenv-detail-records.sql) to the uat-nurse local id,
+#      then checks the W1-SEC-04 health scope: that row holds an ACTIVE, current assignment at
+#      Mayur Vihar.
 #   5. UAT X2: only while the provider emulators are on (UATENV_EMULATORS=1), puts a guardian
 #      entry for uat-parent's login email with phone UATENV_PORTAL_PARENT_PHONE (E.164,
 #      default a fictional +91 number) on the portal student, so SMS to uat-parent has a
@@ -35,11 +41,11 @@ PARENT_PHONE="${UATENV_PORTAL_PARENT_PHONE:-+919000030001}"
 EMULATORS="${UATENV_EMULATORS:-$(env_file_get "$UATENV_SEC/uatenv.env" UATENV_EMULATORS 2>/dev/null || true)}"
 [[ "$EMULATORS" == "1" ]] || EMULATORS=0
 
-uatenv_log "provisioning local identities for uat-parent, uat-student and uat-teacher (gateway password login)"
+uatenv_log "provisioning local identities for uat-parent, uat-student, uat-teacher and uat-nurse (gateway password login)"
 USERS_FILE="$USERS_FILE" GATEWAY="$GATEWAY" python3 - <<'PY'
 import csv, json, os, sys, urllib.request, urllib.error
 rows = list(csv.DictReader(open(os.environ["USERS_FILE"]), delimiter="\t"))
-for prefix in ("uat-parent@", "uat-student@", "uat-teacher@"):
+for prefix in ("uat-parent@", "uat-student@", "uat-teacher@", "uat-nurse@"):
     row = next((r for r in rows if r["username"].startswith(prefix)), None)
     if row is None:
         sys.exit(f"{prefix} user missing from uat-users.tsv")
@@ -68,11 +74,11 @@ SELECT split_part(id, ':', 2) AS email, data->>'id' AS user_id
  WHERE collection = 'auth.keycloak_users'
    AND tenant_id::text = :'tenant_id'
    AND split_part(id, ':', 2) IN ('uat-parent@proctira-uat.test', 'uat-student@proctira-uat.test',
-                                  'uat-teacher@proctira-uat.test');
+                                  'uat-teacher@proctira-uat.test', 'uat-nurse@proctira-uat.test');
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM uatenv_portal_ids WHERE user_id IS NOT NULL) <> 3 THEN
-    RAISE EXCEPTION 'uat-parent / uat-student / uat-teacher local identities not found';
+  IF (SELECT count(*) FROM uatenv_portal_ids WHERE user_id IS NOT NULL) <> 4 THEN
+    RAISE EXCEPTION 'uat-parent / uat-student / uat-teacher / uat-nurse local identities not found';
   END IF;
 END $$;
 -- The parent portal serves a link only when the parent is an active member of a household
@@ -174,6 +180,51 @@ BEGIN
 END $$;
 SELECT 'teacher staff links: ' || count(*) FROM staff s JOIN uatenv_portal_ids p
     ON s.user_id = p.user_id::uuid WHERE p.email = 'uat-teacher@proctira-uat.test';
+-- AIT-T12-001: a school-bound nurse is scoped by its staff assignments (W1-SEC-04). Link
+-- uat-nurse to the UAT nurse row only (fixed id 00000d390101 from uatenv-detail-records.sql):
+-- the health package reads custom_data.userId, the staff screens and PRC-M172 read user_id, so
+-- set both. A different staff row already holding that id is reported, never repointed.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM staff WHERE id = '00000000-0000-4000-8000-00000d390101'
+                    AND deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'UAT nurse staff row missing: run uatenv-seed-detail-records.sh first';
+  END IF;
+END $$;
+UPDATE staff s
+   SET user_id = p.user_id::uuid,
+       custom_data = coalesce(s.custom_data, '{}'::jsonb) || jsonb_build_object('userId', p.user_id),
+       updated_at = now()
+  FROM uatenv_portal_ids p
+ WHERE p.email = 'uat-nurse@proctira-uat.test'
+   AND s.tenant_id = :'tenant_id'::uuid AND s.id = '00000000-0000-4000-8000-00000d390101'
+   AND (s.user_id IS DISTINCT FROM p.user_id::uuid
+        OR s.custom_data->>'userId' IS DISTINCT FROM p.user_id)
+   AND NOT EXISTS (SELECT 1 FROM staff o WHERE o.tenant_id = s.tenant_id
+                      AND (o.user_id = p.user_id::uuid OR o.custom_data->>'userId' = p.user_id)
+                      AND o.id <> s.id);
+DO $$
+DECLARE
+  schools int;
+BEGIN
+  SELECT count(DISTINCT a.institution_id) INTO schools
+    FROM uatenv_portal_ids p
+    JOIN staff s ON s.user_id = p.user_id::uuid AND s.custom_data->>'userId' = p.user_id
+                AND s.deleted_at IS NULL
+    JOIN staff_assignments a ON a.staff_id = s.id AND a.tenant_id = s.tenant_id
+   WHERE p.email = 'uat-nurse@proctira-uat.test'
+     AND s.tenant_id = current_setting('app.tenant_id')::uuid
+     AND s.id = '00000000-0000-4000-8000-00000d390101'
+     AND a.institution_id = '00000000-0000-4000-8000-00000000a551'
+     AND a.status = 'ACTIVE' AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE);
+  IF schools = 0 THEN
+    RAISE EXCEPTION 'uat-nurse has no ACTIVE institution assignment at Mayur Vihar through the UAT nurse staff row (another staff row may hold its user id)';
+  END IF;
+  RAISE NOTICE 'uat-nurse linked: ACTIVE institution assignments=%', schools;
+END $$;
+SELECT 'nurse staff links: ' || count(*) FROM staff s JOIN uatenv_portal_ids p
+    ON s.user_id = p.user_id::uuid AND s.custom_data->>'userId' = p.user_id
+ WHERE p.email = 'uat-nurse@proctira-uat.test';
 COMMIT;
 SQL
-uatenv_log "portal users linked to student $STUDENT_ID; uat-teacher linked to the UAT teacher staff row"
+uatenv_log "portal users linked to student $STUDENT_ID; uat-teacher and uat-nurse linked to their UAT staff rows"

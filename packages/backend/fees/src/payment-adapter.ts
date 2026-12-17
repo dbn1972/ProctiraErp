@@ -15,6 +15,11 @@ export interface ChargeInput {
   amountCents: number;
   currency: string;
   method?: PaymentMethod;
+  /**
+   * D-UFG-01: true only when a fees route recorded the payment for a staff
+   * (non-self-pay) caller. Set from the caller's role, never from a request body.
+   */
+  counterTender?: boolean;
 }
 
 export interface ChargeResult {
@@ -102,11 +107,13 @@ export class UnimplementedLivePaymentAdapter implements PaymentAdapter {
 }
 
 /**
- * PR A T1.3 (D3): in live fees mode a `cash` payment is an offline tender a staff
- * member recorded at the counter. It never goes to the PSP (which would only open
- * an order and leave the payment pending). Every other method is delegated, as are
- * the online checkout details and provider refunds. Self-pay paths already refuse
- * `cash` (PRC-M511), so only staff routes reach this branch.
+ * PR A T1.3 (D3), D-UFG-01: in live fees mode a staff counter tender is recorded
+ * offline. It never goes to the PSP (which would only open an order and leave the
+ * payment pending). Counter tenders are `cash` (self-pay paths already refuse it,
+ * PRC-M511) and `upi` or `card` when the route marked the payment `counterTender`
+ * for a staff caller (UPI to the school's own VPA/QR, card on the school's POS).
+ * Self-pay upi/card, `sandbox` and a missing method are delegated, as are the
+ * online checkout details and provider refunds.
  */
 export class OfflineTenderPaymentAdapter implements PaymentAdapter {
   readonly onlineCheckout?: OnlineCheckoutInfo;
@@ -124,12 +131,16 @@ export class OfflineTenderPaymentAdapter implements PaymentAdapter {
   }
 
   async charge(input: ChargeInput): Promise<ChargeResult> {
-    if (input.method === 'cash') {
+    const method = input.method;
+    if (
+      method === 'cash' ||
+      (input.counterTender === true && (method === 'upi' || method === 'card'))
+    ) {
       return {
         status: 'succeeded',
-        method: 'cash',
+        method,
         amountCents: input.amountCents,
-        reference: `cash-${input.invoiceId.slice(0, 8)}`,
+        reference: `${method}-${input.invoiceId.slice(0, 8)}`,
       };
     }
     return this.inner.charge(input);
@@ -144,7 +155,8 @@ export function createPaymentAdapterFromEnv(
     // PRC-M512 (DR36): Razorpay when its key id, key secret and webhook secret are all
     // configured. Its charge() only opens an order (pending); money settles from a
     // signature-verified payment.captured webhook. Missing credentials stay fail-closed.
-    // PR A T1.3: staff cash tenders are recorded offline (OfflineTenderPaymentAdapter).
+    // PR A T1.3, D-UFG-01: staff counter tenders (cash, and upi/card marked by the
+    // route) are recorded offline (OfflineTenderPaymentAdapter).
     const razorpay = loadRazorpayConfigFromEnv(env);
     return razorpay
       ? new OfflineTenderPaymentAdapter(new RazorpayPaymentAdapter(razorpay))
