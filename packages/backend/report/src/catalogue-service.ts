@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { NotFoundError, ValidationError } from '@proctira/common';
+import { ConflictError, NotFoundError, ValidationError } from '@proctira/common';
 import { getSharedPgPool } from '@proctira/database';
 
 import type { ReportBlobStore } from './blob-store.js';
@@ -25,13 +25,14 @@ import {
   MAX_CATALOGUE_REPORT_ROWS,
   ReportDataUnavailableError,
 } from './providers.js';
-import type {
-  ReportArtifactRecord,
-  ReportRunFilter,
-  ReportRunRecord,
-  ReportScheduleRecord,
-  ReportStore,
-  ScheduleCadence,
+import {
+  ReportRunIdempotencyConflictError,
+  type ReportArtifactRecord,
+  type ReportRunFilter,
+  type ReportRunRecord,
+  type ReportScheduleRecord,
+  type ReportStore,
+  type ScheduleCadence,
 } from './report-store.js';
 import { InMemoryScheduleDelivery, type ScheduleDeliveryPort } from './schedule-delivery.js';
 import {
@@ -50,6 +51,25 @@ export const REPORT_SCHEDULE_RETRY_MS = 5 * 60_000;
  * due schedules are picked up by the next tick.
  */
 export const REPORT_SCHEDULE_TICK_BATCH = 50;
+/**
+ * PRC-L144: a run still 'running' this long after it started is failed by the
+ * scheduler sweep (its process crashed or lost the database mid-generation).
+ * Generation is synchronous and row-capped, so a healthy run finishes in seconds.
+ */
+export const REPORT_RUN_STALE_MS = 30 * 60_000;
+export const REPORT_RUN_STALE_ERROR = 'Generation did not finish (stale run reaped)';
+
+/** PRC-L144: stable JSON (sorted object keys) so equal requests hash equally. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
 
 /** Minimal structured logger for swallowed scheduler failures (PRC-M346). */
 export interface ReportSchedulerLogger {
@@ -74,6 +94,8 @@ export interface GenerateResult {
   downloadUrl: string;
   downloadToken: string;
   bytes: Buffer;
+  /** PRC-L144: true when an Idempotency-Key retry returned the earlier run. */
+  replayed?: boolean;
 }
 
 export interface CatalogueServiceOptions {
@@ -122,7 +144,12 @@ export class CatalogueService {
     tenantId: string,
     actorId: string,
     input: GenerateInput,
-    options: { source?: 'manual' | 'schedule'; scheduleId?: string | null } = {},
+    options: {
+      source?: 'manual' | 'schedule';
+      scheduleId?: string | null;
+      /** PRC-L144: client Idempotency-Key; a retry with the same key returns the same run. */
+      idempotencyKey?: string;
+    } = {},
   ): Promise<GenerateResult> {
     const reportKey = resolveReportKey(input);
     if (!reportKey) {
@@ -138,25 +165,45 @@ export class CatalogueService {
     }
 
     const source = options.source ?? 'manual';
+    const idempotencyKey = options.idempotencyKey;
+    const requestHash = sha256Hex(
+      Buffer.from(canonicalJson({ reportKey, format, filters: input.filters ?? {} }), 'utf8'),
+    );
+    if (idempotencyKey) {
+      const earlier = await this.store.findRunByIdempotencyKey(tenantId, actorId, idempotencyKey);
+      if (earlier) return this.replayRun(tenantId, actorId, earlier, requestHash);
+    }
     const runId = randomUUID();
     const artifactId = randomUUID();
     const now = new Date();
-    await this.store.insertRun({
-      id: runId,
-      tenantId,
-      scheduleId: options.scheduleId ?? null,
-      artifactId: null,
-      reportKey,
-      format,
-      source,
-      status: 'running',
-      sha256: null,
-      objectKey: null,
-      sizeBytes: null,
-      error: null,
-      createdAt: now,
-      completedAt: null,
-    });
+    try {
+      await this.store.insertRun({
+        id: runId,
+        tenantId,
+        scheduleId: options.scheduleId ?? null,
+        artifactId: null,
+        reportKey,
+        format,
+        source,
+        status: 'running',
+        sha256: null,
+        objectKey: null,
+        sizeBytes: null,
+        error: null,
+        createdAt: now,
+        completedAt: null,
+        requestedBy: actorId,
+        idempotencyKey: idempotencyKey ?? null,
+        requestHash,
+      });
+    } catch (error) {
+      // A concurrent request with the same key won the insert: answer as its retry.
+      if (idempotencyKey && error instanceof ReportRunIdempotencyConflictError) {
+        const winner = await this.store.findRunByIdempotencyKey(tenantId, actorId, idempotencyKey);
+        if (winner) return this.replayRun(tenantId, actorId, winner, requestHash);
+      }
+      throw error;
+    }
 
     try {
       const table = await fetchCatalogueTable(tenantId, reportKey, input.filters ?? {});
@@ -177,7 +224,7 @@ export class CatalogueService {
       const digest = sha256Hex(bytes);
       const objectKey = `${tenantId}/reports/${artifactId}.${format}`;
       await this.blobs.put(objectKey, bytes, contentTypeFor(format));
-      const artifact = await this.store.insertArtifact({
+      const artifact: ReportArtifactRecord = {
         id: artifactId,
         tenantId,
         reportKey,
@@ -187,19 +234,31 @@ export class CatalogueService {
         sizeBytes: bytes.length,
         requestedBy: actorId,
         createdAt: now,
-      });
-      const run = await this.store.updateRun(tenantId, runId, {
-        status: 'completed',
-        artifactId,
-        sha256: digest,
-        objectKey,
-        sizeBytes: bytes.length,
-        completedAt: new Date(),
-      });
+      };
+      // PRC-L144: the artifact row and the completed run commit together. If that
+      // commit fails (or the run was reaped meanwhile) the blob is removed, so no
+      // artifact row, blob or 'completed' run exists without the others.
+      let run: ReportRunRecord | null;
+      try {
+        run = await this.store.completeRun(tenantId, runId, artifact, {
+          artifactId,
+          sha256: digest,
+          objectKey,
+          sizeBytes: bytes.length,
+          completedAt: new Date(),
+        });
+      } catch (commitError) {
+        await this.discardBlob(objectKey);
+        throw commitError;
+      }
+      if (!run) {
+        await this.discardBlob(objectKey);
+        throw new ConflictError('Report run is no longer running; generate the report again');
+      }
       const signed = createReportDownloadToken(tenantId, artifactId, actorId);
       return {
         artifact,
-        run: run!,
+        run,
         downloadUrl: `/api/v1/reports/artifacts/${artifactId}/download?token=${signed.token}`,
         downloadToken: signed.token,
         bytes,
@@ -213,6 +272,58 @@ export class CatalogueService {
       });
       throw error;
     }
+  }
+
+  /** PRC-L144: best-effort removal of a blob whose artifact row never committed. */
+  private async discardBlob(objectKey: string): Promise<void> {
+    try {
+      await this.blobs.delete?.(objectKey);
+    } catch (error) {
+      this.logger?.error('report blob cleanup failed', {
+        objectKey,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * PRC-L144: answer an Idempotency-Key retry from the earlier run. A different
+   * request under the same key, or a run still in progress, is a 409.
+   */
+  private async replayRun(
+    tenantId: string,
+    actorId: string,
+    earlier: ReportRunRecord,
+    requestHash: string,
+  ): Promise<GenerateResult> {
+    if (earlier.requestHash !== requestHash) {
+      throw new ConflictError('Idempotency-Key was already used for a different report request');
+    }
+    if (earlier.status !== 'completed' || !earlier.artifactId) {
+      throw new ConflictError('A report generation with this Idempotency-Key is still running');
+    }
+    const { artifact, bytes } = await this.downloadBytes(tenantId, earlier.artifactId);
+    const signed = createReportDownloadToken(tenantId, artifact.id, actorId);
+    return {
+      artifact,
+      run: earlier,
+      downloadUrl: `/api/v1/reports/artifacts/${artifact.id}/download?token=${signed.token}`,
+      downloadToken: signed.token,
+      bytes,
+      replayed: true,
+    };
+  }
+
+  /**
+   * PRC-L144: fail runs left 'running' by a crashed process. Called by the
+   * cross-tenant scheduler tick; returns how many runs were failed.
+   */
+  async reapStaleRuns(now = new Date()): Promise<number> {
+    return this.store.reapStaleRuns(
+      new Date(now.getTime() - REPORT_RUN_STALE_MS),
+      REPORT_RUN_STALE_ERROR,
+      now,
+    );
   }
 
   async getArtifact(tenantId: string, id: string): Promise<ReportArtifactRecord> {
@@ -399,6 +510,18 @@ export class CatalogueService {
     delivered: number;
     undelivered: number;
   }> {
+    // PRC-L144: the cross-tenant sweep also fails runs stuck in 'running'. A reaper
+    // fault is logged and never blocks the schedules.
+    if (tenantId === undefined) {
+      try {
+        const reaped = await this.reapStaleRuns(now);
+        if (reaped > 0) this.logger?.info?.('report stale runs reaped', { reaped });
+      } catch (error) {
+        this.logger?.error('report stale-run reaper failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     // W2-JOB-08: claim (lease) before work so concurrent replicas do not double-run.
     // PRC-M346: bound the batch so the sequential run finishes inside the lease.
     const due = await this.store.claimDueSchedules(

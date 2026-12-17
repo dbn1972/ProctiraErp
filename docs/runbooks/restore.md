@@ -73,10 +73,11 @@ RESTORE_AS_ROLE=proctira RESTORE_CONFIRM_DB=proctira_restored \
   bash tools/scripts/pg-restore.sh /secure/restore/proctira-<ts>.dump.age
 ```
 
-What it does: decrypts to a temp file, creates the dump's extensions, restores schema
+What it does: decrypts into a pipe (no plaintext file, PRC-L383) and checks the whole
+artifact with `pg_restore --list`, creates the dump's extensions, restores schema
 `public` with `--no-owner --role=proctira` (extension-owned rows skipped), refuses unless
 every restored relation is owned by `proctira`, re-applies the runtime and PHI-retention
-grants (`apply-runtime-table-privileges.sh`, BACKUP_RESTORE.md §3.5), removes the temp file.
+grants (`apply-runtime-table-privileges.sh`, BACKUP_RESTORE.md §3.5).
 `DATABASE_URL` may also be the bootstrap superuser with `RESTORE_AS_ROLE=proctira` (needed
 when untrusted extensions must be created).
 

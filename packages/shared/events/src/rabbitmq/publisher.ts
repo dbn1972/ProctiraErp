@@ -1,15 +1,19 @@
 /**
  * RabbitMQ publisher with dead-letter exchange support.
  * Used for publishing task messages to work queues.
+ *
+ * PRC-M612: publishes go over a confirm channel and resolve only after the
+ * broker confirms; delayed tasks go through a TTL bucket queue (see delay.ts).
  */
 
-import type { ChannelModel, Channel, Options } from 'amqplib';
+import type { ChannelModel, ConfirmChannel, Options } from 'amqplib';
 import amqplib from 'amqplib';
 
 import type { TaskMessage } from '../types';
 
 import type { RabbitMQConfig } from './config';
 import { DEFAULT_RABBITMQ_CONFIG, buildTenantQueue, buildTenantRoutingKey } from './config';
+import { publishTask } from './delay';
 
 export class RabbitMQPublisher {
   private config: Required<
@@ -20,7 +24,7 @@ export class RabbitMQPublisher {
   > &
     RabbitMQConfig;
   private connection: ChannelModel | null = null;
-  private channel: Channel | null = null;
+  private channel: ConfirmChannel | null = null;
   private connected = false;
 
   constructor(config: RabbitMQConfig) {
@@ -37,7 +41,7 @@ export class RabbitMQPublisher {
       heartbeat: this.config.heartbeat,
     });
 
-    this.channel = await this.connection.createChannel();
+    this.channel = await this.connection.createConfirmChannel();
 
     // Assert the main exchange
     await this.channel.assertExchange(this.config.exchange, this.config.exchangeType ?? 'topic', {
@@ -98,21 +102,15 @@ export class RabbitMQPublisher {
       contentType: 'application/json',
     };
 
-    // If delay is specified, use the x-delay header (requires rabbitmq_delayed_message_exchange plugin)
-    // or publish to a delay queue with TTL
-    if (task.options.delay > 0) {
-      (publishOptions.headers as Record<string, unknown>)['x-delay'] = task.options.delay;
-      publishOptions.expiration = String(task.options.delay);
-    }
-
-    this.channel.publish(
-      this.config.exchange,
+    await publishTask(
+      this.channel,
+      { exchange: this.config.exchange, durable: this.config.durable ?? true },
       routingKey,
       Buffer.from(JSON.stringify(task)),
       publishOptions,
+      task.options.delay,
     );
   }
-
   /**
    * Publish multiple task messages in sequence.
    *

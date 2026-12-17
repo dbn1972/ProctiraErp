@@ -287,11 +287,36 @@ test.describe('LMS — live authoring, grading and Spiral PAL (E2E_BACKEND_READY
     expect(skillRes.status(), await skillRes.text()).toBe(201);
     const skill = (await skillRes.json()) as { id: string };
 
+    // PRC-L132: the student answers a server-issued item for the skill.
+    const bankRes = await request.post(`${GATEWAY_URL}/api/v1/lms/bank`, {
+      headers: headers('e2e-admin', 'admin'),
+      data: {
+        scope: 'school',
+        institutionId: INSTITUTION_A,
+        subject: 'Mathematics',
+        questionType: 'mcq',
+        prompt: `${code}: 2 + 2 = ?`,
+        payload: { options: ['3', '4'], correctOptionIndex: 1 },
+        skillId: skill.id,
+      },
+    });
+    expect(bankRes.status(), await bankRes.text()).toBe(201);
+    const itemRes = await request.post(
+      `${GATEWAY_URL}/api/v1/lms/pal/students/${STUDENT_ID}/practice-items`,
+      {
+        headers: headers(STUDENT_ID, 'student', TENANT_A, [INSTITUTION_A]),
+        data: { skillId: skill.id },
+      },
+    );
+    expect(itemRes.status(), await itemRes.text()).toBe(201);
+    const item = (await itemRes.json()) as { id: string; question: Record<string, unknown> };
+    expect(JSON.stringify(item.question)).not.toContain('correctOptionIndex');
+
     const attempt = await request.post(
       `${GATEWAY_URL}/api/v1/lms/pal/students/${STUDENT_ID}/attempts`,
       {
         headers: headers(STUDENT_ID, 'student', TENANT_A, [INSTITUTION_A]),
-        data: { skillId: skill.id, correct: true },
+        data: { itemId: item.id, answer: { selectedOptionIndex: 1 } },
       },
     );
     expect(attempt.status(), await attempt.text()).toBe(201);

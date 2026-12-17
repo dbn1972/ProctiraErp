@@ -323,9 +323,14 @@ DATABASE_URL=postgresql://proctira:...@db:5432/proctira \
   bash tools/scripts/pg-restore.sh /backups/proctira-20260913T020000Z.dump.age
 ```
 
-`pg-restore.sh` decrypts `.dump.age` / `.dump.gpg` to a temp file, runs
-`pg_restore`, then removes the temp file. Plaintext `.dump` files still work
-for dev / legacy paths.
+`pg-restore.sh` decrypts `.dump.age` / `.dump.gpg` into a pipe straight into
+`pg_restore` (PRC-L383): no decrypted copy is written to disk, so a killed
+restore leaves no plaintext behind. One full decrypt pass into
+`pg_restore --list` runs first, so a wrong identity or a damaged artifact fails
+before the destructive `--clean` restore. Plaintext `.dump` files still work
+for dev / legacy paths. `pg-backup.sh` refuses to dump at all when
+`BACKUP_ENCRYPT=1` and the recipient is missing, empty or not a key `age`
+accepts (placeholder), and removes the plaintext dump if a later step fails.
 
 **Alternative — GPG:** set `BACKUP_GPG_RECIPIENT` instead of
 `BACKUP_AGE_RECIPIENT`. Restore requires the matching private key in the
