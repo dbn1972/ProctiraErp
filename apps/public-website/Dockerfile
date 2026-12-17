@@ -11,9 +11,12 @@
 #   TRUSTED_PROXY_HOPS    proxies that append X-Forwarded-For (default 1)
 #   CONTACT_LOG_HASH_SALT optional salt for hashed contact log fields
 # Probes: liveness/startup GET /api/health, readiness GET /api/ready.
-ARG NODE_VERSION=20-alpine
+# PRC-L223: base images are pinned to the multi-arch index digest of
+# node:20-alpine. Dependabot (docker ecosystem, .github/dependabot.yml) bumps the
+# tag and digest together; tools/scripts/__tests__/dockerfile-digest-pin.test.mjs
+# rejects a tag-only or build-arg FROM.
 
-FROM node:${NODE_VERSION} AS base
+FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS base
 RUN apk add --no-cache libc6-compat curl
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -35,7 +38,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 RUN pnpm --filter "@proctira/public-website..." run build
 
-FROM node:${NODE_VERSION} AS runner
+FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS runner
 RUN apk add --no-cache curl
 WORKDIR /app
 

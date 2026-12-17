@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
   const connection = {
     createChannel: vi.fn().mockResolvedValue(channel),
     createConfirmChannel: vi.fn().mockResolvedValue(channel),
+    createConfirmChannel: vi.fn().mockResolvedValue(channel),
     close: vi.fn().mockResolvedValue(undefined),
   };
   return { state, kafkaConsumer, rabbit, channel, connection };

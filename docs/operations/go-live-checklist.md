@@ -11,8 +11,8 @@ in `infrastructure/helm/proctira-platform/values-production.yaml`).
       org and branch protection, on-call names, DPO/legal approver.
 - [ ] Production cluster built; `deploy.yml` has deployed the go-live SHA to **staging** and
       then **production** (staging-first is enforced for manual production deploys).
-- [ ] First production install used `ALLOW_FIRST_DEPLOY_WITHOUT_BACKUP=true` once; the
-      variable is **deleted** afterwards and the next deploy shows a pre-deploy backup.
+- [ ] First production install ran against an empty database (`predeploy-backup` summary:
+      "not needed (fresh database)"); the next deploy shows a pre-deploy backup artifact.
 - [ ] Release rehearsal passed on the go-live candidate (`bash tools/scripts/prod-rehearsal/run.sh`;
       downtime, rollback and restore figures in [release-rehearsal](./release-rehearsal.md)).
 - [ ] `restore-drill.yml` green, including `restore-drill-volume`, within the last 7 days.
