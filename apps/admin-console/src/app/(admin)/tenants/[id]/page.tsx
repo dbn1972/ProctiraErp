@@ -137,7 +137,7 @@ export default async function TenantDetailPage({
                 This tenant uses the <strong className="capitalize">{tenant.plan}</strong> plan. See{' '}
                 <Link
                   href={`/plans/plan_${tenant.plan}`}
-                  className="font-medium text-[hsl(var(--accent))] hover:underline"
+                  className="font-medium text-[hsl(var(--accent-text))] hover:underline"
                 >
                   plan details
                 </Link>{' '}
@@ -172,7 +172,7 @@ export default async function TenantDetailPage({
               <CardDescription>
                 Theme assignments are reviewed in the{' '}
                 <Link
-                  className="font-medium text-[hsl(var(--accent))] hover:underline"
+                  className="font-medium text-[hsl(var(--accent-text))] hover:underline"
                   href="/themes"
                 >
                   themes

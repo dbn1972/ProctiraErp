@@ -49,7 +49,7 @@ export default async function ThemesPage() {
                 <div className="mt-4 flex-1" />
                 <Link
                   href={`/themes/${theme.id}`}
-                  className="text-sm font-medium text-[hsl(var(--accent))] hover:underline"
+                  className="text-sm font-medium text-[hsl(var(--accent-text))] hover:underline"
                 >
                   {needsReview ? 'Review submission →' : 'View theme →'}
                 </Link>

@@ -178,7 +178,7 @@ export function ApplicationDocumentsPanel({
                 <>
                   <button
                     type="button"
-                    className="rounded-md bg-green-600 px-2 py-1 text-xs text-white disabled:opacity-50"
+                    className="rounded-md bg-green-700 px-2 py-1 text-xs text-white disabled:opacity-50"
                     disabled={pending}
                     data-testid={`document-verify-${row.id}`}
                     onClick={() => void verify(row.id)}

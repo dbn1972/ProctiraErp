@@ -79,7 +79,8 @@ export default async function AdminRolesPage() {
                     <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="truncate text-lg font-bold tracking-tight">{role.name}</h2>
+                    {/* AIT-T11-016 (WCAG 1.4.4): long role names wrap instead of being cut off at 200 % zoom. */}
+                    <h2 className="break-words text-lg font-bold tracking-tight">{role.name}</h2>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {role.builtIn ? 'Built-in role · read-only' : 'Custom role'}
                     </p>

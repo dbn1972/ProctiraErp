@@ -132,7 +132,11 @@ import {
   notificationPlugin,
   ruleEventAllowListFromEnv,
 } from '@proctira/backend-notification';
-import { createParentPortalRepository, parentPortalPlugin } from '@proctira/backend-parent-portal';
+import {
+  createAcademicVisibilityStore,
+  createParentPortalRepository,
+  parentPortalPlugin,
+} from '@proctira/backend-parent-portal';
 import {
   createCommunicationRetentionScheduler,
   createConsentRetentionScheduler,
@@ -233,6 +237,7 @@ import { sharedTeachingScopeDirectory } from './teaching-scope.js';
 import { tenantAdminPlugin } from './tenant-admin-plugin.js';
 import { invalidateTenantCustomRoles } from './tenant-custom-roles.js';
 import { createTenantTimeZoneResolver, pgTenantTimeZoneSources } from './tenant-timezone.js';
+import { registerTimetableStaffNamesRoutes } from './timetable-staff-names.js';
 import { createWebhookSigningSecretsFromEnv } from './webhook-signing-secrets-wiring.js';
 import { EngineBackedWorkflowUiStore } from './workflow-ui-engine-store.js';
 import { workflowUiPlugin } from './workflow-ui-plugin.js';
@@ -1471,6 +1476,8 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         service: shared.service,
         prefix: '/timetable',
       });
+      // AIT-T12-008: id + names of the school's staff for the grid (teachers have no staff grant).
+      registerTimetableStaffNamesRoutes(scope);
     },
   },
   {
@@ -2021,13 +2028,18 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       const repository = createLibraryRepository();
       const feesService = new FeesService(createFeesRepository());
       // G-916: parent/guardian OPAC reads of loans/holds are bound to linked children;
-      // students are pinned to their JWT subject. Staff principals are unaffected.
+      // students are pinned to their own students row. Staff principals are unaffected.
       const libraryParentRepo = createParentPortalRepository();
+      // AIT-T11-008: loans/holds are keyed by students.id, so a student's JWT subject is
+      // resolved through the PRC-H075 identity link the student portal uses.
+      const libraryStudentIdentity = createAcademicVisibilityStore();
       await scope.register(libraryPlugin, {
         repository,
         patronBinding: {
           isLinked: (tenantId, parentUserId, studentId) =>
             libraryParentRepo.hasActiveLink(tenantId, parentUserId, studentId),
+          resolveOwnStudentId: (tenantId, subject) =>
+            libraryStudentIdentity.resolveStudentId(tenantId, subject),
         },
         feesLedger: {
           postFineInvoice: async (tenantId, actorId, input) => {

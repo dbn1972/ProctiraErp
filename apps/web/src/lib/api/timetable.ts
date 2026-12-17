@@ -323,6 +323,32 @@ export async function listRooms(filters?: {
   }
 }
 
+/** AIT-T12-008: id and names only; the staff a timetable viewer may see named. */
+export interface TimetableStaffName {
+  id: string;
+  firstName: string;
+  lastName: string;
+}
+
+/**
+ * AIT-T12-008: names of the school's staff for the timetable grid, for roles that may read
+ * the timetable but not list staff (teachers). The full `GET /staff` read stays the source
+ * for the Add-meeting staff picker.
+ */
+export async function listTimetableStaffNames(
+  institutionId: string,
+): Promise<TimetableLoadResult<TimetableStaffName[]>> {
+  try {
+    const result = await gatewayFetch<{ data: TimetableStaffName[] }>(
+      `/timetable/staff-names?institutionId=${encodeURIComponent(institutionId)}`,
+      { next: { revalidate: 0 } },
+    );
+    return { ok: true, data: result.data?.data ?? [] };
+  } catch (error) {
+    return { ok: false, ...mapError(error) };
+  }
+}
+
 export async function listSections(filters?: {
   institutionId?: string;
   academicPeriodId?: string;

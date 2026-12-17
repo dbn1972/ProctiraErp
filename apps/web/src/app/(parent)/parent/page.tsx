@@ -18,21 +18,21 @@ import { resolveEntityLabel } from '@/lib/entity-label';
 import { loadStudentLabelsForIds } from '@/lib/load-entity-labels';
 import { ListLoadFailure } from '@/components/route-state/list-load-failure';
 import { humanizeStatus } from '@/lib/status-label';
+import { getTranslations } from 'next-intl/server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ParentHomePage() {
   await requireSession();
+  // AIT-T11-010: the heading and intro follow the selected locale.
+  const t = await getTranslations('portal.parent.home');
   const childrenResult = await listChildrenResult();
   if (!childrenResult.ok) {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Welcome</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Stay connected with your school — attendance, grades, timetable, homework, messages,
-            permission requests, and fees for your children.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('title')}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
         </div>
         <ListLoadFailure
           kind={childrenResult.kind}
@@ -48,11 +48,8 @@ export default async function ParentHomePage() {
   return (
     <div className="space-y-6" data-testid="parent-home">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Welcome</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Stay connected with your school — attendance, grades, timetable, homework, messages,
-          permission requests, and fees for your children.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('title')}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
       </div>
 
       <Card>

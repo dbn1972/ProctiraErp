@@ -24,6 +24,7 @@ const tt = {
   listBellSchedules: vi.fn(),
   listPeriods: vi.fn(),
   listAffectedPeriods: vi.fn(),
+  listTimetableStaffNames: vi.fn(),
 };
 vi.mock('@/lib/api/timetable', () => tt);
 const listAllStaffResult = vi.fn();
@@ -38,8 +39,12 @@ vi.mock('@/components/timetable/academic-period-select', () => ({
   AcademicPeriodSelect: () => null,
 }));
 vi.mock('@/components/timetable/class-band-select', () => ({ ClassBandSelect: () => null }));
+const weekGrid = vi.hoisted(() => ({ props: [] as Array<{ meetings: { detail: string }[] }> }));
 vi.mock('@/components/timetable/institution-week-grid', () => ({
-  InstitutionWeekGrid: () => null,
+  InstitutionWeekGrid: (props: { meetings: { detail: string }[] }) => {
+    weekGrid.props.push(props);
+    return null;
+  },
 }));
 vi.mock('@/components/timetable/meeting-create-form', () => ({ MeetingCreateForm: () => null }));
 
@@ -60,6 +65,7 @@ function allOk() {
   tt.listRooms.mockResolvedValue(ok([]));
   tt.listBellSchedules.mockResolvedValue(ok([]));
   tt.listPeriods.mockResolvedValue(ok([]));
+  tt.listTimetableStaffNames.mockResolvedValue(ok([]));
   listAllStaffResult.mockResolvedValue({ ok: true, items: [], truncated: false, totalItems: 0 });
   listAcademicPeriods.mockResolvedValue([]);
 }
@@ -153,13 +159,88 @@ describe('timetable page (PRC-M100)', () => {
     expect(screen.queryByText(/Create an academic period/)).toBeNull();
   });
 
-  it('names a failed staff read', async () => {
+  describe('AIT-T12-008: a teacher whose role cannot list staff', () => {
+    const ST1 = '5b6c7d8e-0000-4000-8000-000000000001';
+    const ST2 = '5b6c7d8e-0000-4000-8000-000000000002';
+    const meeting = (id: string, staffId: string) => ({
+      id,
+      sectionId: 'sec1',
+      staffId,
+      periodId: 'p1',
+      roomId: null,
+      dayOfWeek: 1,
+      status: 'active',
+    });
+    beforeEach(() => {
+      weekGrid.props = [];
+      listAcademicPeriods.mockResolvedValue([{ id: 'ap1', name: '2026', status: 'active' }]);
+      tt.listSections.mockResolvedValue(
+        ok([{ id: 'sec1', name: 'Class 7-A Maths', code: '7AM', status: 'PUBLISHED' }]),
+      );
+      tt.listMeetings.mockResolvedValue(ok([meeting('m1', ST1), meeting('m2', ST2)]));
+      listAllStaffResult.mockResolvedValue({ ok: false, kind: 'denied', status: 403 });
+    });
+
+    it('names the teachers from the timetable staff-names read, with no notice', async () => {
+      tt.listTimetableStaffNames.mockResolvedValue(
+        ok([
+          { id: ST1, firstName: 'Meera', lastName: 'Iyer' },
+          { id: ST2, firstName: 'Ravi', lastName: 'Kumar' },
+        ]),
+      );
+      const { default: Page } = await import('./page');
+      render(await Page({ params }));
+      expect(tt.listTimetableStaffNames).toHaveBeenCalledWith('inst-1');
+      expect(screen.queryByTestId('timetable-load-errors')).toBeNull();
+      expect(screen.queryByTestId('timetable-staff-notice')).toBeNull();
+      const details = weekGrid.props.at(-1)?.meetings.map((m) => m.detail) ?? [];
+      expect(details).toEqual(['Meera Iyer', 'Ravi Kumar']);
+    });
+
+    it('lists the teacher names in the list view too', async () => {
+      tt.listTimetableStaffNames.mockResolvedValue(
+        ok([{ id: ST1, firstName: 'Meera', lastName: 'Iyer' }]),
+      );
+      const { default: Page } = await import('./page');
+      render(await Page({ params, searchParams: Promise.resolve({ view: 'list' }) }));
+      expect(screen.getByRole('table', { name: 'Meetings' }).textContent).toContain('Meera Iyer');
+    });
+
+    it('when both reads fail, keeps the grid with "Teacher" labels and shows the notice', async () => {
+      tt.listTimetableStaffNames.mockResolvedValue(fail('Forbidden'));
+      const { default: Page } = await import('./page');
+      render(await Page({ params }));
+      expect(screen.queryByTestId('timetable-load-errors')).toBeNull();
+      expect(screen.getByTestId('timetable-staff-notice').textContent).toContain(
+        'Teacher names could not be loaded (Your role cannot view this).',
+      );
+      expect(screen.getByRole('link', { name: 'Week grid' })).toBeTruthy();
+      const details = weekGrid.props.at(-1)?.meetings.map((m) => m.detail) ?? [];
+      expect(details).toEqual(['Teacher 5b6c7d8e', 'Teacher 5b6c7d8e']);
+    });
+
+    it('does not call the names read when the staff read succeeded', async () => {
+      listAllStaffResult.mockResolvedValue({
+        ok: true,
+        items: [{ id: ST1, firstName: 'Meera', lastName: 'Iyer' }],
+        truncated: false,
+        totalItems: 1,
+      });
+      const { default: Page } = await import('./page');
+      render(await Page({ params }));
+      expect(tt.listTimetableStaffNames).not.toHaveBeenCalled();
+    });
+  });
+
+  it('names a failed staff read alongside a blocking failure when no names loaded', async () => {
     listAllStaffResult.mockResolvedValue({ ok: false, kind: 'denied', status: 403 });
+    tt.listTimetableStaffNames.mockResolvedValue(fail('Forbidden'));
+    tt.listMeetings.mockResolvedValue(fail('boom'));
     const { default: Page } = await import('./page');
     render(await Page({ params }));
-    expect(screen.getByTestId('timetable-load-errors').textContent).toContain(
-      'Staff: Your role cannot view this.',
-    );
+    const errors = screen.getByTestId('timetable-load-errors').textContent ?? '';
+    expect(errors).toContain('Section meetings: boom');
+    expect(errors).toContain('Staff: Your role cannot view this.');
   });
 });
 

@@ -774,6 +774,51 @@ export interface MessageSchema {
     interviewsEmpty: string;
     interviewsBooked: string;
   };
+  /** AIT-T11-010: parent and student portal shells and home headings. */
+  portal: {
+    signOut: string;
+    parent: {
+      title: string;
+      navLabel: string;
+      nav: Record<
+        | 'home'
+        | 'attendance'
+        | 'grades'
+        | 'timetable'
+        | 'homework'
+        | 'lms'
+        | 'reportCards'
+        | 'pal'
+        | 'library'
+        | 'calendar'
+        | 'notices'
+        | 'messages'
+        | 'consents'
+        | 'scholarships'
+        | 'fees'
+        | 'offers',
+        string
+      >;
+      home: { title: string; description: string };
+    };
+    student: {
+      title: string;
+      navLabel: string;
+      nav: Record<
+        | 'home'
+        | 'attendance'
+        | 'grades'
+        | 'timetable'
+        | 'homework'
+        | 'library'
+        | 'calendar'
+        | 'notices'
+        | 'pal',
+        string
+      >;
+      home: { title: string; description: string };
+    };
+  };
 }
 
 /**

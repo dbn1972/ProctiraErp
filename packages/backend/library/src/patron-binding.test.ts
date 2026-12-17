@@ -126,6 +126,53 @@ describe('G-916 patron binding on GET /library/loans and /library/holds', () => 
     expect(other.statusCode).toBe(403);
   });
 
+  it('AIT-T11-008: a student whose subject is not students.id reads their own loans', async () => {
+    const repository = new InMemoryLibraryRepository();
+    await seedLoans(repository, binding);
+    // PRC-H075 identity link: the JWT subject maps to students.id through custom_data.user_id.
+    const STUDENT_SUB = 'student-user-1';
+    const linked: PatronBinding = {
+      ...binding,
+      resolveOwnStudentId: async (_tenantId, subject) => (subject === STUDENT_SUB ? CHILD : null),
+    };
+    const app = build({ sub: STUDENT_SUB, roles: [{ roleId: 'student', roleName: 'Student' }] });
+    await app.register(libraryPlugin, { repository, patronBinding: linked });
+    await app.ready();
+
+    for (const url of [
+      '/library/loans',
+      `/library/loans?studentId=${STUDENT_SUB}`,
+      `/library/loans?studentId=${CHILD}`,
+    ]) {
+      const own = await app.inject({ method: 'GET', url });
+      expect(own.statusCode, url).toBe(200);
+      expect((own.json().data as Array<{ studentId: string }>).map((l) => l.studentId)).toEqual([
+        CHILD,
+      ]);
+    }
+    const holds = await app.inject({
+      method: 'GET',
+      url: `/library/holds?studentId=${STUDENT_SUB}`,
+    });
+    expect(holds.statusCode).toBe(200);
+    const other = await app.inject({
+      method: 'GET',
+      url: `/library/loans?studentId=${OTHER_CHILD}`,
+    });
+    expect(other.statusCode).toBe(403);
+    await app.close();
+
+    const unlinked = build({
+      sub: 'student-user-2',
+      roles: [{ roleId: 'student', roleName: 'Student' }],
+    });
+    await unlinked.register(libraryPlugin, { repository, patronBinding: linked });
+    await unlinked.ready();
+    const none = await unlinked.inject({ method: 'GET', url: '/library/loans' });
+    expect(none.statusCode).toBe(404);
+    await unlinked.close();
+  });
+
   it('staff principals are not bound', async () => {
     const repository = new InMemoryLibraryRepository();
     await seedLoans(repository, binding);
