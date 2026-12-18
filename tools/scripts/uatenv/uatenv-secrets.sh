@@ -160,6 +160,12 @@ ensure "$G" ETL_CONNECTOR_SECRET_KEY "$(openssl rand -base64 32)"
 ensure "$G" METRICS_BEARER_TOKEN "$(hex 32)"
 ensure "$G" SCIM_TOKEN_PEPPER "$(hex 32)"
 ensure "$G" MFA_PRE_TICKET_SECRET "$(hex 32)"
+# X3 (D-UFG-08): service-account client for Keycloak-sent reset and invite emails (and the
+# PRC-H099 tenant-admin provisioner, which reads the same names). uatenv-keycloak.sh creates the
+# client with this secret and realm-management view-users + manage-users only. Internal URL.
+ensure "$G" KEYCLOAK_ADMIN_URL http://keycloak:8080
+ensure "$G" KEYCLOAK_ADMIN_CLIENT_ID proctira-admin-api
+ensure "$G" KEYCLOAK_ADMIN_CLIENT_SECRET "$(hex 32)"
 # KMS-backed features run on the documented local stubs until AWS KMS keys exist (pending owner).
 ensure "$G" PHI_ENVELOPE_PROVIDER local-stub
 ensure "$G" ALLOW_PHI_KMS_STUB 1

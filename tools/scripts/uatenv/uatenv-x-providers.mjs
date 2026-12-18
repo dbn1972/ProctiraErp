@@ -20,15 +20,18 @@
  *       but not applied (unapplied capture), then a refund at the provider and in
  *       the ledger.
  *   X2  an SMS notification to a parent reaches the MSG91 emulator for the guardian
- *       phone on file (evidence holds only a masked number); the absence-alert and OTP
- *       residuals are always reported.
+ *       phone on file, and (D-UFG-04/05) an ABSENT mark for the parent's child today sends
+ *       the tenant's absence-alert SMS to that phone (evidence holds only a masked number).
+ *       The SMS OTP decision (D-UFG-03) is reported as a decision, not a gap.
  *   X3  Keycloak reset-credentials mail reaches the SMTP sink and its link opens the
- *       update-password form; X3b app email through the SES emulator.
+ *       update-password form; X3b app email through the SES emulator; X3c the web
+ *       /forgot-password sends a Keycloak reset mail (same answer for an unknown address,
+ *       no mail); X3d a tenant invite is emailed by Keycloak and its link opens the form.
  *   X4  the parent registers their own push device (no fallback role), a push
  *       reaches that token through FCM, and another user's delete of it is 404.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { homedir } from 'node:os';
@@ -49,6 +52,8 @@ export const TARGETS = {
     ses: 'http://127.0.0.1:29052',
     fcm: 'http://127.0.0.1:29053',
     mailpit: 'http://127.0.0.1:29054',
+    // Keycloak admin REST (loopback only; /admin is refused on the public listener).
+    keycloakAdmin: 'http://127.0.0.1:29020',
   },
   scratch: {
     gateway: 'http://127.0.0.1:36030',
@@ -58,10 +63,23 @@ export const TARGETS = {
     ses: 'http://127.0.0.1:36052',
     fcm: 'http://127.0.0.1:36053',
     mailpit: 'http://127.0.0.1:36026',
+    keycloakAdmin: 'http://127.0.0.1:36020',
   },
 };
 
-const ENDPOINT_FLAGS = ['gateway', 'keycloak', 'razorpay', 'msg91', 'ses', 'fcm', 'mailpit'];
+// `web`: optional loopback web base for X3c (default: the tenant login host from
+// uat-users.tsv; with an override the tenant host is sent as the Host header).
+const ENDPOINT_FLAGS = [
+  'gateway',
+  'keycloak',
+  'keycloakAdmin',
+  'razorpay',
+  'msg91',
+  'ses',
+  'fcm',
+  'mailpit',
+  'web',
+];
 
 // ─── pure helpers (unit-tested) ──────────────────────────────────────────────
 
@@ -192,7 +210,55 @@ export function decideX2(o) {
     ['SMS notification delivered', o.notificationStatus === 'delivered'],
     ['MSG91 emulator captured the SMS', (o.capturedSms ?? 0) > 0],
     ['MSG91 captured the SMS for the guardian phone on file', o.capturedForPhone === true],
+    ['absence-alert template opted in (settings 200)', o.absenceSettingsStatus === 200],
+    ['guardian consented to attendance SMS (own preferences 200)', o.guardianConsentStatus === 200],
+    [
+      'child marked ABSENT for today through the attendance API',
+      o.absenceMarkStatus === 200 || o.absenceMarkStatus === 201,
+    ],
+    ['absence-alert SMS captured for the guardian phone on file', o.absenceAlertForPhone === true],
   ]);
+}
+
+/** Text the X2 checker's "UAT absence alert" SMS template starts with (capture match). */
+export const ABSENCE_ALERT_MARKER = 'Proctira UAT absence alert';
+export const ABSENCE_TEMPLATE_NAME = 'UAT absence alert';
+
+/** True when an MSG91 capture is the absence-alert SMS for `phoneDigits`. */
+export function isAbsenceAlertFor(message, phoneDigits) {
+  return (
+    message?.kind === 'sms' &&
+    String(message.mobile ?? '').replace(/\D/g, '') === phoneDigits &&
+    String(message.vars?.body ?? '').includes(ABSENCE_ALERT_MARKER)
+  );
+}
+
+/**
+ * Guardian preference categories with SMS turned on for `category` (other toggles kept). SMS is
+ * off by default for every category (PRC-M310 defaults), so the guardian must opt in.
+ */
+export function withCategorySms(categories, category, on = true) {
+  const list = Array.isArray(categories)
+    ? categories.map((c) => ({ ...c, channels: { ...c.channels } }))
+    : [];
+  const entry = list.find((c) => c.category === category);
+  if (entry) entry.channels.sms = on;
+  else
+    list.push({
+      category,
+      channels: { email: true, in_app: true, push: true, webhook: false, sms: on },
+    });
+  return list;
+}
+
+/** School-local calendar date (YYYY-MM-DD) in `timeZone`. */
+export function localDate(timeZone, now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
 }
 
 /** Fictional guardian phone the link script seeds while the emulators are on (UAT X2). */
@@ -217,6 +283,44 @@ export function decideX3(o) {
   ]);
 }
 
+export function decideX3c(o) {
+  return decide([
+    [
+      'web forgot-password answered 200 { success: true }',
+      o.knownStatus === 200 && o.knownSuccess === true,
+    ],
+    [
+      'an unknown address got the identical answer',
+      o.unknownStatus === o.knownStatus && o.sameBody === true,
+    ],
+    ['Keycloak reset mail reached the SMTP sink', Boolean(o.mailId)],
+    ['mail carries an action-token link', o.linkFound === true],
+    ['link opens the update-password form', o.linkStatus === 200 && o.updatePasswordForm === true],
+    ['no mail for the unknown address', o.unknownMail === false],
+  ]);
+}
+
+export function decideX3d(o) {
+  return decide([
+    ['invite created (201)', o.inviteStatus === 201],
+    ['invite answered emailSent: true', o.emailSent === true],
+    ['invite mail reached the SMTP sink', Boolean(o.mailId)],
+    ['mail carries an action-token link', o.linkFound === true],
+    ['link opens the update-password form', o.linkStatus === 200 && o.updatePasswordForm === true],
+    ['test realm user removed', o.cleanup === true],
+  ]);
+}
+
+/** X3 is MET only when the reset flow, X3c and X3d are all MET (X3b stays a reported gap). */
+export function combineX3(x3, x3c, x3d) {
+  const failed = [
+    ...x3.failed,
+    ...(x3c.result === MET ? [] : [`X3c: ${x3c.failed.join(', ')}`]),
+    ...(x3d.result === MET ? [] : [`X3d: ${x3d.failed.join(', ')}`]),
+  ];
+  return { result: failed.length === 0 ? MET : FAIL, failed };
+}
+
 export function decideX3b(o) {
   return decide([
     ['email notification delivered', o.notificationStatus === 'delivered'],
@@ -234,10 +338,9 @@ export function decideX4(o) {
   ]);
 }
 
-/** X2 residuals, reported on every run (also when MET): what X2 does not prove. */
-export const X2_RESIDUALS = [
-  'SMS OTP is not required at sign-in: the gateway resolves the OTP phone (resolvePhone) but wires no mfaPolicy, so /mfa/otp/send is unreachable over HTTP; OTP SMS uses Twilio/console, not MSG91 (apps/api-gateway/src/app.ts; packages/backend/auth/src/sms-provider.ts).',
-  'Absence alerts publish AbsenceThresholdExceeded only with an injected eventPublisher and nothing consumes it; recipients are "by role", not a phone (packages/backend/attendance/src/attendance-service.ts checkAbsenceThreshold).',
+/** X2 decisions, reported on every run: owner-delegated, confirm at E4; not gaps. */
+export const X2_DECISIONS = [
+  'D-UFG-03: SMS OTP at sign-in is not required, so it is intentionally not reachable over HTTP (Keycloak is the IdP, ADR-001; admin MFA is TOTP/WebAuthn; /auth/mfa/otp/send needs a pre-MFA ticket that only a wired mfaPolicy mints, and none is wired). X2 acceptance is the absence-alert SMS delivered via the emulator.',
 ];
 
 export function renderMarkdown(report) {
@@ -258,6 +361,12 @@ export function renderMarkdown(report) {
     lines.push(
       `| ${item.id.toUpperCase()} ${item.title} | ${item.result} | ${evidence.replace(/\|/g, '\\|')} | ${notes.replace(/\|/g, '\\|')} |`,
     );
+  }
+  const decisions = report.items.flatMap((item) =>
+    (item.decisions ?? []).map((d) => `- ${item.id.toUpperCase()}: ${d}`),
+  );
+  if (decisions.length > 0) {
+    lines.push('', '## Decisions (owner-delegated, confirm at E4)', '', ...decisions);
   }
   lines.push('');
   return lines.join('\n');
@@ -352,10 +461,15 @@ function loadContext(opts) {
   const port = env.UATENV_PUBLIC_PORT || '29080';
   const defaultPort =
     (scheme === 'https' && port === '443') || (scheme === 'http' && port === '80');
+  // The UAT-internal CA (public certificate) for https tenant hosts; absent on http stacks.
+  const caFile = join(home, 'runtime/generated/tls/ca.crt');
   return {
     ...opts,
     env,
     users,
+    ca: existsSync(caFile) ? readFileSync(caFile, 'utf8') : undefined,
+    // School-local "today" for the X2 absence mark (tenant timezone default, PRC-M496).
+    schoolTimeZone: env.UATENV_SCHOOL_TIMEZONE || 'Asia/Kolkata',
     realm: env.KEYCLOAK_REALM || 'proctira',
     redirectUri:
       opts.redirectUri ||
@@ -596,14 +710,16 @@ async function runX2(ctx) {
       UAT_PARENT_PHONE_DEFAULT,
   ).replace(/\D/g, '');
   const sms = (captured.json?.messages ?? []).filter((m) => m.kind === 'sms');
+  const absence = await runAbsenceAlert(ctx, admin, parent, expected);
   const o = {
     notificationStatus: sent.notificationStatus,
     capturedSms: sms.length,
     capturedForPhone: sms.some((m) => String(m.mobile ?? '').replace(/\D/g, '') === expected),
+    ...absence.o,
   };
   return {
     id: 'x2',
-    title: 'notification SMS to the guardian phone on file (absence alert / OTP residuals)',
+    title: 'notification SMS and absence-alert SMS to the guardian phone on file',
     ...decideX2(o),
     evidence: {
       ...sent,
@@ -611,9 +727,125 @@ async function runX2(ctx) {
       msg91Captured: o.capturedSms,
       capturedForPhone: o.capturedForPhone,
       msg91EmulatorHealth: health.status,
+      absenceAlert: absence.evidence,
     },
-    gaps: X2_RESIDUALS,
+    decisions: X2_DECISIONS,
   };
+}
+
+/** The tenant's "UAT absence alert" SMS template (created once, then reused). */
+async function ensureAbsenceTemplate(ctx, admin) {
+  const list = await api(ctx, admin, 'GET', '/api/v1/notifications/templates');
+  const rows = Array.isArray(list.json?.data) ? list.json.data : [];
+  const found = rows.find((t) => t.name === ABSENCE_TEMPLATE_NAME && t.channel === 'sms');
+  if (found?.id) return { id: found.id, status: list.status, created: false };
+  const created = await api(ctx, admin, 'POST', '/api/v1/notifications/templates', {
+    name: ABSENCE_TEMPLATE_NAME,
+    channel: 'sms',
+    subject: ABSENCE_TEMPLATE_NAME,
+    body: `${ABSENCE_ALERT_MARKER}: {{student_name}} was marked absent on {{attendance_date}}.`,
+    variables: ['student_name', 'attendance_date'],
+  });
+  return { id: created.json?.id, status: created.status, created: true };
+}
+
+/**
+ * X2 absence alert (D-UFG-04/05): opt the tenant in with the "UAT absence alert" template, the
+ * guardian (uat-parent, as themself) turns on attendance SMS in their own preferences (SMS is
+ * off by default: consent), mark the parent's child PRESENT then ABSENT for the school's today
+ * (as uat-teacher; the tenant admin only when the teacher is refused, recorded as markedBy),
+ * poll the MSG91 emulator for the alert to the guardian phone, then write PRESENT back and
+ * restore the previous tenant setting and guardian preferences.
+ */
+async function runAbsenceAlert(ctx, admin, parent, phoneDigits) {
+  const evidence = {};
+  const o = {};
+  const children = await api(ctx, parent, 'GET', '/api/v1/parent-portal/children');
+  const studentId = children.json?.data?.[0]?.studentId;
+  evidence.childLinked = Boolean(studentId);
+  if (!studentId) return { o, evidence };
+  const enrolments = await api(
+    ctx,
+    admin,
+    'GET',
+    `/api/v1/enrollments?${new URLSearchParams({ studentId, status: 'ENROLLED', pageSize: '5' })}`,
+  );
+  const enrolment = (enrolments.json?.data ?? []).find((e) => e.classId && e.academicPeriodId);
+  evidence.enrolmentLookup = enrolments.status;
+  if (!enrolment) return { o, evidence };
+  const template = await ensureAbsenceTemplate(ctx, admin);
+  evidence.templateStatus = template.status;
+  evidence.templateCreated = template.created;
+  if (!template.id) return { o, evidence };
+  const before = await api(ctx, admin, 'GET', '/api/v1/attendance/settings');
+  const previousTemplate = before.json?.absenceAlertSmsTemplateId ?? null;
+  const optIn = await api(ctx, admin, 'PUT', '/api/v1/attendance/settings', {
+    absenceAlertSmsTemplateId: template.id,
+  });
+  o.absenceSettingsStatus = optIn.status;
+  evidence.settingsPut = optIn.status;
+  const prefsBefore = await api(ctx, parent, 'GET', '/api/v1/notifications/preferences');
+  const previousCategories = prefsBefore.json?.categories;
+  evidence.guardianQuietHours = prefsBefore.json?.quietHours?.enabled === true;
+  const consent = await api(ctx, parent, 'PATCH', '/api/v1/notifications/preferences', {
+    categories: withCategorySms(previousCategories, 'attendance', true),
+  });
+  o.guardianConsentStatus = consent.status;
+  evidence.guardianConsent = consent.status;
+  const date = localDate(ctx.schoolTimeZone);
+  evidence.date = date;
+  const body = (status) => ({
+    studentId,
+    institutionId: enrolment.institutionId,
+    classId: enrolment.classId,
+    academicPeriodId: enrolment.academicPeriodId,
+    date,
+    status,
+  });
+  const teacher = await login(ctx, 'uat-teacher');
+  let marker = teacher;
+  evidence.markedBy = 'uat-teacher';
+  let present = await api(ctx, marker, 'POST', '/api/v1/attendance/student', body('PRESENT'));
+  if (present.status === 403) {
+    marker = admin;
+    evidence.markedBy = 'uat-tenant-admin';
+    present = await api(ctx, marker, 'POST', '/api/v1/attendance/student', body('PRESENT'));
+  }
+  evidence.presentMark = present.status;
+  await request(`${ctx.endpoints.msg91}/_emulator/messages`, {
+    method: 'DELETE',
+    headers: ctx.capture,
+  });
+  const absent = await api(ctx, marker, 'POST', '/api/v1/attendance/student', body('ABSENT'));
+  o.absenceMarkStatus = absent.status;
+  evidence.absentMark = absent.status;
+  let alert;
+  for (let i = 0; i < 30 && !alert && (absent.status === 200 || absent.status === 201); i += 1) {
+    const captured = await request(`${ctx.endpoints.msg91}/_emulator/messages`, {
+      headers: ctx.capture,
+    });
+    alert = (captured.json?.messages ?? []).find((m) => isAbsenceAlertFor(m, phoneDigits));
+    if (!alert) await new Promise((r) => setTimeout(r, 500));
+  }
+  o.absenceAlertForPhone = Boolean(alert);
+  evidence.alertCaptured = Boolean(alert);
+  evidence.alertRequestId = alert?.requestId;
+  evidence.restorePresent = (
+    await api(ctx, marker, 'POST', '/api/v1/attendance/student', body('PRESENT'))
+  ).status;
+  evidence.restoreSettings = (
+    await api(ctx, admin, 'PUT', '/api/v1/attendance/settings', {
+      absenceAlertSmsTemplateId: previousTemplate,
+    })
+  ).status;
+  if (Array.isArray(previousCategories)) {
+    evidence.restoreGuardianPreferences = (
+      await api(ctx, parent, 'PATCH', '/api/v1/notifications/preferences', {
+        categories: previousCategories,
+      })
+    ).status;
+  }
+  return { o, evidence };
 }
 
 async function runX3b(ctx) {
@@ -723,17 +955,191 @@ async function runX3(ctx) {
     }
   }
   const x3b = await runX3b(ctx);
-  const decision = decideX3(o);
+  const x3c = await runX3c(ctx);
+  const x3d = await runX3d(ctx);
+  const decision = combineX3(decideX3(o), x3c, x3d);
   return {
     id: 'x3',
-    title: 'password-reset email delivered and its link works (X3b: app email via SES)',
+    title:
+      'password-reset email delivered and its link works; web forgot-password and invite emails (X3b: app email via SES)',
     ...decision,
-    evidence: { ...evidence, x3b: x3b.result, x3bEvidence: x3b.evidence },
-    gaps: [
-      ...(x3b.result === MET ? [] : [`X3b FAIL: ${x3b.failed.join(', ')}`]),
-      'Web /forgot-password forwards to ${AUTH_SERVICE_URL}/auth/forgot-password, which no gateway package implements; X3 uses the Keycloak reset-credentials flow. Invites are never emailed (InviteService has no email sender).',
-    ],
+    evidence: {
+      ...evidence,
+      x3b: x3b.result,
+      x3bEvidence: x3b.evidence,
+      x3c: x3c.result,
+      x3cEvidence: x3c.evidence,
+      x3d: x3d.result,
+      x3dEvidence: x3d.evidence,
+    },
+    gaps: [...(x3b.result === MET ? [] : [`X3b FAIL: ${x3b.failed.join(', ')}`])],
   };
+}
+
+/** Waits for a Mailpit message to `address` (case-insensitive). */
+async function waitForMail(ctx, address, tries = 30) {
+  for (let i = 0; i < tries; i += 1) {
+    const list = await request(`${ctx.endpoints.mailpit}/api/v1/messages`, {
+      headers: ctx.mailpitAuth,
+    });
+    const message = (list.json?.messages ?? []).find((m) =>
+      (m.To ?? []).some((t) => t.Address?.toLowerCase() === address.toLowerCase()),
+    );
+    if (message) return message;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return undefined;
+}
+
+/**
+ * Opens a Keycloak action-token link in a fresh browser: follows redirects and, when Keycloak
+ * shows its "perform the following actions" page first, the proceed link on it. Returns the
+ * final status and whether the update-password form is shown.
+ */
+async function openActionLink(ctx, link) {
+  const jar = new CookieJar();
+  let url = link;
+  let page = await request(url, { ca: ctx.ca });
+  jar.store(page);
+  const isForm = (p) =>
+    /name="password-new"/.test(p.text) || /id="kc-passwd-update-form"/.test(p.text);
+  for (let hop = 0; hop < 5 && !isForm(page); hop += 1) {
+    let next;
+    if (page.status >= 300 && page.status < 400 && page.headers.location) {
+      next = page.headers.location;
+    } else {
+      const proceed = /href="([^"]*login-actions\/[^"]+)"/.exec(page.text);
+      next = proceed ? decodeEntities(proceed[1]) : undefined;
+    }
+    if (!next) break;
+    url = new URL(next, url).toString();
+    page = await request(url, { headers: { cookie: jar.header() }, ca: ctx.ca });
+    jar.store(page);
+  }
+  return { status: page.status, updatePasswordForm: isForm(page), host: new URL(link).host };
+}
+
+async function checkMailLink(ctx, message, o, evidence) {
+  o.mailId = message?.ID;
+  evidence.mailpitMessageId = o.mailId;
+  evidence.mailSubject = message?.Subject;
+  if (!message) return;
+  const full = await request(`${ctx.endpoints.mailpit}/api/v1/message/${message.ID}`, {
+    headers: ctx.mailpitAuth,
+  });
+  const link = extractResetLink(`${full.json?.Text ?? ''}\n${full.json?.HTML ?? ''}`);
+  o.linkFound = Boolean(link);
+  evidence.linkFound = o.linkFound;
+  if (!link) return;
+  const opened = await openActionLink(ctx, link);
+  o.linkStatus = opened.status;
+  o.updatePasswordForm = opened.updatePasswordForm;
+  evidence.linkHost = opened.host;
+  evidence.linkStatus = opened.status;
+  evidence.updatePasswordForm = opened.updatePasswordForm;
+}
+
+/** X3c (D-UFG-06): the web /forgot-password page posts to the gateway; Keycloak sends the mail. */
+async function runX3c(ctx) {
+  const evidence = {};
+  const o = {};
+  const parentRow = findUser(ctx.users, 'uat-parent');
+  const tenantOrigin = new URL(parentRow.login_host).origin;
+  const base = ctx.endpoints.web ?? tenantOrigin;
+  const hostHeader = ctx.endpoints.web ? { host: new URL(tenantOrigin).host } : {};
+  const domain = parentRow.username.split('@')[1];
+  const unknown = `uat-nobody-${stamp().toLowerCase()}@${domain}`;
+  await request(`${ctx.endpoints.mailpit}/api/v1/messages`, {
+    method: 'DELETE',
+    headers: ctx.mailpitAuth,
+  });
+  // CSRF (G-719): a page navigation issues the double-submit cookie the POST echoes.
+  const jar = new CookieJar();
+  const page = await request(`${base}/forgot-password`, { headers: hostHeader, ca: ctx.ca });
+  jar.store(page);
+  evidence.forgotPasswordPage = page.status;
+  const post = (email) =>
+    request(`${base}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: {
+        ...hostHeader,
+        origin: tenantOrigin,
+        cookie: jar.header(),
+        'x-csrf-token': jar.cookies.get('csrf_token') ?? '',
+      },
+      body: { email },
+      ca: ctx.ca,
+    });
+  const known = await post(parentRow.username);
+  const other = await post(unknown);
+  o.knownStatus = known.status;
+  o.knownSuccess = known.json?.success === true;
+  o.unknownStatus = other.status;
+  o.sameBody = known.text === other.text;
+  evidence.knownStatus = known.status;
+  evidence.unknownStatus = other.status;
+  evidence.sameBody = o.sameBody;
+  await checkMailLink(ctx, await waitForMail(ctx, parentRow.username), o, evidence);
+  o.unknownMail = Boolean(await waitForMail(ctx, unknown, 4));
+  evidence.unknownMail = o.unknownMail;
+  return { ...decideX3c(o), evidence };
+}
+
+/** Keycloak admin token (master admin-cli) for the X3d cleanup; never printed. */
+async function keycloakAdminToken(ctx) {
+  const res = await request(
+    `${ctx.endpoints.keycloakAdmin}/realms/master/protocol/openid-connect/token`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'password',
+        client_id: 'admin-cli',
+        username: ctx.env.KEYCLOAK_ADMIN ?? '',
+        password: ctx.env.KEYCLOAK_ADMIN_PASSWORD ?? '',
+      }).toString(),
+    },
+  );
+  return res.json?.access_token;
+}
+
+/** X3d (D-UFG-07): a tenant invite is emailed by Keycloak; the test realm user is removed. */
+async function runX3d(ctx) {
+  const evidence = {};
+  const o = {};
+  const admin = await login(ctx, 'uat-tenant-admin');
+  const domain = findUser(ctx.users, 'uat-parent').username.split('@')[1];
+  const email = `uat-invite-${stamp().toLowerCase()}@${domain}`;
+  await request(`${ctx.endpoints.mailpit}/api/v1/messages`, {
+    method: 'DELETE',
+    headers: ctx.mailpitAuth,
+  });
+  const invite = await api(ctx, admin, 'POST', '/api/v1/tenant/users/invite', {
+    email,
+    displayName: 'UAT Invitee',
+  });
+  o.inviteStatus = invite.status;
+  o.emailSent = invite.json?.emailSent;
+  evidence.inviteStatus = invite.status;
+  evidence.emailSent = o.emailSent;
+  evidence.inviteId = invite.json?.id;
+  await checkMailLink(ctx, await waitForMail(ctx, email), o, evidence);
+  const token = await keycloakAdminToken(ctx);
+  const auth = { authorization: `Bearer ${token}` };
+  const usersUrl = `${ctx.endpoints.keycloakAdmin}/admin/realms/${ctx.realm}/users`;
+  const found = token
+    ? await request(`${usersUrl}?${new URLSearchParams({ email, exact: 'true' })}`, {
+        headers: auth,
+      })
+    : { json: [] };
+  const ids = (Array.isArray(found.json) ? found.json : []).map((u) => u.id).filter(Boolean);
+  const deleted = [];
+  for (const id of ids) {
+    deleted.push((await request(`${usersUrl}/${id}`, { method: 'DELETE', headers: auth })).status);
+  }
+  o.cleanup = ids.length > 0 && deleted.every((st) => st === 204);
+  evidence.realmUsersRemoved = deleted.length;
+  return { ...decideX3d(o), evidence };
 }
 
 async function registerDevice(ctx, session, pushToken) {

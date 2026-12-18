@@ -19,6 +19,16 @@ in `infrastructure/helm/proctira-platform/values-production.yaml`).
 - [ ] Alerts route to the on-call (test page sent and acknowledged); SLO dashboard live.
 - [ ] Incident roles and comms channels set ([incident response](../runbooks/incident-response.md)).
 - [ ] DPDP breach procedure approved by the legal owner.
+- [ ] Keycloak-sent password-reset and invite emails (X3, D-UFG-06/07/08): the gateway has
+      `KEYCLOAK_ADMIN_URL`, `KEYCLOAK_ADMIN_CLIENT_ID` and `KEYCLOAK_ADMIN_CLIENT_SECRET` from
+      the secret store; that client is confidential, service-account only, and holds the
+      realm-management roles `view-users` and `manage-users` only, with the `kc-admin-api` default client scope on Keycloak 26.8+; the realm SMTP is the real
+      mail provider. Without them reset requests still answer 202 and send nothing, and
+      invites answer `emailSent: false`.
+- [ ] Absence-alert SMS (X2, D-UFG-04/05) is off until each school sets
+      `absenceAlertSmsTemplateId` in its attendance settings (`PUT /api/v1/attendance/settings`)
+      with an SMS template it owns (DLT-registered for MSG91 in India). Guardians receive it
+      only after turning on attendance SMS in their own notification preferences (default off).
 
 ## 2. Single-node compose (only if a school runs the single-node posture)
 

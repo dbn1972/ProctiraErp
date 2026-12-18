@@ -602,6 +602,38 @@ test('secrets are generated, never echoed, and gateway.env holds no operator cre
     assert.ok(!gatewayKeys.includes(k), `gateway.env must not carry ${k}`);
   }
 });
+test('X3 Keycloak admin client: gateway-only keys, view-users + manage-users only (D-UFG-08)', () => {
+  const s = src('uatenv-secrets.sh');
+  const keysIn = (file) =>
+    [...s.matchAll(new RegExp(`ensure "\\$${file}" ([A-Z_]+)`, 'g'))].map((m) => m[1]);
+  for (const k of [
+    'KEYCLOAK_ADMIN_URL',
+    'KEYCLOAK_ADMIN_CLIENT_ID',
+    'KEYCLOAK_ADMIN_CLIENT_SECRET',
+  ]) {
+    assert.ok(keysIn('G').includes(k), `${k} must be a gateway.env key`);
+    assert.ok(!keysIn('U').includes(k), `${k} must not be in uatenv.env`);
+    assert.ok(!keysIn('O').includes(k), `${k} must not be in ops.env`);
+  }
+  assert.match(s, /ensure "\$G" KEYCLOAK_ADMIN_URL http:\/\/keycloak:8080$/m);
+  assert.match(s, /ensure "\$G" KEYCLOAK_ADMIN_CLIENT_SECRET "\$\(hex 32\)"$/m);
+  const kc = src('uatenv-keycloak.sh');
+  assert.match(kc, /^ADMIN_API_ROLES=\(view-users manage-users\)$/m);
+  assert.match(kc, /"serviceAccountsEnabled": True/);
+  for (const flow of ['standardFlowEnabled', 'implicitFlowEnabled', 'directAccessGrantsEnabled']) {
+    assert.match(kc, new RegExp(`"${flow}": False`), flow);
+  }
+  assert.match(kc, /"publicClient": False/);
+  // Keycloak 26.8+: admin REST needs the kc-admin-api scope in the service-account token.
+  assert.match(kc, /default-client-scopes\/\$scope/);
+  // The secret is read from gateway.env inside python, never passed on argv or echoed.
+  assert.doesNotMatch(
+    kc,
+    /KEYCLOAK_ADMIN_CLIENT_SECRET"?\s*\$|echo .*KEYCLOAK_ADMIN_CLIENT_SECRET/,
+  );
+  assert.match(kc, /apply_realm_deltas\n\s+apply_admin_api_client\n\s+apply_users/);
+});
+
 test('UAT_ENVIRONMENT.md and the release plan E3 row agree on commit, status and counts', () => {
   assertE3DocsAgree(
     readFileSync(join(ROOT, 'docs/testing/uat/UAT_ENVIRONMENT.md'), 'utf8'),

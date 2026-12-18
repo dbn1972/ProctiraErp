@@ -30,6 +30,11 @@ export interface AttendanceSettingsRecord {
   backdatingWindowDays: number | null;
   /** PRC-L054: on-track attendance threshold (0-100); absent = the default. */
   onTrackAttendancePercent?: number;
+  /**
+   * X2 (D-UFG-05): SMS template (owned by the tenant) for "student marked absent today"
+   * alerts to linked guardians. Absent or null = alerts off (the default).
+   */
+  absenceAlertSmsTemplateId?: string | null;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -70,12 +75,17 @@ export class PgAttendanceSettingsStore implements AttendanceSettingsStore {
 export function effectiveAttendanceSettings(
   tenantId: string,
   stored: AttendanceSettingsRecord | null,
-): AttendanceSettingsRecord & { configured: boolean; onTrackAttendancePercent: number } {
+): AttendanceSettingsRecord & {
+  configured: boolean;
+  onTrackAttendancePercent: number;
+  absenceAlertSmsTemplateId: string | null;
+} {
   if (stored) {
     return {
       ...stored,
       onTrackAttendancePercent:
         stored.onTrackAttendancePercent ?? DEFAULT_ON_TRACK_ATTENDANCE_PERCENT,
+      absenceAlertSmsTemplateId: stored.absenceAlertSmsTemplateId ?? null,
       configured: true,
     };
   }
@@ -83,6 +93,7 @@ export function effectiveAttendanceSettings(
     tenantId,
     backdatingWindowDays: null,
     onTrackAttendancePercent: DEFAULT_ON_TRACK_ATTENDANCE_PERCENT,
+    absenceAlertSmsTemplateId: null,
     updatedAt: new Date(0).toISOString(),
     updatedBy: null,
     configured: false,
