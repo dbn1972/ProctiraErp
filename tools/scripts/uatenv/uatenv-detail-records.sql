@@ -23,7 +23,9 @@
 -- opens a built-in catalogue template (packages/backend/report/src/catalogue.ts).
 --
 -- UATENV-D39 (last section): the staff row and ACTIVE class assignments that
--- uatenv-link-portal-users.sh links to the uat-teacher user (PRC-M172).
+-- uatenv-link-portal-users.sh links to the uat-teacher user (PRC-M172), and
+-- (AIT-T12-001) the staff row and ACTIVE Mayur Vihar assignment it links to the
+-- uat-nurse user (W1-SEC-04 health scope).
 --
 -- Never a production seed. This file is not under db/ and is applied only by
 -- tools/scripts/uatenv/uatenv-seed-detail-records.sh, which sets the
@@ -346,5 +348,59 @@ BEGIN
     RAISE EXCEPTION 'UAT teacher staff row % has % ACTIVE class assignment(s), expected 2 (7-A, 9-B)', sid, classes;
   END IF;
   RAISE NOTICE 'uat teacher staff row: ACTIVE class assignments=%', classes;
+END $$;
+-- UATENV-D39 (AIT-T12-001): staff row for the uat-nurse Keycloak user, ACTIVE assignment at
+-- Mayur Vihar. In Keycloak mode the token carries no school claim, so a school-bound health
+-- role is scoped by its staff assignments (W1-SEC-04): a nurse with no ACTIVE assignment may not
+-- read or write any student's health record. This is what a school administrator does when the
+-- nurse joins (add staff, assign to a school), as the aitest bindNurseToStaff setup does.
+-- uatenv-link-portal-users.sh sets staff.user_id and custom_data.userId (the key the health
+-- package reads) on this row after the nurse's first login. School-level: no class, no subject.
+INSERT INTO staff (id, tenant_id, first_name, last_name, date_of_birth, identity_number, custom_data)
+VALUES (
+  '00000000-0000-4000-8000-00000d390101',
+  '00000000-0000-4000-8000-00000000a501',
+  'UAT',
+  'Nurse',
+  DATE '1990-01-01',
+  'UAT-D39-NURSE',
+  '{"__profile":{"position":"School nurse","status":"ACTIVE"}}'::jsonb
+)
+ON CONFLICT (id) DO UPDATE
+  SET deleted_at = NULL, updated_at = now();
+INSERT INTO staff_assignments (
+  id, tenant_id, staff_id, institution_id, subject_id, class_id, role,
+  allocation_percentage, start_date, status
+)
+VALUES (
+  '00000000-0000-4000-8000-00000d390111',
+  '00000000-0000-4000-8000-00000000a501',
+  '00000000-0000-4000-8000-00000d390101',
+  '00000000-0000-4000-8000-00000000a551',
+  NULL,
+  NULL,
+  'school_nurse',
+  100,
+  DATE '2026-04-01',
+  'ACTIVE'
+)
+ON CONFLICT (id) DO UPDATE
+  SET status = 'ACTIVE', end_date = NULL, updated_at = now();
+DO $$
+DECLARE
+  tid CONSTANT uuid := '00000000-0000-4000-8000-00000000a501';
+  sid CONSTANT uuid := '00000000-0000-4000-8000-00000d390101';
+  schools int;
+BEGIN
+  SELECT count(*) INTO schools
+    FROM staff s
+    JOIN staff_assignments a ON a.staff_id = s.id AND a.tenant_id = s.tenant_id
+   WHERE s.tenant_id = tid AND s.id = sid AND s.deleted_at IS NULL
+     AND a.institution_id = '00000000-0000-4000-8000-00000000a551'
+     AND a.status = 'ACTIVE' AND (a.end_date IS NULL OR a.end_date >= CURRENT_DATE);
+  IF schools <> 1 THEN
+    RAISE EXCEPTION 'UAT nurse staff row % has % ACTIVE institution assignment(s), expected 1 (Mayur Vihar)', sid, schools;
+  END IF;
+  RAISE NOTICE 'uat nurse staff row: ACTIVE institution assignments=%', schools;
 END $$;
 COMMIT;
