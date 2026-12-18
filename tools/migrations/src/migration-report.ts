@@ -16,6 +16,7 @@ import { writeFileSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 import { Pool } from 'pg';
 
+import { filterSql, quoteIdent } from './sql-safety.js';
 import { TABLE_MAPPINGS } from './table-mappings.js';
 import { MIGRATION_UUID_MAP_TABLE } from './types.js';
 import type { MigrationConfig, MigrationStepResult, TableMapping } from './types.js';
@@ -226,11 +227,11 @@ async function collectTableStats(
   const unmigrated: UnmigratedRecord[] = [];
 
   // Count source rows in staging
-  const filterClause = mapping.sourceFilter ? `WHERE ${mapping.sourceFilter}` : '';
+  const filterClause = filterSql(mapping.sourceFilter, 'WHERE');
   let sourceRowCount = 0;
   try {
     const sourceResult = await client.query<{ count: string }>(
-      `SELECT COUNT(*) as count FROM "${config.stagingSchema}"."${mapping.sourceTable}" ${filterClause}`,
+      `SELECT COUNT(*) as count FROM ${quoteIdent(config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} ${filterClause}`,
     );
     sourceRowCount = parseInt(sourceResult.rows[0]!.count, 10);
   } catch {
@@ -242,7 +243,7 @@ async function collectTableStats(
   let migratedRowCount = 0;
   try {
     const targetResult = await client.query<{ count: string }>(
-      `SELECT COUNT(*) as count FROM "${config.pg.schema}"."${mapping.targetTable}"`,
+      `SELECT COUNT(*) as count FROM ${quoteIdent(config.pg.schema)}.${quoteIdent(mapping.targetTable)}`,
     );
     migratedRowCount = parseInt(targetResult.rows[0]!.count, 10);
   } catch {
@@ -288,16 +289,16 @@ export async function identifyUnmigratedRows(
     // which evaluates the same for every staging row (all-or-nothing on whether
     // the target has any row at all), so genuine lost rows were never detected.
     // Correlate through the uuid map keyed by (legacy_table, legacy_id::text).
-    const filterClause = mapping.sourceFilter ? `AND ${mapping.sourceFilter}` : '';
+    const filterClause = filterSql(mapping.sourceFilter, 'AND');
 
     const result = await client.query<{ legacy_id: string | number }>(
       `
-      SELECT s."${mapping.legacyPkColumn}" as legacy_id
-      FROM "${config.stagingSchema}"."${mapping.sourceTable}" s
+      SELECT s.${quoteIdent(mapping.legacyPkColumn)} as legacy_id
+      FROM ${quoteIdent(config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} s
       WHERE NOT EXISTS (
         SELECT 1 FROM ${MIGRATION_UUID_MAP_TABLE} m
         WHERE m.legacy_table = $1
-          AND m.legacy_id::text = s."${mapping.legacyPkColumn}"::text
+          AND m.legacy_id::text = s.${quoteIdent(mapping.legacyPkColumn)}::text
       )
       ${filterClause}
       LIMIT ${limit}
@@ -337,7 +338,7 @@ async function diagnoseUnmigratedRow(
     if (['id', 'name', 'code'].includes(col.target)) {
       try {
         const result = await client.query<Record<string, unknown>>(
-          `SELECT "${col.source}" FROM "${config.stagingSchema}"."${mapping.sourceTable}" WHERE "${mapping.legacyPkColumn}" = $1`,
+          `SELECT ${quoteIdent(col.source)} FROM ${quoteIdent(config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} WHERE ${quoteIdent(mapping.legacyPkColumn)} = $1`,
           [legacyId],
         );
         if (result.rows.length > 0 && result.rows[0]![col.source] === null) {
@@ -358,16 +359,16 @@ async function diagnoseUnmigratedRow(
   for (const fk of mapping.foreignKeys) {
     try {
       const result = await client.query<{ fk_value: unknown }>(
-        `SELECT s."${fk.column}" as fk_value
-         FROM "${config.stagingSchema}"."${mapping.sourceTable}" s
-         WHERE s."${mapping.legacyPkColumn}" = $1
-           AND s."${fk.column}" IS NOT NULL`,
+        `SELECT s.${quoteIdent(fk.column)} as fk_value
+         FROM ${quoteIdent(config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} s
+         WHERE s.${quoteIdent(mapping.legacyPkColumn)} = $1
+           AND s.${quoteIdent(fk.column)} IS NOT NULL`,
         [legacyId],
       );
       if (result.rows.length > 0) {
         const fkValue = String(result.rows[0]!.fk_value);
         const refResult = await client.query<{ count: string }>(
-          `SELECT COUNT(*) as count FROM "${config.pg.schema}"."${fk.targetReferencesTable}" WHERE id IS NOT NULL`,
+          `SELECT COUNT(*) as count FROM ${quoteIdent(config.pg.schema)}.${quoteIdent(fk.targetReferencesTable)} WHERE id IS NOT NULL`,
         );
         if (parseInt(refResult.rows[0]!.count, 10) === 0) {
           return {
@@ -388,7 +389,7 @@ async function diagnoseUnmigratedRow(
     if (col.transform?.type === 'map_enum') {
       try {
         const result = await client.query<Record<string, unknown>>(
-          `SELECT "${col.source}" FROM "${config.stagingSchema}"."${mapping.sourceTable}" WHERE "${mapping.legacyPkColumn}" = $1`,
+          `SELECT ${quoteIdent(col.source)} FROM ${quoteIdent(config.stagingSchema)}.${quoteIdent(mapping.sourceTable)} WHERE ${quoteIdent(mapping.legacyPkColumn)} = $1`,
           [legacyId],
         );
         if (result.rows.length > 0) {

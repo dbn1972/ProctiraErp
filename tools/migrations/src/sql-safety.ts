@@ -28,6 +28,21 @@ export function assertSafeIdentifier(name: string, what: string): void {
   }
 }
 
+/**
+ * PRC-L376: the pg-format `%I` step for every identifier the pipeline splices
+ * into SQL. The name is checked against the identifier allowlist at the call
+ * site (not only at import), then double-quoted with embedded quotes doubled.
+ */
+export function quoteIdent(name: string, what = 'identifier'): string {
+  assertSafeIdentifier(name, what);
+  return `"${name.replace(/"/g, '""')}"`;
+}
+/** PRC-L376: `WHERE <filter>` / `AND <filter>` for an allowlisted sourceFilter, else ''. */
+export function filterSql(filter: string | undefined, keyword: 'WHERE' | 'AND'): string {
+  if (filter === undefined || filter === '') return '';
+  assertSafeSourceFilter(filter);
+  return `${keyword} ${filter}`;
+}
 /** Validate every interpolated fragment of a mapping; throws on the first violation. */
 export function assertSafeTableMapping(mapping: TableMapping): void {
   assertSafeIdentifier(mapping.sourceTable, 'sourceTable');

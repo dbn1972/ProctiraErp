@@ -1392,6 +1392,46 @@ export async function registerTransportRoutes(
     },
   );
 
+  // PRC-M443: rotate / deactivate the vehicle's active GPS device key.
+  for (const op of ['rotate', 'deactivate'] as const) {
+    fastify.post(
+      `${prefix}/vehicles/:vehicleId/device/${op}`,
+      async function deviceLifecycleHandler(
+        request: FastifyRequest<{ Params: VehicleParams }>,
+        reply: FastifyReply,
+      ) {
+        const paramsResult = validate(VehicleParamsSchema, request.params);
+        if (!paramsResult.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid vehicle ID',
+            statusCode: 400,
+            errors: paramsResult.errors,
+          });
+        }
+        const tenantId = getTenantId(request);
+        if (!tenantId) return tenantMissing(reply);
+        const actorId = requireActorId(request, reply);
+        if (!actorId) return reply;
+        try {
+          const vehicleId = paramsResult.data.vehicleId;
+          const result =
+            op === 'rotate'
+              ? await transportService.rotateVehicleDeviceKey(tenantId, vehicleId)
+              : await transportService.deactivateVehicleDevice(tenantId, vehicleId, actorId);
+          return reply
+            .status(200)
+            .send(serializeDates(result as unknown as Record<string, unknown>));
+        } catch (error: unknown) {
+          if (error instanceof AppError) {
+            return reply.status(error.statusCode).send(error.toJSON());
+          }
+          throw error;
+        }
+      },
+    );
+  }
+
   fastify.post(
     `${prefix}/gps`,
     async function ingestGpsHandler(

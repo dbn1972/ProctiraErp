@@ -11,10 +11,7 @@ import {
 } from '@proctira/database';
 import type pg from 'pg';
 
-import { shouldSeedDemoData } from './demo-seed-policy.js';
 import {
-  seedGeoFeatures,
-  seedIndicators,
   seedTemplates,
   type DwGeoFeature,
   type DwImportJob,
@@ -128,10 +125,15 @@ export interface InsightsUiStore {
   createTemplate(template: ReportTemplate): Promise<ReportTemplate>;
   listRuns(tenantId: string, templateId?: string): Promise<ReportRun[]>;
   createRun(tenantId: string, run: ReportRun): Promise<ReportRun>;
-  listIndicators(): Promise<DwIndicator[]>;
+  /**
+   * PRC-M196: the tenant's own feed-written indicators only (db/sql/378). Demo rows are
+   * never stored; the plugin serves them from memory in demo mode.
+   */
+  listIndicators(tenantId: string): Promise<DwIndicator[]>;
   listImportJobs(tenantId: string): Promise<DwImportJob[]>;
   createImportJob(tenantId: string, job: DwImportJob): Promise<DwImportJob>;
-  listGeoFeatures(): Promise<DwGeoFeature[]>;
+  /** PRC-M196: the tenant's own feed-written map features only (db/sql/378). */
+  listGeoFeatures(tenantId: string): Promise<DwGeoFeature[]>;
 }
 
 class InMemoryInsightsUiStore implements InsightsUiStore {
@@ -141,8 +143,6 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
   );
   private readonly runsByTenant = new Map<string, ReportRun[]>();
   private readonly jobsByTenant = new Map<string, DwImportJob[]>();
-  private readonly indicators = seedIndicators();
-  private readonly geoFeatures = seedGeoFeatures();
 
   async listTemplates(): Promise<ReportTemplate[]> {
     return Array.from(this.templates.values());
@@ -170,8 +170,8 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
     return run;
   }
 
-  async listIndicators(): Promise<DwIndicator[]> {
-    return this.indicators;
+  async listIndicators(_tenantId: string): Promise<DwIndicator[]> {
+    return [];
   }
 
   async listImportJobs(tenantId: string): Promise<DwImportJob[]> {
@@ -185,8 +185,8 @@ class InMemoryInsightsUiStore implements InsightsUiStore {
     return job;
   }
 
-  async listGeoFeatures(): Promise<DwGeoFeature[]> {
-    return this.geoFeatures;
+  async listGeoFeatures(_tenantId: string): Promise<DwGeoFeature[]> {
+    return [];
   }
 }
 
@@ -218,36 +218,6 @@ export class PgInsightsUiStore implements InsightsUiStore {
           JSON.stringify(tpl.format),
           JSON.stringify(tpl.filters),
         ],
-      );
-    }
-    // PRC-M196: the fixed indicators / demo school are demo data, never production rows in
-    // these shared (non-tenant) tables.
-    if (!shouldSeedDemoData()) return;
-    for (const ind of seedIndicators()) {
-      await this.pool.query(
-        `INSERT INTO insights_ui_indicators
-           (id, code, name, category, unit, latest_value, trend, last_updated)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (id) DO NOTHING`,
-        [
-          ind.id,
-          ind.code,
-          ind.name,
-          ind.category,
-          ind.unit,
-          ind.latestValue,
-          ind.trend,
-          ind.lastUpdated,
-        ],
-      );
-    }
-    for (const geo of seedGeoFeatures()) {
-      await this.pool.query(
-        `INSERT INTO insights_ui_geo_features
-           (institution_id, name, latitude, longitude, type, enrolment)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (institution_id) DO NOTHING`,
-        [geo.institutionId, geo.name, geo.latitude, geo.longitude, geo.type, geo.enrolment],
       );
     }
   }
@@ -333,10 +303,15 @@ export class PgInsightsUiStore implements InsightsUiStore {
     });
   }
 
-  async listIndicators(): Promise<DwIndicator[]> {
+  async listIndicators(tenantId: string): Promise<DwIndicator[]> {
     await this.ensureReady();
-    const result = await this.pool.query(`SELECT * FROM insights_ui_indicators ORDER BY code ASC`);
-    return result.rows.map((row) => mapIndicator(row as Record<string, unknown>));
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM insights_ui_tenant_indicators WHERE tenant_id = $1 ORDER BY code ASC`,
+        [tenantId],
+      );
+      return result.rows.map((row) => mapIndicator(row as Record<string, unknown>));
+    });
   }
 
   async listImportJobs(tenantId: string): Promise<DwImportJob[]> {
@@ -375,12 +350,15 @@ export class PgInsightsUiStore implements InsightsUiStore {
     });
   }
 
-  async listGeoFeatures(): Promise<DwGeoFeature[]> {
+  async listGeoFeatures(tenantId: string): Promise<DwGeoFeature[]> {
     await this.ensureReady();
-    const result = await this.pool.query(
-      `SELECT * FROM insights_ui_geo_features ORDER BY name ASC`,
-    );
-    return result.rows.map((row) => mapGeo(row as Record<string, unknown>));
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM insights_ui_tenant_geo_features WHERE tenant_id = $1 ORDER BY name ASC`,
+        [tenantId],
+      );
+      return result.rows.map((row) => mapGeo(row as Record<string, unknown>));
+    });
   }
 }
 

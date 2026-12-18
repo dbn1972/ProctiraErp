@@ -203,6 +203,9 @@ function mapDeviceRow(row: Record<string, unknown>): VehicleDeviceEntity {
     deviceId: String(row.device_id),
     deviceKeyHash: String(row.device_key_hash),
     isActive: Boolean(row.is_active),
+    keyRotatedAt: row.key_rotated_at == null ? null : toDate(row.key_rotated_at),
+    deactivatedAt: row.deactivated_at == null ? null : toDate(row.deactivated_at),
+    deactivatedBy: row.deactivated_by == null ? null : String(row.deactivated_by),
     createdAt: toDate(row.created_at),
     updatedAt: toDate(row.updated_at),
   };
@@ -1076,14 +1079,51 @@ export class PgTransportRepository implements TransportRepository {
   async findDeviceByDeviceId(
     deviceId: string,
     tenantId: string,
+    options: { includeInactive?: boolean } = {},
   ): Promise<VehicleDeviceEntity | null> {
     await this.ensureSchema();
     const result = await this.query(
       tenantId,
       `SELECT * FROM transport_vehicle_devices
-       WHERE device_id = $1 AND tenant_id = $2 AND is_active = true
+       WHERE device_id = $1 AND tenant_id = $2 AND (is_active = true OR $3::boolean)
        LIMIT 1`,
-      [deviceId, tenantId],
+      [deviceId, tenantId, options.includeInactive === true],
+    );
+    if (!result.rows[0]) return null;
+    return mapDeviceRow(result.rows[0] as Record<string, unknown>);
+  }
+
+  async rotateVehicleDeviceKey(
+    tenantId: string,
+    id: string,
+    deviceKeyHash: string,
+  ): Promise<VehicleDeviceEntity | null> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `UPDATE transport_vehicle_devices
+          SET device_key_hash = $3, key_rotated_at = now(), updated_at = now()
+        WHERE tenant_id = $1 AND id = $2 AND is_active = true
+        RETURNING *`,
+      [tenantId, id, deviceKeyHash],
+    );
+    if (!result.rows[0]) return null;
+    return mapDeviceRow(result.rows[0] as Record<string, unknown>);
+  }
+
+  async deactivateVehicleDevice(
+    tenantId: string,
+    id: string,
+    actorId: string,
+  ): Promise<VehicleDeviceEntity | null> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `UPDATE transport_vehicle_devices
+          SET is_active = false, deactivated_at = now(), deactivated_by = $3, updated_at = now()
+        WHERE tenant_id = $1 AND id = $2 AND is_active = true
+        RETURNING *`,
+      [tenantId, id, actorId],
     );
     if (!result.rows[0]) return null;
     return mapDeviceRow(result.rows[0] as Record<string, unknown>);

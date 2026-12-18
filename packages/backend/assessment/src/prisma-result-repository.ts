@@ -21,7 +21,8 @@ interface AssessmentResultRow {
   assessmentItemId: string;
   subjectId: string;
   academicPeriodId: string;
-  score: number;
+  // PRC-L350: NUMERIC; Prisma.Decimal (or a pg string) mapped with Number().
+  score: number | string | { toString(): string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,7 +35,7 @@ function toEntity(row: AssessmentResultRow): AssessmentResultEntity {
     assessmentItemId: row.assessmentItemId,
     subjectId: row.subjectId,
     academicPeriodId: row.academicPeriodId,
-    score: row.score,
+    score: Number(row.score),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -97,7 +98,7 @@ export async function bulkUpsertInTx(
       `INSERT INTO assessment_results
          (id, tenant_id, student_id, assessment_item_id, subject_id, academic_period_id, score, created_at, updated_at)
        SELECT u.id, $1::uuid, u.student_id, u.assessment_item_id, u.subject_id, u.academic_period_id, u.score, now(), now()
-         FROM UNNEST($2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[], $6::uuid[], $7::float8[])
+         FROM UNNEST($2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[], $6::uuid[], $7::numeric[])
            AS u(id, student_id, assessment_item_id, subject_id, academic_period_id, score)
        ON CONFLICT (tenant_id, student_id, assessment_item_id)
          DO UPDATE SET score = EXCLUDED.score, updated_at = now()

@@ -157,6 +157,8 @@
     "insights_ui_import_jobs": "dml",
     "insights_ui_indicators": "select_insert",
     "insights_ui_runs": "dml",
+    "insights_ui_tenant_geo_features": "dml",
+    "insights_ui_tenant_indicators": "dml",
     "insights_ui_templates": "select_insert",
     "install_bootstrap_events": "append_only",
     "install_bootstrap_runs": "dml",

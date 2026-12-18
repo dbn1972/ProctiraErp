@@ -34,8 +34,9 @@ interface GradingSchemeRow {
   tenantId: string;
   name: string;
   type: string;
-  minValue: number;
-  maxValue: number;
+  // PRC-L350: NUMERIC columns arrive as Prisma.Decimal; mapped with Number().
+  minValue: number | { toString(): string };
+  maxValue: number | { toString(): string };
   thresholds: unknown;
   createdAt: Date;
   updatedAt: Date;
@@ -48,9 +49,9 @@ interface AssessmentItemRow {
   academicPeriodId: string;
   gradingSchemeId: string;
   name: string;
-  weight: number;
-  maxScore: number;
-  minScore: number;
+  weight: number | { toString(): string };
+  maxScore: number | { toString(): string };
+  minScore: number | { toString(): string };
   outcomeIds: unknown;
   createdAt: Date;
   updatedAt: Date;
@@ -73,8 +74,8 @@ function toSchemeEntity(row: GradingSchemeRow): GradingSchemeEntity {
     tenantId: row.tenantId,
     name: row.name,
     type: row.type as GradingSchemeType,
-    minValue: row.minValue,
-    maxValue: row.maxValue,
+    minValue: Number(row.minValue),
+    maxValue: Number(row.maxValue),
     thresholds: (Array.isArray(row.thresholds) ? row.thresholds : []) as GradeThreshold[],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -89,9 +90,9 @@ function toItemEntity(row: AssessmentItemRow): AssessmentItemEntity {
     academicPeriodId: row.academicPeriodId,
     gradingSchemeId: row.gradingSchemeId,
     name: row.name,
-    weight: row.weight,
-    maxScore: row.maxScore,
-    minScore: row.minScore,
+    weight: Number(row.weight),
+    maxScore: Number(row.maxScore),
+    minScore: Number(row.minScore),
     outcomeIds: (Array.isArray(row.outcomeIds) ? row.outcomeIds : []) as string[],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

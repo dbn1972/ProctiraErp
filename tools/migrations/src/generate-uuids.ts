@@ -27,6 +27,7 @@ import type { PoolClient } from 'pg';
 import { Pool } from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 
+import { filterSql, quoteIdent } from './sql-safety.js';
 import { TABLE_MAPPINGS } from './table-mappings.js';
 import type { MigrationConfig, MigrationStepResult, TableMapping } from './types.js';
 import { MIGRATION_UUID_MAP_TABLE } from './types.js';
@@ -62,10 +63,13 @@ export async function generateUuidsForTable(
   batchSize: number,
   sourceFilter?: string,
 ): Promise<number> {
+  // PRC-L376: check every fragment before the first query.
+  const source = `${quoteIdent(stagingSchema)}.${quoteIdent(sourceTable)}`;
+  const pk = quoteIdent(pkColumn);
+  const filterClause = filterSql(sourceFilter, 'WHERE');
   // Count total rows to process
-  const filterClause = sourceFilter ? `WHERE ${sourceFilter}` : '';
   const countResult = await client.query<{ total: string }>(
-    `SELECT COUNT(*) as total FROM "${stagingSchema}"."${sourceTable}" ${filterClause}`,
+    `SELECT COUNT(*) as total FROM ${source} ${filterClause}`,
   );
   const totalRows = parseInt(countResult.rows[0]!.total, 10);
 
@@ -77,10 +81,10 @@ export async function generateUuidsForTable(
   while (offset < totalRows) {
     // Fetch a batch of legacy IDs
     const batchResult = await client.query<{ legacy_id: number }>(
-      `SELECT "${pkColumn}" as legacy_id
-       FROM "${stagingSchema}"."${sourceTable}"
+      `SELECT ${pk} as legacy_id
+       FROM ${source}
        ${filterClause}
-       ORDER BY "${pkColumn}"
+       ORDER BY ${pk}
        LIMIT $1 OFFSET $2`,
       [batchSize, offset],
     );
@@ -144,7 +148,7 @@ export async function applyUuidsToTable(
   targetTable: string,
   sourceTable: string,
 ): Promise<number> {
-  const target = `"${targetSchema}"."${targetTable}"`;
+  const target = `${quoteIdent(targetSchema)}.${quoteIdent(targetTable)}`;
   const idType = await columnType(client, targetSchema, targetTable, 'id');
   if (!idType) throw new Error(`${target} has no id column`);
   const setId = uuidCastFor(idType, `${target}.id`);
@@ -193,28 +197,28 @@ export async function remapForeignKeys(
   fkColumn: string,
   referencedSourceTable: string,
 ): Promise<number> {
-  const target = `"${targetSchema}"."${targetTable}"`;
+  const target = `${quoteIdent(targetSchema)}.${quoteIdent(targetTable)}`;
   const fkType = await columnType(client, targetSchema, targetTable, fkColumn);
   if (!fkType) throw new Error(`${target} has no column ${fkColumn}`);
   if (fkType === 'uuid') return 0; // a uuid column cannot hold a legacy integer
-  const setFk = uuidCastFor(fkType, `${target}.${fkColumn}`);
+  const setFk = uuidCastFor(fkType, `${target}.${quoteIdent(fkColumn)}`);
 
   const result = await client.query(
     `
     UPDATE ${target} t
-    SET "${fkColumn}" = ${setFk}
+    SET ${quoteIdent(fkColumn)} = ${setFk}
     FROM ${MIGRATION_UUID_MAP_TABLE} m
     WHERE m.legacy_table = $1
-      AND t."${fkColumn}" IS NOT NULL
-      AND t."${fkColumn}"::text ~ '^[0-9]+$'
-      AND m.legacy_id = CAST(t."${fkColumn}"::text AS bigint)
+      AND t.${quoteIdent(fkColumn)} IS NOT NULL
+      AND t.${quoteIdent(fkColumn)}::text ~ '^[0-9]+$'
+      AND m.legacy_id = CAST(t.${quoteIdent(fkColumn)}::text AS bigint)
   `,
     [referencedSourceTable],
   );
 
   const left = await client.query<{ c: number }>(
     `SELECT COUNT(*)::int AS c FROM ${target}
-     WHERE "${fkColumn}" IS NOT NULL AND "${fkColumn}"::text ~ '^[0-9]+$'`,
+     WHERE ${quoteIdent(fkColumn)} IS NOT NULL AND ${quoteIdent(fkColumn)}::text ~ '^[0-9]+$'`,
   );
   const remaining = Number(left.rows[0]?.c ?? 0);
   if (remaining > 0) {

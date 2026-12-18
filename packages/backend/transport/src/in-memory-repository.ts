@@ -443,12 +443,46 @@ export class InMemoryTransportRepository implements TransportRepository {
   async findDeviceByDeviceId(
     deviceId: string,
     tenantId: string,
+    options: { includeInactive?: boolean } = {},
   ): Promise<VehicleDeviceEntity | null> {
     return (
       Array.from(this.devices.values()).find(
-        (e) => e.tenantId === tenantId && e.deviceId === deviceId && e.isActive,
+        (e) =>
+          e.tenantId === tenantId &&
+          e.deviceId === deviceId &&
+          (e.isActive || options.includeInactive === true),
       ) ?? null
     );
+  }
+  async rotateVehicleDeviceKey(
+    tenantId: string,
+    id: string,
+    deviceKeyHash: string,
+  ): Promise<VehicleDeviceEntity | null> {
+    const row = this.devices.get(id);
+    if (!row || row.tenantId !== tenantId || !row.isActive) return null;
+    const now = new Date();
+    const next = { ...row, deviceKeyHash, keyRotatedAt: now, updatedAt: now };
+    this.devices.set(id, next);
+    return next;
+  }
+  async deactivateVehicleDevice(
+    tenantId: string,
+    id: string,
+    actorId: string,
+  ): Promise<VehicleDeviceEntity | null> {
+    const row = this.devices.get(id);
+    if (!row || row.tenantId !== tenantId || !row.isActive) return null;
+    const now = new Date();
+    const next = {
+      ...row,
+      isActive: false,
+      deactivatedAt: now,
+      deactivatedBy: actorId,
+      updatedAt: now,
+    };
+    this.devices.set(id, next);
+    return next;
   }
 
   async findDeviceByVehicleId(

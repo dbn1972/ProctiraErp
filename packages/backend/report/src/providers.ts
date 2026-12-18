@@ -349,7 +349,7 @@ async function loadExamResults(client: PgQueryable, tenantId: string): Promise<R
   const { rows: records } = (await client.query(
     `SELECT r.examination_id::text AS examination_id,
             r.student_id::text AS student_id, r.subject_id::text AS subject_id,
-            r.score, r.grade, r.passed, r.published_at
+            r.score::float8 AS score, r.grade, r.passed, r.published_at
        FROM examination_academic_records r
       WHERE r.tenant_id = $1
       ORDER BY r.examination_id, r.student_id, r.subject_id
