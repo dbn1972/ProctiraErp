@@ -33,6 +33,7 @@ import {
 } from './board-summary.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
 import { createInsightsUiStore, type InsightsUiStore } from './insights-ui-pg-store.js';
+import { seedGeoFeatures, seedIndicators } from './insights-ui-types.js';
 import { PLATFORM_ADMIN_ROLE_IDS } from './rbac-registry.js';
 
 export type { BoardSummary };
@@ -120,6 +121,8 @@ const NOT_CONNECTED_META = {
   message: 'The data warehouse is not connected for this tenant yet.',
 } as const;
 const DEMO_META = { source: 'demo', connected: false, demo: true } as const;
+/** PRC-M196: rows a feed wrote for this tenant (insights_ui_tenant_*). */
+const TENANT_META = { source: 'tenant', connected: true } as const;
 
 export const insightsUiPlugin = fp(
   async function insightsUiPluginImpl(
@@ -177,9 +180,13 @@ export const insightsUiPlugin = fp(
       },
     );
 
-    fastify.get('/data-warehouse/indicators', async (_request, reply) => {
-      if (!demoData) return reply.send({ data: [], meta: NOT_CONNECTED_META });
-      return reply.send({ data: await store.listIndicators(), meta: DEMO_META });
+    // PRC-M196: demo mode serves the fixed demo rows from memory and never stores them,
+    // so they cannot later pass for feed data. Otherwise only the rows a feed wrote for
+    // the requesting tenant are served (db/sql/378); none means "not connected".
+    fastify.get('/data-warehouse/indicators', async (request, reply) => {
+      if (demoData) return reply.send({ data: seedIndicators(), meta: DEMO_META });
+      const data = await store.listIndicators(resolveTenantId(request));
+      return reply.send({ data, meta: data.length > 0 ? TENANT_META : NOT_CONNECTED_META });
     });
 
     fastify.get('/data-warehouse/import/jobs', async (request, reply) => {
@@ -219,9 +226,10 @@ export const insightsUiPlugin = fp(
       return reply.status(201).send(job);
     });
 
-    fastify.get('/data-warehouse/map/features', async (_request, reply) => {
-      if (!demoData) return reply.send({ data: [], meta: NOT_CONNECTED_META });
-      return reply.send({ data: await store.listGeoFeatures(), meta: DEMO_META });
+    fastify.get('/data-warehouse/map/features', async (request, reply) => {
+      if (demoData) return reply.send({ data: seedGeoFeatures(), meta: DEMO_META });
+      const data = await store.listGeoFeatures(resolveTenantId(request));
+      return reply.send({ data, meta: data.length > 0 ? TENANT_META : NOT_CONNECTED_META });
     });
   },
   { name: 'insights-ui-aggregates', fastify: '5.x' },

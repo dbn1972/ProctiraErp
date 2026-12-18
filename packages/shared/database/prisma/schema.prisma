@@ -799,7 +799,7 @@ model ExaminationAcademicRecord {
   studentId     String   @map("student_id") @db.Uuid
   examinationId String   @map("examination_id") @db.Uuid
   subjectId     String   @map("subject_id") @db.Uuid
-  score         Float
+  score         Decimal  @db.Decimal(10, 4)
   grade         String   @db.VarChar(20)
   passed        Boolean
   publishedAt   DateTime @map("published_at")
@@ -844,13 +844,13 @@ model ExaminationDocumentJob {
 /// Name uniqueness is enforced in the service via case-insensitive findByName
 /// (no DB unique, matching the prior in-memory behavior).
 model GradingScheme {
-  id         String @id @db.Uuid
-  tenantId   String @map("tenant_id") @db.Uuid
-  name       String @db.VarChar(255)
-  type       String @db.VarChar(20)
-  minValue   Float  @map("min_value")
-  maxValue   Float  @map("max_value")
-  thresholds Json   @default("[]") @db.JsonB
+  id         String  @id @db.Uuid
+  tenantId   String  @map("tenant_id") @db.Uuid
+  name       String  @db.VarChar(255)
+  type       String  @db.VarChar(20)
+  minValue   Decimal @map("min_value") @db.Decimal(10, 4)
+  maxValue   Decimal @map("max_value") @db.Decimal(10, 4)
+  thresholds Json    @default("[]") @db.JsonB
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -866,16 +866,16 @@ model GradingScheme {
 /// All items for a subject/period are replaced atomically
 /// (replaceItemsForSubjectPeriod), and their weights must total 100.
 model AssessmentItem {
-  id               String @id @db.Uuid
-  tenantId         String @map("tenant_id") @db.Uuid
-  subjectId        String @map("subject_id") @db.Uuid
-  academicPeriodId String @map("academic_period_id") @db.Uuid
-  gradingSchemeId  String @map("grading_scheme_id") @db.Uuid
-  name             String @db.VarChar(255)
-  weight           Float
-  maxScore         Float  @map("max_score")
-  minScore         Float  @map("min_score")
-  outcomeIds       Json   @default("[]") @map("outcome_ids") @db.JsonB
+  id               String  @id @db.Uuid
+  tenantId         String  @map("tenant_id") @db.Uuid
+  subjectId        String  @map("subject_id") @db.Uuid
+  academicPeriodId String  @map("academic_period_id") @db.Uuid
+  gradingSchemeId  String  @map("grading_scheme_id") @db.Uuid
+  name             String  @db.VarChar(255)
+  weight           Decimal @db.Decimal(10, 4)
+  maxScore         Decimal @map("max_score") @db.Decimal(10, 4)
+  minScore         Decimal @map("min_score") @db.Decimal(10, 4)
+  outcomeIds       Json    @default("[]") @map("outcome_ids") @db.JsonB
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -907,13 +907,13 @@ model AssessmentOutcome {
 /// A student's score on one assessment item. Upsert key:
 /// (tenant, student, assessment item) — enforced by the unique below.
 model AssessmentResult {
-  id               String @id @db.Uuid
-  tenantId         String @map("tenant_id") @db.Uuid
-  studentId        String @map("student_id") @db.Uuid
-  assessmentItemId String @map("assessment_item_id") @db.Uuid
-  subjectId        String @map("subject_id") @db.Uuid
-  academicPeriodId String @map("academic_period_id") @db.Uuid
-  score            Float
+  id               String  @id @db.Uuid
+  tenantId         String  @map("tenant_id") @db.Uuid
+  studentId        String  @map("student_id") @db.Uuid
+  assessmentItemId String  @map("assessment_item_id") @db.Uuid
+  subjectId        String  @map("subject_id") @db.Uuid
+  academicPeriodId String  @map("academic_period_id") @db.Uuid
+  score            Decimal @db.Decimal(10, 4)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

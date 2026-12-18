@@ -87,4 +87,16 @@ describe('ScholarshipApplication program load (PRC-M151)', () => {
     expect(screen.getByLabelText('Number of Dependents')).toBeTruthy();
     expect(screen.getByLabelText('Employment Status')).toBeTruthy();
   });
+  it('exposes the step indicator bars as named images with the right state (AIT-T11-004)', async () => {
+    failPrograms = false;
+    render(<ScholarshipApplication />);
+    await screen.findByText('Merit grant');
+    const nav = screen.getByRole('navigation', { name: 'Application steps' });
+    const bars = nav.querySelectorAll('[aria-label]');
+    expect(bars).toHaveLength(5);
+    for (const bar of bars) expect(bar).toHaveAttribute('role', 'img');
+    expect(screen.getByRole('img', { name: 'Select Program (current)' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Review & Submit' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /completed/ })).toBeNull();
+  });
 });

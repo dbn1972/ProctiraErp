@@ -8,6 +8,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 
+import { NextIntlClientProvider } from 'next-intl';
+import en from '@/messages/en.json';
+
+/** The shells read their labels from the catalogue (AIT-T11-010). */
+function EnIntl({ children }: { children: React.ReactNode }) {
+  return (
+    <NextIntlClientProvider locale="en" messages={en}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
 const signOut = vi.fn();
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/parent' }));
@@ -41,6 +53,7 @@ describe('portal shell sign-out (PRC-M139)', () => {
       <ParentPortalShell>
         <main>Child content</main>
       </ParentPortalShell>,
+      { wrapper: EnIntl },
     );
     const button = screen.getByTestId('parent-shell-signout');
     expect(button.tagName).toBe('BUTTON');
@@ -53,6 +66,7 @@ describe('portal shell sign-out (PRC-M139)', () => {
       <StudentPortalShell>
         <main>Child content</main>
       </StudentPortalShell>,
+      { wrapper: EnIntl },
     );
     const button = screen.getByTestId('student-shell-signout');
     expect(button.tagName).toBe('BUTTON');

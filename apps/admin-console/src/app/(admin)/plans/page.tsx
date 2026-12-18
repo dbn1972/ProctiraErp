@@ -91,7 +91,7 @@ export default async function PlansPage() {
               <span className="font-mono text-xs text-muted-foreground">{plan.id}</span>
               <Link
                 href={`/plans/${plan.id}`}
-                className="text-sm font-medium text-[hsl(var(--accent))] hover:underline"
+                className="text-sm font-medium text-[hsl(var(--accent-text))] hover:underline"
               >
                 Manage →
               </Link>

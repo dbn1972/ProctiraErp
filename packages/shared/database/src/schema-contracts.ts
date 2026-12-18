@@ -11,6 +11,8 @@ export const DATABASE_SCHEMA_CONTRACTS = {
     'public.insights_ui_import_jobs',
     'public.insights_ui_indicators',
     'public.insights_ui_geo_features',
+    'public.insights_ui_tenant_indicators',
+    'public.insights_ui_tenant_geo_features',
   ],
   workflowUi: [
     'public.workflow_ui_definitions',

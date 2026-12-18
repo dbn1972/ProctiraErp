@@ -48,7 +48,7 @@ export function TenantsFilter({ status, search }: TenantsFilterProps) {
         />
       </div>
       <Select value={status} onValueChange={(value) => pushParams({ status: value })}>
-        <SelectTrigger className="w-44">
+        <SelectTrigger className="w-44" aria-label="Tenant status">
           <SelectValue placeholder="All statuses" />
         </SelectTrigger>
         <SelectContent>

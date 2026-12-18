@@ -349,7 +349,7 @@ export async function reconcileAssessmentReportCard(h: T13): Promise<void> {
     smax: number;
   }>(
     h,
-    `SELECT i.name, i.weight, i.max_score AS max, i.min_score AS min, r.score, g.min_value AS smin, g.max_value AS smax
+    `SELECT i.name, i.weight::float8 AS weight, i.max_score::float8 AS max, i.min_score::float8 AS min, r.score::float8 AS score, g.min_value::float8 AS smin, g.max_value::float8 AS smax
        FROM assessment_items i JOIN grading_schemes g ON g.id = i.grading_scheme_id AND g.tenant_id = i.tenant_id
        LEFT JOIN assessment_results r ON r.assessment_item_id = i.id AND r.tenant_id = i.tenant_id AND r.student_id = $2
       WHERE i.tenant_id = $1 AND i.subject_id = $3 AND i.academic_period_id = $4`,

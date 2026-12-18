@@ -840,12 +840,15 @@ export class TransportService {
     const existing = await this.repository.findDeviceByVehicleId(vehicleId, tenantId);
     if (existing) {
       throw new ConflictError(
-        'Vehicle already has an active GPS device. Rotate by deactivating first.',
+        'Vehicle already has an active GPS device. Rotate its key (POST .../device/rotate) or deactivate it (POST .../device/deactivate) first.',
       );
     }
     const plaintext = generateDeviceKey();
     const deviceId = input.deviceId?.trim() || generateDeviceId();
-    const taken = await this.repository.findDeviceByDeviceId(deviceId, tenantId);
+    // PRC-M443: deactivated device ids are not reusable (pings dedupe on device_id).
+    const taken = await this.repository.findDeviceByDeviceId(deviceId, tenantId, {
+      includeInactive: true,
+    });
     if (taken) {
       throw new ConflictError(`Device id '${deviceId}' is already registered`);
     }
@@ -864,6 +867,52 @@ export class TransportService {
       deviceKey: plaintext,
       honestyNote:
         'Store the device key now — only the SHA-256 hash is persisted. Send it as X-Transport-Device-Key on POST /transport/gps.',
+    };
+  }
+
+  /**
+   * PRC-M443: issue a new key for the vehicle's active device. The old key stops
+   * working at once; the new plaintext is returned only in this response.
+   */
+  async rotateVehicleDeviceKey(tenantId: string, vehicleId: string) {
+    await this.getVehicleById(tenantId, vehicleId);
+    const existing = await this.repository.findDeviceByVehicleId(vehicleId, tenantId);
+    if (!existing) throw new NotFoundError('Vehicle has no active GPS device');
+    const plaintext = generateDeviceKey();
+    const device = await this.repository.rotateVehicleDeviceKey(
+      tenantId,
+      existing.id,
+      hashDeviceKey(plaintext),
+    );
+    if (!device) throw new NotFoundError('Vehicle has no active GPS device');
+    return {
+      id: device.id,
+      vehicleId: device.vehicleId,
+      deviceId: device.deviceId,
+      deviceKey: plaintext,
+      keyRotatedAt: device.keyRotatedAt ?? null,
+      honestyNote:
+        'The previous key no longer works. Store this key now — only the SHA-256 hash is persisted.',
+    };
+  }
+
+  /**
+   * PRC-M443: deactivate the vehicle's active device. Its key stops working and
+   * the vehicle can register a new device; the row is kept for audit.
+   */
+  async deactivateVehicleDevice(tenantId: string, vehicleId: string, actorId: string) {
+    await this.getVehicleById(tenantId, vehicleId);
+    const existing = await this.repository.findDeviceByVehicleId(vehicleId, tenantId);
+    if (!existing) throw new NotFoundError('Vehicle has no active GPS device');
+    const device = await this.repository.deactivateVehicleDevice(tenantId, existing.id, actorId);
+    if (!device) throw new NotFoundError('Vehicle has no active GPS device');
+    return {
+      id: device.id,
+      vehicleId: device.vehicleId,
+      deviceId: device.deviceId,
+      isActive: device.isActive,
+      deactivatedAt: device.deactivatedAt ?? null,
+      deactivatedBy: device.deactivatedBy ?? null,
     };
   }
 

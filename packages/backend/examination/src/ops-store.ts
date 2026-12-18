@@ -38,6 +38,8 @@ export interface ExamSessionRecord {
   startTime: string;
   endTime: string;
   roomId: string;
+  /** PRC-M231: the rooms row room_id names (by id or code), when exactly one matches. */
+  roomRefId?: string | null;
   centerId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -497,6 +499,7 @@ type SessionRow = {
   start_time: string;
   end_time: string;
   room_id: string;
+  room_ref_id?: string | null;
   center_id: string | null;
   created_at: Date;
   updated_at: Date;
@@ -588,6 +591,7 @@ function toSession(row: SessionRow): ExamSessionRecord {
     startTime: isoTime(row.start_time),
     endTime: isoTime(row.end_time),
     roomId: row.room_id,
+    roomRefId: row.room_ref_id ?? null,
     centerId: row.center_id,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
@@ -673,8 +677,35 @@ export type ExamOpsPool = PgQueryable & { connect?: unknown };
 /** PRC-M206: 23P01 from db/sql/267 = a room double-booking that bypassed the advisory lock. */
 function isRoomOverlapExclusion(error: unknown): boolean {
   const pgError = error as { code?: unknown; constraint?: unknown } | null;
-  return pgError?.code === '23P01' && pgError.constraint === 'exam_sessions_room_overlap_excl';
+  return (
+    pgError?.code === '23P01' &&
+    (pgError.constraint === 'exam_sessions_room_overlap_excl' ||
+      pgError.constraint === 'exam_sessions_room_ref_overlap_excl')
+  );
 }
+
+/**
+ * PRC-M231: the live room in this tenant that `roomId` names, by rooms.id or by
+ * code, or null when none or more than one matches (free text stays allowed).
+ */
+async function resolveRoomRef(
+  client: PgQueryable,
+  tenantId: string,
+  roomId: string,
+): Promise<string | null> {
+  const { rows } = await client.query(
+    `SELECT id::text AS id FROM rooms
+      WHERE tenant_id = $1 AND deleted_at IS NULL AND (id::text = $2 OR code = $2)
+      LIMIT 2`,
+    [tenantId, roomId],
+  );
+  return rows.length === 1 ? String((rows[0] as { id: string }).id) : null;
+}
+
+/** PRC-M231: sessions of the same room on the date, by room_id text or by room_ref_id. */
+const SAME_ROOM_SESSIONS_SQL = `SELECT * FROM exam_sessions
+  WHERE tenant_id = $1 AND session_date = $3::date
+    AND (room_id = $2 OR ($4::uuid IS NOT NULL AND room_ref_id = $4::uuid))`;
 
 export class PgExamOpsStore implements ExamOpsStore {
   constructor(private readonly pool: ExamOpsPool) {}
@@ -687,8 +718,8 @@ export class PgExamOpsStore implements ExamOpsStore {
     return this.run(record.tenantId, async (client) => {
       const { rows } = await client.query(
         `INSERT INTO exam_sessions
-           (id, tenant_id, examination_id, subject_id, session_date, start_time, end_time, room_id, center_id, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,$8,$9,$10,$11)
+           (id, tenant_id, examination_id, subject_id, session_date, start_time, end_time, room_id, center_id, created_at, updated_at, room_ref_id)
+         VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,$8,$9,$10,$11,$12::uuid)
          RETURNING *`,
         [
           record.id,
@@ -702,6 +733,7 @@ export class PgExamOpsStore implements ExamOpsStore {
           record.centerId,
           record.createdAt,
           record.updatedAt,
+          await resolveRoomRef(client, record.tenantId, record.roomId),
         ],
       );
       return toSession(rows[0] as SessionRow);
@@ -710,19 +742,27 @@ export class PgExamOpsStore implements ExamOpsStore {
 
   async createSessionGuarded(record: ExamSessionRecord): Promise<GuardedSessionResult> {
     return this.run(record.tenantId, async (client) => {
+      // PRC-M231: a room named by code or by rooms.id is one room: the lock, the
+      // recheck and db/sql/377's exclusion all key on the resolved room.
+      const roomRefId = await resolveRoomRef(client, record.tenantId, record.roomId);
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-        roomAllocationLockKey(record.tenantId, record.roomId, record.date),
+        roomAllocationLockKey(record.tenantId, roomRefId ?? record.roomId, record.date),
       ]);
-      // PRC-M231: a clash can only occur against the same room on the same
-      // date, so the recheck is scoped to (tenant, room, date) instead of
-      // pulling every session the tenant has ever created — the index added
-      // in db/sql/222 covers this scoped lookup.
-      const { rows: existingRows } = await client.query(
-        `SELECT * FROM exam_sessions WHERE tenant_id = $1 AND room_id = $2 AND session_date = $3::date`,
-        [record.tenantId, record.roomId, record.date],
-      );
-      const existing = (existingRows as SessionRow[]).map(toSession);
-      const conflicts = findRoomClashes(sessionToSlot(record), existing.map(sessionToSlot));
+      // A clash can only occur against the same room on the same date, so the
+      // recheck is scoped to (tenant, room, date) (indexes 222 and 377).
+      const sameRoom = async () => {
+        const { rows } = await client.query(SAME_ROOM_SESSIONS_SQL, [
+          record.tenantId,
+          record.roomId,
+          record.date,
+          roomRefId,
+        ]);
+        // Every row is the same room, so compare them under the caller's room text.
+        return (rows as SessionRow[])
+          .map(toSession)
+          .map((s) => sessionToSlot({ ...s, roomId: record.roomId }));
+      };
+      const conflicts = findRoomClashes(sessionToSlot(record), await sameRoom());
       if (conflicts.length > 0) return { ok: false, conflicts };
 
       // PRC-M206: db/sql/267's EXCLUDE constraint backs the check above for writers that
@@ -732,8 +772,8 @@ export class PgExamOpsStore implements ExamOpsStore {
       try {
         ({ rows } = await client.query(
           `INSERT INTO exam_sessions
-           (id, tenant_id, examination_id, subject_id, session_date, start_time, end_time, room_id, center_id, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,$8,$9,$10,$11)
+           (id, tenant_id, examination_id, subject_id, session_date, start_time, end_time, room_id, center_id, created_at, updated_at, room_ref_id)
+         VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,$8,$9,$10,$11,$12::uuid)
          RETURNING *`,
           [
             record.id,
@@ -747,19 +787,13 @@ export class PgExamOpsStore implements ExamOpsStore {
             record.centerId,
             record.createdAt,
             record.updatedAt,
+            roomRefId,
           ],
         ));
       } catch (error) {
         if (!isRoomOverlapExclusion(error)) throw error;
         await client.query('ROLLBACK TO SAVEPOINT exam_session_insert');
-        const { rows: clashRows } = await client.query(
-          `SELECT * FROM exam_sessions WHERE tenant_id = $1 AND room_id = $2 AND session_date = $3::date`,
-          [record.tenantId, record.roomId, record.date],
-        );
-        const raced = findRoomClashes(
-          sessionToSlot(record),
-          (clashRows as SessionRow[]).map(toSession).map(sessionToSlot),
-        );
+        const raced = findRoomClashes(sessionToSlot(record), await sameRoom());
         return {
           ok: false,
           conflicts:

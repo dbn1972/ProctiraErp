@@ -9,6 +9,7 @@ import {
   OfflineTenderPaymentAdapter,
   UnimplementedLivePaymentAdapter,
 } from './payment-adapter.js';
+import type { ChargeInput, ChargeResult, PaymentAdapter } from './payment-adapter.js';
 import { resolveRazorpayWebhookConfig } from './razorpay-payment-adapter.js';
 
 describe('W2-INT-03 fees payment adapter honesty', () => {
@@ -116,6 +117,26 @@ describe('PR A T1.3 live Razorpay adapter contract and offline tenders', () => {
     expect(adapter.refundProviderPayment).toBeUndefined();
   });
 
+  it('D-UFG-01: a staff counter tender (upi, card) succeeds without any provider call', async () => {
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url));
+      throw new Error('no network in this test');
+    }) as typeof fetch;
+    try {
+      const adapter = createPaymentAdapterFromEnv(live);
+      for (const method of ['upi', 'card'] as const) {
+        const result = await adapter.charge({ ...input, method, counterTender: true });
+        expect(result).toMatchObject({ status: 'succeeded', method, amountCents: 1000 });
+        expect(result.reference).toBe(`${method}-inv-cash`);
+      }
+      expect(calls).toHaveLength(0);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('resolveRazorpayWebhookConfig is null in sandbox or with partial config', () => {
     expect(resolveRazorpayWebhookConfig(live)).toEqual({
       webhookSecret: 'contract-webhook-secret',
@@ -123,5 +144,71 @@ describe('PR A T1.3 live Razorpay adapter contract and offline tenders', () => {
     expect(resolveRazorpayWebhookConfig({ ...live, PROVIDER_MODE_FEES: 'sandbox' })).toBeNull();
     expect(resolveRazorpayWebhookConfig({ ...live, RAZORPAY_WEBHOOK_SECRET: '' })).toBeNull();
     expect(resolveRazorpayWebhookConfig({})).toBeNull();
+  });
+});
+
+describe('D-UFG-01 OfflineTenderPaymentAdapter counter-tender boundary', () => {
+  const input = {
+    tenantId: 't1',
+    invoiceId: 'inv-ctr-1',
+    payerUserId: 'staff-1',
+    amountCents: 550,
+    currency: 'INR',
+  };
+  function pendingInner() {
+    const seen: ChargeInput[] = [];
+    const inner: PaymentAdapter = {
+      async charge(charge: ChargeInput): Promise<ChargeResult> {
+        seen.push(charge);
+        return {
+          status: 'pending',
+          method: charge.method ?? 'card',
+          amountCents: charge.amountCents,
+          reference: 'order_pending',
+        };
+      },
+    };
+    return { adapter: new OfflineTenderPaymentAdapter(inner), seen };
+  }
+
+  it('settles upi and card offline only when the route marked a counter tender', async () => {
+    const { adapter, seen } = pendingInner();
+    const upi = await adapter.charge({ ...input, method: 'upi', counterTender: true });
+    expect(upi).toEqual({
+      status: 'succeeded',
+      method: 'upi',
+      amountCents: 550,
+      reference: 'upi-inv-ctr-',
+    });
+    const card = await adapter.charge({ ...input, method: 'card', counterTender: true });
+    expect(card).toMatchObject({ status: 'succeeded', method: 'card', reference: 'card-inv-ctr-' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('delegates upi and card to the PSP when not a counter tender (self-pay)', async () => {
+    const { adapter, seen } = pendingInner();
+    expect((await adapter.charge({ ...input, method: 'upi' })).status).toBe('pending');
+    expect((await adapter.charge({ ...input, method: 'card', counterTender: false })).status).toBe(
+      'pending',
+    );
+    expect(seen.map((c) => c.method)).toEqual(['upi', 'card']);
+  });
+
+  it('never settles the sandbox tender (or a missing method) offline in live mode', async () => {
+    const { adapter, seen } = pendingInner();
+    expect(
+      (await adapter.charge({ ...input, method: 'sandbox', counterTender: true })).status,
+    ).toBe('pending');
+    expect((await adapter.charge({ ...input, counterTender: true })).status).toBe('pending');
+    expect(seen).toHaveLength(2);
+  });
+
+  it('cash stays offline with or without the counter-tender flag', async () => {
+    const { adapter, seen } = pendingInner();
+    expect((await adapter.charge({ ...input, method: 'cash' })).status).toBe('succeeded');
+    expect((await adapter.charge({ ...input, method: 'cash', counterTender: true })).status).toBe(
+      'succeeded',
+    );
+    expect(seen).toHaveLength(0);
   });
 });

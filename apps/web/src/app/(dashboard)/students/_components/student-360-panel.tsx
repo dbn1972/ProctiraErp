@@ -165,6 +165,7 @@ function PhotoAndIdCard({ studentId, hasPhoto }: { studentId: string; hasPhoto: 
             ref={inputRef}
             id="student-photo-file"
             type="file"
+            aria-label="Student photo (JPEG, PNG or WebP, up to 2 MB)"
             accept="image/jpeg,image/png,image/webp"
             className="sr-only"
             data-testid="student-photo-input"

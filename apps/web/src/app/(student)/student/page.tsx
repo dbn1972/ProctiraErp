@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from '@proctira/ui/components';
 import { requireSession } from '@/lib/auth/server';
+import { getTranslations } from 'next-intl/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,14 +47,14 @@ const LINKS = [
 
 export default async function StudentHomePage() {
   await requireSession();
+  // AIT-T11-010: the heading and intro follow the selected locale.
+  const t = await getTranslations('portal.student.home');
 
   return (
     <div className="space-y-6" data-testid="student-home">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Today</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Attendance, grades, timetable, homework, and your Spiral PAL plan — only for you.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('title')}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t('description')}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {LINKS.map((item) => {

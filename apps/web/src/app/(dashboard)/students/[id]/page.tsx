@@ -631,8 +631,9 @@ function AttendanceHeatmap({ heatmap }: { heatmap: AttendanceHeatmap | null }) {
               data-testid="heatmap-day"
               data-date={day.date}
               data-slot={day.slot}
+              // AIT-T11-004: no aria-label on the day span (prohibited on a role-less
+              // span; the grid is one role="img"). The title keeps the hover detail.
               title={`${day.date}: ${statusLabel}`}
-              aria-label={`${day.date}: ${statusLabel}`}
               className={cn(
                 'aspect-square rounded-[3px]',
                 day.slot === 'present'

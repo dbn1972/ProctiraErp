@@ -61,6 +61,11 @@ describe('Student 360 panel (PRC-M124)', () => {
     vi.clearAllMocks();
   });
 
+  it('gives the photo file input an accessible name (AIT-T11-002)', () => {
+    renderPanel();
+    const input = screen.getByTestId('student-photo-input');
+    expect(screen.getByLabelText(/Student photo/)).toBe(input);
+  });
   it('labels the actor instead of printing a raw UUID', () => {
     renderPanel();
     expect(screen.getByText(/by staff user …abcdef/)).toBeTruthy();

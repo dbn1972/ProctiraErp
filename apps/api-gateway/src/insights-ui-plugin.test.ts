@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { getSharedPgPool } from '@proctira/database';
+import { getSharedPgPool, withPgTenant } from '@proctira/database';
 import { ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -358,8 +358,131 @@ describe('PgInsightsUiStore restart-safe smoke (G-209)', () => {
       const templates = await storeB.listTemplates();
       expect(templates.length).toBeGreaterThan(0);
       // PRC-M196: demo indicators are not seeded into shared tables with DATABASE_URL set.
-      const indicators = await storeB.listIndicators();
+      const indicators = await storeB.listIndicators(tenantId);
       expect(Array.isArray(indicators)).toBe(true);
+    },
+  );
+
+  it.skipIf(!isPgInsightsUiEnabled())(
+    'PRC-M196: indicators and map features are scoped to the requesting tenant',
+    async () => {
+      const pool = getSharedPgPool()!;
+      const tenantA = randomUUID();
+      const tenantB = randomUUID();
+      await ensurePgTestTenant(pool, tenantA);
+      await ensurePgTestTenant(pool, tenantB);
+      const code = `M196-${tenantB.slice(0, 8)}`;
+      // A row in the legacy global table must never reach any tenant.
+      await pool.query(
+        `INSERT INTO insights_ui_indicators (id, code, name, category, unit)
+         VALUES ($1, $2, 'Global leak', 'Access', '%') ON CONFLICT DO NOTHING`,
+        [`global-${code}`, `G-${code}`],
+      );
+      await withPgTenant(pool, tenantB, async (client) => {
+        await client.query(
+          `INSERT INTO insights_ui_tenant_indicators (tenant_id, id, code, name, category, unit, latest_value)
+           VALUES ($1, $2, $3, 'B only', 'Access', '%', 12.5)`,
+          [tenantB, `ind-${code}`, code],
+        );
+        await client.query(
+          `INSERT INTO insights_ui_tenant_geo_features
+             (tenant_id, institution_id, name, latitude, longitude, type, enrolment)
+           VALUES ($1, $2, 'B school', 19.0, 72.8, 'primary', 10)`,
+          [tenantB, `inst-${code}`],
+        );
+      });
+      const store = createInsightsUiStore();
+      const a = await store.listIndicators(tenantA);
+      expect(a.map((i) => i.code)).not.toContain(code);
+      expect(a.map((i) => i.code)).not.toContain(`G-${code}`);
+      expect((await store.listGeoFeatures(tenantA)).map((g) => g.name)).not.toContain('B school');
+      const b = await store.listIndicators(tenantB);
+      expect(b.map((i) => i.code)).toEqual([code]);
+      expect(b[0]?.latestValue).toBe(12.5);
+
+      const app = Fastify();
+      app.addHook('onRequest', async (request) => {
+        (request as { tenantId?: string }).tenantId = request.headers['x-tenant-id'] as string;
+      });
+      await app.register(insightsUiPlugin, { store, demoData: false });
+      await app.ready();
+      try {
+        const resB = await app.inject({
+          method: 'GET',
+          url: '/data-warehouse/map/features',
+          headers: { 'x-tenant-id': tenantB },
+        });
+        expect(resB.json()).toMatchObject({
+          data: [{ name: 'B school' }],
+          meta: { source: 'tenant', connected: true },
+        });
+        const resA = await app.inject({
+          method: 'GET',
+          url: '/data-warehouse/indicators',
+          headers: { 'x-tenant-id': tenantA },
+        });
+        expect(resA.json()).toMatchObject({ data: [], meta: { source: 'not_connected' } });
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it.skipIf(!isPgInsightsUiEnabled())(
+    'PRC-M196: demo rows are never persisted, so switching demo mode off serves not_connected',
+    async () => {
+      const pool = getSharedPgPool()!;
+      const tenantId = randomUUID();
+      await ensurePgTestTenant(pool, tenantId);
+      const previous = process.env.SEED_DEMO_DATA;
+      const buildPgApp = async () => {
+        const app = Fastify();
+        app.addHook('onRequest', async (request) => {
+          (request as { tenantId?: string }).tenantId = request.headers['x-tenant-id'] as string;
+        });
+        await app.register(insightsUiPlugin, { store: createInsightsUiStore() });
+        await app.ready();
+        return app;
+      };
+      const urls = ['/data-warehouse/indicators', '/data-warehouse/map/features'];
+      try {
+        process.env.SEED_DEMO_DATA = '1';
+        const demoApp = await buildPgApp();
+        try {
+          for (const url of urls) {
+            const res = await demoApp.inject({
+              method: 'GET',
+              url,
+              headers: { 'x-tenant-id': tenantId },
+            });
+            const body = res.json() as { data: unknown[]; meta: { source: string } };
+            expect(body.meta.source).toBe('demo');
+            expect(body.data.length).toBeGreaterThan(0);
+          }
+        } finally {
+          await demoApp.close();
+        }
+        process.env.SEED_DEMO_DATA = '0';
+        const liveApp = await buildPgApp();
+        try {
+          for (const url of urls) {
+            const res = await liveApp.inject({
+              method: 'GET',
+              url,
+              headers: { 'x-tenant-id': tenantId },
+            });
+            expect(res.json()).toMatchObject({
+              data: [],
+              meta: { source: 'not_connected', connected: false },
+            });
+          }
+        } finally {
+          await liveApp.close();
+        }
+      } finally {
+        if (previous === undefined) delete process.env.SEED_DEMO_DATA;
+        else process.env.SEED_DEMO_DATA = previous;
+      }
     },
   );
 });

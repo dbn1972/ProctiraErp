@@ -473,16 +473,73 @@ test('uat-teacher is linked to a UAT staff row with ACTIVE class assignments (UA
   assert.match(link, /for prefix in \([^)]*"uat-teacher@"/);
   assert.match(link, /'uat-teacher@proctira-uat\.test'/);
   const staffUpdates = [...link.matchAll(/UPDATE staff\b[\s\S]*?;/g)].map((m) => m[0]);
-  assert.equal(staffUpdates.length, 1, 'one staff update');
-  assert.match(staffUpdates[0], /SET user_id = /);
-  assert.match(staffUpdates[0], new RegExp(`s\\.id = '${STAFF}'`));
-  assert.match(staffUpdates[0], /s\.tenant_id = :'tenant_id'::uuid/);
+  // Two named staff updates: the teacher row here, the nurse row (AIT-T12-001, test below).
+  assert.equal(staffUpdates.length, 2, 'two staff updates (teacher, nurse)');
+  const teacherUpdate = staffUpdates.find((u) => u.includes(`s.id = '${STAFF}'`));
+  assert.ok(teacherUpdate, 'teacher staff update');
+  assert.match(teacherUpdate, /SET user_id = /);
+  assert.match(teacherUpdate, /p\.email = 'uat-teacher@proctira-uat\.test'/);
+  assert.match(teacherUpdate, /s\.tenant_id = :'tenant_id'::uuid/);
+  const nurseUpdate = staffUpdates.find((u) =>
+    u.includes("s.id = '00000000-0000-4000-8000-00000d390101'"),
+  );
+  assert.ok(nurseUpdate, 'nurse staff update');
+  assert.match(nurseUpdate, /SET user_id = p\.user_id::uuid/);
+  assert.match(nurseUpdate, /jsonb_build_object\('userId', p\.user_id\)/);
+  assert.match(nurseUpdate, /p\.email = 'uat-nurse@proctira-uat\.test'/);
+  assert.match(nurseUpdate, /s\.tenant_id = :'tenant_id'::uuid/);
   // The script proves the PRC-M172 predicate (staff.user_id + ACTIVE, current class assignment).
   assert.match(link, /RAISE EXCEPTION 'uat-teacher has no ACTIVE class assignment/);
   assert.match(link, /a\.status = 'ACTIVE'[\s\S]*a\.class_id IS NOT NULL/);
   // 3. Every path that (re)creates the data runs the link step after the apps are healthy.
   assert.match(src('uatenv-deploy.sh'), /bash "\$TOOLS\/uatenv-link-portal-users\.sh"/);
   assert.match(src('uatenv-reset-data.sh'), /uatenv-link-portal-users\.sh/);
+});
+test('uat-nurse is linked to a UAT staff row with an ACTIVE Mayur Vihar assignment (AIT-T12-001)', () => {
+  const STAFF = '00000000-0000-4000-8000-00000d390101';
+  const ASSIGNMENT = '00000000-0000-4000-8000-00000d390111';
+  const SCHOOL = '00000000-0000-4000-8000-00000000a551';
+  // 1. UAT-only seed (guarded file, inside the transaction): staff row + school assignment.
+  const sql = src('uatenv-detail-records.sql');
+  const at = sql.indexOf('\n-- UATENV-D39 (AIT-T12-001)');
+  assert.ok(at > 0, 'uatenv-detail-records.sql has the AIT-T12-001 nurse section');
+  assert.ok(at > sql.indexOf('\n-- UATENV-D39:'), 'after the teacher section');
+  assert.ok(at < sql.lastIndexOf('\nCOMMIT;'), 'inside the guarded transaction');
+  const nurse = sql.slice(at, sql.lastIndexOf('\nCOMMIT;'));
+  assert.match(nurse, new RegExp(`INSERT INTO staff \\([^)]*\\)\\nVALUES \\(\\n {2}'${STAFF}',`));
+  assert.match(nurse, /'00000000-0000-4000-8000-00000000a501',\n {2}'UAT',\n {2}'Nurse',/);
+  assert.match(
+    nurse,
+    new RegExp(
+      `INSERT INTO staff_assignments \\([^)]*\\)\\nVALUES \\(\\n {2}'${ASSIGNMENT}',\\n {2}'00000000-0000-4000-8000-00000000a501',\\n {2}'${STAFF}',\\n {2}'${SCHOOL}',\\n {2}NULL,\\n {2}NULL,\\n {2}'school_nurse',\\n {2}100,\\n {2}DATE '2026-04-01',\\n {2}'ACTIVE'\\n\\)`,
+    ),
+  );
+  // A re-seed restores the staff row and the assignment the health scope lookup needs.
+  assert.match(nurse, /ON CONFLICT \(id\) DO UPDATE\s+SET deleted_at = NULL/);
+  assert.match(nurse, /ON CONFLICT \(id\) DO UPDATE\s+SET status = 'ACTIVE', end_date = NULL/);
+  assert.match(
+    nurse,
+    /RAISE EXCEPTION 'UAT nurse staff row % has % ACTIVE institution assignment\(s\), expected 1 \(Mayur Vihar\)'/,
+  );
+  assert.match(nurse, /RAISE NOTICE 'uat nurse staff row: ACTIVE institution assignments=%'/);
+  // 2. Provisioning: uat-nurse signs in once, then its local id is set on that row only
+  //    (column and custom_data.userId, which the health package reads).
+  const link = src('uatenv-link-portal-users.sh');
+  assert.match(link, /for prefix in \([^)]*"uat-nurse@"/);
+  assert.match(link, /'uat-nurse@proctira-uat\.test'/);
+  assert.match(link, /WHERE user_id IS NOT NULL\) <> 4 THEN/);
+  assert.match(
+    link,
+    /RAISE EXCEPTION 'UAT nurse staff row missing: run uatenv-seed-detail-records\.sh first'/,
+  );
+  assert.match(
+    link,
+    /RAISE EXCEPTION 'uat-nurse has no ACTIVE institution assignment/,
+    'the script proves the nurse health scope',
+  );
+  assert.match(link, new RegExp(`a\\.institution_id = '${SCHOOL}'`));
+  assert.match(link, /s\.custom_data->>'userId' = p\.user_id/);
+  assert.match(link, /'nurse staff links: ' \|\| count\(\*\)/);
 });
 test('ops scripts never enable xtrace', () => {
   for (const f of scripts) assert.doesNotMatch(src(f), /^\s*set -[a-z]*x/m, `${f} uses set -x`);

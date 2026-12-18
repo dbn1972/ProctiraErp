@@ -215,7 +215,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'raw-pg',
     rbacWired: true,
     notes:
-      'Raw pg (003 + 041) when DATABASE_URL set. Domain RBAC via timetable-access; meeting/substitution clashes → 409. G-917 generation-jobs + teacher-absences. iCal/federation = PRD-013 NON-GOAL.',
+      'Raw pg (003 + 041) when DATABASE_URL set. Domain RBAC via timetable-access; meeting/substitution clashes → 409. G-917 generation-jobs + teacher-absences. AIT-T12-008 GET /timetable/staff-names (id + names, school-staff roles). iCal/federation = PRD-013 NON-GOAL.',
     registrarName: 'timetable',
   },
   {
@@ -335,7 +335,7 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     persistence: 'raw-pg',
     rbacWired: true,
     notes:
-      'feesPlugin (G-201/G-903); raw pg 010+011+031 when DATABASE_URL set; else shared in-memory. Structures/concessions/refunds/recon + overdue reminder feed. Sandbox PSP by default; with fees live (PROVIDER_MODE_FEES/PROVIDER_MODE) and full Razorpay config the RazorpayPaymentAdapter and the signed /fees/webhooks/razorpay route are mounted (PR A T1.7).',
+      'feesPlugin (G-201/G-903); raw pg 010+011+031 when DATABASE_URL set; else shared in-memory. Structures/concessions/refunds/recon + overdue reminder feed. Sandbox PSP by default; with fees live (PROVIDER_MODE_FEES/PROVIDER_MODE) and full Razorpay config the RazorpayPaymentAdapter and the signed /fees/webhooks/razorpay route are mounted (PR A T1.7); staff counter tenders (cash, upi, card) settle offline in live mode (D-UFG-01).',
     registrarName: 'fees',
   },
   {

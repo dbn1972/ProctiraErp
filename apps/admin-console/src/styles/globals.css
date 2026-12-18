@@ -25,11 +25,16 @@
     --secondary-foreground: 222 47% 31%;
 
     --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    /* AIT-T11-005: 43%, not 47% — 47% measured 4.28:1 on --muted/--secondary (tab
+     * triggers); 43% is 4.96:1 there and 5.45:1 on white (WCAG AA 4.5:1). */
+    --muted-foreground: 215 16% 43%;
 
     /* Accent — OpenEMIS teal hsl(174, 62%, 40%) */
     --accent: 174 62% 40%;
     --accent-foreground: 0 0% 100%;
+    /* AIT-T11-005: teal for accent-coloured TEXT (links). --accent is a fill colour
+     * and measures 3.03:1 as text on white; 30% lightness is 5.03:1. */
+    --accent-text: 174 62% 30%;
 
     /* 45% lightness, not 51% — the shared Alert `destructive` variant renders this as
      * text on its own 10%-alpha tint; 51% measured 4.13:1 against WCAG 2.1 AA's 4.5:1
@@ -68,6 +73,7 @@
     --muted-foreground: 215 16% 65%;
     --accent: 174 62% 55%;
     --accent-foreground: 174 62% 10%;
+    --accent-text: 174 62% 55%;
     --destructive: 0 72% 65%;
     --destructive-foreground: 0 0% 100%;
     --success: 142 71% 55%;
