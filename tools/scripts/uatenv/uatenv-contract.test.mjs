@@ -634,6 +634,24 @@ test('X3 Keycloak admin client: gateway-only keys, view-users + manage-users onl
   assert.match(kc, /apply_realm_deltas\n\s+apply_admin_api_client\n\s+apply_users/);
 });
 
+test('X3 B1: the BFF client-IP key is generated once and reaches web and api-gateway only', () => {
+  const s = src('uatenv-secrets.sh');
+  assert.match(s, /^ensure "\$U" BFF_CLIENT_IP_HMAC_KEY "\$\(hex 32\)"$/m);
+  assert.doesNotMatch(s, /ensure "\$[GO]" BFF_CLIENT_IP_HMAC_KEY/);
+  const overlay = readFileSync(
+    join(ROOT, 'infrastructure/uat-ec2/docker-compose.uatenv.yml'),
+    'utf8',
+  );
+  const services = [
+    ...overlay.matchAll(/^ {2}([a-z][a-z0-9-]*):\n([\s\S]*?)(?=^ {2}[a-z][a-z0-9-]*:\n|^[a-z])/gm),
+  ];
+  const withKey = services
+    .filter(([, , body]) => /BFF_CLIENT_IP_HMAC_KEY: \$\{BFF_CLIENT_IP_HMAC_KEY:\?/.test(body))
+    .map(([, name]) => name)
+    .sort();
+  assert.deepEqual(withKey, ['api-gateway', 'web']);
+});
+
 test('UAT_ENVIRONMENT.md and the release plan E3 row agree on commit, status and counts', () => {
   assertE3DocsAgree(
     readFileSync(join(ROOT, 'docs/testing/uat/UAT_ENVIRONMENT.md'), 'utf8'),

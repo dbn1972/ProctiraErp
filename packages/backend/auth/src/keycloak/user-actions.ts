@@ -11,6 +11,9 @@
  * Privacy: emails, user ids and Keycloak response bodies are never logged or put in errors.
  * Errors carry an HTTP status only.
  */
+import { createHash } from 'node:crypto';
+
+import { MemoryPasswordThrottleState, type PasswordThrottleState } from './password-throttle.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -188,26 +191,90 @@ export function isBoundToTenant(user: KeycloakRealmUser, tenantId: string): bool
 }
 
 export type PasswordResetOutcome =
-  'sent' | 'tenant_unresolved' | 'no_match' | 'ambiguous' | 'disabled' | 'other_tenant';
+  | 'sent'
+  | 'tenant_unresolved'
+  | 'no_match'
+  | 'ambiguous'
+  | 'disabled'
+  | 'other_tenant'
+  | 'cooldown'
+  | 'daily_cap'
+  | 'throttle_unavailable';
+
+/** X3: one reset email per tenant + email per cooldown. */
+export const FORGOT_PASSWORD_COOLDOWN_MS = 60 * 1000;
+/** X3 (F5): at most this many reset requests per tenant + email per day, from any IP. */
+export const FORGOT_PASSWORD_DAILY_LIMIT = 5;
+export const FORGOT_PASSWORD_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Bucket key part for an email: SHA-256 hex of the normalised address, so throttle stores
+ * (Redis) never hold the address in plaintext (F6).
+ */
+export function hashedEmailKey(email: string): string {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+}
 
 /**
  * D-UFG-06: email a Keycloak reset link only when exactly one enabled realm user has this email
  * and it belongs to the request's (UUID) tenant. Every other case sends nothing. The outcome is
  * for logs/tests only and must never reach the HTTP answer.
+ *
+ * Per-account limits (F4/F5/F6), applied after the tenant resolves and before any Keycloak
+ * call, for known and unknown addresses alike: one request per resolved tenant id + hashed
+ * email per FORGOT_PASSWORD_COOLDOWN_MS, and FORGOT_PASSWORD_DAILY_LIMIT per day. A limits
+ * store error sends nothing (fail closed).
  */
 export class KeycloakPasswordReset {
+  private readonly limits: PasswordThrottleState;
+
   constructor(
     private readonly options: {
       actions: Pick<KeycloakUserActions, 'findUsersByEmail' | 'sendActionsEmail'>;
       /** Tenant hint (slug or id from the tenant host) -> active tenant UUID, else null. */
       resolveTenant: (hint: string) => Promise<string | null>;
+      /** Cooldown and daily-cap buckets (Redis in multi-replica deployments). Default memory. */
+      limits?: PasswordThrottleState;
     },
-  ) {}
+  ) {
+    this.limits = options.limits ?? new MemoryPasswordThrottleState();
+  }
+
+  /** Records the request; returns the limit that blocks it, or null when it may proceed. */
+  private async accountLimit(
+    tenantId: string,
+    email: string,
+  ): Promise<'cooldown' | 'daily_cap' | 'throttle_unavailable' | null> {
+    const id = `${tenantId}:${hashedEmailKey(email)}`;
+    const cooldownKey = `acct:${id}`;
+    const dayKey = `day:${id}`;
+    try {
+      if ((await this.limits.lockRemainingMs(cooldownKey)) > 0) return 'cooldown';
+      if ((await this.limits.lockRemainingMs(dayKey)) > 0) return 'daily_cap';
+      await this.limits.recordFailure(
+        cooldownKey,
+        1,
+        FORGOT_PASSWORD_COOLDOWN_MS,
+        FORGOT_PASSWORD_COOLDOWN_MS,
+      );
+      await this.limits.recordFailure(
+        dayKey,
+        FORGOT_PASSWORD_DAILY_LIMIT,
+        FORGOT_PASSWORD_DAILY_WINDOW_MS,
+        FORGOT_PASSWORD_DAILY_WINDOW_MS,
+      );
+      return null;
+    } catch {
+      return 'throttle_unavailable';
+    }
+  }
 
   async request(tenantHint: string, email: string): Promise<PasswordResetOutcome> {
     const tenantId = await this.options.resolveTenant(tenantHint);
     // Platform principals and anything that is not a tenant UUID never get a reset here.
     if (!tenantId || !UUID.test(tenantId)) return 'tenant_unresolved';
+    const limited = await this.accountLimit(tenantId, email);
+    if (limited) return limited;
     const users = await this.options.actions.findUsersByEmail(email);
     if (users.length === 0) return 'no_match';
     if (users.length > 1) return 'ambiguous';

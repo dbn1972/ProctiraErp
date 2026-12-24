@@ -123,6 +123,10 @@ if [[ "$(get "$U" TRUSTED_PROXY_CIDRS || true)" == "$(get "$U" UATENV_SUBNET)" ]
   sed -i '/^TRUSTED_PROXY_CIDRS=/d' "$U"
 fi
 ensure "$U" TRUSTED_PROXY_CIDRS "$(get "$U" UATENV_PROXY_IP)/32"
+# X3 (B1): the web BFF signs the browser IP with this key for the gateway's forgot-password
+# per-IP limit (the BFF call is server to server); the gateway verifies it. The compose overlay
+# passes it to web and api-gateway only.
+ensure "$U" BFF_CLIENT_IP_HMAC_KEY "$(hex 32)"
 # UAT only (production default stays 100): per `<tenant>:<sub>` per minute. 600 throttled the
 # 1-worker nightly (E3C-N4a, UATENV-D48: 1,929 requests in its busiest minute, 723 429s);
 # 3000 = MIN_GATEWAY_RATE_LIMIT in uatenv-e2e-nightly.mjs. The old default is upgraded in

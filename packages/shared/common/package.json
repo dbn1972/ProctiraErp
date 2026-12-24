@@ -11,7 +11,8 @@
     "./constants": "./src/constants/index.ts",
     "./exceptions": "./src/exceptions/index.ts",
     "./node-env": "./src/node-env.ts",
-    "./safe-fetch": "./src/safe-fetch.ts"
+    "./safe-fetch": "./src/safe-fetch.ts",
+    "./client-ip-forwarding": "./src/client-ip-forwarding.ts"
   },
   "scripts": {
     "build": "tsc --project tsconfig.json",

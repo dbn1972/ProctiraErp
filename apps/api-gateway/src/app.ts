@@ -659,6 +659,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       // X3 (D-UFG-06): POST /forgot-password asks Keycloak to email a reset link.
       ...(accountEmails?.passwordReset ? { passwordReset: accountEmails.passwordReset } : {}),
       forgotPasswordThrottle: accountEmails?.forgotPasswordThrottle,
+      // B1: a web-BFF-signed browser IP keys the per-IP bucket; else request.ip.
+      forgotPasswordClientIp: accountEmails?.forgotPasswordClientIp,
       // PRC-H008 / PRC-H098: suspended tenants cannot sign in or refresh.
       tenantAuthGate: suspendBlocksAuth ? (tenantId) => resolveTenantBlocked(tenantId) : undefined,
       tenantSessionRevocation: suspendBlocksAuth ? tenantSessionRevocation : undefined,

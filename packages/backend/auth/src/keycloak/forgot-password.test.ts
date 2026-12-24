@@ -8,8 +8,12 @@ import { Writable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { MemoryPasswordThrottleState, type PasswordThrottleState } from './password-throttle.js';
 import { registerKeycloakAuthRoutes, type KeycloakRouteConfig } from './routes.js';
 import {
+  FORGOT_PASSWORD_COOLDOWN_MS,
+  FORGOT_PASSWORD_DAILY_LIMIT,
+  hashedEmailKey,
   KeycloakPasswordReset,
   KeycloakUserActions,
   loadKeycloakUserActionsConfig,
@@ -203,6 +207,24 @@ describe('POST /api/v1/auth/forgot-password (X3, D-UFG-06)', () => {
     expect((await forgot(app, { email: EMAIL, tenant: SLUG }, '10.0.0.10')).statusCode).toBe(202);
   });
 
+  it('B1: the per-IP bucket counts forgotPasswordClientIp, so two browsers behind one BFF do not share it', async () => {
+    const { app } = await buildApp([], {
+      forgotPasswordClientIp: (request) => String(request.headers['x-test-client'] ?? request.ip),
+    });
+    const viaBff = (client: string, i: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/forgot-password',
+        payload: { email: `u${client}${i}@school.test`, tenant: SLUG },
+        remoteAddress: '10.9.9.9', // the BFF's address for every call
+        headers: { 'x-test-client': client },
+      });
+    for (let i = 0; i < 5; i += 1) expect((await viaBff('198.51.100.1', i)).statusCode).toBe(202);
+    expect((await viaBff('198.51.100.1', 9)).statusCode).toBe(429);
+    // Another browser through the same BFF still has its own budget.
+    expect((await viaBff('198.51.100.2', 0)).statusCode).toBe(202);
+  });
+
   it('a throttle store outage fails closed (503) without contacting Keycloak', async () => {
     const broken = {
       lockRemainingMs: async () => Promise.reject(new Error('redis down')),
@@ -257,6 +279,75 @@ describe('KeycloakPasswordReset outcomes', () => {
     });
     await expect(reset.request(tenant, EMAIL)).resolves.toBe(outcome);
     expect(kc.emailCalls()).toHaveLength(outcome === 'sent' ? 1 : 0);
+  });
+});
+
+describe('KeycloakPasswordReset per-account limits (F4/F5/F6)', () => {
+  function reset(users: KeycloakRealmUser[], limits?: PasswordThrottleState) {
+    const kc = keycloakStub(users);
+    const port = new KeycloakPasswordReset({
+      actions: new KeycloakUserActions(ADMIN, kc.fetchImpl),
+      resolveTenant,
+      ...(limits ? { limits } : {}),
+    });
+    return { kc, port };
+  }
+
+  it('F4: the cooldown is keyed on the resolved tenant id (slug then UUID: one email)', async () => {
+    const { kc, port } = reset([member()]);
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('sent');
+    await expect(port.request(TENANT, EMAIL)).resolves.toBe('cooldown');
+    expect(kc.emailCalls()).toHaveLength(1);
+  });
+
+  it('F5: at most FORGOT_PASSWORD_DAILY_LIMIT requests per tenant + email per day, from any IP', async () => {
+    let now = 1_800_000_000_000;
+    const { kc, port } = reset([member()], new MemoryPasswordThrottleState({ now: () => now }));
+    for (let i = 0; i < FORGOT_PASSWORD_DAILY_LIMIT; i += 1) {
+      await expect(port.request(SLUG, EMAIL)).resolves.toBe('sent');
+      now += FORGOT_PASSWORD_COOLDOWN_MS + 1_000;
+    }
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('daily_cap');
+    expect(kc.emailCalls()).toHaveLength(FORGOT_PASSWORD_DAILY_LIMIT);
+    now += 24 * 60 * 60 * 1000;
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('sent');
+  });
+
+  it('unknown addresses are limited the same way and never reach Keycloak while limited', async () => {
+    const { kc, port } = reset([]);
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('no_match');
+    const lookups = kc.calls.length;
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('cooldown');
+    expect(kc.calls).toHaveLength(lookups);
+  });
+
+  it('F6: bucket keys carry a hash of the email, never the address', async () => {
+    const keys: string[] = [];
+    const inner = new MemoryPasswordThrottleState();
+    const spy: PasswordThrottleState = {
+      lockRemainingMs: (key) => (keys.push(key), inner.lockRemainingMs(key)),
+      recordFailure: (key, ...rest) => (keys.push(key), inner.recordFailure(key, ...rest)),
+      clear: (key) => inner.clear(key),
+    };
+    const { port } = reset([member()], spy);
+    await port.request(SLUG, EMAIL);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) {
+      expect(key.toLowerCase()).not.toContain('parent.one');
+      expect(key).toContain(`${TENANT}:${hashedEmailKey(EMAIL)}`);
+    }
+    expect(hashedEmailKey(EMAIL.toUpperCase())).toBe(hashedEmailKey(EMAIL));
+  });
+
+  it('a limits store error sends nothing (fail closed)', async () => {
+    const broken: PasswordThrottleState = {
+      lockRemainingMs: async () => Promise.reject(new Error('redis down')),
+      recordFailure: async () => undefined,
+      clear: async () => undefined,
+    };
+    const { kc, port } = reset([member()], broken);
+    await expect(port.request(SLUG, EMAIL)).resolves.toBe('throttle_unavailable');
+    expect(kc.emailCalls()).toHaveLength(0);
   });
 });
 

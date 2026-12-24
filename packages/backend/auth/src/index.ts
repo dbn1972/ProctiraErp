@@ -191,6 +191,9 @@ export {
 } from './keycloak/routes.js';
 export type { KeycloakRouteConfig } from './keycloak/routes.js';
 export {
+  FORGOT_PASSWORD_COOLDOWN_MS,
+  FORGOT_PASSWORD_DAILY_LIMIT,
+  hashedEmailKey,
   isBoundToTenant,
   KeycloakPasswordReset,
   KeycloakUserActionError,

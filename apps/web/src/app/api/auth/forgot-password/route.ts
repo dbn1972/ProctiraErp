@@ -1,3 +1,7 @@
+import {
+  CLIENT_IP_FORWARD_KEY_ENV,
+  signedClientIpHeaders,
+} from '@proctira/common/client-ip-forwarding';
 import { NextResponse } from 'next/server';
 import { getAuthServiceUrl, getGatewayUrl } from '@/lib/auth/cookies';
 import { resolveTenantForRequest, TENANT_UNRESOLVED_BODY } from '@/lib/api/request-tenant';
@@ -11,10 +15,21 @@ import { upstreamSignal } from '@/lib/api/upstream';
  * the address belongs to exactly one enabled user of this tenant. A gateway without that route
  * (404/405/501/502, same set as the login proxy) falls back to the legacy auth-service path.
  *
+ * The gateway limits requests per client IP. This call is server to server, so the browser IP
+ * (the nearest proxy's entry: the last `X-Forwarded-For` value, else `X-Real-IP`) is forwarded
+ * signed with BFF_CLIENT_IP_HMAC_KEY (`@proctira/common/client-ip-forwarding`); without the
+ * key nothing is forwarded and the gateway counts this server's address (B1).
+ *
  * We intentionally always return 200 to the client even when the email is
  * unknown — this prevents user enumeration.
  */
 const GATEWAY_ROUTE_ABSENT: ReadonlySet<number> = new Set([404, 405, 501, 502]);
+/** The browser IP as recorded by the nearest proxy (rightmost X-Forwarded-For entry). */
+function browserIp(request: Request): string | null {
+  const forwarded = request.headers.get('x-forwarded-for');
+  const last = forwarded?.split(',').pop()?.trim();
+  return last || request.headers.get('x-real-ip')?.trim() || null;
+}
 export async function POST(request: Request): Promise<NextResponse> {
   let body: { email?: string };
   try {
@@ -36,12 +51,25 @@ export async function POST(request: Request): Promise<NextResponse> {
       new URL('/api/v1/auth/forgot-password', getGatewayUrl()).toString(),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...signedClientIpHeaders(process.env[CLIENT_IP_FORWARD_KEY_ENV], browserIp(request)),
+        },
         body: JSON.stringify({ email, tenant: tenantId }),
         cache: 'no-store',
         signal: upstreamSignal(),
       },
     );
+    // B1: the gateway's per-IP limit is about this browser, not the account, so the browser
+    // is told (429 + Retry-After) instead of a success that sends nothing. Same answer for
+    // known and unknown addresses, so it does not enumerate.
+    if (upstream.status === 429) {
+      const retryAfter = upstream.headers.get('retry-after');
+      return NextResponse.json(
+        { message: 'Too many password reset requests. Try again later.' },
+        { status: 429, headers: retryAfter ? { 'Retry-After': retryAfter } : {} },
+      );
+    }
     if (GATEWAY_ROUTE_ABSENT.has(upstream.status)) {
       await fetch(`${getAuthServiceUrl()}/auth/forgot-password`, {
         method: 'POST',

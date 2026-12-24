@@ -205,6 +205,8 @@ services:
       # gateways fail closed without them (PRC-M514); both sit on gateway-artifacts.
       SIS_TRANSCRIPT_DIR: ${SIS_TRANSCRIPT_DIR:?Set SIS_TRANSCRIPT_DIR (uatenv-secrets.sh)}
       SIS_BOARD_EXPORT_DIR: ${SIS_BOARD_EXPORT_DIR:?Set SIS_BOARD_EXPORT_DIR (uatenv-secrets.sh)}
+      # X3 (B1): verifies the browser IP the web BFF signs for the forgot-password limit.
+      BFF_CLIENT_IP_HMAC_KEY: ${BFF_CLIENT_IP_HMAC_KEY:?Set BFF_CLIENT_IP_HMAC_KEY (uatenv-secrets.sh)}
     volumes:
       - ${UATENV_RUNTIME_DIR:?Set UATENV_RUNTIME_DIR}/generated/tls/ca.crt:/etc/uatenv/ca.crt:ro
       - gateway-artifacts:/var/lib/proctira/artifacts
@@ -301,6 +303,9 @@ services:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.web
       labels: *uatenv-build-labels
+    environment:
+      # X3 (B1): signs the browser IP on the forgot-password call to the gateway.
+      BFF_CLIENT_IP_HMAC_KEY: ${BFF_CLIENT_IP_HMAC_KEY:?Set BFF_CLIENT_IP_HMAC_KEY (uatenv-secrets.sh)}
     ports: !override
       - '${UATENV_BIND:-127.0.0.1}:29031:3001'
     deploy:

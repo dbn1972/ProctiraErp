@@ -6,8 +6,12 @@
  *    the tenant repository; the platform tenant and unknown/suspended tenants send nothing.
  *  - `inviteEmailSender`: invites create (or reuse, same tenant only) a tenant-bound realm user
  *    and Keycloak emails the set-password link.
- *  - `forgotPasswordThrottle`: per-IP + per tenant/email cooldown buckets, shared through Redis
- *    (own key prefix) when the gateway has a Redis client.
+ *  - `forgotPasswordThrottle`: the per-IP bucket, and the reset port's per tenant + hashed email
+ *    cooldown and daily cap; shared through Redis (own key prefix) when the gateway has a Redis
+ *    client.
+ *  - `forgotPasswordClientIp` (B1): the IP the per-IP bucket counts. A browser IP forwarded by
+ *    the web BFF is used only when its BFF_CLIENT_IP_HMAC_KEY signature verifies; otherwise
+ *    `request.ip` (the TRUSTED_PROXY_CIDRS-aware socket address).
  *
  * Both email paths need KEYCLOAK_ADMIN_URL, KEYCLOAK_ADMIN_CLIENT_ID and
  * KEYCLOAK_ADMIN_CLIENT_SECRET; without them nothing is emailed (forgot-password still answers
@@ -25,6 +29,10 @@ import {
   type RedisLikeForPasswordThrottle,
   type UserActionsFetch,
 } from '@proctira/backend-auth';
+import {
+  CLIENT_IP_FORWARD_KEY_ENV,
+  verifiedForwardedClientIp,
+} from '@proctira/common/client-ip-forwarding';
 
 const TENANT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -53,10 +61,19 @@ export function createAccountEmailTenantResolver(
   };
 }
 
+/** B1: the client IP for the forgot-password per-IP bucket (signed BFF IP, else request.ip). */
+export function createForgotPasswordClientIp(
+  env: Record<string, string | undefined>,
+): (request: { ip: string; headers: Record<string, string | string[] | undefined> }) => string {
+  const key = env[CLIENT_IP_FORWARD_KEY_ENV];
+  return (request) => verifiedForwardedClientIp(key, request.headers) ?? request.ip;
+}
+
 export interface KeycloakAccountEmails {
   passwordReset?: KeycloakPasswordReset;
   inviteEmailSender?: InviteEmailSender;
   forgotPasswordThrottle: PasswordThrottleState;
+  forgotPasswordClientIp: ReturnType<typeof createForgotPasswordClientIp>;
 }
 
 export function createKeycloakAccountEmails(options: {
@@ -66,23 +83,28 @@ export function createKeycloakAccountEmails(options: {
   fetchImpl?: UserActionsFetch;
   log?: { warn(msg: string): void };
 }): KeycloakAccountEmails {
+  const env = options.env ?? process.env;
   const forgotPasswordThrottle: PasswordThrottleState = options.redis
     ? new RedisPasswordThrottleState(options.redis, 'auth:forgotpw:')
     : new MemoryPasswordThrottleState();
-  const config = loadKeycloakUserActionsConfig(options.env ?? process.env);
+  const forgotPasswordClientIp = createForgotPasswordClientIp(env);
+  const config = loadKeycloakUserActionsConfig(env);
   if (!config) {
     options.log?.warn(
       'KEYCLOAK_ADMIN_URL / KEYCLOAK_ADMIN_CLIENT_ID / KEYCLOAK_ADMIN_CLIENT_SECRET are not set; password-reset and invite emails are not sent (X3)',
     );
-    return { forgotPasswordThrottle };
+    return { forgotPasswordThrottle, forgotPasswordClientIp };
   }
   const actions = new KeycloakUserActions(config, options.fetchImpl);
   return {
     passwordReset: new KeycloakPasswordReset({
       actions,
       resolveTenant: createAccountEmailTenantResolver(options.tenantDirectory),
+      // F4/F5/F6: cooldown + daily cap on the resolved tenant id and the hashed email.
+      limits: forgotPasswordThrottle,
     }),
     inviteEmailSender: new KeycloakInviteEmailSender(actions),
     forgotPasswordThrottle,
+    forgotPasswordClientIp,
   };
 }

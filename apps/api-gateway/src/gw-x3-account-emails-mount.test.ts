@@ -1,10 +1,11 @@
 /**
  * X3 (D-UFG-06/07) through the composed gateway (Keycloak mode, stubbed JWKS and Keycloak admin
- * API): POST /api/v1/auth/forgot-password is anonymous and always 202; tenant invites are emailed
- * through Keycloak (`emailSent: true`), and an address bound to another tenant gets no email
- * (`emailSent: false`).
+ * API): POST /api/v1/auth/forgot-password is anonymous and always 202, with per-browser IP
+ * buckets behind the web BFF (B1); tenant invites are emailed through Keycloak (`emailSent: true`),
+ * and an address bound to another tenant gets no email (`emailSent: false`).
  */
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { signedClientIpHeaders } from '@proctira/common/client-ip-forwarding';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestConfig } from './__tests__/gateway-test-kit.js';
@@ -25,6 +26,7 @@ const ISSUER = 'https://keycloak.test/realms/proctira';
 const KC_ADMIN = 'http://keycloak-admin.test';
 const TENANT = '770e8400-e29b-41d4-a716-446655440078';
 const OTHER_TENANT = '880e8400-e29b-41d4-a716-446655440088';
+const BFF_KEY = 'b'.repeat(64);
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'x3', kty: 'RSA' };
 function token(sub: string, roles: string[]): string {
@@ -63,6 +65,7 @@ describe('X3 account emails through the gateway', () => {
     process.env['KEYCLOAK_ADMIN_URL'] = KC_ADMIN;
     process.env['KEYCLOAK_ADMIN_CLIENT_ID'] = 'proctira-admin-api';
     process.env['KEYCLOAK_ADMIN_CLIENT_SECRET'] = 'admin-secret';
+    process.env['BFF_CLIENT_IP_HMAC_KEY'] = BFF_KEY;
     const realFetch = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
       const url = String(input);
@@ -132,6 +135,33 @@ describe('X3 account emails through the gateway', () => {
       payload: { email: 'nope' },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('B1: browser IPs signed by the web BFF get separate per-IP buckets; unsigned or forged ones count as the BFF', async () => {
+    const BFF = '10.77.0.5';
+    const post = (email: string, extra: Record<string, string>) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/forgot-password',
+        payload: { email, tenant: 'no-such-school' },
+        remoteAddress: BFF,
+        headers: extra,
+      });
+    const browserA = () => signedClientIpHeaders(BFF_KEY, '198.51.100.21');
+    for (let i = 0; i < 5; i += 1) {
+      expect((await post(`a${i}@school.test`, browserA())).statusCode).toBe(202);
+    }
+    expect((await post('a9@school.test', browserA())).statusCode).toBe(429);
+    // A second browser through the same BFF is not affected by the first one's limit.
+    expect(
+      (await post('b0@school.test', signedClientIpHeaders(BFF_KEY, '198.51.100.22'))).statusCode,
+    ).toBe(202);
+    // A forged signature (other key) cannot choose a bucket: it counts against the BFF address.
+    const forged = signedClientIpHeaders('f'.repeat(64), '198.51.100.23');
+    for (let i = 0; i < 5; i += 1) {
+      expect((await post(`f${i}@school.test`, forged)).statusCode).toBe(202);
+    }
+    expect((await post('f9@school.test', {})).statusCode).toBe(429);
   });
 
   it('invite of a new address: 201, emailSent true, Keycloak user created for the tenant and emailed', async () => {

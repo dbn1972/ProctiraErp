@@ -6,6 +6,7 @@
  * client header). A gateway without the route (404/405/501/502) falls back to the legacy
  * auth-service path. The browser always gets 200 `{ success: true }` (non-enumerating).
  */
+import { verifiedForwardedClientIp } from '@proctira/common/client-ip-forwarding';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
@@ -71,8 +72,19 @@ describe('POST /api/auth/forgot-password (X3)', () => {
     },
   );
 
+  it('B1: a gateway 429 (per-IP limit) is passed on as 429 with Retry-After, the same for any address', async () => {
+    const limited = () => new Response('{}', { status: 429, headers: { 'retry-after': '840' } });
+    fetchMock.mockResolvedValueOnce(limited()).mockResolvedValueOnce(limited());
+    const known = await POST(req({ email: 'parent.one@school.test' }));
+    const unknown = await POST(req({ email: 'nobody@school.test' }));
+    expect(known.status).toBe(429);
+    expect(known.headers.get('retry-after')).toBe('840');
+    expect(await known.text()).toBe(await unknown.text());
+    expect(unknown.status).toBe(429);
+    // No legacy fallback on a 429.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
   it.each([
-    ['gateway 429', () => fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }))],
     ['gateway 503', () => fetchMock.mockResolvedValueOnce(new Response('{}', { status: 503 }))],
     ['network error', () => fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'))],
   ])('%s: still 200 { success: true } with no fallback', async (_name, arrange) => {
@@ -83,6 +95,50 @@ describe('POST /api/auth/forgot-password (X3)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  describe('B1: signed browser IP for the gateway per-IP limit', () => {
+    const KEY = 'k'.repeat(64);
+    const sentHeaders = () => new Headers(fetchMock.mock.calls[0]![1]?.headers);
+    it('forwards the nearest-proxy browser IP, signed so the gateway can verify it', async () => {
+      vi.stubEnv('BFF_CLIENT_IP_HMAC_KEY', KEY);
+      fetchMock.mockResolvedValueOnce(accepted());
+      await POST(
+        req({ email: 'a@school.test' }, 'sunrise.proctira.io', {
+          'x-forwarded-for': '203.0.113.66, 198.51.100.7',
+        }),
+      );
+      const headers = sentHeaders();
+      // The client-supplied left entry is ignored; the proxy-appended right entry is used.
+      expect(headers.get('x-proctira-client-ip')).toBe('198.51.100.7');
+      expect(
+        verifiedForwardedClientIp(KEY, {
+          'x-proctira-client-ip': headers.get('x-proctira-client-ip') ?? undefined,
+          'x-proctira-client-ip-sig': headers.get('x-proctira-client-ip-sig') ?? undefined,
+        }),
+      ).toBe('198.51.100.7');
+    });
+    it('two browsers get two different signed IPs', async () => {
+      vi.stubEnv('BFF_CLIENT_IP_HMAC_KEY', KEY);
+      fetchMock.mockResolvedValue(accepted());
+      await POST(
+        req({ email: 'a@school.test' }, 'sunrise.proctira.io', { 'x-real-ip': '198.51.100.1' }),
+      );
+      await POST(
+        req({ email: 'b@school.test' }, 'sunrise.proctira.io', { 'x-real-ip': '198.51.100.2' }),
+      );
+      const ips = fetchMock.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get('x-proctira-client-ip'),
+      );
+      expect(ips).toEqual(['198.51.100.1', '198.51.100.2']);
+    });
+    it('without the key nothing is forwarded', async () => {
+      fetchMock.mockResolvedValueOnce(accepted());
+      await POST(
+        req({ email: 'a@school.test' }, 'sunrise.proctira.io', { 'x-real-ip': '198.51.100.1' }),
+      );
+      expect(sentHeaders().get('x-proctira-client-ip')).toBeNull();
+      expect(sentHeaders().get('x-proctira-client-ip-sig')).toBeNull();
+    });
+  });
   it('missing email is 400 and nothing is called', async () => {
     const res = await POST(req({}));
     expect(res.status).toBe(400);
