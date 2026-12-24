@@ -1,14 +1,19 @@
 /**
  * X3 (D-UFG-07): invites are emailed through Keycloak for a realm user bound to the inviting
- * tenant; other-tenant / disabled / ambiguous addresses and Keycloak errors send nothing and
- * surface only as `emailSent: false`.
+ * tenant; other-tenant / disabled / ambiguous addresses and Keycloak errors send nothing.
+ * B2: the invite answer is accepted-for-delivery before any Keycloak call, so it is identical
+ * for a new address and for an address that has an account in another tenant; the outcome is
+ * recorded server-side as a code only.
  */
 import { describe, expect, it } from 'vitest';
 
 import type { KeycloakRealmUser, UserActionsFetch } from '../keycloak/user-actions.js';
 import { InMemoryUserInviteRepository } from './in-memory-invite-repository.js';
 import { InviteService } from './invite-service.js';
-import { KeycloakInviteEmailSender } from './keycloak-invite-email-sender.js';
+import {
+  KeycloakInviteEmailSender,
+  type InviteEmailOutcomeLog,
+} from './keycloak-invite-email-sender.js';
 
 const TENANT = '7a1f2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const OTHER_TENANT = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
@@ -55,10 +60,16 @@ const realmUser = (overrides: Partial<KeycloakRealmUser> = {}): KeycloakRealmUse
 
 const input = { to: EMAIL, displayName: 'New Teacher', inviteUrl: 'http://x', tenantId: TENANT };
 
-describe('KeycloakInviteEmailSender (X3, D-UFG-07)', () => {
+async function settle() {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+describe('KeycloakInviteEmailSender.deliver (X3, D-UFG-07)', () => {
   it('no realm user: creates a tenant-bound user with UPDATE_PASSWORD and no password, then emails it', async () => {
     const kc = keycloakStub([]);
-    await new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).sendInviteEmail(input);
+    await expect(
+      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
+    ).resolves.toEqual({ outcome: 'sent', status: null });
     expect(kc.creates()).toHaveLength(1);
     const created = JSON.parse(kc.creates()[0]!.body ?? '{}') as Record<string, unknown>;
     expect(created).toMatchObject({
@@ -78,7 +89,9 @@ describe('KeycloakInviteEmailSender (X3, D-UFG-07)', () => {
 
   it('existing enabled same-tenant user: emails it without creating', async () => {
     const kc = keycloakStub([realmUser()]);
-    await new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).sendInviteEmail(input);
+    await expect(
+      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
+    ).resolves.toEqual({ outcome: 'sent', status: null });
     expect(kc.creates()).toHaveLength(0);
     expect(kc.emails()).toHaveLength(1);
     expect(kc.emails()[0]!.url).toContain('/users/kc-existing-1/');
@@ -89,48 +102,92 @@ describe('KeycloakInviteEmailSender (X3, D-UFG-07)', () => {
     ['platform user', [realmUser({ attributes: { tenant_id: ['platform'] } })]],
     ['disabled same-tenant user', [realmUser({ enabled: false })]],
     ['two users with the email', [realmUser(), realmUser({ id: 'kc-2' })]],
-  ])('%s: throws a generic error, creates and emails nothing', async (_name, users) => {
+  ])('%s: outcome refused, creates and emails nothing', async (_name, users) => {
     const kc = keycloakStub(users);
     const sender = new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl);
-    await expect(sender.sendInviteEmail(input)).rejects.toThrow(/^invite email not sent$/);
+    await expect(sender.deliver(input)).resolves.toEqual({ outcome: 'refused', status: null });
     expect(kc.creates()).toHaveLength(0);
     expect(kc.emails()).toHaveLength(0);
   });
 
-  it('a Keycloak 500 throws the same generic error (no status or body detail)', async () => {
+  it('a Keycloak 500 is outcome failed with the status only (no body detail)', async () => {
     const kc = keycloakStub([], { failCreate: 500 });
-    const sender = new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl);
-    const error = await sender.sendInviteEmail(input).catch((e: unknown) => e as Error);
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe('invite email not sent');
-    expect(JSON.stringify(error)).not.toContain(EMAIL);
+    const result = await new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input);
+    expect(result).toEqual({ outcome: 'failed', status: 500 });
+    expect(JSON.stringify(result)).not.toContain(EMAIL);
     expect(kc.emails()).toHaveLength(0);
   });
 
   it('a 409 on create reuses the user only when it is bound to the same tenant', async () => {
     const kc = keycloakStub([], { failCreate: 409 });
     await expect(
-      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).sendInviteEmail(input),
-    ).rejects.toThrow('invite email not sent');
+      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
+    ).resolves.toEqual({ outcome: 'failed', status: 409 });
     expect(kc.emails()).toHaveLength(0);
   });
 });
 
-describe('InviteService with the Keycloak sender', () => {
-  it('emailSent is true when Keycloak sent the email and false when the sender refused', async () => {
-    const ok = keycloakStub([]);
-    const sent = await new InviteService({
-      repository: new InMemoryUserInviteRepository(),
-      emailSender: new KeycloakInviteEmailSender(ADMIN, ok.fetchImpl),
-    }).inviteUser(TENANT, { email: EMAIL, displayName: 'New Teacher' }, 'admin-1');
-    expect(sent.emailSent).toBe(true);
+describe('KeycloakInviteEmailSender.sendInviteEmail (B2: accepted before Keycloak)', () => {
+  it('returns before any Keycloak call, then records the outcome as a code with the tenant id', async () => {
+    const kc = keycloakStub([realmUser({ attributes: { tenant_id: [OTHER_TENANT] } })]);
+    const outcomes: Parameters<InviteEmailOutcomeLog>[0][] = [];
+    const sender = new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl, {
+      onOutcome: (entry) => outcomes.push(entry),
+    });
+    await expect(sender.sendInviteEmail(input)).resolves.toBeUndefined();
+    expect(kc.calls).toHaveLength(0);
+    await settle();
+    expect(outcomes).toEqual([{ tenantId: TENANT, outcome: 'refused', status: null }]);
+    expect(JSON.stringify(outcomes)).not.toContain(EMAIL);
+    expect(kc.emails()).toHaveLength(0);
+  });
 
-    const refused = keycloakStub([realmUser({ attributes: { tenant_id: [OTHER_TENANT] } })]);
-    const notSent = await new InviteService({
-      repository: new InMemoryUserInviteRepository(),
-      emailSender: new KeycloakInviteEmailSender(ADMIN, refused.fetchImpl),
-    }).inviteUser(TENANT, { email: EMAIL, displayName: 'New Teacher' }, 'admin-1');
-    expect(notSent.emailSent).toBe(false);
-    expect(refused.emails()).toHaveLength(0);
+  it('a throwing outcome log never surfaces', async () => {
+    const kc = keycloakStub([]);
+    const sender = new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl, {
+      onOutcome: () => {
+        throw new Error('log down');
+      },
+    });
+    await expect(sender.sendInviteEmail(input)).resolves.toBeUndefined();
+    await settle();
+    expect(kc.emails()).toHaveLength(1);
+  });
+});
+
+describe('InviteService with the Keycloak sender (B2)', () => {
+  it('a new address and an address bound to another tenant get the same answer', async () => {
+    const answer = async (users: KeycloakRealmUser[]) => {
+      const kc = keycloakStub(users);
+      const outcomes: Parameters<InviteEmailOutcomeLog>[0][] = [];
+      const res = await new InviteService({
+        repository: new InMemoryUserInviteRepository(),
+        emailSender: new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl, {
+          onOutcome: (entry) => outcomes.push(entry),
+        }),
+      }).inviteUser(TENANT, { email: EMAIL, displayName: 'New Teacher' }, 'admin-1');
+      const callsAtAnswer = kc.calls.length;
+      await settle();
+      return { res, callsAtAnswer, kc, outcomes };
+    };
+    const fresh = await answer([]);
+    const taken = await answer([realmUser({ attributes: { tenant_id: [OTHER_TENANT] } })]);
+    // Same fields and values, apart from the per-invite id, token link and timestamps.
+    const comparable = ({ res }: { res: Record<string, unknown> }) => {
+      const { id: _id, inviteUrl: _url, expiresAt: _e, createdAt: _c, ...rest } = res;
+      return rest;
+    };
+    expect(Object.keys(taken.res).sort()).toEqual(Object.keys(fresh.res).sort());
+    expect(comparable(taken)).toEqual(comparable(fresh));
+    expect(taken.res.emailSent).toBe(true);
+    // No Keycloak call was made before either answer.
+    expect(fresh.callsAtAnswer).toBe(0);
+    expect(taken.callsAtAnswer).toBe(0);
+    // Server-side: only the new address was created and emailed.
+    expect(fresh.kc.emails()).toHaveLength(1);
+    expect(taken.kc.emails()).toHaveLength(0);
+    expect(taken.kc.creates()).toHaveLength(0);
+    expect(fresh.outcomes.map((o) => o.outcome)).toEqual(['sent']);
+    expect(taken.outcomes.map((o) => o.outcome)).toEqual(['refused']);
   });
 });

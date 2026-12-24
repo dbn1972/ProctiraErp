@@ -6,6 +6,7 @@
  *    the tenant repository; the platform tenant and unknown/suspended tenants send nothing.
  *  - `inviteEmailSender`: invites create (or reuse, same tenant only) a tenant-bound realm user
  *    and Keycloak emails the set-password link.
+ *    The invite answer does not wait for Keycloak (B2); outcomes are logged as codes.
  *  - `forgotPasswordThrottle`: the per-IP bucket, and the reset port's per tenant + hashed email
  *    cooldown and daily cap; shared through Redis (own key prefix) when the gateway has a Redis
  *    client.
@@ -81,7 +82,7 @@ export function createKeycloakAccountEmails(options: {
   tenantDirectory: AccountEmailTenantDirectory;
   redis?: RedisLikeForPasswordThrottle;
   fetchImpl?: UserActionsFetch;
-  log?: { warn(msg: string): void };
+  log?: { warn(msg: string): void; info?(obj: Record<string, unknown>, msg: string): void };
 }): KeycloakAccountEmails {
   const env = options.env ?? process.env;
   const forgotPasswordThrottle: PasswordThrottleState = options.redis
@@ -103,7 +104,10 @@ export function createKeycloakAccountEmails(options: {
       // F4/F5/F6: cooldown + daily cap on the resolved tenant id and the hashed email.
       limits: forgotPasswordThrottle,
     }),
-    inviteEmailSender: new KeycloakInviteEmailSender(actions),
+    // B2: the invite answer does not wait for Keycloak; the outcome is logged as a code only.
+    inviteEmailSender: new KeycloakInviteEmailSender(actions, undefined, {
+      onOutcome: (entry) => options.log?.info?.(entry, 'invite email processed (X3)'),
+    }),
     forgotPasswordThrottle,
     forgotPasswordClientIp,
   };

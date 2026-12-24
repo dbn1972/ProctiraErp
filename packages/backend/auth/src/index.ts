@@ -267,6 +267,7 @@ export {
   KeycloakInviteEmailSender,
   registerInviteAndTenantDirectoryRoutes,
 } from './invite/index.js';
+export type { InviteEmailOutcome, InviteEmailOutcomeLog } from './invite/index.js';
 export type {
   InviteUserInput,
   InviteUserResponse,

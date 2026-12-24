@@ -627,7 +627,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ? createKeycloakAccountEmails({
         tenantDirectory: getTenantRepository(),
         redis: rateLimitRedis,
-        log: { warn: (msg) => app.log.warn(msg) },
+        log: { warn: (msg) => app.log.warn(msg), info: (obj, msg) => app.log.info(obj, msg) },
       })
     : undefined;
 

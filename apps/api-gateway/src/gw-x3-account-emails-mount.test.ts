@@ -1,8 +1,9 @@
 /**
  * X3 (D-UFG-06/07) through the composed gateway (Keycloak mode, stubbed JWKS and Keycloak admin
  * API): POST /api/v1/auth/forgot-password is anonymous and always 202, with per-browser IP
- * buckets behind the web BFF (B1); tenant invites are emailed through Keycloak (`emailSent: true`),
- * and an address bound to another tenant gets no email (`emailSent: false`).
+ * buckets behind the web BFF (B1); tenant invites are emailed through Keycloak after the answer,
+ * and an address bound to another tenant gets the identical answer but no user and no email
+ * (B2).
  */
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { signedClientIpHeaders } from '@proctira/common/client-ip-forwarding';
@@ -164,7 +165,7 @@ describe('X3 account emails through the gateway', () => {
     expect((await post('f9@school.test', {})).statusCode).toBe(429);
   });
 
-  it('invite of a new address: 201, emailSent true, Keycloak user created for the tenant and emailed', async () => {
+  it('invite of a new address: 201, emailSent true, Keycloak user created for the tenant and emailed after the answer', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/tenant/users/invite',
@@ -173,25 +174,39 @@ describe('X3 account emails through the gateway', () => {
     });
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json()).toMatchObject({ emailSent: true });
+    await settle();
     expect(adminCalls.some((c) => c.method === 'POST' && c.url.endsWith('/users'))).toBe(true);
     expect(emails()).toHaveLength(1);
   });
 
-  it('invite of an address bound to another tenant: emailSent false and no email', async () => {
+  it('B2: an address bound to another tenant gets the same invite answer as a new address, and no user or email', async () => {
+    const invite = (email: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/tenant/users/invite',
+        headers: headers(),
+        payload: { email, displayName: 'Same Name' },
+      });
+    const fresh = await invite('x3.fresh@school.test');
+    await settle();
+    adminCalls.length = 0;
     realmUsers.push({
       id: 'kc-other',
       email: 'x3.taken@school.test',
       enabled: true,
       attributes: { tenant_id: [OTHER_TENANT] },
     });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/tenant/users/invite',
-      headers: headers(),
-      payload: { email: 'x3.taken@school.test', displayName: 'Taken' },
-    });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ emailSent: false });
+    const taken = await invite('x3.taken@school.test');
+    expect(adminCalls).toHaveLength(0); // the answer did not wait for Keycloak
+    expect(taken.statusCode).toBe(fresh.statusCode);
+    const comparable = (body: Record<string, unknown>) => {
+      const { id: _i, email: _e, inviteUrl: _u, expiresAt: _x, createdAt: _c, ...rest } = body;
+      return rest;
+    };
+    expect(Object.keys(taken.json()).sort()).toEqual(Object.keys(fresh.json()).sort());
+    expect(comparable(taken.json())).toEqual(comparable(fresh.json()));
+    expect(taken.json()).toMatchObject({ emailSent: true });
+    await settle();
     expect(emails()).toHaveLength(0);
     expect(adminCalls.some((c) => c.method === 'POST' && c.url.endsWith('/users'))).toBe(false);
   });
