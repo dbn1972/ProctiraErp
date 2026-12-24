@@ -49,12 +49,26 @@ export interface AbsenceAlertLog {
 
 /** In-process bus between the attendance scope and the notification scope. */
 export class AbsenceAlertBus {
+  /** F1: day markers the consumer claims (Redis-backed in deployed gateways). */
+  readonly sentMarkers: AbsenceAlertSentMarkers;
+  constructor(options: { sentMarkers?: AbsenceAlertSentMarkers } = {}) {
+    this.sentMarkers = options.sentMarkers ?? new MemoryAbsenceAlertSentMarkers();
+  }
   private readonly subscribers: AbsenceAlertSubscriber[] = [];
+  private templateCheck: ((tenantId: string, templateId: string) => Promise<boolean>) | null = null;
   subscribe(subscriber: AbsenceAlertSubscriber): void {
     this.subscribers.push(subscriber);
   }
   get size(): number {
     return this.subscribers.length;
+  }
+  /** F2: the notification scope registers how a template id is checked (SMS, same tenant). */
+  setTemplateCheck(check: (tenantId: string, templateId: string) => Promise<boolean>): void {
+    this.templateCheck = check;
+  }
+  /** F2: false when no notification scope registered a check (alerts could not be sent). */
+  async isSmsTemplate(tenantId: string, templateId: string): Promise<boolean> {
+    return this.templateCheck ? this.templateCheck(tenantId, templateId) : false;
   }
   /** Runs every subscriber; resolves once all settle. Errors go to `onError`, never thrown. */
   async emit(alert: AbsenceAlert, onError: (err: unknown) => void): Promise<void> {
@@ -172,18 +186,84 @@ export type AbsenceAlertSend = (
 ) => Promise<NotificationEntity[]>;
 
 export type AbsenceAlertOutcome =
-  'sent' | 'no_sources' | 'invalid_event' | 'no_guardians' | 'no_student' | 'failed';
+  | 'sent'
+  | 'no_sources'
+  | 'invalid_event'
+  | 'no_guardians'
+  | 'no_student'
+  | 'already_alerted'
+  | 'failed';
+
+/**
+ * F1 (D-UFG-N02): one absence SMS per (tenant, student, date), whatever the marks in between
+ * (ABSENT, PRESENT, ABSENT sends once). Keys hold ids and the date only.
+ */
+export interface AbsenceAlertSentMarkers {
+  /** True when this call claimed the day's marker (no alert sent yet for that student/day). */
+  claim(tenantId: string, studentId: string, date: string): Promise<boolean>;
+  /** Gives the marker back (the send failed before anything went out). */
+  release(tenantId: string, studentId: string, date: string): Promise<void>;
+}
+
+/** Markers outlive the school day in any timezone. */
+export const ABSENCE_ALERT_MARKER_TTL_MS = 48 * 60 * 60 * 1000;
+
+const markerKey = (tenantId: string, studentId: string, date: string) =>
+  `absence-alert:sent:${tenantId}:${studentId}:${date}`;
+
+/** Process-local markers: single replica, dev/test. */
+export class MemoryAbsenceAlertSentMarkers implements AbsenceAlertSentMarkers {
+  private readonly markers = new Map<string, number>();
+  constructor(private readonly now: () => number = Date.now) {}
+  async claim(tenantId: string, studentId: string, date: string): Promise<boolean> {
+    const key = markerKey(tenantId, studentId, date);
+    const at = this.now();
+    for (const [k, expires] of this.markers) if (expires <= at) this.markers.delete(k);
+    if (this.markers.has(key)) return false;
+    this.markers.set(key, at + ABSENCE_ALERT_MARKER_TTL_MS);
+    return true;
+  }
+  async release(tenantId: string, studentId: string, date: string): Promise<void> {
+    this.markers.delete(markerKey(tenantId, studentId, date));
+  }
+}
+
+/** Minimal ioredis surface for {@link RedisAbsenceAlertSentMarkers}. */
+export interface RedisLikeForAbsenceMarkers {
+  set(key: string, value: string, px: 'PX', ttlMs: number, nx: 'NX'): Promise<unknown>;
+  del(...keys: string[]): Promise<unknown>;
+}
+
+/** Markers shared by every gateway replica (SET NX PX). */
+export class RedisAbsenceAlertSentMarkers implements AbsenceAlertSentMarkers {
+  constructor(private readonly redis: RedisLikeForAbsenceMarkers) {}
+  async claim(tenantId: string, studentId: string, date: string): Promise<boolean> {
+    const res = await this.redis.set(
+      markerKey(tenantId, studentId, date),
+      '1',
+      'PX',
+      ABSENCE_ALERT_MARKER_TTL_MS,
+      'NX',
+    );
+    return res === 'OK';
+  }
+  async release(tenantId: string, studentId: string, date: string): Promise<void> {
+    await this.redis.del(markerKey(tenantId, studentId, date));
+  }
+}
 
 /**
  * The notification-side consumer. Resolves to an outcome code (also used by tests); errors are
- * logged with the tenant id and a code only and never rethrown.
+ * logged with the tenant id and a code only and never rethrown. With `sentMarkers`, the day's
+ * marker is claimed just before the send (F1); a marker store error sends nothing (fail closed).
  */
 export function createAbsenceAlertConsumer(options: {
   send: AbsenceAlertSend;
   sources: AbsenceAlertSources | null;
   log?: AbsenceAlertLog;
+  sentMarkers?: AbsenceAlertSentMarkers;
 }): (alert: AbsenceAlert) => Promise<AbsenceAlertOutcome> {
-  const { send, sources, log } = options;
+  const { send, sources, log, sentMarkers } = options;
   const consume = async ({ event, templateId }: AbsenceAlert): Promise<AbsenceAlertOutcome> => {
     const { tenantId, studentId } = event;
     if (!sources) return 'no_sources';
@@ -199,13 +279,24 @@ export function createAbsenceAlertConsumer(options: {
       if (userIds.length === 0) return 'no_guardians';
       const studentName = await sources.studentName(tenantId, studentId);
       if (!studentName) return 'no_student';
-      await send(tenantId, {
-        channel: 'sms',
-        templateId,
-        recipients: { userIds },
-        category: 'attendance',
-        variables: { student_name: studentName, attendance_date: event.date },
-      });
+      if (sentMarkers && !(await sentMarkers.claim(tenantId, studentId, event.date))) {
+        return 'already_alerted';
+      }
+      try {
+        await send(tenantId, {
+          channel: 'sms',
+          templateId,
+          recipients: { userIds },
+          category: 'attendance',
+          variables: { student_name: studentName, attendance_date: event.date },
+        });
+      } catch (err) {
+        // send throws on template, channel and preference-store errors (per-recipient provider
+        // failures become `failed` rows instead). Free the day's marker so a corrected
+        // configuration can still alert today.
+        await sentMarkers?.release(tenantId, studentId, event.date).catch(() => undefined);
+        throw err;
+      }
       return 'sent';
     } catch (err) {
       log?.warn({ tenantId, code: absenceAlertErrorCode(err) }, 'absence alert send failed (X2)');

@@ -18,7 +18,11 @@ import type {
   AttendanceRepository,
 } from './attendance-repository.js';
 import { AttendanceService } from './attendance-service.js';
-import type { AttendanceEventPublisher, AttendanceTimeZoneResolver } from './attendance-service.js';
+import type {
+  AbsenceAlertTemplateCheck,
+  AttendanceEventPublisher,
+  AttendanceTimeZoneResolver,
+} from './attendance-service.js';
 import {
   createAttendanceSettingsStore,
   type AttendanceSettingsStore,
@@ -78,6 +82,8 @@ export interface AttendancePluginOptions {
    * are published (unchanged behaviour).
    */
   eventPublisher?: AttendanceEventPublisher;
+  /** X2 (F2): checks a new absence-alert template id is an SMS template of the tenant. */
+  validateAbsenceAlertTemplate?: AbsenceAlertTemplateCheck;
 }
 
 // Extend Fastify types
@@ -101,6 +107,7 @@ export const attendancePlugin = fp(
       // AIT-T06-008: the same calendar lookup refuses attendance on holidays/breaks.
       holidayLookup: options.holidayLookup,
       settingsStore: options.settingsStore ?? createAttendanceSettingsStore(),
+      validateAbsenceAlertTemplate: options.validateAbsenceAlertTemplate,
     });
     const opsStore = options.opsStore ?? createAttendanceOpsStore();
     const opsService = new AttendanceOpsService(opsStore, repository, options.punchConfig ?? {}, {

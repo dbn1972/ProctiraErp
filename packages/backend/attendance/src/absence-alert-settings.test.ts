@@ -6,7 +6,7 @@ import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { AttendanceService } from './attendance-service.js';
+import { AttendanceService, type AbsenceAlertTemplateCheck } from './attendance-service.js';
 import { InMemoryAttendanceSettingsStore } from './attendance-settings.js';
 import { InMemoryAttendanceRepository } from './in-memory-repository.js';
 import { registerAttendanceRoutes } from './routes.js';
@@ -14,9 +14,14 @@ import { registerAttendanceRoutes } from './routes.js';
 const TENANT_ID = 'tenant-x2-settings';
 const TEMPLATE_ID = '77777777-7777-4777-8777-777777777777';
 
-async function buildApp(role: string, store = new InMemoryAttendanceSettingsStore()) {
+async function buildApp(
+  role: string,
+  store = new InMemoryAttendanceSettingsStore(),
+  validateAbsenceAlertTemplate?: AbsenceAlertTemplateCheck,
+) {
   const service = new AttendanceService(new InMemoryAttendanceRepository(), undefined, {
     settingsStore: store,
+    ...(validateAbsenceAlertTemplate ? { validateAbsenceAlertTemplate } : {}),
   });
   const app = Fastify();
   app.decorateRequest('tenantId', '');
@@ -87,5 +92,31 @@ describe('X2 absence-alert tenant setting', () => {
     const teacher = await buildApp('teacher');
     const res = await put(teacher, { absenceAlertSmsTemplateId: TEMPLATE_ID });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('F2: with the template check wired, only an SMS template of this tenant is accepted', async () => {
+    const OTHER = '88888888-8888-4888-8888-888888888888';
+    const calls: Array<[string, string]> = [];
+    const store = new InMemoryAttendanceSettingsStore();
+    const checked = await buildApp('principal', store, async (tenantId, templateId) => {
+      calls.push([tenantId, templateId]);
+      return templateId === TEMPLATE_ID;
+    });
+    const refused = await put(checked, { absenceAlertSmsTemplateId: OTHER });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+    // Nothing was saved: alerts stay off.
+    const after = await checked.inject({ method: 'GET', url: '/attendance/settings' });
+    expect(after.json()).toMatchObject({ absenceAlertSmsTemplateId: null });
+    const ok = await put(checked, { absenceAlertSmsTemplateId: TEMPLATE_ID });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ absenceAlertSmsTemplateId: TEMPLATE_ID });
+    // Clearing (null) and unrelated fields never consult the check.
+    expect((await put(checked, { absenceAlertSmsTemplateId: null })).statusCode).toBe(200);
+    expect((await put(checked, { backdatingWindowDays: 3 })).statusCode).toBe(200);
+    expect(calls).toEqual([
+      [TENANT_ID, OTHER],
+      [TENANT_ID, TEMPLATE_ID],
+    ]);
   });
 });

@@ -82,7 +82,7 @@ import { observabilityPlugin, registerServiceSLO, SLO_CATALOG } from '@proctira/
 import { tenantPlugin } from '@proctira/tenant';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
-import { AbsenceAlertBus } from './absence-alerts.js';
+import { AbsenceAlertBus, RedisAbsenceAlertSentMarkers } from './absence-alerts.js';
 import { createGatewayAuditIngestDrain } from './audit-ingest-drain.js';
 import { registerAuthAudit } from './auth-audit.js';
 import {
@@ -1705,7 +1705,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const mutationEvents = new MutationEventBus();
   registerMutationEventHook(app, mutationEvents);
   // X2 (D-UFG-04): attendance -> notification absence alerts (in-process, off the write path).
-  const absenceAlerts = new AbsenceAlertBus();
+  // F1: the one-SMS-per-student-per-day markers are shared through Redis when available.
+  const absenceAlertRedis = rateLimitRedis;
+  const absenceAlerts = new AbsenceAlertBus(
+    absenceAlertRedis
+      ? {
+          sentMarkers: new RedisAbsenceAlertSentMarkers({
+            set: (key, value, px, ttlMs, nx) => absenceAlertRedis.set(key, value, px, ttlMs, nx),
+            del: (...keys) => absenceAlertRedis.del(...keys),
+          }),
+        }
+      : {},
+  );
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
     mutationEvents,

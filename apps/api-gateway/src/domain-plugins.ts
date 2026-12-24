@@ -1349,13 +1349,14 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       // PRC-M496 settings; X2: the same store gives the absence-alert publisher the tenant's
       // opt-in template (`absenceAlertSmsTemplateId`, null = off).
       const attendanceSettingsStore = createAttendanceSettingsStore();
+      const absenceAlertBus = dependencies.absenceAlerts;
       await scope.register(attendancePlugin, {
         repository: attendanceRepository,
         settingsStore: attendanceSettingsStore,
         // X2 (D-UFG-04): ABSENT-today marks publish to the absence-alert bus, off the write path.
-        eventPublisher: dependencies.absenceAlerts
+        eventPublisher: absenceAlertBus
           ? createAbsenceAlertPublisher({
-              bus: dependencies.absenceAlerts,
+              bus: absenceAlertBus,
               settings: attendanceSettingsStore,
               log: {
                 warn: (obj, msg) => scope.log.warn(obj, msg),
@@ -1363,6 +1364,14 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
               },
             })
           : undefined,
+        // F2: a new absence-alert template must be an SMS template of the tenant (the check is
+        // registered on the bus by the notification scope; without it nothing is accepted).
+        ...(absenceAlertBus
+          ? {
+              validateAbsenceAlertTemplate: (tenantId: string, templateId: string) =>
+                absenceAlertBus.isSmsTemplate(tenantId, templateId),
+            }
+          : {}),
         // PRC-M172 (Charter §32): teacher-only roles must own the class (active
         // staff_assignments row, staff.user_id link) to write its attendance.
         // staff_assignments/staff are owned by the staff service, so the lookup is injected
@@ -1932,12 +1941,26 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         const absenceAlertConsumer = createAbsenceAlertConsumer({
           send: (tenantId, input) => scope.notificationService.send(tenantId, input),
           sources: pgAbsenceAlertSources(),
+          // F1: one SMS per student per day (ABSENT, PRESENT, ABSENT sends once).
+          sentMarkers: dependencies.absenceAlerts.sentMarkers,
           log: {
             warn: (obj, msg) => scope.log.warn(obj, msg),
             info: (obj, msg) => scope.log.info(obj, msg),
           },
         });
         dependencies.absenceAlerts.subscribe((alert) => absenceAlertConsumer(alert));
+        // F2: PUT /attendance/settings accepts only an SMS template of the same tenant
+        // (the template lookup is tenant-scoped, so a foreign id is not found).
+        dependencies.absenceAlerts.setTemplateCheck(async (tenantId, templateId) => {
+          try {
+            return (
+              (await scope.notificationService.getTemplate(tenantId, templateId)).channel === 'sms'
+            );
+          } catch (error) {
+            if (error instanceof NotFoundError) return false;
+            throw error;
+          }
+        });
       }
     },
   },

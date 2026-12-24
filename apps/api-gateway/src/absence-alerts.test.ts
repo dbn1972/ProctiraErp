@@ -20,9 +20,12 @@ import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  ABSENCE_ALERT_MARKER_TTL_MS,
   AbsenceAlertBus,
   createAbsenceAlertConsumer,
   createAbsenceAlertPublisher,
+  MemoryAbsenceAlertSentMarkers,
+  RedisAbsenceAlertSentMarkers,
   type AbsenceAlertSources,
 } from './absence-alerts.js';
 
@@ -196,6 +199,87 @@ describe('absence-alert consumer', () => {
     const consumer = createAbsenceAlertConsumer({ send, sources: null });
     await expect(consumer({ event: event(), templateId: TEMPLATE })).resolves.toBe('no_sources');
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('F1: one SMS per student per day; another day or another student still sends', async () => {
+    const send = vi.fn(async () => []);
+    const consumer = createAbsenceAlertConsumer({
+      send,
+      sources: sources({ [STUDENT]: [GUARDIAN_A], [STUDENT_2]: [GUARDIAN_B] }),
+      sentMarkers: new MemoryAbsenceAlertSentMarkers(),
+    });
+    await expect(consumer({ event: event(), templateId: TEMPLATE })).resolves.toBe('sent');
+    await expect(consumer({ event: event(), templateId: TEMPLATE })).resolves.toBe(
+      'already_alerted',
+    );
+    await expect(
+      consumer({ event: event({ date: '2026-11-12' }), templateId: TEMPLATE }),
+    ).resolves.toBe('sent');
+    await expect(
+      consumer({ event: event({ studentId: STUDENT_2 }), templateId: TEMPLATE }),
+    ).resolves.toBe('sent');
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('F1: a send that throws frees the day marker; a marker store error sends nothing', async () => {
+    const markers = new MemoryAbsenceAlertSentMarkers();
+    let fail = true;
+    const send = vi.fn(async () => {
+      if (fail) throw Object.assign(new Error('template'), { code: 'NOT_FOUND' });
+      return [];
+    });
+    const consumer = createAbsenceAlertConsumer({ send, sources: sources(), sentMarkers: markers });
+    await expect(consumer({ event: event(), templateId: TEMPLATE })).resolves.toBe('failed');
+    fail = false;
+    await expect(consumer({ event: event(), templateId: TEMPLATE })).resolves.toBe('sent');
+
+    const brokenSend = vi.fn(async () => []);
+    const broken = createAbsenceAlertConsumer({
+      send: brokenSend,
+      sources: sources(),
+      sentMarkers: {
+        claim: async () =>
+          Promise.reject(Object.assign(new Error('down'), { code: 'ECONNREFUSED' })),
+        release: async () => undefined,
+      },
+    });
+    await expect(broken({ event: event(), templateId: TEMPLATE })).resolves.toBe('failed');
+    expect(brokenSend).not.toHaveBeenCalled();
+  });
+
+  it('F1: Redis markers use SET NX PX with ids and the date only', async () => {
+    const calls: unknown[][] = [];
+    const taken = new Set<string>();
+    const markers = new RedisAbsenceAlertSentMarkers({
+      set: async (...args) => {
+        calls.push(args);
+        if (taken.has(args[0])) return null;
+        taken.add(args[0]);
+        return 'OK';
+      },
+      del: async (...keys) => keys.forEach((k) => taken.delete(k)),
+    });
+    await expect(markers.claim(TENANT, STUDENT, TODAY)).resolves.toBe(true);
+    await expect(markers.claim(TENANT, STUDENT, TODAY)).resolves.toBe(false);
+    await markers.release(TENANT, STUDENT, TODAY);
+    await expect(markers.claim(TENANT, STUDENT, TODAY)).resolves.toBe(true);
+    expect(calls[0]).toEqual([
+      `absence-alert:sent:${TENANT}:${STUDENT}:${TODAY}`,
+      '1',
+      'PX',
+      ABSENCE_ALERT_MARKER_TTL_MS,
+      'NX',
+    ]);
+  });
+
+  it('F2: the bus answers false until the notification scope registers its template check', async () => {
+    const bus = new AbsenceAlertBus();
+    await expect(bus.isSmsTemplate(TENANT, TEMPLATE)).resolves.toBe(false);
+    const check = vi.fn(async (_tenantId: string, templateId: string) => templateId === TEMPLATE);
+    bus.setTemplateCheck(check);
+    await expect(bus.isSmsTemplate(TENANT, TEMPLATE)).resolves.toBe(true);
+    await expect(bus.isSmsTemplate(TENANT, STUDENT)).resolves.toBe(false);
+    expect(check).toHaveBeenCalledWith(TENANT, TEMPLATE);
   });
 
   it('a send error is logged with tenant id and code only (no phone, email or name)', async () => {
@@ -385,7 +469,11 @@ describe('attendance write -> bus -> consumer (chain)', () => {
     }
     const bus = new AbsenceAlertBus();
     const send = options.send ?? vi.fn(async () => []);
-    const consumer = createAbsenceAlertConsumer({ send, sources: sources() });
+    const consumer = createAbsenceAlertConsumer({
+      send,
+      sources: sources(),
+      sentMarkers: bus.sentMarkers,
+    });
     bus.subscribe((alert) => consumer(alert));
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     const app = Fastify();
@@ -452,6 +540,26 @@ describe('attendance write -> bus -> consumer (chain)', () => {
       vi.useRealTimers();
       await app.close();
       await baseline.close();
+    }
+  });
+
+  it('F1: ABSENT, then PRESENT, then ABSENT again on the same day texts the guardians once', async () => {
+    const { app, send } = await buildChain({ optIn: true });
+    const mark = (status: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/attendance/student/bulk',
+        payload: { ...bulkBody, records: [{ studentId: STUDENT, status }] },
+      });
+    try {
+      for (const status of ['ABSENT', 'PRESENT', 'ABSENT']) {
+        expect((await mark(status)).statusCode).toBeLessThan(300);
+        await settle();
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
     }
   });
 

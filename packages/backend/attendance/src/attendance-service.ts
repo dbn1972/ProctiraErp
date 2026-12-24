@@ -200,7 +200,16 @@ export interface AttendanceServiceOptions {
    * (unchanged behaviour).
    */
   settingsStore?: AttendanceSettingsStore;
+  /**
+   * X2 (F2): checks that a new `absenceAlertSmsTemplateId` names an SMS template of this tenant
+   * (attendance does not own notification templates, so the check is injected). Omitted: any
+   * UUID is accepted (unchanged behaviour).
+   */
+  validateAbsenceAlertTemplate?: AbsenceAlertTemplateCheck;
 }
+
+/** X2 (F2): true when `templateId` is an SMS template owned by `tenantId`. */
+export type AbsenceAlertTemplateCheck = (tenantId: string, templateId: string) => Promise<boolean>;
 
 /**
  * Service handling attendance business logic.
@@ -814,6 +823,22 @@ export class AttendanceService {
     // Fields left out of the request keep their stored value.
     const current = await this.options.settingsStore.get(tenantId);
     const onTrack = input.onTrackAttendancePercent ?? current?.onTrackAttendancePercent;
+    // X2 (F2): a newly set template must be an SMS template of this tenant.
+    const check = this.options.validateAbsenceAlertTemplate;
+    if (typeof input.absenceAlertSmsTemplateId === 'string' && check) {
+      if (!(await check(tenantId, input.absenceAlertSmsTemplateId))) {
+        throw new ValidationError(
+          'absenceAlertSmsTemplateId must name an SMS template of this tenant',
+          [
+            {
+              field: 'absenceAlertSmsTemplateId',
+              rule: 'sms_template',
+              message: 'Not an SMS notification template of this tenant',
+            },
+          ],
+        );
+      }
+    }
     // X2: undefined keeps the stored template, null clears it (alerts off).
     const absenceTemplate =
       input.absenceAlertSmsTemplateId === undefined
