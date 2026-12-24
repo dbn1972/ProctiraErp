@@ -296,6 +296,8 @@ export function decideX3c(o) {
     ['Keycloak reset mail reached the SMTP sink', Boolean(o.mailId)],
     ['mail carries an action-token link', o.linkFound === true],
     ['link opens the update-password form', o.linkStatus === 200 && o.updatePasswordForm === true],
+    // F9: on UAT the gateway calls Keycloak internally; the mailed link must still be public.
+    ['link uses the public auth host', Boolean(o.linkHost) && o.linkHost === o.expectedLinkHost],
     ['no mail for the unknown address', o.unknownMail === false],
   ]);
 }
@@ -307,6 +309,10 @@ export function decideX3d(o) {
     ['invite mail reached the SMTP sink', Boolean(o.mailId)],
     ['mail carries an action-token link', o.linkFound === true],
     ['link opens the update-password form', o.linkStatus === 200 && o.updatePasswordForm === true],
+    ['link uses the public auth host', Boolean(o.linkHost) && o.linkHost === o.expectedLinkHost],
+    // F8: the set-password link is single use (throwaway invite user only).
+    ['password set through the link', o.passwordSetStatus === 200 || o.passwordSetStatus === 302],
+    ['the used link no longer opens the form', o.linkReuseRefused === true],
     ['test realm user removed', o.cleanup === true],
   ]);
 }
@@ -996,8 +1002,7 @@ async function waitForMail(ctx, address, tries = 30) {
  * shows its "perform the following actions" page first, the proceed link on it. Returns the
  * final status and whether the update-password form is shown.
  */
-async function openActionLink(ctx, link) {
-  const jar = new CookieJar();
+async function openActionLink(ctx, link, jar = new CookieJar()) {
   let url = link;
   let page = await request(url, { ca: ctx.ca });
   jar.store(page);
@@ -1016,10 +1021,56 @@ async function openActionLink(ctx, link) {
     page = await request(url, { headers: { cookie: jar.header() }, ca: ctx.ca });
     jar.store(page);
   }
-  return { status: page.status, updatePasswordForm: isForm(page), host: new URL(link).host };
+  return {
+    status: page.status,
+    updatePasswordForm: isForm(page),
+    host: new URL(link).host,
+    page,
+    url,
+    jar,
+  };
+}
+/** The public Keycloak host the mailed links must use (from KEYCLOAK_ISSUER). */
+function expectedAuthHost(ctx) {
+  try {
+    return new URL(ctx.env.KEYCLOAK_ISSUER).host;
+  } catch {
+    return undefined;
+  }
+}
+/**
+ * F8: submit a random new password on the update-password form, then open the same mailed link
+ * in a fresh browser: it must not show the form again. Throwaway users only (X3d).
+ */
+async function checkLinkSingleUse(ctx, link, opened, o, evidence) {
+  const action =
+    /<form[^>]*id="kc-passwd-update-form"[^>]*action="([^"]+)"/.exec(opened.page.text) ??
+    /<form[^>]*action="([^"]+)"[^>]*id="kc-passwd-update-form"/.exec(opened.page.text);
+  if (!action) return;
+  const password = `Uat-${randomBytes(12).toString('base64url')}-9a`;
+  const submitted = await request(new URL(decodeEntities(action[1]), opened.url).toString(), {
+    method: 'POST',
+    headers: {
+      cookie: opened.jar.header(),
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      'password-new': password,
+      'password-confirm': password,
+    }).toString(),
+    ca: ctx.ca,
+  });
+  o.passwordSetStatus = submitted.status;
+  evidence.passwordSetStatus = submitted.status;
+  const again = await openActionLink(ctx, link);
+  o.linkReuseRefused = again.updatePasswordForm === false;
+  evidence.linkReuseStatus = again.status;
+  evidence.linkReuseRefused = o.linkReuseRefused;
 }
 
-async function checkMailLink(ctx, message, o, evidence) {
+async function checkMailLink(ctx, message, o, evidence, { singleUse = false } = {}) {
+  o.expectedLinkHost = expectedAuthHost(ctx);
+  evidence.expectedLinkHost = o.expectedLinkHost;
   o.mailId = message?.ID;
   evidence.mailpitMessageId = o.mailId;
   evidence.mailSubject = message?.Subject;
@@ -1034,9 +1085,12 @@ async function checkMailLink(ctx, message, o, evidence) {
   const opened = await openActionLink(ctx, link);
   o.linkStatus = opened.status;
   o.updatePasswordForm = opened.updatePasswordForm;
+  o.linkHost = opened.host;
   evidence.linkHost = opened.host;
   evidence.linkStatus = opened.status;
   evidence.updatePasswordForm = opened.updatePasswordForm;
+  if (singleUse && opened.updatePasswordForm)
+    await checkLinkSingleUse(ctx, link, opened, o, evidence);
 }
 
 /** X3c (D-UFG-06): the web /forgot-password page posts to the gateway; Keycloak sends the mail. */
@@ -1123,7 +1177,7 @@ async function runX3d(ctx) {
   evidence.inviteStatus = invite.status;
   evidence.emailSent = o.emailSent;
   evidence.inviteId = invite.json?.id;
-  await checkMailLink(ctx, await waitForMail(ctx, email), o, evidence);
+  await checkMailLink(ctx, await waitForMail(ctx, email), o, evidence, { singleUse: true });
   const token = await keycloakAdminToken(ctx);
   const auth = { authorization: `Bearer ${token}` };
   const usersUrl = `${ctx.endpoints.keycloakAdmin}/admin/realms/${ctx.realm}/users`;

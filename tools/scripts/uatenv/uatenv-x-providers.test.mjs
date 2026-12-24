@@ -245,6 +245,8 @@ test('X3c, X3d and the combined X3 rule', () => {
     linkFound: true,
     linkStatus: 200,
     updatePasswordForm: true,
+    linkHost: 'auth.proctira-uat.localhost:29443',
+    expectedLinkHost: 'auth.proctira-uat.localhost:29443',
     unknownMail: false,
   };
   assert.equal(decideX3c(x3c).result, MET);
@@ -254,6 +256,8 @@ test('X3c, X3d and the combined X3 rule', () => {
     ['unknownStatus', 400],
     ['mailId', undefined],
     ['updatePasswordForm', false],
+    ['linkHost', 'keycloak:8080'],
+    ['expectedLinkHost', undefined],
     ['unknownMail', true],
   ]) {
     assert.equal(decideX3c({ ...x3c, [key]: bad }).result, FAIL, key);
@@ -265,6 +269,10 @@ test('X3c, X3d and the combined X3 rule', () => {
     linkFound: true,
     linkStatus: 200,
     updatePasswordForm: true,
+    linkHost: 'auth.proctira-uat.localhost:29443',
+    expectedLinkHost: 'auth.proctira-uat.localhost:29443',
+    passwordSetStatus: 302,
+    linkReuseRefused: true,
     cleanup: true,
   };
   assert.equal(decideX3d(x3d).result, MET);
@@ -272,6 +280,10 @@ test('X3c, X3d and the combined X3 rule', () => {
     ['emailSent', false],
     ['mailId', undefined],
     ['linkFound', false],
+    ['linkHost', '127.0.0.1:38220'],
+    ['passwordSetStatus', 400],
+    ['linkReuseRefused', false],
+    ['linkReuseRefused', undefined],
     ['cleanup', false],
   ]) {
     assert.equal(decideX3d({ ...x3d, [key]: bad }).result, FAIL, key);

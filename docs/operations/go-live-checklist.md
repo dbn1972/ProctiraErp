@@ -24,7 +24,14 @@ in `infrastructure/helm/proctira-platform/values-production.yaml`).
       the secret store; that client is confidential, service-account only, and holds the
       realm-management roles `view-users` and `manage-users` only, with the `kc-admin-api` default client scope on Keycloak 26.8+; the realm SMTP is the real
       mail provider. Without them reset requests still answer 202 and send nothing, and
-      invites answer `emailSent: false`.
+      invites answer `emailSent: false`. With them, invites answer `emailSent: true` (accepted
+      for delivery) before Keycloak is called; refusals and failures are logged as
+      `invite email processed (X3)` outcome codes only.
+- [ ] Forgot-password per-IP limit behind the web BFF (X3 B1): `web` and `api-gateway` both get
+      the same `BFF_CLIENT_IP_HMAC_KEY` (at least 32 characters) from the secret store, so each
+      browser IP has its own bucket. Without it every web user shares the web server's bucket
+      (5 requests per 15 minutes). The web edge proxy must set `X-Forwarded-For` to the client
+      address (the BFF signs the last entry).
 - [ ] Absence-alert SMS (X2, D-UFG-04/05) is off until each school sets
       `absenceAlertSmsTemplateId` in its attendance settings (`PUT /api/v1/attendance/settings`)
       with an SMS template it owns (DLT-registered for MSG91 in India). Guardians receive it
