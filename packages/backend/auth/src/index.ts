@@ -191,6 +191,23 @@ export {
 } from './keycloak/routes.js';
 export type { KeycloakRouteConfig } from './keycloak/routes.js';
 export {
+  FORGOT_PASSWORD_COOLDOWN_MS,
+  FORGOT_PASSWORD_DAILY_LIMIT,
+  hashedEmailKey,
+  isBoundToTenant,
+  KeycloakPasswordReset,
+  KeycloakUserActionError,
+  KeycloakUserActions,
+  loadKeycloakUserActionsConfig,
+  USER_ACTION_LINK_LIFESPAN_SECONDS,
+} from './keycloak/user-actions.js';
+export type {
+  KeycloakRealmUser,
+  KeycloakUserActionsConfig,
+  PasswordResetOutcome,
+  UserActionsFetch,
+} from './keycloak/user-actions.js';
+export {
   PasswordLoginThrottle,
   MemoryPasswordThrottleState,
   RedisPasswordThrottleState,
@@ -246,8 +263,11 @@ export {
   createUserInviteRepository,
   InviteService,
   InMemoryUserInviteRepository,
+  InviteEmailNotSentError,
+  KeycloakInviteEmailSender,
   registerInviteAndTenantDirectoryRoutes,
 } from './invite/index.js';
+export type { InviteEmailOutcome, InviteEmailOutcomeLog } from './invite/index.js';
 export type {
   InviteUserInput,
   InviteUserResponse,

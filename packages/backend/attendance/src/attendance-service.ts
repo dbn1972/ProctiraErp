@@ -131,6 +131,23 @@ export interface AttendanceEventPublisher {
    * Publish an absence threshold exceeded event.
    */
   publishAbsenceThresholdExceeded(event: AbsenceThresholdExceededEvent): Promise<void>;
+  /**
+   * X2 (D-UFG-04): students newly saved as ABSENT for the school's current local day.
+   * Called off the write path (fire-and-forget); a failure never fails the write.
+   */
+  publishStudentsMarkedAbsent?(events: StudentMarkedAbsentEvent[]): Promise<void>;
+}
+
+/**
+ * X2: payload for "student marked absent today". Ids and the date only (no names, no contacts).
+ */
+export interface StudentMarkedAbsentEvent {
+  tenantId: string;
+  studentId: string;
+  institutionId: string;
+  classId: string;
+  date: string;
+  attendanceId: string;
 }
 
 /**
@@ -183,7 +200,16 @@ export interface AttendanceServiceOptions {
    * (unchanged behaviour).
    */
   settingsStore?: AttendanceSettingsStore;
+  /**
+   * X2 (F2): checks that a new `absenceAlertSmsTemplateId` names an SMS template of this tenant
+   * (attendance does not own notification templates, so the check is injected). Omitted: any
+   * UUID is accepted (unchanged behaviour).
+   */
+  validateAbsenceAlertTemplate?: AbsenceAlertTemplateCheck;
 }
+
+/** X2 (F2): true when `templateId` is an SMS template owned by `tenantId`. */
+export type AbsenceAlertTemplateCheck = (tenantId: string, templateId: string) => Promise<boolean>;
 
 /**
  * Service handling attendance business logic.
@@ -285,6 +311,76 @@ export class AttendanceService {
     }
   }
 
+  /**
+   * X2: the tenant-local "today" used to decide which ABSENT marks publish an alert event, or
+   * null when no absent-event publisher is wired (nothing to compute, behaviour unchanged).
+   */
+  private async absentAlertDay(tenantId: string, institutionId: string): Promise<string | null> {
+    if (!this.eventPublisher?.publishStudentsMarkedAbsent) return null;
+    return this.localDate(tenantId, institutionId);
+  }
+
+  /** X2: true when this save newly marks the student ABSENT for tenant-today. */
+  private isNewAbsenceToday(
+    today: string | null,
+    date: string,
+    saved: StudentAttendanceEntity,
+    previousStatus: AttendanceStatus | null,
+  ): boolean {
+    return (
+      today !== null &&
+      date === today &&
+      saved.status === AttendanceStatus.ABSENT &&
+      previousStatus !== AttendanceStatus.ABSENT
+    );
+  }
+
+  private absentEvent(
+    tenantId: string,
+    input: { institutionId: string; classId: string; date: string },
+    saved: StudentAttendanceEntity,
+  ): StudentMarkedAbsentEvent {
+    return {
+      tenantId,
+      studentId: saved.studentId,
+      institutionId: input.institutionId,
+      classId: input.classId,
+      date: input.date,
+      attendanceId: saved.id,
+    };
+  }
+
+  /**
+   * X2: fire-and-forget publish; never awaited by the write and never throws into it. In
+   * subject/period recording modes a student has several rows per day, so a student who already
+   * had another ABSENT row that day is dropped (one alert per student per day).
+   */
+  private emitStudentsMarkedAbsent(events: StudentMarkedAbsentEvent[]): void {
+    const publisher = this.eventPublisher;
+    if (!publisher?.publishStudentsMarkedAbsent || events.length === 0) return;
+    const run = async () => {
+      const firstAbsences: StudentMarkedAbsentEvent[] = [];
+      for (const event of events) {
+        const sameDay = await this.repository.listStudentAttendanceByStudentDateRange(
+          event.tenantId,
+          event.studentId,
+          event.date,
+          event.date,
+        );
+        const alreadyAbsent = sameDay.some(
+          (row) => row.id !== event.attendanceId && row.status === AttendanceStatus.ABSENT,
+        );
+        if (!alreadyAbsent) firstAbsences.push(event);
+      }
+      if (firstAbsences.length > 0) {
+        await publisher.publishStudentsMarkedAbsent?.(firstAbsences);
+      }
+    };
+    void Promise.resolve()
+      .then(run)
+      .catch(() => undefined);
+  }
+
   /** Update op whose audit row is written only when the status changes (PRC-M168). */
   private auditedUpdateOp(
     id: string,
@@ -371,6 +467,8 @@ export class AttendanceService {
       input.periodId ?? null,
     );
 
+    const absentDay = await this.absentAlertDay(tenantId, input.institutionId);
+
     if (existing) {
       // PRC-M168: update + audit row commit in one tenant transaction.
       const [updated] = await this.repository.applyStudentAttendanceWrites(tenantId, [
@@ -381,6 +479,9 @@ export class AttendanceService {
           recordedBy,
         ),
       ]);
+      if (updated && this.isNewAbsenceToday(absentDay, input.date, updated, existing.status)) {
+        this.emitStudentsMarkedAbsent([this.absentEvent(tenantId, input, updated)]);
+      }
       return updated!;
     }
 
@@ -400,6 +501,9 @@ export class AttendanceService {
       recordedBy,
     });
 
+    if (this.isNewAbsenceToday(absentDay, input.date, record, null)) {
+      this.emitStudentsMarkedAbsent([this.absentEvent(tenantId, input, record)]);
+    }
     return record;
   }
 
@@ -472,6 +576,9 @@ export class AttendanceService {
       ).map((entry) => entry.studentId),
     );
 
+    const absentDay = await this.absentAlertDay(tenantId, input.institutionId);
+    const absentEvents: StudentMarkedAbsentEvent[] = [];
+
     for (const record of input.records) {
       if (!enrolled.has(record.studentId)) {
         result.errors.push({
@@ -503,6 +610,9 @@ export class AttendanceService {
           ]);
           if (updated) {
             result.updated.push(updated);
+            if (this.isNewAbsenceToday(absentDay, input.date, updated, existing.status)) {
+              absentEvents.push(this.absentEvent(tenantId, input, updated));
+            }
           }
         } else {
           const created = await this.repository.createStudentAttendance({
@@ -520,6 +630,9 @@ export class AttendanceService {
             recordedBy,
           });
           result.recorded.push(created);
+          if (this.isNewAbsenceToday(absentDay, input.date, created, null)) {
+            absentEvents.push(this.absentEvent(tenantId, input, created));
+          }
         }
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'Unknown error';
@@ -527,6 +640,7 @@ export class AttendanceService {
       }
     }
 
+    this.emitStudentsMarkedAbsent(absentEvents);
     return result;
   }
 
@@ -696,7 +810,11 @@ export class AttendanceService {
    */
   async updateAttendanceSettings(
     tenantId: string,
-    input: { backdatingWindowDays?: number | null; onTrackAttendancePercent?: number },
+    input: {
+      backdatingWindowDays?: number | null;
+      onTrackAttendancePercent?: number;
+      absenceAlertSmsTemplateId?: string | null;
+    },
     actorId: string | null,
   ) {
     if (!this.options.settingsStore) {
@@ -705,6 +823,27 @@ export class AttendanceService {
     // Fields left out of the request keep their stored value.
     const current = await this.options.settingsStore.get(tenantId);
     const onTrack = input.onTrackAttendancePercent ?? current?.onTrackAttendancePercent;
+    // X2 (F2): a newly set template must be an SMS template of this tenant.
+    const check = this.options.validateAbsenceAlertTemplate;
+    if (typeof input.absenceAlertSmsTemplateId === 'string' && check) {
+      if (!(await check(tenantId, input.absenceAlertSmsTemplateId))) {
+        throw new ValidationError(
+          'absenceAlertSmsTemplateId must name an SMS template of this tenant',
+          [
+            {
+              field: 'absenceAlertSmsTemplateId',
+              rule: 'sms_template',
+              message: 'Not an SMS notification template of this tenant',
+            },
+          ],
+        );
+      }
+    }
+    // X2: undefined keeps the stored template, null clears it (alerts off).
+    const absenceTemplate =
+      input.absenceAlertSmsTemplateId === undefined
+        ? (current?.absenceAlertSmsTemplateId ?? null)
+        : input.absenceAlertSmsTemplateId;
     const saved = await this.options.settingsStore.put({
       tenantId,
       backdatingWindowDays:
@@ -712,6 +851,7 @@ export class AttendanceService {
           ? (current?.backdatingWindowDays ?? null)
           : input.backdatingWindowDays,
       ...(onTrack === undefined ? {} : { onTrackAttendancePercent: onTrack }),
+      absenceAlertSmsTemplateId: absenceTemplate,
       updatedAt: (this.options.now?.() ?? new Date()).toISOString(),
       updatedBy: actorId,
     });

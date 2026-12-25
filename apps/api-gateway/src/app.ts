@@ -82,6 +82,7 @@ import { observabilityPlugin, registerServiceSLO, SLO_CATALOG } from '@proctira/
 import { tenantPlugin } from '@proctira/tenant';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
+import { AbsenceAlertBus, RedisAbsenceAlertSentMarkers } from './absence-alerts.js';
 import { createGatewayAuditIngestDrain } from './audit-ingest-drain.js';
 import { registerAuthAudit } from './auth-audit.js';
 import {
@@ -112,6 +113,7 @@ import {
   type InstitutionScopeUser,
 } from './institution-scope.js';
 import { verifySecretCandidates } from './jwt-secrets.js';
+import { createKeycloakAccountEmails } from './keycloak-account-emails.js';
 import { loadGatewayKeycloakConfig } from './keycloak-config.js';
 import { gatewayLoggerOptions } from './log-redaction.js';
 import { PARKED_GATEWAY_PREFIXES } from './mount-matrix.js';
@@ -579,6 +581,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     '/api/v1/auth/login',
     '/api/v1/auth/callback',
     '/api/v1/auth/password',
+    // X3 (D-UFG-06): anonymous reset request; always 202, rate limited, never enumerates.
+    '/api/v1/auth/forgot-password',
     '/api/v1/auth/ticket',
     '/api/v1/auth/logout',
     '/api/v1/auth/refresh',
@@ -618,6 +622,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ? new RedisWebTicketStore(rateLimitRedis, 'auth:mfa-complete:')
     : new MemoryWebTicketStore();
 
+  // X3 (D-UFG-06/07): Keycloak-sent reset and invite emails (KEYCLOAK_ADMIN_* service account).
+  const accountEmails = keycloak
+    ? createKeycloakAccountEmails({
+        tenantDirectory: getTenantRepository(),
+        redis: rateLimitRedis,
+        log: { warn: (msg) => app.log.warn(msg), info: (obj, msg) => app.log.info(obj, msg) },
+      })
+    : undefined;
+
   if (keycloak) {
     // G-704: identities persist in Postgres when DATABASE_URL is set.
     const identityStore = createKeycloakIdentityStore();
@@ -643,6 +656,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       // PRC-M497: /password mints the pre-MFA ticket; /password/mfa redeems completion tickets.
       ...(preMfaTicket ? { preMfaTicket } : {}),
       mfaCompletionStore,
+      // X3 (D-UFG-06): POST /forgot-password asks Keycloak to email a reset link.
+      ...(accountEmails?.passwordReset ? { passwordReset: accountEmails.passwordReset } : {}),
+      forgotPasswordThrottle: accountEmails?.forgotPasswordThrottle,
+      // B1: a web-BFF-signed browser IP keys the per-IP bucket; else request.ip.
+      forgotPasswordClientIp: accountEmails?.forgotPasswordClientIp,
       // PRC-H008 / PRC-H098: suspended tenants cannot sign in or refresh.
       tenantAuthGate: suspendBlocksAuth ? (tenantId) => resolveTenantBlocked(tenantId) : undefined,
       tenantSessionRevocation: suspendBlocksAuth ? tenantSessionRevocation : undefined,
@@ -714,8 +732,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M497: the Keycloak /password step mints the pre-MFA ticket (above); /auth/mfa/verify
   // answers with a completion ticket that /auth/password/mfa redeems for the held tokens.
   // UAT X2: the OTP phone is resolved server-side from the staff / guardian contact
-  // phone on file (E.164 or none). No mfaPolicy is wired, so SMS OTP is not yet
-  // required at sign-in.
+  // phone on file (E.164 or none). D-UFG-03 (owner-delegated, confirm at E4): SMS OTP at
+  // sign-in is not part of the product design, so no mfaPolicy is wired and
+  // /auth/mfa/otp/send stays unreachable without a pre-MFA ticket. Keycloak is the IdP
+  // (ADR-001) and admin MFA is TOTP/WebAuthn (docs/PRODUCTION_READINESS.md 2.10). The
+  // PRC-H043 mfaPolicy option stays available for an owner who wants SMS OTP.
   const recipientContacts = createRecipientContactsFromEnv(process.env, {
     warn: (obj, msg) => app.log.warn(obj, msg),
   });
@@ -737,6 +758,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (keycloak) {
     const inviteService = new InviteService({
       repository: createUserInviteRepository(),
+      // X3 (D-UFG-07): Keycloak emails the set-password link for a tenant-bound realm user.
+      ...(accountEmails?.inviteEmailSender ? { emailSender: accountEmails.inviteEmailSender } : {}),
     });
     await registerInviteAndTenantDirectoryRoutes(app, {
       inviteService,
@@ -1681,9 +1704,23 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // PRC-M600: committed-mutation events for in-process subscribers (notification rules).
   const mutationEvents = new MutationEventBus();
   registerMutationEventHook(app, mutationEvents);
+  // X2 (D-UFG-04): attendance -> notification absence alerts (in-process, off the write path).
+  // F1: the one-SMS-per-student-per-day markers are shared through Redis when available.
+  const absenceAlertRedis = rateLimitRedis;
+  const absenceAlerts = new AbsenceAlertBus(
+    absenceAlertRedis
+      ? {
+          sentMarkers: new RedisAbsenceAlertSentMarkers({
+            set: (key, value, px, ttlMs, nx) => absenceAlertRedis.set(key, value, px, ttlMs, nx),
+            del: (...keys) => absenceAlertRedis.del(...keys),
+          }),
+        }
+      : {},
+  );
   const inProcessPrefixes = await registerDomainPlugins(app, config, '/api/v1', {
     publicTenantResolver,
     mutationEvents,
+    absenceAlerts,
   });
 
   // 10. Register service router for the remaining domains (proxies to

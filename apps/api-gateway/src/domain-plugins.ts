@@ -50,7 +50,11 @@ import {
   createReportCardTemplateRepository,
   createTeacherCommentRepository,
 } from '@proctira/backend-assessment';
-import { attendancePlugin, createAttendanceRepository } from '@proctira/backend-attendance';
+import {
+  attendancePlugin,
+  createAttendanceRepository,
+  createAttendanceSettingsStore,
+} from '@proctira/backend-attendance';
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
 import {
   communicationPlugin,
@@ -208,6 +212,12 @@ import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/datab
 import { createStorageAdapter } from '@proctira/storage';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import {
+  createAbsenceAlertConsumer,
+  createAbsenceAlertPublisher,
+  pgAbsenceAlertSources,
+  type AbsenceAlertBus,
+} from './absence-alerts.js';
 import {
   formatAdmissionNumber,
   loadAdmissionsTimeZone,
@@ -455,6 +465,8 @@ export interface DomainPluginDependencies {
   publicTenantResolver: PublicTenantResolver;
   /** PRC-M600: committed-mutation events emitted by the root app (optional in tests). */
   mutationEvents?: MutationEventBus;
+  /** X2 (D-UFG-04): attendance "marked absent today" alerts (optional in tests). */
+  absenceAlerts?: AbsenceAlertBus;
 }
 
 /** A registrar mounts one domain's plugin and declares the proxy prefixes it supersedes. */
@@ -1326,7 +1338,7 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
   {
     name: 'attendance',
     proxyPrefixes: ['/attendance'],
-    register: async (scope) => {
+    register: async (scope, _config, dependencies) => {
       // Prisma (Postgres + RLS) when DATABASE_URL is set, else in-memory.
       // PRC-H041: device OUT punches are classified in the tenant timezone
       // (default Asia/Kolkata) so IST dismissals are PRESENT, not EARLY_DEPARTURE.
@@ -1334,8 +1346,32 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         sources: pgTenantTimeZoneSources(),
       });
       const attendanceRepository = createAttendanceRepository();
+      // PRC-M496 settings; X2: the same store gives the absence-alert publisher the tenant's
+      // opt-in template (`absenceAlertSmsTemplateId`, null = off).
+      const attendanceSettingsStore = createAttendanceSettingsStore();
+      const absenceAlertBus = dependencies.absenceAlerts;
       await scope.register(attendancePlugin, {
         repository: attendanceRepository,
+        settingsStore: attendanceSettingsStore,
+        // X2 (D-UFG-04): ABSENT-today marks publish to the absence-alert bus, off the write path.
+        eventPublisher: absenceAlertBus
+          ? createAbsenceAlertPublisher({
+              bus: absenceAlertBus,
+              settings: attendanceSettingsStore,
+              log: {
+                warn: (obj, msg) => scope.log.warn(obj, msg),
+                info: (obj, msg) => scope.log.info(obj, msg),
+              },
+            })
+          : undefined,
+        // F2: a new absence-alert template must be an SMS template of the tenant (the check is
+        // registered on the bus by the notification scope; without it nothing is accepted).
+        ...(absenceAlertBus
+          ? {
+              validateAbsenceAlertTemplate: (tenantId: string, templateId: string) =>
+                absenceAlertBus.isSmsTemplate(tenantId, templateId),
+            }
+          : {}),
         // PRC-M172 (Charter §32): teacher-only roles must own the class (active
         // staff_assignments row, staff.user_id link) to write its attendance.
         // staff_assignments/staff are owned by the staff service, so the lookup is injected
@@ -1897,6 +1933,34 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           logger: { warn: (obj, msg) => scope.log.warn(obj, msg) },
         });
         dependencies.mutationEvents.subscribe((event) => ruleConsumer.handle(event));
+      }
+      // X2 (D-UFG-04): absence-alert SMS to the student's actively linked guardians. The
+      // guardian's attendance-SMS opt-out and quiet hours apply inside send (PRC-M310); the
+      // phone comes from the contact resolver above (E.164, fail-closed, never logged).
+      if (dependencies.absenceAlerts) {
+        const absenceAlertConsumer = createAbsenceAlertConsumer({
+          send: (tenantId, input) => scope.notificationService.send(tenantId, input),
+          sources: pgAbsenceAlertSources(),
+          // F1: one SMS per student per day (ABSENT, PRESENT, ABSENT sends once).
+          sentMarkers: dependencies.absenceAlerts.sentMarkers,
+          log: {
+            warn: (obj, msg) => scope.log.warn(obj, msg),
+            info: (obj, msg) => scope.log.info(obj, msg),
+          },
+        });
+        dependencies.absenceAlerts.subscribe((alert) => absenceAlertConsumer(alert));
+        // F2: PUT /attendance/settings accepts only an SMS template of the same tenant
+        // (the template lookup is tenant-scoped, so a foreign id is not found).
+        dependencies.absenceAlerts.setTemplateCheck(async (tenantId, templateId) => {
+          try {
+            return (
+              (await scope.notificationService.getTemplate(tenantId, templateId)).channel === 'sms'
+            );
+          } catch (error) {
+            if (error instanceof NotFoundError) return false;
+            throw error;
+          }
+        });
       }
     },
   },

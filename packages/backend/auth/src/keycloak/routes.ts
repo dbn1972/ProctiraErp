@@ -27,7 +27,12 @@ import {
   type KeycloakIdentityStore,
   type LinkedKeycloakUser,
 } from './identity.js';
-import { PasswordLoginThrottle, type PasswordThrottleOptions } from './password-throttle.js';
+import {
+  MemoryPasswordThrottleState,
+  PasswordLoginThrottle,
+  type PasswordThrottleOptions,
+  type PasswordThrottleState,
+} from './password-throttle.js';
 import { keycloakRoleCatalog } from './roles.js';
 import {
   KeycloakJwksClient,
@@ -123,7 +128,33 @@ export type KeycloakRouteConfig = KeycloakAuthConfig & {
    * multi-replica).
    */
   mfaCompletionStore?: WebTicketStore;
+  /**
+   * X3 (D-UFG-06): anonymous `POST /forgot-password`. When set, an accepted request asks this
+   * port (after the answer is sent) to have Keycloak email a reset link. The answer never
+   * depends on the account: it is always 202 `{ accepted: true }`. Unset: the route still
+   * answers 202 and sends nothing.
+   */
+  passwordReset?: { request(tenantHint: string, email: string): Promise<unknown> };
+  /**
+   * X3: bucket state for the `/forgot-password` per-IP limit. Use the Redis state with its own
+   * key prefix in any multi-replica deployment; default is memory. The per-account cooldown and
+   * daily cap live in the reset port (keyed on the resolved tenant id, F4).
+   */
+  forgotPasswordThrottle?: PasswordThrottleState;
+  /**
+   * X3 (B1): the client IP the `/forgot-password` per-IP limit counts. The gateway returns a
+   * BFF-signed browser IP when it verifies, else `request.ip`. Default: `request.ip`.
+   */
+  forgotPasswordClientIp?: (request: FastifyRequest) => string;
 };
+
+/** X3: per-IP budget for `/forgot-password` (requests per window). */
+export const FORGOT_PASSWORD_IP_LIMIT = 5;
+export const FORGOT_PASSWORD_IP_WINDOW_MS = 15 * 60 * 1000;
+const FORGOT_PASSWORD_ACCEPTED = { accepted: true } as const;
+const FORGOT_PASSWORD_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
+/** Tenant hint from the tenant host: a DNS-label slug or a tenant UUID. */
+const FORGOT_PASSWORD_TENANT = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** PRC-H043: server-resolved MFA requirement for a user. */
 export interface MfaPolicyDecision {
@@ -1119,6 +1150,87 @@ export async function registerKeycloakAuthRoutes(
         tokenType: tokens.token_type ?? 'Bearer',
         user,
       });
+    },
+  );
+
+  /**
+   * POST /auth/forgot-password — X3 (D-UFG-06). Anonymous. Body `{ email, tenant }` where
+   * `tenant` is the slug (or id) the web BFF resolved from the tenant host. The answer is always
+   * `202 { accepted: true }` for known, unknown, disabled, other-tenant and platform accounts;
+   * the Keycloak work runs after the answer is sent, so timing does not depend on the account.
+   * Limits: FORGOT_PASSWORD_IP_LIMIT per client IP per window (429, account-independent; the
+   * client IP is `forgotPasswordClientIp`, B1). The per tenant + email cooldown and daily cap are
+   * applied by the reset port after the answer (still 202). The email is never logged.
+   */
+  const forgotPasswordState = config.forgotPasswordThrottle ?? new MemoryPasswordThrottleState();
+  fastify.post(
+    `${prefix}/forgot-password`,
+    async (
+      request: FastifyRequest<{ Body: { email?: unknown; tenant?: unknown } }>,
+      reply: FastifyReply,
+    ) => {
+      const email =
+        typeof request.body?.email === 'string' ? request.body.email.trim().toLowerCase() : '';
+      const tenant =
+        typeof request.body?.tenant === 'string' ? request.body.tenant.trim().toLowerCase() : '';
+      if (
+        email.length > 320 ||
+        !FORGOT_PASSWORD_EMAIL.test(email) ||
+        !FORGOT_PASSWORD_TENANT.test(tenant)
+      ) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'A valid email and tenant are required',
+          statusCode: 400,
+        });
+      }
+      const ipKey = `ip:${config.forgotPasswordClientIp?.(request) ?? request.ip}`;
+      try {
+        const ipLockMs = await forgotPasswordState.lockRemainingMs(ipKey);
+        if (ipLockMs > 0) {
+          return reply
+            .status(429)
+            .header('retry-after', String(Math.ceil(ipLockMs / 1000)))
+            .send({
+              code: 'TOO_MANY_REQUESTS',
+              message: 'Too many password reset requests. Try again later.',
+              statusCode: 429,
+            });
+        }
+        await forgotPasswordState.recordFailure(
+          ipKey,
+          FORGOT_PASSWORD_IP_LIMIT,
+          FORGOT_PASSWORD_IP_WINDOW_MS,
+          FORGOT_PASSWORD_IP_WINDOW_MS,
+        );
+      } catch (error) {
+        // Fail closed: without the shared budget the endpoint would be unthrottled.
+        request.log.error(
+          { code: (error as { code?: unknown } | null)?.code ?? 'THROTTLE_STORE' },
+          'forgot-password throttle store unavailable',
+        );
+        return reply.status(503).send({
+          code: 'RESET_UNAVAILABLE',
+          message: 'Password reset is temporarily unavailable. Try again shortly.',
+          statusCode: 503,
+        });
+      }
+      await reply.status(202).send(FORGOT_PASSWORD_ACCEPTED);
+      const port = config.passwordReset;
+      if (port) {
+        const log = request.log;
+        setImmediate(() => {
+          port.request(tenant, email).then(
+            (outcome) => log.info({ outcome }, 'forgot-password processed'),
+            (error: unknown) =>
+              log.warn(
+                { status: (error as { status?: unknown } | null)?.status ?? null },
+                'forgot-password reset email not sent',
+              ),
+          );
+        });
+      }
+      return reply;
     },
   );
 
