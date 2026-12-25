@@ -14,7 +14,7 @@
     "test:e2e": "playwright install chromium && playwright test"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.9.1",
+    "@hookform/resolvers": "^7.0.25",
     "@proctira/common": "workspace:*",
     "@proctira/i18n": "workspace:*",
     "@proctira/ui-components": "workspace:*",
