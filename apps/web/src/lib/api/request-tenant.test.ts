@@ -12,9 +12,7 @@ vi.mock('next/headers', () => ({
 
 import { resolveTenantForRequest } from './request-tenant';
 import { POST as loginPOST } from '@/app/api/auth/login/route';
-import { POST as signupPOST } from '@/app/api/auth/signup/route';
 import { POST as forgotPOST } from '@/app/api/auth/forgot-password/route';
-import { GET as signupRolesGET } from '@/app/api/tenant/signup-roles/route';
 import { handleApiRequest } from '@/middleware';
 
 function post(url: string, body: unknown, headers: Record<string, string> = {}): Request {
@@ -29,19 +27,6 @@ function upstreamTenant(fetchMock: ReturnType<typeof vi.fn>): string | undefined
   const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
   return (init?.headers as Record<string, string> | undefined)?.['X-Tenant-ID'];
 }
-
-const SIGNUP_BODY = {
-  fullName: 'Test User',
-  email: 'user@example.org',
-  password: 'Tr0ub4dor&3xQrSt',
-  institutionName: 'Example School',
-  roleId: 'principal',
-  termsAcceptance: {
-    acceptedAt: '2025-01-01T00:00:00.000Z',
-    termsVersion: 'tos-2025-01-15',
-    privacyVersion: 'privacy-2025-01-15',
-  },
-};
 
 describe('PRC-H027 — Host-derived tenant for auth BFF routes', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -98,29 +83,11 @@ describe('PRC-H027 — Host-derived tenant for auth BFF routes', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('signup with a spoofed header cannot target another tenant', async () => {
-    await signupPOST(
-      post('http://acme.proctira.io/api/auth/signup', SIGNUP_BODY, { 'X-Tenant-ID': 'victim' }),
-    );
-    expect(upstreamTenant(fetchMock)).toBe('acme');
-
-    fetchMock.mockClear();
-    const res = await signupPOST(
-      post('http://localhost/api/auth/signup', SIGNUP_BODY, { 'X-Tenant-ID': 'victim' }),
-    );
-    expect(res.status).toBe(400);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('forgot-password and signup-roles fail closed on an unknown host', async () => {
+  it('forgot-password fails closed on an unknown host', async () => {
     const fp = await forgotPOST(
       post('http://localhost/api/auth/forgot-password', { email: 'a@b.c' }, { 'X-Tenant-ID': 'x' }),
     );
     expect(fp.status).toBe(400);
-    const roles = await signupRolesGET(
-      new Request('http://localhost/api/tenant/signup-roles', { headers: { 'X-Tenant-ID': 'x' } }),
-    );
-    expect(roles.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -137,7 +104,7 @@ describe('PRC-H027 — Host-derived tenant for auth BFF routes', () => {
   });
 
   it('middleware overwrites a spoofed X-Tenant-ID on forwarded /api requests', () => {
-    const req = new NextRequest('http://acme.proctira.io/api/tenant/signup-roles', {
+    const req = new NextRequest('http://acme.proctira.io/api/v1/students', {
       headers: { 'X-Tenant-ID': 'other' },
     });
     const res = handleApiRequest(req);

@@ -9,7 +9,7 @@
  * - Account lockout service (failure tracking, lockout, auto-unlock)
  * - RBAC plugin with route-level permission checks
  * - PostgreSQL stores for refresh tokens and sessions
- * - Auth routes (login, refresh, logout, me)
+ * - Keycloak auth routes (the only login path; PRC-M586)
  */
 
 // Auth Plugin
@@ -126,9 +126,9 @@ export {
 } from './pre-mfa-ticket.js';
 export type { PreMfaPrincipal, PreMfaTicketCodec } from './pre-mfa-ticket.js';
 
-// Routes
-export { registerAuthRoutes } from './routes.js';
-export type { AuthRoutesOptions, UserLookup } from './routes.js';
+// PRC-M586: Keycloak is the only login path (owner decision 2026-11-21). The
+// local-auth routes (./routes.ts) and the external-IdP routes are not mounted
+// by the gateway, so they are not exported.
 
 // External Identity Providers (OAuth2, OIDC, SAML)
 export {
@@ -151,8 +151,6 @@ export {
   createSAMLProvider,
   // Handler
   ExternalAuthHandler,
-  // Routes
-  registerExternalAuthRoutes,
 } from './external-providers/index.js';
 
 export type {
@@ -176,7 +174,6 @@ export type {
   ExternalAuthUserLookup,
   ExternalAuthHandlerConfig,
   ExternalAuthResult,
-  ExternalAuthRoutesOptions,
 } from './external-providers/index.js';
 
 // Optional Keycloak IdP (env-gated at gateway; local JWT remains default)
