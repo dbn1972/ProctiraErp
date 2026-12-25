@@ -229,6 +229,8 @@ export interface ParentPortalRepository {
   createHousehold(
     data: Omit<GuardianHouseholdEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdEntity>;
+  /** PRC-M319: the tenant's household with this id, or null (another tenant's id is null). */
+  findHouseholdById(id: string, tenantId: string): Promise<GuardianHouseholdEntity | null>;
   addHouseholdMember(
     data: Omit<GuardianHouseholdMemberEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdMemberEntity>;

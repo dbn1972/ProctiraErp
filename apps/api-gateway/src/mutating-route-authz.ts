@@ -21,6 +21,7 @@ import {
   actionForMethod,
   GATEWAY_UTILITY_SEGMENTS,
   NOTIFICATION_SELF_RESOURCE,
+  PARENT_STAFF_RESOURCE,
   PATH_RESOURCE_MAP,
   PLATFORM_ADMIN_ROLE_IDS,
   resourceForApiPath,
@@ -310,6 +311,14 @@ export const MUTATING_AUTHZ_EXACT_OVERRIDES: readonly MutatingAuthzInventoryRule
     id: 'workflow.cases',
     pathPrefix: '/api/v1/workflow-engine/cases',
     resource: 'case',
+    deferredDomainGuard: false,
+  },
+  {
+    // PRC-M319: custody provisioning and staff messaging writes need `parent-staff`, not the
+    // portal self-service `parent` create every guardian holds.
+    id: 'parent-portal.staff',
+    pathPrefix: '/api/v1/parent-portal/staff',
+    resource: PARENT_STAFF_RESOURCE,
     deferredDomainGuard: false,
   },
   {

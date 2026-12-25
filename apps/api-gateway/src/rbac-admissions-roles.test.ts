@@ -94,6 +94,8 @@ describe('registrar admissions grants in the gateway registry (UATENV-D19)', () 
       'hostel:read',
       'institution:list',
       'institution:read',
+      // PRC-M319: custody provisioning + staff messaging (rbac-parent-staff-roles.test.ts).
+      'parent-staff:manage',
       'registration:create',
       'registration:list',
       'registration:read',

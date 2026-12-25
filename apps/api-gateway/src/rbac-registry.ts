@@ -135,11 +135,21 @@ export const CASE_RESOURCE = 'case';
 export const CASE_WORKER_ROLE_IDS = ['counsellor', 'discipline_officer'] as const;
 
 /**
+ * PRC-M319: `/api/v1/parent-portal/staff/*` (custody-graph provisioning and staff
+ * messaging) is its own resource so the portal self-service `parent` grants never reach
+ * it. Owner decision 2026-11-21: school admin (`admin`) and registrar only, not finance
+ * staff; `@proctira/backend-parent-portal` isProvisioningStaff decides again per route.
+ */
+export const PARENT_STAFF_RESOURCE = 'parent-staff';
+export const PARENT_STAFF_ROLE_IDS = ['admin', 'registrar'] as const;
+
+/**
  * `/api/v1/<segment>/<sub>` paths whose RBAC resource is narrower than the
  * segment default in {@link PATH_RESOURCE_MAP}.
  */
 export const SUBPATH_RESOURCE_MAP: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'workflow-engine': { cases: CASE_RESOURCE },
+  'parent-portal': { staff: PARENT_STAFF_RESOURCE },
   // PRC-H044: tenant self-service read of its own billing entitlements. The
   // handler scopes strictly to the JWT tenant, so any authenticated principal
   // may read it (resource is in SELF_SERVICE_READ_RESOURCES). Everything else
@@ -466,6 +476,14 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
       { resource: 'institution', action: 'list' },
     ],
   });
+
+  // PRC-M319: custody provisioning + staff messaging (PARENT_STAFF_RESOURCE). Added after
+  // the registrar entry is rebuilt above so the grant is not dropped.
+  for (const roleId of PARENT_STAFF_ROLE_IDS) {
+    roles
+      .find((role) => role.roleId === roleId)
+      ?.permissions.push({ resource: PARENT_STAFF_RESOURCE, action: 'manage' });
+  }
 
   roles.push({
     roleId: 'parent',

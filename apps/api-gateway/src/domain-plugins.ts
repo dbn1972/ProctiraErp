@@ -145,6 +145,7 @@ import {
   createCommunicationRetentionScheduler,
   createConsentRetentionScheduler,
   createPrivacyQueuePublishersFromEnv,
+  createWebhookPayloadRetentionScheduler,
   createPrivacyRepository,
   PgDomainSubjectAnonymizer,
   PgTenantWipeExecutor,
@@ -2413,6 +2414,22 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
         });
         scope.addHook('onReady', async () => consentRetention.start());
         scope.addHook('onClose', async () => consentRetention.stop());
+      }
+      // PRC-M212: webhook delivery payloads are cleared after WEBHOOK_PAYLOAD_RETENTION_DAYS
+      // (default 90; delivery metadata kept), daily; opt out with
+      // WEBHOOK_PAYLOAD_RETENTION_SCHEDULER=0.
+      if (
+        privacyPool &&
+        process.env.WEBHOOK_PAYLOAD_RETENTION_SCHEDULER !== '0' &&
+        process.env.NODE_ENV !== 'test'
+      ) {
+        const webhookPayloadRetention = createWebhookPayloadRetentionScheduler({
+          pool: privacyPool,
+          intervalMs: Number(process.env.WEBHOOK_PAYLOAD_RETENTION_INTERVAL_MS) || undefined,
+          logger: scope.log,
+        });
+        scope.addHook('onReady', async () => webhookPayloadRetention.start());
+        scope.addHook('onClose', async () => webhookPayloadRetention.stop());
       }
     },
   },

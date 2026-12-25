@@ -519,6 +519,16 @@ describe('PRC-M533 same-transaction domain audit (mocked pg client)', () => {
     const repo = new PgParentPortalRepository(pool as never);
     stubEnsureSchema(repo);
     const service = new ParentPortalService(repo);
+    // PRC-M319: provisioning checks the household is in the tenant; the fake pool returns no
+    // rows for that read, so answer it here (this test only counts audit inserts).
+    vi.spyOn(repo, 'findHouseholdById').mockResolvedValue({
+      id: HOUSEHOLD_ID,
+      tenantId: TENANT,
+      label: 'Household A',
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     await service.createHousehold(TENANT, { id: HOUSEHOLD_ID, label: 'Household A' });
     await service.addHouseholdMember(TENANT, {
