@@ -248,7 +248,6 @@ test.describe('Property F-2: Dark Mode Parity (E2E_BACKEND_READY=1)', () => {
  */
 const AUTH_PUBLIC_ROUTES = [
   { path: '/login', label: 'login' },
-  { path: '/signup', label: 'signup' },
   { path: '/forgot-password', label: 'forgot-password' },
   { path: '/reset-password', label: 'reset-password' },
   { path: '/mfa', label: 'mfa' },

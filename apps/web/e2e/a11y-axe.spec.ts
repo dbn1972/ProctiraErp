@@ -7,7 +7,7 @@
  * matrix at a glance:
  *
  *   1. Surfaces that ship without a backend (login screen, public
- *      tracking page, signup landing) — these run unconditionally so
+ *      tracking page) — these run unconditionally so
  *      regressions are caught even on a vanilla `pnpm test:e2e`.
  *
  *   2. Surfaces that require an authenticated session (dashboard,
@@ -76,18 +76,6 @@ test.describe('a11y — public surfaces (no backend required)', () => {
     await expect(page.getByLabel(/tracking number/i)).toBeVisible();
 
     await runAxe(page, { checkpointLabel: '/track (empty form)' });
-  });
-
-  test('signup form is WCAG 2.1 AA clean', async ({ page }) => {
-    // The signup page is part of the auth route group but does not
-    // require an authenticated session — it's the entry point for
-    // creating one. Some deploys redirect to a marketing site; we
-    // tolerate that by scanning whichever page actually loads.
-    const response = await page.goto('/signup');
-    if (response && response.status() >= 400) {
-      test.skip(true, 'signup route is not enabled in this build');
-    }
-    await runAxe(page, { checkpointLabel: '/signup' });
   });
 
   for (const route of [

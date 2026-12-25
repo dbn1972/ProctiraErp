@@ -4,8 +4,8 @@
 > Gate: `apps/web/src/app/page-regression-matrix.test.ts` fails when any page lacks an e2e navigation.
 > Coverage means navigation: a literal `goto` / `gotoDashboardRoute`, or a table entry in a spec that navigates, excluding assertion and link contexts (PRC-L187).
 
-- App Router pages: **209**
-- Playwright specs: **129**
+- App Router pages: **208**
+- Playwright specs: **128**
 - Pages without any e2e navigation: **0**
 
 Coverage kinds: `functional` (page-wise functional / write flow), `a11y` (axe WCAG 2.1 AA), `dark`, `touch` (≥44px targets), `rtl`, `cls` (loading skeleton), `visual` (screenshot baseline), `smoke` (inventory / route resolution).
@@ -22,7 +22,6 @@ Coverage kinds: `functional` (page-wise functional / write flow), `a11y` (axe WC
 | `/mfa/setup` | smoke | `auth/mfa-setup.spec.ts` |
 | `/oauth/callback` | smoke | `auth/logout-oauth-redirect.spec.ts` |
 | `/reset-password` | a11y, dark, smoke, touch | `a11y-axe.spec.ts`<br>`auth/reset-password.spec.ts`<br>`auth/ungated-auth-matrix.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
-| `/signup` | a11y, dark, smoke, touch | `08b-legal-pages.spec.ts`<br>`a11y-axe.spec.ts`<br>`auth/mfa-setup.spec.ts`<br>`auth/signup.spec.ts`<br>`auth/ungated-auth-matrix.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 
 ## (dashboard)
 

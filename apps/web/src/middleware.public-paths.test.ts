@@ -33,7 +33,6 @@ function get(path: string, cookies: Record<string, string> = {}): NextRequest {
 /** Paths an anonymous visitor must be able to reach. */
 const PUBLIC = [
   '/login',
-  '/signup',
   '/forgot-password',
   '/reset-password',
   '/track',

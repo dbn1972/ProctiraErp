@@ -66,16 +66,24 @@ export interface ApiKeyScopeGrant {
   action: 'read';
 }
 
+const readGrant = (resource: string): ApiKeyScopeGrant =>
+  Object.freeze({ resource, action: 'read' as const });
+
 /**
- * PRC-L298: the shipped scope table is EMPTY. Scope strings are free-form on
- * the developer portal and no owner-approved vocabulary maps them to
- * resources yet, so a valid key authenticates and every resource answers 403
- * (equal to today's effective access: keys authenticated nothing). Not
- * env-configurable; widening it is a reviewed code change. Tests inject a
+ * PRC-L298: the owner-approved (2026-11-21) read-only API-key scopes,
+ * `{students, institutions, timetable, attendance}:read`, mapped to their
+ * gateway RBAC resources. Any other scope string grants nothing, writes are
+ * always refused, and {@link CREDENTIAL_HARD_DENY_RESOURCES} still applies.
+ * Not env-configurable; widening it is a reviewed code change. Tests inject a
  * table through `buildApp({ credentialPrincipals: { apiKeyScopeTable } })`.
  */
 export const SHIPPED_API_KEY_SCOPE_TABLE: Readonly<Record<string, ApiKeyScopeGrant>> =
-  Object.freeze({});
+  Object.freeze({
+    'students:read': readGrant('student'),
+    'institutions:read': readGrant('institution'),
+    'timetable:read': readGrant('timetable'),
+    'attendance:read': readGrant('attendance'),
+  });
 
 /**
  * Resolved RBAC resources an API key can never reach, whatever a scope table

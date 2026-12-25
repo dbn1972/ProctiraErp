@@ -116,14 +116,6 @@ export const featureRegistry: FeatureModule[] = [
     scope: 'auth',
   },
   {
-    id: 'signup',
-    label: 'Sign Up',
-    icon: 'user-plus',
-    routePrefix: 'signup',
-    requiredPermissions: [],
-    scope: 'auth',
-  },
-  {
     id: 'forgot-password',
     label: 'Forgot Password',
     icon: 'key',

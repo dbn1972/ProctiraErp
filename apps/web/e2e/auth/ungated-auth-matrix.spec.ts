@@ -10,13 +10,7 @@
 import { expect, test } from '@playwright/test';
 
 import { runAxe } from '../helpers/axe';
-import {
-  mockForgotPassword,
-  mockLogin,
-  mockMfaVerify,
-  mockResetPassword,
-  mockSignup,
-} from './helpers';
+import { mockForgotPassword, mockLogin, mockMfaVerify, mockResetPassword } from './helpers';
 
 const AUTH_ROUTES: ReadonlyArray<{
   path: string;
@@ -24,7 +18,6 @@ const AUTH_ROUTES: ReadonlyArray<{
   checkpoint: string;
 }> = [
   { path: '/login', label: /email/i, checkpoint: '/login' },
-  { path: '/signup', label: /full name|email/i, checkpoint: '/signup' },
   { path: '/forgot-password', label: /email/i, checkpoint: '/forgot-password' },
   { path: '/reset-password?token=matrix-token', label: /password/i, checkpoint: '/reset-password' },
   { path: '/mfa', label: /digit 1|verification code|code/i, checkpoint: '/mfa' },
@@ -33,9 +26,6 @@ const AUTH_ROUTES: ReadonlyArray<{
 test.describe('Auth — ungated axe matrix', () => {
   for (const route of AUTH_ROUTES) {
     test(`${route.checkpoint} is WCAG 2.1 AA clean`, async ({ page }) => {
-      if (route.path.startsWith('/signup')) {
-        await mockSignup(page);
-      }
       const response = await page.goto(route.path);
       expect(response?.ok() || (response && response.status() < 500)).toBeTruthy();
       await page
@@ -73,22 +63,12 @@ test.describe('Auth — ungated validation matrix', () => {
     expect(new URL(page.url()).pathname).toBe('/login');
   });
 
-  test('signup weak password is rejected client-side', async ({ page }) => {
-    await mockSignup(page);
+  test('there is no self-service signup page (PRC-M057)', async ({ page }) => {
+    // Owner decision 2026-11-21: users arrive by invite or SCIM, so an anonymous
+    // visit to /signup lands on the sign-in page instead of a signup form.
     await page.goto('/signup');
-    await page.getByLabel(/full name/i).fill('Jane Doe');
-    await page.getByLabel(/email address/i).fill('jane@example.org');
-    await page.getByLabel(/institution/i).fill('Springfield High');
-    await page.getByLabel('Password', { exact: true }).fill('abc');
-    await page.getByLabel(/confirm password/i).fill('abc');
-    // Terms may be required — click if present; submit should still fail on weak pw.
-    await page
-      .getByTestId('signup-terms')
-      .click()
-      .catch(() => undefined);
-    await page.getByTestId('signup-submit').click();
-    await expect(page.getByText(/password|weak|at least|character/i).first()).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/signup');
+    expect(new URL(page.url()).pathname).toBe('/login');
+    await expect(page.getByTestId('signup-submit')).toHaveCount(0);
   });
 
   test('forgot-password confirmation is non-disclosing', async ({ page }) => {

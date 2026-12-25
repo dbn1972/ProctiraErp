@@ -96,29 +96,63 @@ export class EnvHmacPhiEnvelopeProvider implements PhiEnvelopeProvider {
 }
 
 /**
+ * PRC-L313 (owner decision 2026-11-21): the unwrapped PHI root key is
+ * re-resolved through KMS on a 1-hour TTL. A key KMS has not re-confirmed
+ * within the TTL is refused, so disabling the KMS key or revoking the
+ * gateway's grant (break-glass) stops PHI encrypt/decrypt within an hour.
+ */
+export const PHI_ROOT_KEY_TTL_MS = 60 * 60 * 1000;
+
+/**
  * KMS envelope provider: root key is the plaintext of a KMS-wrapped blob.
  * Rotation: bump `PHI_KMS_KEY_VERSION` and re-wrap root under the new CMK/alias.
+ * The plaintext root is cached for {@link PHI_ROOT_KEY_TTL_MS} after each
+ * successful unwrap; a refresh is due once half the TTL has passed.
  */
 export class KmsPhiEnvelopeProvider implements PhiEnvelopeProvider {
   readonly kind: 'kms' | 'local-stub';
   readonly keyVersion: string;
+  /** Root-key TTL; the background refresh runs every twelfth of it. */
+  readonly rootKeyTtlMs: number;
   private root: Buffer | null = null;
+  private unwrappedAtMs = 0;
+  private readonly now: () => number;
 
   constructor(
     private readonly kms: PhiKmsClient,
     private readonly keyId: string,
     private readonly wrappedRootKeyB64: string,
-    options: { kind?: 'kms' | 'local-stub'; keyVersion?: string } = {},
+    options: {
+      kind?: 'kms' | 'local-stub';
+      keyVersion?: string;
+      /** Test hook: clock in milliseconds (default `Date.now`). */
+      now?: () => number;
+    } = {},
   ) {
     this.kind = options.kind ?? 'kms';
     this.keyVersion = options.keyVersion ?? 'kms-v1';
+    this.rootKeyTtlMs = PHI_ROOT_KEY_TTL_MS;
+    this.now = options.now ?? Date.now;
   }
 
   resolveRootKey(): Buffer {
-    if (this.root) return this.root;
-    throw new PhiEnvelopeMisconfiguredError(
-      'KMS PHI envelope root key is not unwrapped yet — call unwrapRootKey() at boot',
-    );
+    if (!this.root) {
+      throw new PhiEnvelopeMisconfiguredError(
+        'KMS PHI envelope root key is not unwrapped yet — call unwrapRootKey() at boot',
+      );
+    }
+    if (this.now() - this.unwrappedAtMs >= this.rootKeyTtlMs) {
+      throw new PhiEnvelopeMisconfiguredError(
+        'PRC-L313: the PHI root key was not re-resolved through KMS within its 1-hour TTL; ' +
+          'PHI encryption and decryption are refused until KMS unwraps it again',
+      );
+    }
+    return this.root;
+  }
+
+  /** True when no key is cached or half the TTL has passed since the last unwrap. */
+  isRefreshDue(): boolean {
+    return !this.root || this.now() - this.unwrappedAtMs >= this.rootKeyTtlMs / 2;
   }
 
   async unwrapRootKey(): Promise<Buffer> {
@@ -134,6 +168,7 @@ export class KmsPhiEnvelopeProvider implements PhiEnvelopeProvider {
       );
     }
     this.root = plain.length === 32 ? plain : createHash('sha256').update(plain).digest();
+    this.unwrappedAtMs = this.now();
     return this.root;
   }
 }
@@ -188,24 +223,56 @@ export class LocalStubPhiKmsClient implements PhiKmsClient {
 }
 
 /**
- * PRC-L313 (NEEDS_DECISION, not implemented in this batch): `activeProvider`
- * is resolved once at boot (`ensurePhiEnvelopeProvider`) and cached for the
- * life of the process — there is no hot-reload path. Rotating
- * `PHI_KMS_WRAPPED_ROOT_KEY` (or bumping `PHI_KMS_KEY_VERSION`) today
- * requires a process restart before the new root key takes effect; any
- * already-running process keeps using the root key it unwrapped at boot via
- * `KmsPhiEnvelopeProvider.unwrapRootKey()`. Whether to add a root-key
- * hot-refresh path (and its blast radius on in-flight encrypt/decrypt calls)
- * is a product/ops decision for the PR body, not a codeable slice here.
+ * `activeProvider` is created once at boot (`ensurePhiEnvelopeProvider`). For
+ * a KMS provider, PRC-L313 re-unwraps the same wrapped root key through KMS
+ * on the 1-hour TTL (background timer, see {@link refreshPhiRootKeyIfDue}).
+ * A new `PHI_KMS_WRAPPED_ROOT_KEY` or `PHI_KMS_KEY_VERSION` value still takes
+ * effect only after a (rolling) restart: process env is read at boot.
  */
 let activeProvider: PhiEnvelopeProvider | null | undefined;
+let rootKeyRefreshTimer: ReturnType<typeof setInterval> | undefined;
+
+function stopRootKeyRefresh(): void {
+  if (rootKeyRefreshTimer) clearInterval(rootKeyRefreshTimer);
+  rootKeyRefreshTimer = undefined;
+}
+
+/**
+ * PRC-L313: re-unwrap the active KMS root key when its refresh is due. Returns
+ * true when KMS was called; a KMS failure rejects and leaves the cached key in
+ * place until its TTL ends.
+ */
+export async function refreshPhiRootKeyIfDue(): Promise<boolean> {
+  const provider = activeProvider;
+  if (!(provider instanceof KmsPhiEnvelopeProvider) || !provider.isRefreshDue()) return false;
+  await provider.unwrapRootKey();
+  return true;
+}
+
+function startRootKeyRefresh(provider: PhiEnvelopeProvider | null): void {
+  stopRootKeyRefresh();
+  if (!(provider instanceof KmsPhiEnvelopeProvider)) return;
+  rootKeyRefreshTimer = setInterval(() => {
+    refreshPhiRootKeyIfDue().catch((err: unknown) => {
+      const reason = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error';
+      // eslint-disable-next-line no-console
+      console.error(
+        `PRC-L313: PHI root key refresh through KMS failed (${reason}); ` +
+          'the cached key is refused once its 1-hour TTL ends',
+      );
+    });
+  }, provider.rootKeyTtlMs / 12);
+  rootKeyRefreshTimer.unref?.();
+}
 
 /** Test/DI hook — reset between unit tests. */
 export function setPhiEnvelopeProviderForTests(provider: PhiEnvelopeProvider | null): void {
+  stopRootKeyRefresh();
   activeProvider = provider;
 }
 
 export function resetPhiEnvelopeProviderForTests(): void {
+  stopRootKeyRefresh();
   activeProvider = undefined;
 }
 
@@ -325,6 +392,7 @@ export async function ensurePhiEnvelopeProvider(
 ): Promise<PhiEnvelopeProvider | null> {
   if (activeProvider !== undefined) return activeProvider;
   activeProvider = await createPhiEnvelopeProvider(env, deps);
+  startRootKeyRefresh(activeProvider);
   return activeProvider;
 }
 

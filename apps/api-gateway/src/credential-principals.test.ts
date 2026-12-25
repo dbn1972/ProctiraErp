@@ -20,13 +20,50 @@ const apiKey = (scopes: string[]) => ({ credential: 'apikey' as const, scopes })
 const scim = { credential: 'scim' as const };
 
 describe('authorizeCredentialPrincipal (DR4-1)', () => {
-  it('the shipped API-key scope table is empty', () => {
-    expect(Object.keys(SHIPPED_API_KEY_SCOPE_TABLE)).toEqual([]);
+  it('the shipped API-key scope table is the owner-approved read-only list', () => {
+    // Owner decision 2026-11-21 (PRC-L298): {students, institutions, timetable, attendance}:read.
+    expect(SHIPPED_API_KEY_SCOPE_TABLE).toEqual({
+      'students:read': { resource: 'student', action: 'read' },
+      'institutions:read': { resource: 'institution', action: 'read' },
+      'timetable:read': { resource: 'timetable', action: 'read' },
+      'attendance:read': { resource: 'attendance', action: 'read' },
+    });
+    expect(Object.isFrozen(SHIPPED_API_KEY_SCOPE_TABLE)).toBe(true);
+    for (const grant of Object.values(SHIPPED_API_KEY_SCOPE_TABLE)) {
+      expect(Object.isFrozen(grant)).toBe(true);
+      expect(CREDENTIAL_HARD_DENY_RESOURCES.has(grant.resource)).toBe(false);
+    }
+    for (const [scope, path] of [
+      ['students:read', '/api/v1/students'],
+      ['institutions:read', '/api/v1/institutions'],
+      ['timetable:read', '/api/v1/timetable'],
+      ['attendance:read', '/api/v1/attendance'],
+    ] as const) {
+      expect(
+        authorizeCredentialPrincipal({
+          principal: apiKey([scope]),
+          method: 'GET',
+          path,
+          apiKeyScopeTable: SHIPPED_API_KEY_SCOPE_TABLE,
+        }).ok,
+        scope,
+      ).toBe(true);
+      expect(
+        authorizeCredentialPrincipal({
+          principal: apiKey([scope]),
+          method: 'POST',
+          path,
+          apiKeyScopeTable: SHIPPED_API_KEY_SCOPE_TABLE,
+        }).ok,
+        `${scope} POST`,
+      ).toBe(false);
+    }
+    // Scopes outside the approved list grant nothing.
     expect(
       authorizeCredentialPrincipal({
-        principal: apiKey(['institutions:read']),
+        principal: apiKey(['notifications:read', 'students:write', 'read']),
         method: 'GET',
-        path: '/api/v1/institutions',
+        path: '/api/v1/notifications',
         apiKeyScopeTable: SHIPPED_API_KEY_SCOPE_TABLE,
       }).ok,
     ).toBe(false);
