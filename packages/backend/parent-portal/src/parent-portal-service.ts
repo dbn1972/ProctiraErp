@@ -241,6 +241,7 @@ export class ParentPortalService {
       role?: 'primary' | 'guardian' | 'other';
     },
   ) {
+    await this.assertHouseholdInTenant(tenantId, input.householdId);
     return this.repository.addHouseholdMember({
       id: uuidv4(),
       tenantId,
@@ -261,6 +262,7 @@ export class ParentPortalService {
       effectiveFrom?: Date;
     },
   ) {
+    await this.assertHouseholdInTenant(tenantId, input.householdId);
     return this.repository.assignStudentCustody({
       id: uuidv4(),
       tenantId,
@@ -289,6 +291,13 @@ export class ParentPortalService {
       notes?: string;
     },
   ) {
+    if (input.householdId != null) {
+      await this.assertHouseholdInTenant(tenantId, input.householdId);
+    }
+    const effectiveFrom = input.effectiveFrom ?? new Date();
+    if (input.effectiveTo != null && input.effectiveTo <= effectiveFrom) {
+      throw new BusinessRuleError('Restriction effectiveTo must be after effectiveFrom');
+    }
     return this.repository.createCustodyRestriction({
       id: uuidv4(),
       tenantId,
@@ -300,11 +309,79 @@ export class ParentPortalService {
       blocksFees: input.blocksFees ?? true,
       blocksAllAccess: input.blocksAllAccess ?? false,
       status: 'active',
-      effectiveFrom: input.effectiveFrom ?? new Date(),
+      effectiveFrom,
       effectiveTo: input.effectiveTo ?? null,
       courtOrderRef: input.courtOrderRef ?? '',
       notes: input.notes ?? '',
     });
+  }
+
+  /**
+   * PRC-M319: a household id from a request must name a household of this tenant. The
+   * household FK is not tenant-composite, so without this check staff could attach a
+   * guardian or custody row to another tenant's household. 404, no existence oracle.
+   */
+  private async assertHouseholdInTenant(tenantId: string, householdId: string): Promise<void> {
+    const household = await this.repository.findHouseholdById(householdId, tenantId);
+    if (!household) {
+      throw new NotFoundError(`Household with id '${householdId}' not found`);
+    }
+  }
+
+  /**
+   * PRC-M319: staff creates an active, authority-bearing link for a named guardian. The
+   * household, when given, must belong to this tenant.
+   */
+  async linkChildByStaff(
+    tenantId: string,
+    parentUserId: string,
+    input: LinkChildInput,
+    auditActor?: ParentPortalAuditActor,
+  ) {
+    if (input.householdId != null) {
+      await this.assertHouseholdInTenant(tenantId, input.householdId);
+    }
+    return this.linkChild(tenantId, parentUserId, input, { isStaff: true, auditActor });
+  }
+
+  /** PRC-M319: staff opens a thread with a student's guardians; the first message is 'staff'. */
+  async createStaffThread(tenantId: string, staffUserId: string, input: CreateThreadInput) {
+    const thread = await this.repository.createThread({
+      id: uuidv4(),
+      tenantId,
+      studentId: input.studentId,
+      subject: input.subject,
+      createdBy: staffUserId,
+      status: 'open',
+    });
+    const message = await this.repository.createMessage({
+      id: uuidv4(),
+      threadId: thread.id,
+      tenantId,
+      senderUserId: staffUserId,
+      senderRole: 'staff',
+      body: input.body,
+    });
+    return { thread, message };
+  }
+
+  /** PRC-M319: staff view of one student's threads in this tenant. */
+  async listStaffThreadsForStudent(tenantId: string, studentId: string) {
+    return this.repository.listThreadsForStudentIds(tenantId, [studentId]);
+  }
+
+  /** PRC-M319: staff read of a thread in this tenant (no guardian-link check). */
+  async listStaffMessages(tenantId: string, threadId: string) {
+    const thread = await this.repository.findThreadById(threadId, tenantId);
+    if (!thread) {
+      throw new NotFoundError(`Message thread with id '${threadId}' not found`);
+    }
+    return this.repository.listMessagesForThread(tenantId, threadId);
+  }
+
+  /** PRC-M319: staff reply; always posted as 'staff'. */
+  async addStaffMessage(tenantId: string, staffUserId: string, threadId: string, body: string) {
+    return this.addMessage(tenantId, staffUserId, threadId, body, 'staff');
   }
 
   async listChildrenForParent(tenantId: string, parentUserId: string) {

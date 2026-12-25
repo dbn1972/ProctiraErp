@@ -186,3 +186,60 @@ export const AcceptGuardianOfferSchema = Type.Object({
 });
 
 export type AcceptGuardianOfferInput = Static<typeof AcceptGuardianOfferSchema>;
+/** PRC-M319: staff provisioning of the guardian custody graph (`/parent-portal/staff/*`). */
+export const CreateHouseholdSchema = Type.Object({
+  label: Type.Optional(Type.String({ maxLength: 200 })),
+});
+export type CreateHouseholdInput = Static<typeof CreateHouseholdSchema>;
+export const HouseholdParamsSchema = Type.Object({
+  householdId: Type.String({ pattern: UUID_PATTERN }),
+});
+export type HouseholdParams = Static<typeof HouseholdParamsSchema>;
+export const AddHouseholdMemberSchema = Type.Object({
+  parentUserId: Type.String({ minLength: 1, maxLength: 128 }),
+  role: Type.Optional(
+    Type.Union([Type.Literal('primary'), Type.Literal('guardian'), Type.Literal('other')]),
+  ),
+});
+export type AddHouseholdMemberInput = Static<typeof AddHouseholdMemberSchema>;
+export const AssignCustodySchema = Type.Object({
+  studentId: Type.String({ pattern: UUID_PATTERN }),
+  householdId: Type.String({ pattern: UUID_PATTERN }),
+  custodyType: Type.Optional(
+    Type.Union([
+      Type.Literal('sole'),
+      Type.Literal('joint'),
+      Type.Literal('visitation'),
+      Type.Literal('none'),
+    ]),
+  ),
+  effectiveFrom: Type.Optional(Type.String({ pattern: ISO_DATE_TIME_PATTERN })),
+});
+export type AssignCustodyInput = Static<typeof AssignCustodySchema>;
+export const CreateCustodyRestrictionSchema = Type.Object({
+  studentId: Type.String({ pattern: UUID_PATTERN }),
+  parentUserId: Type.String({ minLength: 1, maxLength: 128 }),
+  householdId: Type.Optional(Type.String({ pattern: UUID_PATTERN })),
+  restrictionKind: Type.Optional(
+    Type.Union([
+      Type.Literal('court_order'),
+      Type.Literal('protective_order'),
+      Type.Literal('school_admin'),
+      Type.Literal('other'),
+    ]),
+  ),
+  blocksMedical: Type.Optional(Type.Boolean()),
+  blocksFees: Type.Optional(Type.Boolean()),
+  blocksAllAccess: Type.Optional(Type.Boolean()),
+  effectiveFrom: Type.Optional(Type.String({ pattern: ISO_DATE_TIME_PATTERN })),
+  effectiveTo: Type.Optional(Type.String({ pattern: ISO_DATE_TIME_PATTERN })),
+  courtOrderRef: Type.Optional(Type.String({ maxLength: 200 })),
+  notes: Type.Optional(Type.String({ maxLength: 2000 })),
+});
+export type CreateCustodyRestrictionInput = Static<typeof CreateCustodyRestrictionSchema>;
+/** PRC-M319: staff creates an active link for a named guardian (the guardian route binds `sub`). */
+export const StaffLinkChildSchema = Type.Object({
+  ...LinkChildSchema.properties,
+  parentUserId: Type.String({ minLength: 1, maxLength: 128 }),
+});
+export type StaffLinkChildInput = Static<typeof StaffLinkChildSchema>;

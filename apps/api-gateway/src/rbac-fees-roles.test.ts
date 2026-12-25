@@ -137,12 +137,14 @@ describe('finance role matrix in the gateway registry (F-D3)', () => {
       registry
         .getRole('registrar')!
         .permissions.map((p) => `${p.resource}:${p.action}`)
-        // registration and institution (UATENV-D19): rbac-admissions-roles.test.ts.
+        // registration and institution (UATENV-D19): rbac-admissions-roles.test.ts;
+        // parent-staff (PRC-M319): rbac-parent-staff-roles.test.ts.
         .filter(
           (p) =>
             !p.startsWith('staff:') &&
             !p.startsWith('registration:') &&
-            !p.startsWith('institution:'),
+            !p.startsWith('institution:') &&
+            !p.startsWith('parent-staff:'),
         )
         .sort(),
     ).toEqual([

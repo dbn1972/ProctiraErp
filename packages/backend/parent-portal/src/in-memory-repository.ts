@@ -105,6 +105,10 @@ export class InMemoryParentPortalRepository implements ParentPortalRepository {
     return entity;
   }
 
+  async findHouseholdById(id: string, tenantId: string): Promise<GuardianHouseholdEntity | null> {
+    return this.households.find((h) => h.id === id && h.tenantId === tenantId) ?? null;
+  }
+
   async addHouseholdMember(
     data: Omit<GuardianHouseholdMemberEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdMemberEntity> {

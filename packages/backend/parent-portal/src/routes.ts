@@ -16,14 +16,33 @@ import type { AdmissionsOffersPort } from './admissions-offers-port.js';
 import { isConsentStaff } from './parent-portal-consent-access.js';
 import { isFeesStaff } from './parent-portal-fees-access.js';
 import { deriveSenderRole } from './parent-portal-messaging-access.js';
+import { isProvisioningStaff } from './parent-portal-provisioning-access.js';
+import type {
+  GuardianCustodyRestrictionEntity,
+  GuardianHouseholdEntity,
+  GuardianHouseholdMemberEntity,
+  GuardianStudentCustodyEntity,
+} from './parent-portal-repository.js';
 import type {
   ParentPortalAuditActor,
   ParentPortalService,
   StudentActor,
 } from './parent-portal-service.js';
 import {
+  AddHouseholdMemberSchema,
   AddMessageSchema,
+  AssignCustodySchema,
   ChildListQuerySchema,
+  CreateCustodyRestrictionSchema,
+  CreateHouseholdSchema,
+  HouseholdParamsSchema,
+  StaffLinkChildSchema,
+  StudentQuerySchema,
+  type StaffLinkChildInput,
+  type AddHouseholdMemberInput,
+  type AssignCustodyInput,
+  type CreateCustodyRestrictionInput,
+  type CreateHouseholdInput,
   ConsentParamsSchema,
   CreateConsentSchema,
   CreateFeePlanSchema,
@@ -383,6 +402,67 @@ function formatReceipt(entity: {
     currency: entity.currency,
     issuedAt: entity.issuedAt.toISOString(),
     createdAt: entity.createdAt.toISOString(),
+  };
+}
+
+/** PRC-M319: provisioning response shapes (dates as ISO strings, as elsewhere here). */
+function formatHousehold(entity: GuardianHouseholdEntity) {
+  return {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    label: entity.label,
+    status: entity.status,
+    createdAt: entity.createdAt.toISOString(),
+    updatedAt: entity.updatedAt.toISOString(),
+  };
+}
+
+function formatHouseholdMember(entity: GuardianHouseholdMemberEntity) {
+  return {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    householdId: entity.householdId,
+    parentUserId: entity.parentUserId,
+    role: entity.role,
+    status: entity.status,
+    createdAt: entity.createdAt.toISOString(),
+    updatedAt: entity.updatedAt.toISOString(),
+  };
+}
+
+function formatCustody(entity: GuardianStudentCustodyEntity) {
+  return {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    studentId: entity.studentId,
+    householdId: entity.householdId,
+    custodyType: entity.custodyType,
+    status: entity.status,
+    effectiveFrom: entity.effectiveFrom.toISOString(),
+    effectiveTo: entity.effectiveTo?.toISOString() ?? null,
+    createdAt: entity.createdAt.toISOString(),
+    updatedAt: entity.updatedAt.toISOString(),
+  };
+}
+
+function formatRestriction(entity: GuardianCustodyRestrictionEntity) {
+  return {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    studentId: entity.studentId,
+    parentUserId: entity.parentUserId,
+    householdId: entity.householdId,
+    restrictionKind: entity.restrictionKind,
+    blocksMedical: entity.blocksMedical,
+    blocksFees: entity.blocksFees,
+    blocksAllAccess: entity.blocksAllAccess,
+    status: entity.status,
+    effectiveFrom: entity.effectiveFrom.toISOString(),
+    effectiveTo: entity.effectiveTo?.toISOString() ?? null,
+    courtOrderRef: entity.courtOrderRef,
+    notes: entity.notes,
+    createdAt: entity.createdAt.toISOString(),
+    updatedAt: entity.updatedAt.toISOString(),
   };
 }
 
@@ -1379,6 +1459,239 @@ export async function registerParentPortalRoutes(
       throw error;
     }
   }
+
+  // ─── PRC-M319: staff provisioning of the custody graph and staff messaging ─────────────
+  // Owner decision 2026-11-21: school_admin and registrar only (isProvisioningStaff). Every
+  // row is bound to the request tenant; household ids are checked against it in the service.
+  const staffPrefix = `${prefix}/staff`;
+
+  /**
+   * Runs a staff route: tenant required, provisioning role required (403), body/params
+   * validated (400), then `run` with the verified actor id. AppErrors map to their status.
+   */
+  async function staffRoute<T>(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    input: { schema: Parameters<typeof validate>[0]; value: unknown; message: string } | null,
+    status: 200 | 201,
+    run: (tenantId: string, actorId: string, data: T) => Promise<unknown>,
+  ) {
+    const tenantId = await requireTenant(request, reply);
+    if (!tenantId) return reply;
+    if (!isProvisioningStaff(getActorRoles(request))) {
+      return reply.status(403).send({
+        code: 'FORBIDDEN',
+        message:
+          'Guardian custody provisioning and staff messaging are not available for this account',
+        statusCode: 403,
+      });
+    }
+    let data = undefined as T;
+    if (input) {
+      const result = validate(input.schema, input.value);
+      if (!result.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: input.message,
+          statusCode: 400,
+          errors: result.errors,
+        });
+      }
+      data = result.data as T;
+    }
+    try {
+      const actorId = requireActorId(request);
+      return reply.status(status).send(await run(tenantId, actorId, data));
+    } catch (error: unknown) {
+      if (error instanceof AppError) {
+        return reply.status(error.statusCode).send(error.toJSON());
+      }
+      throw error;
+    }
+  }
+
+  fastify.post(`${staffPrefix}/households`, async (request, reply) =>
+    staffRoute<CreateHouseholdInput>(
+      request,
+      reply,
+      { schema: CreateHouseholdSchema, value: request.body ?? {}, message: 'Validation failed' },
+      201,
+      async (tenantId, _actorId, body) =>
+        formatHousehold(
+          await parentPortalService.createHousehold(tenantId, { label: body.label ?? '' }),
+        ),
+    ),
+  );
+
+  fastify.post(`${staffPrefix}/households/:householdId/members`, async (request, reply) => {
+    const params = validate(HouseholdParamsSchema, request.params);
+    if (!params.success) {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid household ID',
+        statusCode: 400,
+        errors: params.errors,
+      });
+    }
+    return staffRoute<AddHouseholdMemberInput>(
+      request,
+      reply,
+      { schema: AddHouseholdMemberSchema, value: request.body, message: 'Validation failed' },
+      201,
+      async (tenantId, _actorId, body) =>
+        formatHouseholdMember(
+          await parentPortalService.addHouseholdMember(tenantId, {
+            householdId: params.data.householdId,
+            parentUserId: body.parentUserId,
+            role: body.role,
+          }),
+        ),
+    );
+  });
+
+  fastify.post(`${staffPrefix}/custody`, async (request, reply) =>
+    staffRoute<AssignCustodyInput>(
+      request,
+      reply,
+      { schema: AssignCustodySchema, value: request.body, message: 'Validation failed' },
+      201,
+      async (tenantId, _actorId, body) =>
+        formatCustody(
+          await parentPortalService.assignStudentCustody(tenantId, {
+            studentId: body.studentId,
+            householdId: body.householdId,
+            custodyType: body.custodyType,
+            effectiveFrom: body.effectiveFrom ? new Date(body.effectiveFrom) : undefined,
+          }),
+        ),
+    ),
+  );
+
+  fastify.post(`${staffPrefix}/custody-restrictions`, async (request, reply) =>
+    staffRoute<CreateCustodyRestrictionInput>(
+      request,
+      reply,
+      {
+        schema: CreateCustodyRestrictionSchema,
+        value: request.body,
+        message: 'Validation failed',
+      },
+      201,
+      async (tenantId, _actorId, body) =>
+        formatRestriction(
+          await parentPortalService.createCustodyRestriction(tenantId, {
+            ...body,
+            effectiveFrom: body.effectiveFrom ? new Date(body.effectiveFrom) : undefined,
+            effectiveTo: body.effectiveTo ? new Date(body.effectiveTo) : undefined,
+          }),
+        ),
+    ),
+  );
+
+  fastify.post(`${staffPrefix}/links`, async (request, reply) =>
+    staffRoute<StaffLinkChildInput>(
+      request,
+      reply,
+      { schema: StaffLinkChildSchema, value: request.body, message: 'Validation failed' },
+      201,
+      async (tenantId, _actorId, body) => {
+        const { parentUserId, ...input } = body;
+        return formatLink(
+          await parentPortalService.linkChildByStaff(
+            tenantId,
+            parentUserId,
+            input,
+            resolveAuditActor(request),
+          ),
+        );
+      },
+    ),
+  );
+
+  fastify.get(`${staffPrefix}/messages/threads`, async (request, reply) => {
+    // PRC-M536: opt-in paging (topic 11), as on the guardian list.
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
+    return staffRoute<{ studentId: string }>(
+      request,
+      reply,
+      {
+        schema: StudentQuerySchema,
+        value: { studentId: (request.query as { studentId?: unknown } | undefined)?.studentId },
+        message: 'A valid studentId query parameter is required',
+      },
+      200,
+      async (tenantId, _actorId, query) =>
+        listBody(
+          (await parentPortalService.listStaffThreadsForStudent(tenantId, query.studentId)).map(
+            formatThread,
+          ),
+          paging,
+        ),
+    );
+  });
+
+  fastify.post(`${staffPrefix}/messages/threads`, async (request, reply) =>
+    staffRoute<CreateThreadInput>(
+      request,
+      reply,
+      { schema: CreateThreadSchema, value: request.body, message: 'Validation failed' },
+      201,
+      async (tenantId, actorId, body) => {
+        const { thread, message } = await parentPortalService.createStaffThread(
+          tenantId,
+          actorId,
+          body,
+        );
+        return { thread: formatThread(thread), message: formatMessage(message) };
+      },
+    ),
+  );
+
+  fastify.get(`${staffPrefix}/messages/threads/:threadId/messages`, async (request, reply) => {
+    const paging = resolveOptInPagination(request.query as Record<string, unknown>);
+    if (paging.paged === 'invalid') return sendInvalidPaging(reply, paging.errors);
+    return staffRoute<ThreadParams>(
+      request,
+      reply,
+      { schema: ThreadParamsSchema, value: request.params, message: 'Invalid thread ID' },
+      200,
+      async (tenantId, _actorId, params) =>
+        listBody(
+          (await parentPortalService.listStaffMessages(tenantId, params.threadId)).map(
+            formatMessage,
+          ),
+          paging,
+        ),
+    );
+  });
+
+  fastify.post(`${staffPrefix}/messages/threads/:threadId/messages`, async (request, reply) => {
+    const params = validate(ThreadParamsSchema, request.params);
+    if (!params.success) {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid thread ID',
+        statusCode: 400,
+        errors: params.errors,
+      });
+    }
+    return staffRoute<AddMessageInput>(
+      request,
+      reply,
+      { schema: AddMessageSchema, value: request.body, message: 'Validation failed' },
+      201,
+      async (tenantId, actorId, body) =>
+        formatMessage(
+          await parentPortalService.addStaffMessage(
+            tenantId,
+            actorId,
+            params.data.threadId,
+            body.body,
+          ),
+        ),
+    );
+  });
 
   // A2 — guardian offer-pay (sandbox honesty; scopes by JWT email ↔ guardianEmail)
   fastify.get(`${prefix}/offers`, async (request, reply) => {
