@@ -86,7 +86,7 @@ services:
       - '127.0.0.1:9093:9093'
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:13.4.0
     container_name: proctira-grafana
     restart: unless-stopped
     environment:
