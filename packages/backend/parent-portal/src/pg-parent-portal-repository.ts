@@ -561,16 +561,26 @@ export class PgParentPortalRepository implements ParentPortalRepository {
 
   async createThread(
     data: Omit<MessageThreadEntity, 'createdAt' | 'updatedAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageThreadEntity>,
   ): Promise<MessageThreadEntity> {
     await this.ensureSchema();
-    const result = await this.query(
-      data.tenantId,
-      `INSERT INTO parent_message_threads (
-         id, tenant_id, student_id, subject, created_by, status
-       ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [data.id, data.tenantId, data.studentId, data.subject, data.createdBy, data.status],
-    );
-    return mapThread(result.rows[0] as Record<string, unknown>);
+    return withPgTenant(this.pool, data.tenantId, async (client) => {
+      const result = await client.query(
+        `INSERT INTO parent_message_threads (
+           id, tenant_id, student_id, subject, created_by, status
+         ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [data.id, data.tenantId, data.studentId, data.subject, data.createdBy, data.status],
+      );
+      const thread = mapThread(result.rows[0] as Record<string, unknown>);
+      // PRC-M533: same-transaction audit for thread creation.
+      if (auditFactory) {
+        await appendAuditEntryOnClient(
+          client,
+          toCreateAuditLogInput({ tenantId: data.tenantId, ...auditFactory(thread) }),
+        );
+      }
+      return thread;
+    });
   }
 
   async listThreadsForStudentIds(
@@ -600,21 +610,32 @@ export class PgParentPortalRepository implements ParentPortalRepository {
     return mapThread(result.rows[0] as Record<string, unknown>);
   }
 
-  async createMessage(data: Omit<MessageEntity, 'createdAt'>): Promise<MessageEntity> {
+  async createMessage(
+    data: Omit<MessageEntity, 'createdAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageEntity>,
+  ): Promise<MessageEntity> {
     await this.ensureSchema();
-    const insertResult = await this.query(
-      data.tenantId,
-      `INSERT INTO parent_messages (
-         id, thread_id, tenant_id, sender_user_id, sender_role, body
-       ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [data.id, data.threadId, data.tenantId, data.senderUserId, data.senderRole, data.body],
-    );
-    await this.query(
-      data.tenantId,
-      `UPDATE parent_message_threads SET updated_at = now() WHERE id = $1 AND tenant_id = $2`,
-      [data.threadId, data.tenantId],
-    );
-    return mapMessage(insertResult.rows[0] as Record<string, unknown>);
+    return withPgTenant(this.pool, data.tenantId, async (client) => {
+      const insertResult = await client.query(
+        `INSERT INTO parent_messages (
+           id, thread_id, tenant_id, sender_user_id, sender_role, body
+         ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [data.id, data.threadId, data.tenantId, data.senderUserId, data.senderRole, data.body],
+      );
+      await client.query(
+        `UPDATE parent_message_threads SET updated_at = now() WHERE id = $1 AND tenant_id = $2`,
+        [data.threadId, data.tenantId],
+      );
+      const message = mapMessage(insertResult.rows[0] as Record<string, unknown>);
+      // PRC-M533: same-transaction audit for the message (never the body).
+      if (auditFactory) {
+        await appendAuditEntryOnClient(
+          client,
+          toCreateAuditLogInput({ tenantId: data.tenantId, ...auditFactory(message) }),
+        );
+      }
+      return message;
+    });
   }
 
   async listMessagesForThread(tenantId: string, threadId: string): Promise<MessageEntity[]> {

@@ -494,3 +494,83 @@ describe('PgParentPortalRepository (live)', () => {
     },
   );
 });
+
+/**
+ * PRC-M533 (owner decision 2026-11-21): parent-portal messages are audited in the insert
+ * transaction. A throwing audit factory rolls the message (and the thread bump) back; a
+ * succeeding one commits the message and exactly one audit row without the message body.
+ */
+describe('PgParentPortalRepository message audit (live, PRC-M533)', () => {
+  it.skipIf(!live)('rolls a message back with its audit and commits both on success', async () => {
+    const repo = new PgParentPortalRepository(pool!);
+    const tenantId = randomUUID();
+    await seedTenant(tenantId);
+    const studentId = randomUUID();
+    await ensurePgTestStudent(pool!, tenantId, studentId);
+    const parentUserId = randomUUID();
+    const thread = await repo.createThread({
+      id: randomUUID(),
+      tenantId,
+      studentId,
+      subject: 'Bus timing',
+      createdBy: parentUserId,
+      status: 'open',
+    });
+    const actor: ParentPortalAuditActor = {
+      userId: parentUserId,
+      userName: 'Guardian',
+      ipAddress: '127.0.0.1',
+    };
+    const failedId = randomUUID();
+    await expect(
+      repo.createMessage(
+        {
+          id: failedId,
+          threadId: thread.id,
+          tenantId,
+          senderUserId: parentUserId,
+          senderRole: 'parent',
+          body: 'secret body one',
+        },
+        () => {
+          throw new Error('forced audit failure');
+        },
+      ),
+    ).rejects.toThrow(/forced audit failure/);
+    expect(await repo.listMessagesForThread(tenantId, thread.id)).toHaveLength(0);
+
+    const okId = randomUUID();
+    await repo.createMessage(
+      {
+        id: okId,
+        threadId: thread.id,
+        tenantId,
+        senderUserId: parentUserId,
+        senderRole: 'parent',
+        body: 'secret body two',
+      },
+      (message) => ({
+        entityType: 'parent-portal',
+        entityId: message.id,
+        operation: 'CREATE',
+        userId: actor.userId,
+        userName: actor.userName,
+        ipAddress: actor.ipAddress,
+        afterValues: { threadId: message.threadId, senderRole: message.senderRole },
+        metadata: { regulated: 'parent-portal.message_create', atomic: true },
+      }),
+    );
+    expect((await repo.listMessagesForThread(tenantId, thread.id)).map((m) => m.id)).toEqual([
+      okId,
+    ]);
+    const audit = await withPgTenant(pool!, tenantId, (client) =>
+      client.query(
+        `SELECT entity_id, after_values::text AS after FROM audit_log_entries
+          WHERE tenant_id = $1 AND entity_id = ANY($2::text[])`,
+        [tenantId, [okId, failedId]],
+      ),
+    );
+    expect(audit.rows.map((row) => (row as { entity_id: string }).entity_id)).toEqual([okId]);
+    expect(String((audit.rows[0] as { after: string }).after)).not.toContain('secret body');
+  });
+});
