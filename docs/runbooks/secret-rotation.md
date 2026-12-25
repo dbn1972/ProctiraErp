@@ -142,6 +142,31 @@ These encrypt or sign stored data. There is no re-encryption tool in the repo.
   every existing PHI ciphertext unreadable; do not do it without a reviewed
   re-encryption plan (`docs/audits/SEC_W1_SEC_04_COMPLETE.md` lists that
   playbook as a residual).
+- PHI root-key cadence (PRC-L313, owner decision 2026-11-21):
+  - **TTL.** The gateway caches the unwrapped root key for 1 hour
+    (`PHI_ROOT_KEY_TTL_MS` in `packages/backend/health/src/phi-envelope.ts`).
+    From 30 minutes after each unwrap it calls KMS `Decrypt` on the same
+    `PHI_KMS_WRAPPED_ROOT_KEY` every 5 minutes until one succeeds. A key KMS has
+    not re-confirmed within the hour is refused: PHI reads and writes then fail
+    closed until KMS answers again. A KMS outage therefore stops health/PHI
+    routes after 30 to 60 minutes, depending on when the last unwrap succeeded. The gateway logs
+    `PRC-L313: PHI root key refresh through KMS failed` on each failed attempt;
+    alert on it. New values of `PHI_KMS_WRAPPED_ROOT_KEY` or
+    `PHI_KMS_KEY_VERSION` still take effect only after a rolling restart.
+  - **Yearly rotation.** Turn on KMS automatic key rotation for the key in
+    `PHI_KMS_KEY_ID` (yearly; it keeps the key id and old backing keys, so the
+    existing wrapped root key still decrypts). Once a year, also bump
+    `PHI_KMS_KEY_VERSION` and do a rolling restart so new writes use new data
+    keys; old rows keep decrypting under their recorded version.
+  - **Break-glass (suspected compromise of the gateway's KMS access).** Disable
+    the KMS key, or revoke the gateway role's `kms:Decrypt` grant on it. Every
+    gateway process stops serving PHI within 1 hour without a restart (roll the
+    gateway pods to stop it at once). Record the incident per
+    [incident-response](incident-response.md). To restore, re-enable the key or
+    grant and roll the gateway; check a health record read before closing.
+    Disabling the key does not change stored ciphertext, and nothing is lost
+    while it is disabled. Never schedule the key for deletion: deletion makes
+    every PHI ciphertext unreadable.
 - Condition names (`health_conditions.condition_name`) and diagnosis conditions
   (`health_diagnoses.condition`) are PHI free text encrypted on write since
   AIT-T10-002; reads accept the older plaintext rows. To move those rows under the
