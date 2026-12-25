@@ -230,7 +230,7 @@ import { createAttendanceHolidayLookup } from './attendance-holiday-lookup.js';
 import { createStaffRecipientPort } from './circular-staff-recipients.js';
 import type { GatewayConfig } from './config.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
-import { domainAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
+import { domainAuditSink, etlAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
 import { healthUiPlugin } from './health-ui-plugin.js';
 import { createHealthUiSeed } from './health-ui-seed.js';
 import { insightsUiPlugin } from './insights-ui-plugin.js';
@@ -1748,10 +1748,13 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           await outboxHandle.disconnect();
         });
       }
+      // PRC-L302: pipeline mutations and settled runs write durable keyed-chain audit rows.
+      const auditSink = etlAuditSink();
       await scope.register(etlPlugin, {
         repository,
         config: {
           defaultRetryPolicy: { maxRetries: 3, backoffMs: 1000 },
+          ...(auditSink ? { auditSink } : {}),
           ...(outboxHandle
             ? {
                 eventPublisher: new OutboxPipelineEventPublisher(outboxHandle.outboxStore),

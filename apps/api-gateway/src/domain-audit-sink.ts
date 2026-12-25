@@ -6,6 +6,7 @@
  * no shared pool exists (in-memory deployments keep their current behaviour).
  */
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
+import type { EtlAuditEvent, EtlAuditSink } from '@proctira/backend-etl';
 import type { ReportAuditEvent, ReportAuditPort } from '@proctira/backend-report';
 import { getSharedPgPool, withPgTenant } from '@proctira/database';
 
@@ -90,5 +91,40 @@ export function reportCatalogueAuditPort(): ReportAuditPort | undefined {
         metadata,
       });
     },
+  };
+}
+
+/** PRC-L302: ETL action -> the durable store's 3-state operation (a run creates an execution). */
+const ETL_AUDIT_OPERATION: Record<EtlAuditEvent['action'], DomainAuditSinkEntry['operation']> = {
+  'pipeline.create': 'CREATE',
+  'pipeline.update': 'UPDATE',
+  'pipeline.delete': 'DELETE',
+  'pipeline.execute': 'CREATE',
+};
+
+/**
+ * PRC-L302 (owner decision 2026-11-21, topic 5 extended to ETL): the ETL service's
+ * `auditSink` backed by `domainAuditSink('etl')`, so pipeline create/update/delete and every
+ * settled execution land in the keyed `audit_log_entries` chain instead of only the service
+ * log line. Only ids, the action and the execution outcome are written (never connector
+ * config, credentials, mappings or rows). A scheduler run has no actor (`actorId` null).
+ * Undefined without a shared pool: the service keeps its log-sink default.
+ */
+export function etlAuditSink(): EtlAuditSink | undefined {
+  const sink = domainAuditSink('etl');
+  if (!sink) return undefined;
+  return (event: EtlAuditEvent) => {
+    const metadata: Record<string, unknown> = {};
+    if (event.executionId !== null) metadata.executionId = event.executionId;
+    if (event.outcome !== undefined) metadata.outcome = event.outcome;
+    return sink({
+      tenantId: event.tenantId,
+      action: event.action,
+      entityType: 'etl_pipeline',
+      entityId: event.pipelineId,
+      actorId: event.actorId,
+      operation: ETL_AUDIT_OPERATION[event.action],
+      metadata,
+    });
   };
 }
