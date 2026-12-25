@@ -19,7 +19,7 @@
  * Some deploys do not surface this route in the Next.js routing layer
  * (it is mounted via the federated `RootRouter` for SPA mode). When
  * the Next.js server replies with 404 we skip with a clear reason —
- * this matches the pattern used in `a11y-axe.spec.ts` for `/signup`.
+ * this matches the pattern used for other optional routes.
  *
  * Requirements: 4.11, 4.12
  * Design: D

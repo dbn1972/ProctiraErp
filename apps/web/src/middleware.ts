@@ -21,7 +21,8 @@ export { resolveTenantFromSubdomain };
 /** Routes that do not require authentication. */
 const PUBLIC_PATHS = [
   '/login',
-  '/signup',
+  // PRC-M057: no `/signup` — there is no self-service signup (owner decision
+  // 2026-11-21); users arrive by invite or SCIM.
   '/forgot-password',
   '/reset-password',
   '/mfa',
@@ -36,8 +37,8 @@ const PUBLIC_PATHS = [
   // applicants must be able to look up their submission status with the
   // tracking number alone — no auth, no tenant subdomain required.
   '/track',
-  // Privacy policy and terms of service. The signup consent copy links to both,
-  // so they are read by definition *before* a session exists — gating them
+  // Privacy policy and terms of service. Consent copy links to both, so they
+  // are read by definition *before* a session exists — gating them
   // behind auth means asking someone to accept terms they cannot open. Prefix
   // match, so it covers `/legal/*`.
   '/legal',

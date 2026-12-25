@@ -89,56 +89,6 @@ export async function mockResetPassword(
   });
 }
 
-export interface SignupMockOptions {
-  /** Force a non-2xx response with the supplied message. */
-  error?: { status: number; message: string; code?: string };
-}
-
-/**
- * Intercepts `POST /api/auth/signup` and `GET /api/tenant/signup-roles`.
- * Default behaviour: returns three roles and a `requiresApproval: true`
- * confirmation so the test can assert the "check your email" surface.
- */
-export async function mockSignup(page: Page, options: SignupMockOptions = {}): Promise<void> {
-  await page.route('**/api/tenant/signup-roles', async (route) => {
-    await fulfillJson(route, 200, {
-      roles: [
-        {
-          id: 'principal',
-          label: 'Principal',
-          description: 'Lead an institution',
-        },
-        {
-          id: 'teacher',
-          label: 'Teacher',
-          description: 'Manage classes and assessment',
-        },
-        {
-          id: 'parent',
-          label: 'Parent',
-          description: 'Track a child enrolled at the institution',
-        },
-      ],
-    });
-  });
-
-  await page.route('**/api/auth/signup', async (route) => {
-    if (options.error) {
-      await fulfillJson(route, options.error.status, {
-        message: options.error.message,
-        code: options.error.code,
-      });
-      return;
-    }
-    await fulfillJson(route, 200, {
-      success: true,
-      requiresApproval: true,
-      email: 'jane@example.org',
-      message: 'Check your email to activate your account.',
-    });
-  });
-}
-
 /**
  * Intercepts the OAuth authorize redirect so tests can assert the
  * federated provider parameter without actually following the redirect

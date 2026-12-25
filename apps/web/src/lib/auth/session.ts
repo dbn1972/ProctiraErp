@@ -38,8 +38,6 @@ export const AUTH_ENDPOINTS = {
   RESEND_MFA: '/api/auth/mfa/resend',
   OAUTH_AUTHORIZE: '/api/auth/oauth/authorize',
   OAUTH_CALLBACK: '/api/auth/oauth/callback',
-  SIGNUP: '/api/auth/signup',
-  SIGNUP_ROLES: '/api/tenant/signup-roles',
   /** Keycloak authorization-code entry (platform IdP — ADR-001). */
   KEYCLOAK: '/api/auth/keycloak',
 } as const;
@@ -308,25 +306,6 @@ export async function signOut(redirectTo: string = '/login'): Promise<void> {
 
 /** Backwards-compat alias: existing callers used `logout`. */
 export const logout = signOut;
-
-// ─── Sign-up (Task 49.2) ────────────────────────────────────────────────────
-//
-// The sign-up surface (role catalog fetch + new-account submission + terms
-// acceptance audit payload) lives in `@/lib/api/auth` so it sits next to
-// the other domain API clients (`admin.ts`, `registration.ts`, …). The
-// types and helpers are re-exported here so existing imports from
-// `@/lib/auth/session` keep working without churn.
-
-export {
-  fetchSignupRoles,
-  signUp,
-  DEFAULT_TERMS_VERSION,
-  DEFAULT_PRIVACY_VERSION,
-  type SignupRole,
-  type SignUpRequest,
-  type SignUpResult,
-  type TermsAcceptancePayload,
-} from '@/lib/api/auth';
 
 /**
  * Submits a forgot-password request.

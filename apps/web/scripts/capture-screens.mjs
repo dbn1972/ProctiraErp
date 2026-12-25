@@ -102,7 +102,6 @@ function mintToken() {
 const SCREENS = {
   auth: [
     ['login', '/login'],
-    ['signup', '/signup'],
     ['forgot-password', '/forgot-password'],
     ['reset-password', '/reset-password'],
     ['mfa', '/mfa'],
