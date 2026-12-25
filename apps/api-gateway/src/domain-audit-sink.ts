@@ -7,8 +7,9 @@
  */
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
 import type { EtlAuditEvent, EtlAuditSink } from '@proctira/backend-etl';
+import type { InstitutionTxnAuditPort } from '@proctira/backend-institution';
 import type { ReportAuditEvent, ReportAuditPort } from '@proctira/backend-report';
-import { getSharedPgPool, withPgTenant } from '@proctira/database';
+import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/database';
 
 /** Structural shape every package's audit entry satisfies. */
 export interface DomainAuditSinkEntry {
@@ -126,5 +127,36 @@ export function etlAuditSink(): EtlAuditSink | undefined {
       operation: ETL_AUDIT_OPERATION[event.action],
       metadata,
     });
+  };
+}
+
+/**
+ * PRC-L326 (owner decision 2026-11-21, fail-closed): the institution repository's
+ * same-transaction audit port. The deactivate/reactivate row is appended with
+ * `appendAuditEntryOnClient` on the status-change transaction's own client, so a
+ * failed audit write rolls the status change back. Same pattern as the staff
+ * `StaffTxnAuditPort` (PRC-M013). Undefined without a shared pool (in-memory
+ * dev/test keeps the route's post-hoc audit, which now fails the request).
+ */
+export function institutionStatusTxnAuditPort(): InstitutionTxnAuditPort | undefined {
+  if (!getSharedPgPool()) return undefined;
+  return {
+    appendAuditInTxn: async (client, event) => {
+      await appendAuditEntryOnClient(
+        client as unknown as PgQueryable,
+        toCreateAuditLogInput({
+          tenantId: event.tenantId,
+          entityType: event.entityType,
+          entityId: event.entityId,
+          operation: event.operation,
+          userId: event.actorId,
+          userName: event.actorName,
+          ipAddress: event.ipAddress,
+          beforeValues: event.beforeValues,
+          afterValues: event.afterValues,
+          metadata: event.metadata,
+        }),
+      );
+    },
   };
 }

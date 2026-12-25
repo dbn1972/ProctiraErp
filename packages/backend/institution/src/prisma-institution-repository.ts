@@ -27,6 +27,8 @@ import type { Prisma, PrismaClient } from '@proctira/database';
 
 import type {
   InstitutionEntity,
+  InstitutionStatusAuditFactory,
+  InstitutionTxnAuditPort,
   InstitutionFilter,
   InstitutionRepository,
 } from './institution-repository.js';
@@ -158,7 +160,15 @@ function rethrowAreaFkViolation(error: unknown, areaId: string): never {
 }
 
 export class PrismaInstitutionRepository implements InstitutionRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly txnAudit?: InstitutionTxnAuditPort,
+  ) {}
+
+  /** PRC-L326: only a repository wired with a port audits in-transaction. */
+  get supportsTransactionalAudit(): boolean {
+    return Boolean(this.txnAudit);
+  }
 
   async create(
     data: Omit<InstitutionEntity, 'createdAt' | 'updatedAt'>,
@@ -199,6 +209,7 @@ export class PrismaInstitutionRepository implements InstitutionRepository {
     tenantId: string,
     data: Partial<InstitutionEntity>,
     expectedVersion?: number,
+    audit?: InstitutionStatusAuditFactory,
   ): Promise<InstitutionEntity | null> {
     return withTenantTransaction(this.prisma, tenantId, async (tx) => {
       const existing = (await tx.institution.findFirst({
@@ -254,7 +265,21 @@ export class PrismaInstitutionRepository implements InstitutionRepository {
       const row = (await tx.institution.findFirst({
         where: { id, tenantId },
       })) as InstitutionRow;
-      return toEntity(row);
+      const updated = toEntity(row);
+      // PRC-L326: the audit row shares this transaction — a throwing port rolls the
+      // status change back, so no unaudited deactivate/reactivate can commit.
+      if (audit && this.txnAudit) {
+        await this.txnAudit.appendAuditInTxn(
+          {
+            // The port passes static, parameterised SQL only (PRC-L386 no-runtime-DDL gate).
+            query: async (text: string, values: unknown[] = []) => ({
+              rows: await tx.$queryRawUnsafe<unknown[]>(text, ...values),
+            }),
+          },
+          audit(current, updated),
+        );
+      }
+      return updated;
     });
   }
 
