@@ -123,3 +123,12 @@ test('PRC-L578 / PRC-L478: the parked policy package is retired', () => {
   const codeowners = readFileSync(join(ROOT, '.github/CODEOWNERS'), 'utf8');
   assert.equal(codeowners.includes('packages/backend/policy/'), false);
 });
+
+test('PRC-L166 / PRC-L172 / PRC-L173 / PRC-M392 / PRC-M394 / PRC-M395: the parked theme package is retired', () => {
+  assertRetired('packages/backend/theme', '@proctira/backend-theme');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/theme.md')), false);
+  // The SDK keeps the token contract and accessibility checks it used.
+  for (const file of ['token-schemas.ts', 'accessibility.ts']) {
+    assert.equal(existsSync(join(ROOT, 'themes/theme-sdk/src', file)), true, file);
+  }
+});

@@ -13,7 +13,7 @@ import {
   contrastRatio,
   validateAccessibility,
 } from './accessibility.js';
-import type { ThemeTokens } from './schemas.js';
+import type { ThemeTokens } from './token-schemas.js';
 
 describe('hexToRgb', () => {
   it('should parse 6-digit hex colors', () => {

@@ -8,7 +8,7 @@
  *
  * Prevents themes from breaking accessibility compliance.
  */
-import type { ThemeTokens, AccessibilityResult } from './schemas.js';
+import type { ThemeTokens, AccessibilityResult } from './token-schemas.js';
 
 export interface AccessibilityIssue {
   type: string;

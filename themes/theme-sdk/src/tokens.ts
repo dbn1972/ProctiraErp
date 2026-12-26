@@ -2,7 +2,7 @@
  * Theme Token Definitions
  *
  * Provides the canonical token structure for ProctiraERP themes.
- * Re-exports types from @proctira/backend-theme and adds SDK-specific
+ * Re-exports the token types from ./token-schemas.ts and adds SDK-specific
  * utilities for theme developers.
  *
  * Token categories:
@@ -20,9 +20,9 @@ import type {
   SpacingConfig,
   ThemeLevel,
   ThemeStatus,
-} from '@proctira/backend-theme';
+} from './token-schemas.js';
 
-// Re-export types from backend-theme for SDK consumers
+// Re-export the token types for SDK consumers
 export type { ThemeTokens, ThemeAssets, TypographyConfig, SpacingConfig, ThemeLevel, ThemeStatus };
 
 /**

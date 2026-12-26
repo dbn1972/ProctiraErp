@@ -1,9 +1,15 @@
 /**
- * Theme schema hardening tests (PRC-M393, PRC-M394).
+ * Theme token schema hardening tests (PRC-M393, PRC-M394). Moved from the
+ * retired `@proctira/backend-theme` package with the token schemas.
  */
 import { describe, it, expect } from 'vitest';
-import { validate } from '@proctira/validation';
-import { CreateThemeSchema, ThemeTokensSchema, ThemeAssetsSchema } from './schemas.js';
+import { Value } from '@sinclair/typebox/value';
+import type { TSchema } from '@sinclair/typebox';
+import { ThemeTokensSchema, ThemeAssetsSchema } from './token-schemas.js';
+
+function validate(schema: TSchema, value: unknown): { success: boolean } {
+  return { success: Value.Check(schema, value) };
+}
 
 function tokens(): Record<string, any> {
   return {
@@ -84,16 +90,5 @@ describe('ThemeAssetsSchema (PRC-M394 URL allow-list)', () => {
   ])('rejects %s', (url) => {
     expect(validate(ThemeAssetsSchema, { logoUrl: url }).success).toBe(false);
     expect(validate(ThemeAssetsSchema, { faviconUrl: url }).success).toBe(false);
-  });
-
-  it('CreateThemeSchema rejects a javascript: logo', () => {
-    expect(
-      validate(CreateThemeSchema, {
-        name: 'x',
-        level: 'tenant',
-        tokens: tokens(),
-        assets: { logoUrl: 'javascript:alert(1)' },
-      }).success,
-    ).toBe(false);
   });
 });

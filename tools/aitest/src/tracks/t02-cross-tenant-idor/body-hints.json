@@ -6450,45 +6450,6 @@
       }
     },
     {
-      "module": "theme",
-      "file": "packages/backend/theme/src/routes.ts",
-      "method": "PUT",
-      "pattern": "*/:themeId",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "UpdateThemeSchema",
-      "bodyTemplate": {}
-    },
-    {
-      "module": "theme",
-      "file": "packages/backend/theme/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/:themeId/publish",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "PublishThemeSchema",
-      "bodyTemplate": {}
-    },
-    {
-      "module": "theme",
-      "file": "packages/backend/theme/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/:themeId/rollback",
-      "bodyIdFields": [
-        {
-          "path": "revisionId",
-          "name": "revisionId",
-          "array": false,
-          "required": true
-        }
-      ],
-      "queryIdFields": [],
-      "bodySchema": "RollbackThemeSchema",
-      "bodyTemplate": {
-        "revisionId": "{{id:revisionId}}"
-      }
-    },
-    {
       "module": "timetable",
       "file": "packages/backend/timetable/src/routes.ts",
       "method": "POST",

@@ -83,7 +83,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'theme',
 ] as const;
 
 /**
@@ -95,7 +94,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'theme',
 ] as const;
 
 /**
@@ -111,7 +109,6 @@ export const EXPECTED_PARKED: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'theme',
 ] as const;
 
 /**
@@ -504,17 +501,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
       'G-909: reportCataloguePlugin — real CSV/XLSX/PDF artefacts (sha256), cadence schedules + in-process scheduler, role dashboards. PG 037 when DATABASE_URL, else in-memory; local-disk blobs unless S3_* is set. Insights UI still serves GET /reports/board/:boardId/summary and /data-warehouse.',
   },
   {
-    package: 'theme',
-    mounted: false,
-    prefixes: ['/themes'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-605 PARKED — `/themes` owned by platform-admin UI stub; mounting themePlugin would conflict.',
-    notes: 'Formally PARKED (G-605); platform-admin owns `/themes`.',
-  },
-  {
     package: 'workflow',
     mounted: true,
     prefixes: ['/workflow-engine'],
@@ -563,6 +549,12 @@ export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
     prefixes: ['/policies'],
     decision:
       'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, retention runs in the audit RetentionScheduler.',
+  },
+  {
+    package: 'theme',
+    prefixes: ['/themes'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-605 PARKED. platform-admin UI still owns `/themes`; token contract moved to @proctira/theme-sdk.',
   },
 ];
 

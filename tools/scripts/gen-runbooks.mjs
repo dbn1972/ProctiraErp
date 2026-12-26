@@ -187,15 +187,6 @@ const SERVICES = [
     ['PostgreSQL (plugin metadata)', 'object storage (plugin bundles)', 'sandbox runner'],
   ],
   [
-    'theme',
-    'Theme Service',
-    'Platform Engineering',
-    '#proctira-platform',
-    3021,
-    'Stores per-tenant branding, theme tokens, and asset overrides served to web/admin clients.',
-    ['PostgreSQL (theme DB)', 'object storage (assets)'],
-  ],
-  [
     'billing',
     'Billing Service',
     'Platform Engineering',

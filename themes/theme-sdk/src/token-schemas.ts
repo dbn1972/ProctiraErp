@@ -1,21 +1,17 @@
 /**
- * Theme Schemas
+ * Theme token schemas.
  *
- * Typebox schemas for theme token validation, CRUD operations,
- * and API request/response shapes.
+ * TypeBox schemas for the platform theme token and asset contract: colours,
+ * typography, spacing, radii, shadows, branding assets and the accessibility
+ * result shape. Token and asset strings are pattern-constrained (PRC-M393,
+ * PRC-M394) so a value cannot break out of a CSS declaration or load a
+ * non-https URL.
  *
- * Supports:
- * - Token-based theme system (colors, typography, spacing, shadows)
- * - Theme levels: platform default, tenant, portal-specific
- * - Theme versioning with revision history
- * - Preview mode
- * - Accessibility validation (contrast ratios, font sizes)
+ * Moved here from the retired `@proctira/backend-theme` package (topic 15,
+ * owner decision 2026-11-21). Only the token/asset contract the SDK uses was
+ * kept; the CRUD/route schemas were deleted with the package.
  */
 import { Type, type Static } from '@sinclair/typebox';
-
-/** RFC 9562 UUID pattern (versions 1-8, RFC variant; UATENV-D35) */
-const UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
-const UuidString = () => Type.String({ pattern: UUID_PATTERN, description: 'UUID identifier' });
 
 // ─── Theme Level ──────────────────────────────────────────────────────────────
 
@@ -158,125 +154,6 @@ export const ThemeAssetsSchema = Type.Object({
 });
 
 export type ThemeAssets = Static<typeof ThemeAssetsSchema>;
-
-// ─── Create Theme ─────────────────────────────────────────────────────────────
-
-export const CreateThemeSchema = Type.Object({
-  name: Type.String({ minLength: 1, maxLength: 255, description: 'Theme name' }),
-  description: Type.Optional(Type.String({ maxLength: 1000 })),
-  level: ThemeLevelSchema,
-  portalId: Type.Optional(UuidString()),
-  tokens: ThemeTokensSchema,
-  assets: Type.Optional(ThemeAssetsSchema),
-});
-
-export type CreateThemeInput = Static<typeof CreateThemeSchema>;
-
-// ─── Update Theme ─────────────────────────────────────────────────────────────
-
-export const UpdateThemeSchema = Type.Object({
-  name: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
-  description: Type.Optional(Type.String({ maxLength: 1000 })),
-  tokens: Type.Optional(ThemeTokensSchema),
-  assets: Type.Optional(ThemeAssetsSchema),
-});
-
-export type UpdateThemeInput = Static<typeof UpdateThemeSchema>;
-
-// ─── Publish Theme ────────────────────────────────────────────────────────────
-
-export const PublishThemeSchema = Type.Object({
-  commitMessage: Type.Optional(
-    Type.String({ maxLength: 500, description: 'Revision commit message' }),
-  ),
-});
-
-export type PublishThemeInput = Static<typeof PublishThemeSchema>;
-
-// ─── Rollback Theme ───────────────────────────────────────────────────────────
-
-export const RollbackThemeSchema = Type.Object({
-  revisionId: UuidString(),
-  reason: Type.Optional(Type.String({ maxLength: 500 })),
-});
-
-export type RollbackThemeInput = Static<typeof RollbackThemeSchema>;
-
-// ─── Route Params ─────────────────────────────────────────────────────────────
-
-export const ThemeParamsSchema = Type.Object({
-  themeId: UuidString(),
-});
-
-export type ThemeParams = Static<typeof ThemeParamsSchema>;
-
-export const ThemeRevisionParamsSchema = Type.Object({
-  themeId: UuidString(),
-  revisionId: UuidString(),
-});
-
-export type ThemeRevisionParams = Static<typeof ThemeRevisionParamsSchema>;
-
-// ─── Query Params ─────────────────────────────────────────────────────────────
-
-export const ThemeListQuerySchema = Type.Object({
-  page: Type.Optional(Type.Number({ minimum: 1, default: 1 })),
-  pageSize: Type.Optional(Type.Number({ minimum: 1, maximum: 100, default: 20 })),
-  level: Type.Optional(ThemeLevelSchema),
-  status: Type.Optional(ThemeStatusSchema),
-});
-
-export type ThemeListQuery = Static<typeof ThemeListQuerySchema>;
-
-// ─── Response Schemas ─────────────────────────────────────────────────────────
-
-export const ThemeResponseSchema = Type.Object({
-  id: UuidString(),
-  tenantId: Type.String(),
-  name: Type.String(),
-  description: Type.Union([Type.String(), Type.Null()]),
-  level: ThemeLevelSchema,
-  portalId: Type.Union([UuidString(), Type.Null()]),
-  status: ThemeStatusSchema,
-  tokens: ThemeTokensSchema,
-  assets: Type.Union([ThemeAssetsSchema, Type.Null()]),
-  currentRevision: Type.Union([Type.Number(), Type.Null()]),
-  createdAt: Type.String(),
-  updatedAt: Type.String(),
-});
-
-export type ThemeResponse = Static<typeof ThemeResponseSchema>;
-
-export const ThemeRevisionResponseSchema = Type.Object({
-  id: UuidString(),
-  themeId: UuidString(),
-  revisionNumber: Type.Number(),
-  tokens: ThemeTokensSchema,
-  assets: Type.Union([ThemeAssetsSchema, Type.Null()]),
-  commitMessage: Type.Union([Type.String(), Type.Null()]),
-  publishedBy: Type.String(),
-  publishedAt: Type.String(),
-});
-
-export type ThemeRevisionResponse = Static<typeof ThemeRevisionResponseSchema>;
-
-export const ThemePreviewResponseSchema = Type.Object({
-  themeId: UuidString(),
-  tokens: ThemeTokensSchema,
-  assets: Type.Union([ThemeAssetsSchema, Type.Null()]),
-  accessibilityResult: Type.Object({
-    valid: Type.Boolean(),
-    issues: Type.Array(
-      Type.Object({
-        type: Type.String(),
-        message: Type.String(),
-        severity: Type.Union([Type.Literal('error'), Type.Literal('warning')]),
-      }),
-    ),
-  }),
-});
-
-export type ThemePreviewResponse = Static<typeof ThemePreviewResponseSchema>;
 
 export const AccessibilityResultSchema = Type.Object({
   valid: Type.Boolean(),
