@@ -75,3 +75,29 @@ test('PRC-L488: the legacy report engine is retired; only the catalogue plugin r
   }
   assert.match(index, /export \{ reportCataloguePlugin \}/);
 });
+
+/**
+ * Owner decisions 2026-11-21 ("accept all"): retired packages are gone from
+ * disk, from every workspace manifest and from every tsconfig path map.
+ */
+const TSCONFIGS = ['tsconfig.base.json', 'apps/web/tsconfig.json'];
+function assertRetired(dir, name) {
+  for (const part of ['package.json', 'src']) {
+    assert.equal(existsSync(join(ROOT, dir, part)), false, `${dir}/${part} still exists`);
+  }
+  const consumers = workspaceManifests()
+    .filter((m) => dependsOn(m, name))
+    .map((m) => relative(ROOT, m));
+  assert.deepEqual(consumers, [], `${name} still has consumers`);
+  for (const file of TSCONFIGS) {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    assert.equal(text.includes(dir), false, `${file} still maps ${dir}`);
+  }
+}
+
+test('PRC-L520: unused UI packages are retired; form-builder is kept (PRC-M637)', () => {
+  assertRetired('packages/ui/language-switcher', '@proctira/ui-language-switcher');
+  assertRetired('packages/ui/notification-bell', '@proctira/ui-notification-bell');
+  assertRetired('packages/ui/motion-gate', '@proctira/ui-motion-gate');
+  assert.equal(existsSync(join(ROOT, 'packages/ui/form-builder/package.json')), true);
+});
