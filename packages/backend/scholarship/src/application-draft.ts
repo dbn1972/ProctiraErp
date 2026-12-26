@@ -15,6 +15,11 @@ import { isApplicantRole, ownsApplicant, type ScholarshipActor } from './documen
 import { assertGpaWithinProgramScale } from './gpa-scale.js';
 import type { AcademicRecord, FinancialInfo } from './schemas.js';
 import { hasScholarshipAccess } from './scholarship-access.js';
+import {
+  auditApplication,
+  scholarshipAuditFactory,
+  type ScholarshipAuditActor,
+} from './scholarship-audit.js';
 import type {
   ScholarshipApplicationEntity,
   ScholarshipRepository,
@@ -40,6 +45,8 @@ export async function updateDraftApplication(
   id: string,
   actor: ScholarshipActor,
   patch: UpdateDraftInput,
+  // PRC-M013: verified caller; the repository audits in the update transaction.
+  auditActor?: ScholarshipAuditActor,
 ): Promise<ScholarshipApplicationEntity> {
   const application = await repository.findApplicationById(id, tenantId);
   if (!application) {
@@ -92,7 +99,17 @@ export async function updateDraftApplication(
   if (patch.personalStatement !== undefined) {
     changes.personalStatement = patch.personalStatement || null;
   }
-  const updated = await repository.updateApplication(id, tenantId, changes);
+  const updated = await repository.updateApplication(
+    id,
+    tenantId,
+    changes,
+    scholarshipAuditFactory(auditActor, {
+      action: 'application.draft_update',
+      entityType: 'scholarship_application',
+      operation: 'UPDATE',
+      project: auditApplication,
+    }),
+  );
   if (!updated) {
     throw new NotFoundError(`Scholarship application with id '${id}' not found`);
   }

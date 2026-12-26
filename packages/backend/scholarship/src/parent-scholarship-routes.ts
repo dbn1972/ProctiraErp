@@ -32,6 +32,7 @@ import {
   linkLookupUnavailable,
 } from './parent-links.js';
 import { CreateApplicationSchema } from './schemas.js';
+import { scholarshipAuditActor } from './scholarship-audit.js';
 import type { ScholarshipRepository } from './scholarship-repository.js';
 import { ScholarshipService } from './scholarship-service.js';
 
@@ -288,11 +289,15 @@ export async function registerParentScholarshipRoutes(
     void _claimedArea;
     void _claimedGender;
     try {
-      const application = await scholarshipService.submitApplication(tenantId, {
-        ...claimedRest,
-        ...attributes,
-        asDraft: true,
-      });
+      const application = await scholarshipService.submitApplication(
+        tenantId,
+        {
+          ...claimedRest,
+          ...attributes,
+          asDraft: true,
+        },
+        scholarshipAuditActor(request),
+      );
       return reply.status(201).send({
         id: application.id,
         status: application.status,
