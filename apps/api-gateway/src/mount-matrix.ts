@@ -86,7 +86,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
   'install',
   'plugin',
   'policy',
-  'survey',
   'theme',
 ] as const;
 
@@ -102,7 +101,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'install',
   'plugin',
   'policy',
-  'survey',
   'theme',
 ] as const;
 
@@ -122,7 +120,6 @@ export const EXPECTED_PARKED: readonly string[] = [
   'install',
   'plugin',
   'policy',
-  'survey',
   'theme',
 ] as const;
 
@@ -550,17 +547,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
       'G-909: reportCataloguePlugin — real CSV/XLSX/PDF artefacts (sha256), cadence schedules + in-process scheduler, role dashboards. PG 037 when DATABASE_URL, else in-memory; local-disk blobs unless S3_* is set. Insights UI still serves GET /reports/board/:boardId/summary and /data-warehouse.',
   },
   {
-    package: 'survey',
-    mounted: false,
-    prefixes: ['/surveys'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-605 PARKED — multi-repo plugin ready but no gateway product surface/E2E; park until survey UX ships.',
-    notes: 'Formally PARKED (G-605).',
-  },
-  {
     package: 'theme',
     mounted: false,
     prefixes: ['/themes'],
@@ -583,6 +569,28 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
   },
 ] as const;
 
+/** A parked `packages/backend/*` package that was deleted. */
+export interface RetiredPackageEntry {
+  package: string;
+  /** Prefixes the package used to own; they stay excluded from the service router. */
+  prefixes: readonly string[];
+  decision: string;
+}
+
+/**
+ * Owner decision 2026-11-21 (topic 15): parked packages with no gateway
+ * consumer are deleted, so their findings close by deletion. Their prefixes
+ * stay in PARKED_GATEWAY_PREFIXES so a SERVICE_ROUTES entry cannot proxy them
+ * to a standalone service either.
+ */
+export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
+  {
+    package: 'survey',
+    prefixes: ['/surveys'],
+    decision: 'Topic 15 retire (owner 2026-11-21); was G-605 PARKED with no gateway consumer.',
+  },
+];
+
 /**
  * Prefixes intentionally unavailable on the canonical gateway.
  *
@@ -590,9 +598,10 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
  * SERVICE_ROUTES entry could silently remount a package whose production
  * persistence and review gates are not ready.
  */
-export const PARKED_GATEWAY_PREFIXES: readonly string[] = MOUNT_MATRIX.filter(
-  (row) => row.parked === true,
-).flatMap((row) => row.prefixes);
+export const PARKED_GATEWAY_PREFIXES: readonly string[] = [
+  ...MOUNT_MATRIX.filter((row) => row.parked === true).flatMap((row) => row.prefixes),
+  ...RETIRED_PACKAGES.flatMap((row) => row.prefixes),
+];
 
 /** Registrar names documented in the matrix (must match DOMAIN_REGISTRAR_NAMES). */
 export const MATRIX_REGISTRAR_NAMES: readonly string[] = MOUNT_MATRIX.filter(

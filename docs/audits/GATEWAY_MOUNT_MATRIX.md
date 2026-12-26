@@ -66,7 +66,6 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 | `backend/install`         | No       | `/install`           | n/a         | No          | **PARKED — out of gateway scope (G-924)**: install wizard is portal/demo scoped; must never be reachable on a live tenant gateway.         |
 | `backend/plugin`          | No       | `/plugins`           | n/a         | No          | **PARKED — superseded (G-924)**: `/plugins` served by platform-admin UI; marketplace runtime deferred.                                     |
 | `backend/policy`          | No       | `/policies`          | n/a         | No          | **PARKED — superseded (G-924)**: runtime retention is the audit `RetentionScheduler` (G-913); generic policy engine has no other consumer. |
-| `backend/survey`          | No       | `/surveys`           | n/a         | No          | **PARKED (G-605)** — plugin ready; no gateway product surface/E2E.                                                                         |
 | `backend/theme`           | No       | `/themes`            | n/a         | No          | **PARKED (G-605)** — `/themes` owned by platform-admin UI stub (prefix conflict).                                                          |
 
 ### W1-ARCH-05 composed capability
@@ -76,6 +75,14 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 | `backend/privacy` | Yes      | `/privacy` | PostgreSQL when `DATABASE_URL` is set; shared memory only in allowed development/test modes | Yes         | W1-SEC-06: legal-hold, erasure/anonymize jobs, correction+audit, tenant offboard checklist. |
 
 `backend/custom-field` and `backend/dashboards` were returned to the PARKED set by P0-01. Their packages and isolated tests remain, but the gateway must not compose them until tenant-scoped durable adapters and production boot evidence exist.
+
+## Retired (topic 15, owner decision 2026-11-21)
+
+Parked packages with no gateway consumer were deleted, so their findings close by deletion. `RETIRED_PACKAGES` in `mount-matrix.ts` lists them. Their prefixes stay in `PARKED_GATEWAY_PREFIXES`, so a `SERVICE_ROUTES` entry cannot proxy them either.
+
+| Package          | Former prefix(es) | Notes                        |
+| ---------------- | ----------------- | ---------------------------- |
+| `backend/survey` | `/surveys`        | Was PARKED (G-605). Deleted. |
 
 ## Registrar ↔ package map
 

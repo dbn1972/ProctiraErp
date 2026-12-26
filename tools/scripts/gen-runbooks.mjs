@@ -147,15 +147,6 @@ const SERVICES = [
     ['PostgreSQL (custom-field DB)', 'tenant'],
   ],
   [
-    'survey',
-    'Survey Service',
-    'Domain Engineering',
-    '#proctira-domain',
-    3015,
-    'Authoring and response collection for institutional and student-level surveys.',
-    ['PostgreSQL (survey DB)', 'notification'],
-  ],
-  [
     'report',
     'Report Service',
     'Platform Engineering',

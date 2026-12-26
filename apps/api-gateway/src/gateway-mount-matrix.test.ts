@@ -23,7 +23,9 @@ import {
   MATRIX_BACKEND_PACKAGES,
   MATRIX_REGISTRAR_NAMES,
   MOUNT_MATRIX,
+  PARKED_GATEWAY_PREFIXES,
   PLUGIN_EXPORT_ALLOWLIST,
+  RETIRED_PACKAGES,
 } from './mount-matrix.js';
 import { PATH_RESOURCE_MAP, resourceForApiPath, UNMAPPED_API_RESOURCE } from './rbac-registry.js';
 
@@ -204,6 +206,27 @@ describe('G-003 gateway mount matrix', () => {
 
   it('W1-ARCH-05: PLUGIN_EXPORT_ALLOWLIST equals EXPECTED_UNMOUNTED', () => {
     expect([...PLUGIN_EXPORT_ALLOWLIST].sort()).toEqual([...EXPECTED_UNMOUNTED].sort());
+  });
+});
+
+describe('Topic 15 — retired parked packages (owner decision 2026-11-21)', () => {
+  it('retired packages have no backend dir and no matrix row', () => {
+    const onDisk = new Set(listBackendPackageDirs());
+    for (const row of RETIRED_PACKAGES) {
+      expect(onDisk.has(row.package), `${row.package} dir still exists`).toBe(false);
+      expect(MATRIX_BACKEND_PACKAGES, row.package).not.toContain(row.package);
+      expect(EXPECTED_UNMOUNTED, row.package).not.toContain(row.package);
+      expect(PLUGIN_EXPORT_ALLOWLIST, row.package).not.toContain(row.package);
+    }
+  });
+
+  it('keeps every retired prefix excluded from the service router', () => {
+    for (const row of RETIRED_PACKAGES) {
+      expect(row.prefixes.length, row.package).toBeGreaterThan(0);
+      for (const prefix of row.prefixes) {
+        expect(PARKED_GATEWAY_PREFIXES, `${row.package}:${prefix}`).toContain(prefix);
+      }
+    }
   });
 });
 

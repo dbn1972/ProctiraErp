@@ -101,3 +101,8 @@ test('PRC-L520: unused UI packages are retired; form-builder is kept (PRC-M637)'
   assertRetired('packages/ui/motion-gate', '@proctira/ui-motion-gate');
   assert.equal(existsSync(join(ROOT, 'packages/ui/form-builder/package.json')), true);
 });
+
+test('PRC-L166 / PRC-L173 / PRC-M387 / PRC-M388: the parked survey package is retired', () => {
+  assertRetired('packages/backend/survey', '@proctira/backend-survey');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/survey.md')), false);
+});

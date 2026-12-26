@@ -48,7 +48,6 @@ Commands in these runbooks are checked by `node tools/scripts/check-runbook-comm
 - [notification](./notification.md)
 - [audit](./audit.md)
 - [custom-field](./custom-field.md)
-- [survey](./survey.md)
 - [report](./report.md)
 - [transport](./transport.md)
 - [etl](./etl.md)
