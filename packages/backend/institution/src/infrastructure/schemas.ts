@@ -23,15 +23,23 @@ export const InfrastructureType = {
 
 export type InfrastructureTypeValue = (typeof InfrastructureType)[keyof typeof InfrastructureType];
 
-/** Closed set for facility condition. Free-text values are rejected. */
+/**
+ * Default facility conditions. PRC-L120 (owner decision 2026-11-21): a tenant's
+ * configured condition options are authoritative; this list applies only to a
+ * tenant that has configured none (the default seed).
+ */
 export const FACILITY_CONDITIONS = ['Good', 'Fair', 'Needs repair', 'Unknown'] as const;
 export type FacilityCondition = (typeof FACILITY_CONDITIONS)[number];
-export const FacilityConditionSchema = Type.Union([
-  Type.Literal('Good'),
-  Type.Literal('Fair'),
-  Type.Literal('Needs repair'),
-  Type.Literal('Unknown'),
-]);
+/**
+ * Shape only (same bounds as a condition option name). Membership in the tenant's
+ * list, or the default list, is checked by InfrastructureService.
+ */
+export const FacilityConditionSchema = Type.String({
+  minLength: 1,
+  maxLength: 100,
+  pattern: '\\S',
+  description: "One of the tenant's condition options (default: Good, Fair, Needs repair, Unknown)",
+});
 
 /**
  * UUID pattern for validation.
