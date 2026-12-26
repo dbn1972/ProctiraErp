@@ -158,7 +158,8 @@ export class InMemoryNotificationRepository implements NotificationRepository {
   async getRetryableNotifications(tenantId: string): Promise<NotificationEntity[]> {
     return this.notifications
       .filter(
-        (n) => n.tenantId === tenantId && n.status === 'failed' && n.retryCount < n.maxRetries,
+        // PRC-L333: maxRetries counts retries after the first attempt.
+        (n) => n.tenantId === tenantId && n.status === 'failed' && n.retryCount <= n.maxRetries,
       )
       .map((n) => ({ ...n }));
   }

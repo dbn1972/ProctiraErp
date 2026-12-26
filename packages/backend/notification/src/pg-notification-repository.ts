@@ -387,8 +387,9 @@ export class HybridNotificationRepository implements NotificationRepository {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       const result = await client.query(
+        // PRC-L333: max_retries counts retries after the first attempt.
         `SELECT * FROM notifications
-         WHERE tenant_id = $1 AND status = 'failed' AND retry_count < max_retries
+         WHERE tenant_id = $1 AND status = 'failed' AND retry_count <= max_retries
          ORDER BY created_at ASC`,
         [tenantId],
       );

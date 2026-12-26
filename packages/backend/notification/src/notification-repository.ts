@@ -157,7 +157,10 @@ export interface NotificationRepository {
     options: NotificationQueryOptions,
   ): Promise<PaginatedNotifications>;
 
-  /** Get notifications pending retry (failed with retryCount < maxRetries) */
+  /**
+   * Get notifications pending retry (failed with retryCount <= maxRetries). PRC-L333:
+   * maxRetries counts retries after the first attempt; retryCount counts failed attempts.
+   */
   getRetryableNotifications(tenantId: string): Promise<NotificationEntity[]>;
 
   // ─── Rules ─────────────────────────────────────────────────────────────
