@@ -330,8 +330,12 @@ export class HybridNotificationRepository implements NotificationRepository {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       const result = await client.query(
-        `UPDATE notifications SET status = 'read', read_at = $3, updated_at = now()
+        // PRC-L576 option (c): a failed row gets read_at but keeps status 'failed'.
+        `UPDATE notifications
+            SET status = CASE WHEN status = 'failed' THEN 'failed' ELSE 'read' END,
+                read_at = $3, updated_at = now()
           WHERE id = $1 AND tenant_id = $2 AND status <> 'read'
+            AND NOT (status = 'failed' AND read_at IS NOT NULL)
           RETURNING *`,
         [id, tenantId, readAt],
       );

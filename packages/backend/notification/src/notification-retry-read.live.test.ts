@@ -5,6 +5,8 @@
  * PRC-L333: max_retries counts retries after the first attempt, so a failed row with
  * retry_count <= max_retries still has a retry left.
  *
+ * PRC-L576 option (c): mark-read of a failed row sets read_at and keeps status 'failed'.
+ *
  * Fails closed when CI=true or REQUIRE_LIVE_TESTS=1 and DATABASE_URL is unset (W3-TEST-03).
  */
 import { randomUUID } from 'node:crypto';
@@ -91,5 +93,33 @@ describe.skipIf(!DATABASE_URL)('notification retry count and read state (live)',
     const ids = (await repo.getRetryableNotifications(tenantId)).map((n) => n.id);
     expect(ids).toContain(lastRetry.id);
     expect(ids).not.toContain(exhausted.id);
+  });
+
+  it('PRC-L576 (option c): mark-read of a failed row sets read_at once and keeps status failed', async () => {
+    const tenantId = randomUUID();
+    await ensurePgTestTenant(pool, tenantId);
+    const failed = await notification(tenantId, { status: 'failed', retryCount: 4, maxRetries: 3 });
+    const readAt = new Date('2026-11-21T10:00:00.000Z');
+
+    const first = await repo.markNotificationRead(tenantId, failed.id, readAt);
+    expect(first?.status).toBe('failed');
+    expect(first?.readAt?.toISOString()).toBe(readAt.toISOString());
+    expect(first?.failureReason).toBe('transient');
+
+    // Already read: no second write, the first read_at is kept.
+    expect(
+      await repo.markNotificationRead(tenantId, failed.id, new Date('2026-11-22T10:00:00.000Z')),
+    ).toBeNull();
+    const stored = await repo.getNotificationById(tenantId, failed.id);
+    expect(stored?.status).toBe('failed');
+    expect(stored?.readAt?.toISOString()).toBe(readAt.toISOString());
+
+    // A delivered row still becomes 'read'.
+    const delivered = await notification(tenantId, {
+      status: 'delivered',
+      retryCount: 0,
+      maxRetries: 3,
+    });
+    expect((await repo.markNotificationRead(tenantId, delivered.id, readAt))?.status).toBe('read');
   });
 });

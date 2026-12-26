@@ -730,7 +730,8 @@ export class NotificationService {
     }
 
     // PRC-L576: conditional write. An already-read notification is returned unchanged
-    // (idempotent; the first read_at is kept) instead of being overwritten.
+    // (idempotent; the first read_at is kept) instead of being overwritten. A failed
+    // notification gets read_at but keeps status 'failed' (owner decision, option c).
     const updated = await this.repository.markNotificationRead(
       tenantId,
       notificationId,
