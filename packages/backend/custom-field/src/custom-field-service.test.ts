@@ -192,6 +192,60 @@ describe('CustomFieldService', () => {
         expect(updated.validationRules.options).toEqual(['A', 'B']);
       });
     });
+
+    // PRC-L448 (owner decision 2026-11-21): replace semantics; an option in use cannot go.
+    describe('PRC-L448: PUT replace semantics and options in use', () => {
+      const entityId = '00000000-0000-4000-8000-000000000010';
+
+      it('should refuse removing a dropdown option that a stored value uses (409)', async () => {
+        const created = await service.createDefinition(TENANT_ID, {
+          entityType: 'student',
+          fieldKey: 'house_in_use',
+          label: 'House',
+          fieldType: 'dropdown',
+          validationRules: { options: ['Red', 'Blue'] },
+        });
+        await service.setValue(TENANT_ID, 'student', entityId, created.id, 'Red');
+
+        await expect(
+          service.updateDefinition(TENANT_ID, created.id, {
+            validationRules: { options: ['Blue', 'Green'] },
+          }),
+        ).rejects.toThrow(ConflictError);
+        const stored = await service.getDefinitionById(TENANT_ID, created.id);
+        expect(stored.validationRules.options).toEqual(['Red', 'Blue']);
+      });
+
+      it('should allow removing an option no stored value uses', async () => {
+        const created = await service.createDefinition(TENANT_ID, {
+          entityType: 'student',
+          fieldKey: 'house_unused',
+          label: 'House',
+          fieldType: 'dropdown',
+          validationRules: { options: ['Red', 'Blue'] },
+        });
+        await service.setValue(TENANT_ID, 'student', entityId, created.id, 'Red');
+        const updated = await service.updateDefinition(TENANT_ID, created.id, {
+          validationRules: { options: ['Red', 'Green'] },
+        });
+        expect(updated.validationRules.options).toEqual(['Red', 'Green']);
+      });
+
+      it('should replace validationRules wholesale (rules left out are dropped)', async () => {
+        const created = await service.createDefinition(TENANT_ID, {
+          entityType: 'student',
+          fieldKey: 'roll_code',
+          label: 'Roll code',
+          fieldType: 'text',
+          validationRules: { pattern: '^[A-Z]+$', maxLength: 10, required: true },
+        });
+        const updated = await service.updateDefinition(TENANT_ID, created.id, {
+          validationRules: { maxLength: 20 },
+        });
+        expect(updated.validationRules).toEqual({ maxLength: 20 });
+        expect(updated.label).toBe('Roll code');
+      });
+    });
   });
 
   describe('getDefinitionById', () => {
