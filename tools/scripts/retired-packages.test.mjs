@@ -106,3 +106,8 @@ test('PRC-L166 / PRC-L173 / PRC-M387 / PRC-M388: the parked survey package is re
   assertRetired('packages/backend/survey', '@proctira/backend-survey');
   assert.equal(existsSync(join(ROOT, 'docs/runbooks/survey.md')), false);
 });
+
+test('PRC-L450: the parked custom-field package is retired', () => {
+  assertRetired('packages/backend/custom-field', '@proctira/backend-custom-field');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/custom-field.md')), false);
+});

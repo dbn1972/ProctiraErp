@@ -138,15 +138,6 @@ const SERVICES = [
     ['PostgreSQL (audit DB, append-only)', 'Kafka (event ingest)'],
   ],
   [
-    'custom-field',
-    'Custom Field Service',
-    'Domain Engineering',
-    '#proctira-domain',
-    3014,
-    'Lets tenants define and validate custom fields on core entities (student, staff, institution).',
-    ['PostgreSQL (custom-field DB)', 'tenant'],
-  ],
-  [
     'report',
     'Report Service',
     'Platform Engineering',

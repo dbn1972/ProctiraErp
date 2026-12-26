@@ -80,7 +80,6 @@ export const EXPECTED_MOUNTED: readonly string[] = [
  */
 export const EXPECTED_UNMOUNTED: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
   'data-warehouse',
   'install',
@@ -95,7 +94,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
  */
 export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
   'data-warehouse',
   'install',
@@ -114,7 +112,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
  */
 export const EXPECTED_PARKED: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
   'data-warehouse',
   'install',
@@ -449,18 +446,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     notes: 'Plugin exists; not registered on gateway.',
   },
   {
-    package: 'custom-field',
-    mounted: false,
-    prefixes: ['/custom-fields'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'P0-01 PARKED — no durable Postgres schema or repository exists. The prior unconditional registrar made every DATABASE_URL-backed gateway fail during startup. Re-enable only with tenant-scoped durable persistence and production-adapter evidence.',
-    notes:
-      'Package remains available for isolated development/tests; it is not composed into the production gateway.',
-  },
-  {
     package: 'dashboards',
     mounted: false,
     prefixes: ['/dashboards'],
@@ -588,6 +573,12 @@ export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
     package: 'survey',
     prefixes: ['/surveys'],
     decision: 'Topic 15 retire (owner 2026-11-21); was G-605 PARKED with no gateway consumer.',
+  },
+  {
+    package: 'custom-field',
+    prefixes: ['/custom-fields'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was P0-01 PARKED (memory-only, no durable schema).',
   },
 ];
 

@@ -1070,31 +1070,6 @@
       }
     },
     {
-      "module": "custom-field",
-      "file": "packages/backend/custom-field/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/definitions",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "CreateCustomFieldDefinitionSchema",
-      "bodyTemplate": {
-        "entityType": "student",
-        "fieldKey": "aitest",
-        "label": "aitest sample",
-        "fieldType": "text"
-      }
-    },
-    {
-      "module": "custom-field",
-      "file": "packages/backend/custom-field/src/routes.ts",
-      "method": "PUT",
-      "pattern": "*/definitions/:id",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "UpdateCustomFieldDefinitionSchema",
-      "bodyTemplate": {}
-    },
-    {
       "module": "data-warehouse",
       "file": "packages/backend/data-warehouse/src/routes.ts",
       "method": "PUT",

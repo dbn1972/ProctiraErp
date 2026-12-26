@@ -60,7 +60,6 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 | Package                   | Mounted? | Prefix(es)           | Persistence | RBAC wired? | Decision / Notes                                                                                                                           |
 | ------------------------- | -------- | -------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `backend/admin-dashboard` | No       | `/admin/scalability` | n/a         | No          | **PARKED — superseded (G-924)**: platform-admin UI + insights own every dashboard surface. Retire when no importer remains.                |
-| `backend/custom-field`    | No       | `/custom-fields`     | n/a         | No          | **P0-01 PARKED** — no durable PostgreSQL adapter; the previous unconditional mount prevented every database-backed gateway from starting.  |
 | `backend/dashboards`      | No       | `/dashboards`        | n/a         | No          | **P0-01 PARKED** — no durable aggregate adapter; role dashboards remain available through `backend/report`.                                |
 | `backend/data-warehouse`  | No       | `/warehouses`        | n/a         | No          | **PARKED — superseded (G-924)**: insights UI owns `/data-warehouse` (G-209); connector model needs an unfunded ETL runtime.                |
 | `backend/install`         | No       | `/install`           | n/a         | No          | **PARKED — out of gateway scope (G-924)**: install wizard is portal/demo scoped; must never be reachable on a live tenant gateway.         |
@@ -74,15 +73,16 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 | ----------------- | -------- | ---------- | ------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
 | `backend/privacy` | Yes      | `/privacy` | PostgreSQL when `DATABASE_URL` is set; shared memory only in allowed development/test modes | Yes         | W1-SEC-06: legal-hold, erasure/anonymize jobs, correction+audit, tenant offboard checklist. |
 
-`backend/custom-field` and `backend/dashboards` were returned to the PARKED set by P0-01. Their packages and isolated tests remain, but the gateway must not compose them until tenant-scoped durable adapters and production boot evidence exist.
+`backend/dashboards` was returned to the PARKED set by P0-01. Its package and isolated tests remain, but the gateway must not compose it until a tenant-scoped durable adapter and production boot evidence exist. `backend/custom-field` (also P0-01) was later retired (see below).
 
 ## Retired (topic 15, owner decision 2026-11-21)
 
 Parked packages with no gateway consumer were deleted, so their findings close by deletion. `RETIRED_PACKAGES` in `mount-matrix.ts` lists them. Their prefixes stay in `PARKED_GATEWAY_PREFIXES`, so a `SERVICE_ROUTES` entry cannot proxy them either.
 
-| Package          | Former prefix(es) | Notes                        |
-| ---------------- | ----------------- | ---------------------------- |
-| `backend/survey` | `/surveys`        | Was PARKED (G-605). Deleted. |
+| Package                | Former prefix(es) | Notes                                                       |
+| ---------------------- | ----------------- | ----------------------------------------------------------- |
+| `backend/survey`       | `/surveys`        | Was PARKED (G-605). Deleted.                                |
+| `backend/custom-field` | `/custom-fields`  | Was P0-01 PARKED (memory-only, no durable schema). Deleted. |
 
 ## Registrar ↔ package map
 
