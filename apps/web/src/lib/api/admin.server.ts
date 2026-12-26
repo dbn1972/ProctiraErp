@@ -131,6 +131,25 @@ export async function inviteTenantUser(input: {
   return result.data;
 }
 
+/**
+ * E4R3-N1: ask the auth invite route (#890, D-UFG-07) to email the invitee a Keycloak
+ * set-password link. `POST /tenant/users` only adds the directory row and sends nothing.
+ * B2: the route gives the same answer whether or not the address has an account in another
+ * tenant, and only `emailSent` is read here, so nothing else from that answer reaches the screen.
+ * Resolves true only when the route accepted the email for delivery.
+ */
+export async function sendTenantUserInviteEmail(input: {
+  email: string;
+  displayName: string;
+}): Promise<boolean> {
+  const result = await gatewayFetch<{ emailSent?: unknown }>('/tenant/users/invite', {
+    method: 'POST',
+    json: { email: input.email, displayName: input.displayName },
+    throwOnError: false,
+  });
+  return result.ok && result.data?.emailSent === true;
+}
+
 export async function setTenantUserRoles(userId: string, roleIds: string[]): Promise<TenantUser> {
   const result = await gatewayFetch<TenantUser>(
     `/tenant/users/${encodeURIComponent(userId)}/roles`,

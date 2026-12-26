@@ -12,6 +12,7 @@ import {
   deleteTenantRole,
   inviteTenantUser,
   saveTenantSettings,
+  sendTenantUserInviteEmail,
   setTenantUserRoles,
   setTenantUserStatus,
   updateTenantRole,
@@ -67,11 +68,23 @@ export async function inviteUserAction(
   }
   try {
     await inviteTenantUser(parsed.data);
-    revalidatePath('/admin/users');
-    return { status: 'success', message: `Invited ${parsed.data.email}` };
   } catch (error) {
     return fail(error, 'Could not invite user');
   }
+  revalidatePath('/admin/users');
+  // E4R3-N1: the directory row sends nothing; the auth invite route emails the set-password link.
+  // Its answer does not depend on other tenants' accounts (B2), and only a fixed message is shown.
+  const emailed = await sendTenantUserInviteEmail({
+    email: parsed.data.email,
+    displayName: parsed.data.displayName,
+  }).catch(() => false);
+  if (!emailed) {
+    return {
+      status: 'error',
+      message: `Added ${parsed.data.email} to the users list, but the invite email could not be sent.`,
+    };
+  }
+  return { status: 'success', message: `Invited ${parsed.data.email}` };
 }
 
 /** Opaque gateway ids: bounded, no path separators or whitespace (PRC-L232). */
