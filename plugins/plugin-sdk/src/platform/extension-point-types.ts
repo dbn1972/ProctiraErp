@@ -6,6 +6,11 @@
  * that plugins can hook into to extend platform behavior.
  *
  * Charter: Section 26.3 (Explicit Extension Points)
+ *
+ * Moved here from the retired `@proctira/backend-plugin` package (topic 15 and
+ * PRC-M604, owner decision 2026-11-21). Only the contract the SDK uses was
+ * kept; the plugin service, routes, repositories, extension-point registry
+ * and sandbox runtime were deleted with the package.
  */
 
 // ─── Stability Ratings ──────────────────────────────────────────────────────

@@ -178,15 +178,6 @@ const SERVICES = [
     ['PostgreSQL (registration DB)', 'student (handover)', 'notification'],
   ],
   [
-    'plugin',
-    'Plugin Service',
-    'Platform Engineering',
-    '#proctira-platform',
-    3020,
-    'Hosts the in-platform plugin runtime: install, version, sandbox, and execute tenant-specific plugins.',
-    ['PostgreSQL (plugin metadata)', 'object storage (plugin bundles)', 'sandbox runner'],
-  ],
-  [
     'billing',
     'Billing Service',
     'Platform Engineering',

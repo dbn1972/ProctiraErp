@@ -53,7 +53,7 @@ export type { UISlotComponentDefinition } from './core/define-ui-slot.js';
 export { validateManifest, ManifestValidationError } from './manifest/index.js';
 export type { ManifestValidationResult } from './manifest/index.js';
 
-// Re-export key types from @proctira/backend-plugin for convenience
+// Re-export key platform contract types for convenience
 export type {
   PluginManifest,
   HookType,
@@ -66,4 +66,4 @@ export type {
   UISlotLocation,
   ResourceQuota,
   SandboxExecutionContext,
-} from '@proctira/backend-plugin';
+} from './platform/index.js';

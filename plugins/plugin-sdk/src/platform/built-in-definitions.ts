@@ -11,12 +11,17 @@
  * - Required permissions
  * - Payload/return schemas
  * - Behavioral documentation
+ *
+ * Moved here from the retired `@proctira/backend-plugin` package (topic 15 and
+ * PRC-M604, owner decision 2026-11-21). Only the contract the SDK uses was
+ * kept; the plugin service, routes, repositories, extension-point registry
+ * and sandbox runtime were deleted with the package.
  */
 import type {
   ExtensionPointDefinition,
   UISlotDefinition,
   EventSubscriptionDefinition,
-} from './types.js';
+} from './extension-point-types.js';
 
 // ─── Hook Extension Points ──────────────────────────────────────────────────
 

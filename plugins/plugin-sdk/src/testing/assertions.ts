@@ -3,8 +3,8 @@
  *
  * Helper assertion functions for validating plugin behavior in tests.
  */
-import type { HookResult, PluginManifest } from '@proctira/backend-plugin';
 import { validateManifest } from '../manifest/index.js';
+import type { HookResult } from '../platform/index.js';
 
 /**
  * Assert that a hook result indicates success.

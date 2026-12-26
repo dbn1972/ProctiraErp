@@ -118,7 +118,8 @@ describe('G-003 gateway mount matrix', () => {
   });
 
   it('G-605: EXPECTED_PARKED packages are unmounted with parkedReason', () => {
-    expect(EXPECTED_PARKED.length).toBeGreaterThanOrEqual(4);
+    // Topic 15 (2026-11-21) retired six parked packages; three remain parked.
+    expect(EXPECTED_PARKED.length).toBeGreaterThanOrEqual(3);
     for (const pkg of EXPECTED_PARKED) {
       const row = MOUNT_MATRIX.find((entry) => entry.package === pkg);
       expect(row, `PARKED package missing from matrix: ${pkg}`).toBeDefined();

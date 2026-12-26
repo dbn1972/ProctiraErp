@@ -4740,36 +4740,6 @@
       }
     },
     {
-      "module": "plugin",
-      "file": "packages/backend/plugin/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/install",
-      "bodyIdFields": [
-        {
-          "path": "pluginId",
-          "name": "pluginId",
-          "array": false,
-          "required": true
-        }
-      ],
-      "queryIdFields": [],
-      "bodySchema": "InstallPluginSchema",
-      "bodyTemplate": {
-        "pluginId": "{{id:pluginId}}",
-        "consentedPermissions": []
-      }
-    },
-    {
-      "module": "plugin",
-      "file": "packages/backend/plugin/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/installations/:installId/uninstall",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "UninstallPluginSchema",
-      "bodyTemplate": {}
-    },
-    {
       "module": "privacy",
       "file": "packages/backend/privacy/src/routes.ts",
       "method": "POST",

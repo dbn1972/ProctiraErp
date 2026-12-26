@@ -132,3 +132,16 @@ test('PRC-L166 / PRC-L172 / PRC-L173 / PRC-M392 / PRC-M394 / PRC-M395: the parke
     assert.equal(existsSync(join(ROOT, 'themes/theme-sdk/src', file)), true, file);
   }
 });
+
+test('PRC-M604 / PRC-L478 / PRC-L481 / PRC-L578: the parked plugin package is retired', () => {
+  assertRetired('packages/backend/plugin', '@proctira/backend-plugin');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/plugin.md')), false);
+  // The SDK keeps the manifest schema and the extension-point catalogue.
+  for (const file of [
+    'manifest-schema.ts',
+    'built-in-definitions.ts',
+    'extension-point-types.ts',
+  ]) {
+    assert.equal(existsSync(join(ROOT, 'plugins/plugin-sdk/src/platform', file)), true, file);
+  }
+});

@@ -4,7 +4,7 @@
  * Provides a type-safe way to define hook handlers that respond
  * to platform extension points (before-create, after-create, validation, etc.).
  */
-import type { HookContext, HookResult, HookHandler } from '@proctira/backend-plugin';
+import type { HookHandler } from '../platform/index.js';
 
 /**
  * A hook definition linking an extension point to a handler function.

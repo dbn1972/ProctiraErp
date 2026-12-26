@@ -51,7 +51,6 @@ Commands in these runbooks are checked by `node tools/scripts/check-runbook-comm
 - [transport](./transport.md)
 - [etl](./etl.md)
 - [registration](./registration.md)
-- [plugin](./plugin.md)
 - [billing](./billing.md)
 - [tenant](./tenant.md)
 - [install](./install.md)

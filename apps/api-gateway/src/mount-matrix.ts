@@ -82,7 +82,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
   'admin-dashboard',
   'dashboards',
   'install',
-  'plugin',
 ] as const;
 
 /**
@@ -93,7 +92,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'admin-dashboard',
   'dashboards',
   'install',
-  'plugin',
 ] as const;
 
 /**
@@ -108,7 +106,6 @@ export const EXPECTED_PARKED: readonly string[] = [
   'admin-dashboard',
   'dashboards',
   'install',
-  'plugin',
 ] as const;
 
 /**
@@ -470,17 +467,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     notes: 'Unmounted; install wizard is portal/demo scoped.',
   },
   {
-    package: 'plugin',
-    mounted: false,
-    prefixes: ['/plugins'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-924 PARKED (superseded) — `/plugins` served by platform-admin UI; marketplace runtime deferred.',
-    notes: 'Unmounted; `/plugins` served by platform-admin UI stub.',
-  },
-  {
     package: 'privacy',
     mounted: true,
     prefixes: ['/privacy'],
@@ -555,6 +541,12 @@ export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
     prefixes: ['/themes'],
     decision:
       'Topic 15 retire (owner 2026-11-21); was G-605 PARKED. platform-admin UI still owns `/themes`; token contract moved to @proctira/theme-sdk.',
+  },
+  {
+    package: 'plugin',
+    prefixes: ['/plugins'],
+    decision:
+      'Topic 15 + PRC-M604 retire (owner 2026-11-21); was G-924 PARKED. platform-admin UI still owns `/plugins`; manifest and extension-point contract moved to @proctira/plugin-sdk.',
   },
 ];
 
