@@ -7,7 +7,7 @@ import {
   type AuditLogQueryResult,
 } from '@proctira/backend-audit';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '@proctira/common';
-import { withPgTenant, type PgQueryable } from '@proctira/database';
+import type { PgQueryable } from '@proctira/database';
 
 import {
   detectMeetingClashes,
@@ -30,6 +30,11 @@ import {
 } from './generation.js';
 import { isValidIsoDate, UUID_PATTERN } from './schemas.js';
 import type { CreateGenerationJobInput, CreateTeacherAbsenceInput } from './schemas.js';
+import {
+  outsideTimetableTransaction,
+  runInTimetableTransaction,
+  withTimetableTenant,
+} from './timetable-ambient-transaction.js';
 import {
   isTimetableClashError,
   TimetableClashError,
@@ -149,8 +154,10 @@ export interface TimetableServiceOptions {
   /**
    * PRC-L373: when set, recordAudit additionally persists to the shared, hash-chained
    * audit_log_entries table (via @proctira/backend-audit) against this pool, on top of the
-   * existing in-memory push kept for listAudits()/test compatibility. Omitted (default): the
-   * in-memory-only behavior of every prior release is unchanged.
+   * existing in-memory push kept for listAudits()/test compatibility, and every audited
+   * mutation runs in one tenant transaction on this pool that the repository and ops store
+   * join (see {@link TIMETABLE_AUDITED_MUTATIONS}). Pass the same pool the repository uses.
+   * Omitted (default): the in-memory-only behavior of every prior release is unchanged.
    */
   auditPool?: PgQueryable;
 }
@@ -288,18 +295,23 @@ export class TimetableService {
   }
 
   /**
+   * PRC-L373: runs an audited mutation in one tenant transaction on `auditPool`. The Pg
+   * repository and ops store join it (timetable-ambient-transaction.ts) and
+   * {@link recordAudit} appends on the same client, so the domain writes and the audit row
+   * commit or roll back together. Without `auditPool` the mutation runs as before.
+   */
+  runInAuditTransaction<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
+    const auditPool = this.options.auditPool;
+    if (!auditPool) return work();
+    return runInTimetableTransaction(auditPool, tenantId, work);
+  }
+
+  /**
    * PRC-L373: pushes to the in-memory array first (unchanged, keeps listAudits()/existing test
    * assertions working), then — only when `auditPool` is configured — also appends a durable
-   * row to audit_log_entries via the shared hash-chained writer.
-   *
-   * Documented residual: this durable write is a SEPARATE statement/transaction from the
-   * domain mutation's own `withPgTenant` call (each repository method opens and closes its
-   * own transaction), so it is NOT atomic with the domain write the way
-   * `runRegulatedMutationInTxn` is for scholarship/fees (W1-SEC-10 pattern). A crash between the
-   * domain commit and this audit insert could leave a domain change with no audit row. Closing
-   * that gap would mean restructuring every repository mutation method to accept an
-   * already-open client, which is a larger refactor out of scope for this batch — tracked as a
-   * follow-up, not claimed as full atomicity here.
+   * row to audit_log_entries via the shared hash-chained writer. Inside an audited mutation
+   * ({@link runInAuditTransaction}) the row is appended on the mutation's own transaction
+   * client, so a failed append rolls the domain write back.
    */
   private async recordAudit(entry: Omit<TimetableAuditEntry, 'id' | 'at'>): Promise<void> {
     this.auditLog.push({
@@ -309,7 +321,7 @@ export class TimetableService {
     });
     const auditPool = this.options.auditPool;
     if (!auditPool) return;
-    await withPgTenant(auditPool, entry.tenantId, (client) =>
+    await withTimetableTenant(auditPool, entry.tenantId, (client) =>
       appendAuditEntryOnClient(
         client,
         toCreateAuditLogInput({
@@ -1331,9 +1343,12 @@ export class TimetableService {
     this.runningGenerations += 1;
     if (options.async) {
       // PRC-M401: off the request path; the stale sweeper fails it if the process dies.
-      setImmediate(() => {
-        void this.executeGenerationJob(tenantId, job, input, requestedBy).catch(() => undefined);
-      });
+      // PRC-L373: the background job never joins the caller's audit transaction.
+      outsideTimetableTransaction(() =>
+        setImmediate(() => {
+          void this.executeGenerationJob(tenantId, job, input, requestedBy).catch(() => undefined);
+        }),
+      );
       return job;
     }
     return this.executeGenerationJob(tenantId, job, input, requestedBy);
@@ -1409,39 +1424,43 @@ export class TimetableService {
       // PRC-M550(b): persist is all-or-nothing, so nothing is ever skipped; the key stays
       // in `stats` so the job record shape is unchanged.
       const persistSkipped = 0;
-      if (input.persistMeetings && generated.assignments.length > 0) {
-        const rows = await this.persistGeneratedMeetings(tenantId, input, generated.assignments);
-        persisted = rows.length;
-      }
+      // PRC-L373: generated meetings, the job's done status and their audit rows commit together.
+      const updated = await this.runInAuditTransaction(tenantId, async () => {
+        if (input.persistMeetings && generated.assignments.length > 0) {
+          const rows = await this.persistGeneratedMeetings(tenantId, input, generated.assignments);
+          persisted = rows.length;
+        }
 
-      const updated = await this.ops.updateJob(tenantId, job.id, {
-        status: 'done',
-        assignedCount: generated.assignments.length,
-        unassignedCount: generated.unassigned.reduce((s, u) => s + u.remaining, 0),
-        clashCount: generated.hardClashCount,
-        repairPasses: generated.repairPasses,
-        stats: {
-          ...generated.stats,
-          persisted,
-          persistSkipped,
-        },
-        result: {
-          assignments: generated.assignments,
-          unassigned: generated.unassigned,
-        },
-        finishedAt: nowIso(),
-      });
-      await this.recordAudit({
-        tenantId,
-        action: 'generation.run',
-        entityType: 'generation_job',
-        entityId: job.id,
-        actorId: requestedBy,
-        details: {
-          assigned: generated.assignments.length,
+        const done = await this.ops.updateJob(tenantId, job.id, {
+          status: 'done',
+          assignedCount: generated.assignments.length,
+          unassignedCount: generated.unassigned.reduce((s, u) => s + u.remaining, 0),
           clashCount: generated.hardClashCount,
-          persistMeetings: Boolean(input.persistMeetings),
-        },
+          repairPasses: generated.repairPasses,
+          stats: {
+            ...generated.stats,
+            persisted,
+            persistSkipped,
+          },
+          result: {
+            assignments: generated.assignments,
+            unassigned: generated.unassigned,
+          },
+          finishedAt: nowIso(),
+        });
+        await this.recordAudit({
+          tenantId,
+          action: 'generation.run',
+          entityType: 'generation_job',
+          entityId: job.id,
+          actorId: requestedBy,
+          details: {
+            assigned: generated.assignments.length,
+            clashCount: generated.hardClashCount,
+            persistMeetings: Boolean(input.persistMeetings),
+          },
+        });
+        return done;
       });
       return updated ?? job;
     } catch (error) {
@@ -1869,6 +1888,57 @@ export class TimetableService {
       return mapped;
     };
   }
+}
+
+/**
+ * PRC-L373 (owner decision 2026-11-21, topic 5 extended to timetable): every public mutation
+ * that records an audit entry runs in one tenant transaction on `auditPool`
+ * ({@link TimetableService.runInAuditTransaction}); the repository, the ops store and the
+ * audit append join it, so a mutation and its audit row commit or roll back together.
+ * `bulkEnrollStudents` is deliberately absent: each student enrolls independently (G-304)
+ * through `enrollStudent`, which is listed. Generation jobs wrap their persist + status +
+ * audit step inside `executeGenerationJob`.
+ */
+export const TIMETABLE_AUDITED_MUTATIONS = [
+  'createBellSchedule',
+  'updateBellSchedule',
+  'deleteBellSchedule',
+  'createPeriod',
+  'updatePeriod',
+  'deletePeriod',
+  'createRoom',
+  'createSection',
+  'updateSection',
+  'deleteSection',
+  'enrollStudent',
+  'withdrawStudent',
+  'publishSection',
+  'unpublishSection',
+  'createMeeting',
+  'updateMeeting',
+  'deleteMeeting',
+  'createSubstitution',
+  'markTeacherAbsent',
+  'cloneForAcademicPeriod',
+] as const satisfies readonly (keyof TimetableService)[];
+
+for (const name of TIMETABLE_AUDITED_MUTATIONS) {
+  const mutation = TimetableService.prototype[name] as (
+    this: TimetableService,
+    tenantId: string,
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  Object.defineProperty(TimetableService.prototype, name, {
+    configurable: true,
+    writable: true,
+    value: function auditedMutation(
+      this: TimetableService,
+      tenantId: string,
+      ...args: unknown[]
+    ): Promise<unknown> {
+      return this.runInAuditTransaction(tenantId, () => mutation.call(this, tenantId, ...args));
+    },
+  });
 }
 
 export type { SectionEnrollmentEntity, SubstitutionEntity };

@@ -1,8 +1,13 @@
 /**
  * Parent portal service — child links, messaging, consents, fee sandbox, academic reads.
  */
-import type { MutationAuditTxnInput } from '@proctira/backend-audit';
+import {
+  appendAuditEntryOnClient,
+  toCreateAuditLogInput,
+  type MutationAuditTxnInput,
+} from '@proctira/backend-audit';
 import { AppError, BusinessRuleError, ForbiddenError, NotFoundError } from '@proctira/common';
+import type { PgQueryable } from '@proctira/database';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -13,6 +18,7 @@ import {
 import type {
   ConsentEntity,
   FeeInvoiceEntity,
+  MessageEntity,
   ParentChildLinkEntity,
   ParentLinkAuthorityFlag,
   ParentPortalRepository,
@@ -55,7 +61,10 @@ export type ParentPortalAuditEvent = {
     | 'consent_supersede'
     | 'link_create'
     | 'invoice_void'
-    | 'payment_record';
+    | 'payment_record'
+    // PRC-M533 (owner decision 2026-11-21): parent-portal messages are audited too.
+    | 'thread_create'
+    | 'message_create';
   entityId: string;
   beforeStatus?: string | null;
   afterStatus?: string | null;
@@ -78,6 +87,8 @@ const AUDIT_CREATE_KINDS: ReadonlySet<ParentPortalAuditEvent['kind']> = new Set(
   'link_create',
   'consent_supersede',
   'payment_record',
+  'thread_create',
+  'message_create',
 ]);
 
 /** Default {@link ParentPortalAuditSink}: entityType 'parent-portal', one row per event. */
@@ -101,12 +112,47 @@ export function defaultParentPortalAuditSink(
   };
 }
 
+/** PRC-M533: message audit row (ids and sender role only, never the message body). */
+function messageAuditFactory(
+  auditActor: ParentPortalAuditActor | undefined,
+): ((message: MessageEntity) => Omit<MutationAuditTxnInput, 'tenantId'>) | undefined {
+  if (!auditActor) return undefined;
+  return (message) =>
+    defaultParentPortalAuditSink(auditActor, {
+      kind: 'message_create',
+      entityId: message.id,
+      details: {
+        threadId: message.threadId,
+        senderUserId: message.senderUserId,
+        senderRole: message.senderRole,
+      },
+    });
+}
+
 export { STUDENT_SELF_BINDING_ASSUMPTION };
 
 /** Student principal for self-service reads. Bound by id only (PRC-H075); email is not an identity link. */
 export interface StudentActor {
   userId: string;
 }
+
+/**
+ * PRC-M533: structural shape of FeesService's `FeesMoneyAuditSink` for the void branch. The
+ * fees repository bound to the invoice lock exposes its transaction client (null in memory).
+ */
+export type FeesLedgerVoidAuditSink = (
+  tx: { transactionClient?(): PgQueryable | null },
+  event: { entityId: string; invoiceId: string | null; beforeStatus: string; afterStatus: string },
+) => Promise<void>;
+
+/** PRC-M533: structural shape of FeesService.recordPayment's `appendAuditInTxn` hook. */
+export type FeesLedgerPaymentAuditHook = (
+  client: PgQueryable,
+  settled: {
+    invoice: { status: string };
+    payment: { id: string; invoiceId: string; amountCents: number; method: string };
+  },
+) => Promise<void>;
 
 /** Duck-typed FeesService so parent-portal fee routes share one ledger (G-903). */
 export interface FeesLedgerPort {
@@ -120,7 +166,12 @@ export interface FeesLedgerPort {
   voidInvoice(
     tenantId: string,
     invoiceId: string,
-    options?: { actorId?: string | null; reason?: string | null },
+    options?: {
+      actorId?: string | null;
+      reason?: string | null;
+      /** PRC-M533: FeesMoneyAuditSink — runs on the invoice-lock transaction before COMMIT. */
+      audit?: FeesLedgerVoidAuditSink;
+    },
   ): Promise<unknown>;
   recordPayment(
     tenantId: string,
@@ -132,6 +183,8 @@ export interface FeesLedgerPort {
       // PRC-C001: replay-safe key so a re-submitted pay request settles at most once.
       idempotencyKey?: string;
     },
+    /** PRC-M533: appended on the settlement transaction's client before COMMIT. */
+    options?: { appendAuditInTxn?: FeesLedgerPaymentAuditHook },
   ): Promise<{ invoice: unknown; payment: unknown; receipt: unknown }>;
   listPayments(tenantId: string): Promise<unknown[]>;
   listReceipts(tenantId: string): Promise<unknown[]>;
@@ -575,27 +628,45 @@ export class ParentPortalService {
     return link;
   }
 
-  async createThread(tenantId: string, parentUserId: string, input: CreateThreadInput) {
+  async createThread(
+    tenantId: string,
+    parentUserId: string,
+    input: CreateThreadInput,
+    // PRC-M533: absent (non-HTTP caller) means no audit row, as for the other mutations.
+    auditActor?: ParentPortalAuditActor,
+  ) {
     await this.assertParentLinkedToStudent(tenantId, parentUserId, input.studentId);
-
-    const thread = await this.repository.createThread({
-      id: uuidv4(),
-      tenantId,
-      studentId: input.studentId,
-      subject: input.subject,
-      createdBy: parentUserId,
-      status: 'open',
-    });
-
-    const message = await this.repository.createMessage({
-      id: uuidv4(),
-      threadId: thread.id,
-      tenantId,
-      senderUserId: parentUserId,
-      senderRole: 'parent',
-      body: input.body,
-    });
-
+    const thread = await this.repository.createThread(
+      {
+        id: uuidv4(),
+        tenantId,
+        studentId: input.studentId,
+        subject: input.subject,
+        createdBy: parentUserId,
+        status: 'open',
+      },
+      // PRC-M533: same-transaction audit for the thread insert (ids only, no subject/body).
+      auditActor
+        ? (created) =>
+            defaultParentPortalAuditSink(auditActor, {
+              kind: 'thread_create',
+              entityId: created.id,
+              afterStatus: created.status,
+              details: { studentId: created.studentId, createdBy: created.createdBy },
+            })
+        : undefined,
+    );
+    const message = await this.repository.createMessage(
+      {
+        id: uuidv4(),
+        threadId: thread.id,
+        tenantId,
+        senderUserId: parentUserId,
+        senderRole: 'parent',
+        body: input.body,
+      },
+      messageAuditFactory(auditActor),
+    );
     return { thread, message };
   }
 
@@ -617,6 +688,8 @@ export class ParentPortalService {
     threadId: string,
     body: string,
     senderRole: 'parent' | 'staff' | 'system' = 'parent',
+    // PRC-M533: absent (non-HTTP caller) means no audit row, as for the other mutations.
+    auditActor?: ParentPortalAuditActor,
   ) {
     const thread = await this.repository.findThreadById(threadId, tenantId);
     if (!thread) {
@@ -627,14 +700,17 @@ export class ParentPortalService {
       await this.assertParentLinkedToStudent(tenantId, parentUserId, thread.studentId);
     }
 
-    return this.repository.createMessage({
-      id: uuidv4(),
-      threadId,
-      tenantId,
-      senderUserId: parentUserId,
-      senderRole,
-      body,
-    });
+    return this.repository.createMessage(
+      {
+        id: uuidv4(),
+        threadId,
+        tenantId,
+        senderUserId: parentUserId,
+        senderRole,
+        body,
+      },
+      messageAuditFactory(auditActor),
+    );
   }
 
   async listMessages(tenantId: string, parentUserId: string, threadId: string) {
@@ -1049,17 +1125,39 @@ export class ParentPortalService {
     options: {
       actorId?: string | null;
       reason?: string | null;
-      // PRC-M533: audit actor for the non-fees-ledger fallback branch only — the fees ledger
-      // branch already audits itself same-transaction (fees-plugin.ts's buildMoneyAuditSink).
+      // PRC-M533: same-transaction audit actor for both branches (fees ledger and fallback).
       auditActor?: ParentPortalAuditActor;
     } = {},
   ) {
     if (this.fees) {
       // PRC-H058: the shared fees ledger locks the invoice and posts the reversal
       // journal in the same transaction as the status change, attributed to the actor.
+      // PRC-M533: the audit row is appended on that invoice-lock transaction too.
+      const auditActor = options.auditActor;
       return this.fees.voidInvoice(tenantId, invoiceId, {
         actorId: options.actorId ?? null,
         reason: options.reason ?? null,
+        ...(auditActor
+          ? {
+              audit: async (tx, event) => {
+                const client = tx.transactionClient?.() ?? null;
+                if (!client) return;
+                await appendAuditEntryOnClient(
+                  client,
+                  toCreateAuditLogInput({
+                    tenantId,
+                    ...defaultParentPortalAuditSink(auditActor, {
+                      kind: 'invoice_void',
+                      entityId: event.entityId,
+                      beforeStatus: event.beforeStatus,
+                      afterStatus: event.afterStatus,
+                      details: { reason: options.reason ?? null, ledger: 'fees' },
+                    }),
+                  }),
+                );
+              },
+            }
+          : {}),
       }) as unknown as NonNullable<Awaited<ReturnType<ParentPortalRepository['updateInvoice']>>>;
     }
     // PRC-H058: the legacy repository path has no ledger, lock or reversal journal;
@@ -1192,18 +1290,45 @@ export class ParentPortalService {
     parentUserId: string,
     invoiceId: string,
     input: PayInvoiceInput = {},
+    // PRC-M533: same-transaction audit actor for the fees-ledger settlement.
+    auditActor?: ParentPortalAuditActor,
   ) {
     if (this.fees) {
       const invoice = await this.fees.getInvoice(tenantId, invoiceId);
       await this.assertParentAuthority(tenantId, parentUserId, invoice.studentId, 'canViewFees');
-      return this.fees.recordPayment(tenantId, parentUserId, {
+      const payment = {
         invoiceId,
         payerUserId: parentUserId,
         method: input.method,
         // PRC-C001: settle at most once per (tenant, invoice, payer) even if the parent
         // double-submits; FeesService verifies the charge via the payment adapter.
         idempotencyKey: `pp-pay:${invoiceId}:${parentUserId}`,
-      }) as unknown as Promise<{
+      };
+      const settle = auditActor
+        ? this.fees.recordPayment(tenantId, parentUserId, payment, {
+            // PRC-M533: appended on the settlement transaction before COMMIT.
+            appendAuditInTxn: async (client, settled) => {
+              await appendAuditEntryOnClient(
+                client,
+                toCreateAuditLogInput({
+                  tenantId,
+                  ...defaultParentPortalAuditSink(auditActor, {
+                    kind: 'payment_record',
+                    entityId: settled.payment.id,
+                    afterStatus: settled.invoice.status,
+                    details: {
+                      invoiceId: settled.payment.invoiceId,
+                      amountCents: settled.payment.amountCents,
+                      method: settled.payment.method,
+                      ledger: 'fees',
+                    },
+                  }),
+                }),
+              );
+            },
+          })
+        : this.fees.recordPayment(tenantId, parentUserId, payment);
+      return settle as unknown as Promise<{
         invoice: NonNullable<Awaited<ReturnType<ParentPortalRepository['findInvoiceById']>>>;
         payment: Awaited<ReturnType<ParentPortalRepository['createPayment']>>;
         receipt: Awaited<ReturnType<ParentPortalRepository['createReceipt']>>;

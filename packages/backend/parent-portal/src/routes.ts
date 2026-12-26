@@ -623,6 +623,7 @@ export async function registerParentPortalRoutes(
           tenantId,
           parentUserId,
           result.data,
+          resolveAuditActor(request),
         );
         return reply.status(201).send({
           thread: formatThread(thread),
@@ -726,6 +727,7 @@ export async function registerParentPortalRoutes(
           paramsResult.data.threadId,
           bodyResult.data.body,
           senderRole,
+          resolveAuditActor(request),
         );
         return reply.status(201).send(formatMessage(message));
       } catch (error: unknown) {
@@ -1398,6 +1400,7 @@ export async function registerParentPortalRoutes(
           parentUserId,
           paramsResult.data.id,
           bodyResult.data,
+          resolveAuditActor(request),
         );
         return reply.status(200).send({
           invoice: formatInvoice(invoice),

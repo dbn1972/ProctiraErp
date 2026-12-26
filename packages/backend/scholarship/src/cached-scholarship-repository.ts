@@ -10,6 +10,7 @@ import type { CacheClient } from '@proctira/cache';
 import { tenantKey, reviveDates } from '@proctira/cache';
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 
+import type { ScholarshipAuditFactory } from './scholarship-audit.js';
 import type { ScholarshipTxClient } from './scholarship-fee-outbox.js';
 import type {
   ScholarshipRepository,
@@ -39,16 +40,18 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
 
   async createProgram(
     data: Omit<ScholarshipProgramEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity> {
-    return this.delegate.createProgram(data);
+    return this.delegate.createProgram(data, audit);
   }
 
   async updateProgram(
     id: string,
     tenantId: string,
     data: Partial<ScholarshipProgramEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity | null> {
-    const result = await this.delegate.updateProgram(id, tenantId, data);
+    const result = await this.delegate.updateProgram(id, tenantId, data, audit);
     if (result && this.cache) {
       const key = tenantKey(tenantId, 'scholarship-program', id);
       await this.cache.del(key);
@@ -78,8 +81,12 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
     return this.delegate.listPrograms(tenantId, filter, pagination);
   }
 
-  async deleteProgram(id: string, tenantId: string): Promise<boolean> {
-    const result = await this.delegate.deleteProgram(id, tenantId);
+  async deleteProgram(
+    id: string,
+    tenantId: string,
+    audit?: ScholarshipAuditFactory<{ id: string }>,
+  ): Promise<boolean> {
+    const result = await this.delegate.deleteProgram(id, tenantId, audit);
     if (result && this.cache) {
       const key = tenantKey(tenantId, 'scholarship-program', id);
       await this.cache.del(key);
@@ -91,16 +98,18 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
 
   async createApplication(
     data: Omit<ScholarshipApplicationEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity> {
-    return this.delegate.createApplication(data);
+    return this.delegate.createApplication(data, audit);
   }
 
   async updateApplication(
     id: string,
     tenantId: string,
     data: Partial<ScholarshipApplicationEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity | null> {
-    return this.delegate.updateApplication(id, tenantId, data);
+    return this.delegate.updateApplication(id, tenantId, data, audit);
   }
 
   async findApplicationById(
@@ -122,8 +131,9 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
     id: string,
     tenantId: string,
     command: ApproveApplicationCommand,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ApproveApplicationOutcome> {
-    const outcome = await this.delegate.approveApplicationAtomic(id, tenantId, command);
+    const outcome = await this.delegate.approveApplicationAtomic(id, tenantId, command, audit);
     // PRC-H083: used_slots changed — never serve a stale slot count afterwards.
     if (outcome.kind === 'approved' && this.cache) {
       await this.cache.del(tenantKey(tenantId, 'scholarship-program', outcome.program.id));
@@ -146,8 +156,9 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
 
   async createDisbursement(
     data: Omit<DisbursementEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity> {
-    return this.delegate.createDisbursement(data);
+    return this.delegate.createDisbursement(data, audit);
   }
 
   async updateDisbursement(
@@ -155,8 +166,9 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
     tenantId: string,
     data: Partial<DisbursementEntity>,
     inTx?: (tx: ScholarshipTxClient) => Promise<void>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity | null> {
-    return this.delegate.updateDisbursement(id, tenantId, data, inTx);
+    return this.delegate.updateDisbursement(id, tenantId, data, inTx, audit);
   }
 
   async findDisbursementById(id: string, tenantId: string): Promise<DisbursementEntity | null> {
@@ -182,8 +194,9 @@ export class CachedScholarshipRepository implements ScholarshipRepository {
 
   async createComplianceRecord(
     data: Omit<ComplianceRecordEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ComplianceRecordEntity>,
   ): Promise<ComplianceRecordEntity> {
-    return this.delegate.createComplianceRecord(data);
+    return this.delegate.createComplianceRecord(data, audit);
   }
 
   async listComplianceRecords(
