@@ -35,6 +35,7 @@ import {
 } from './document-bytes.js';
 import type { ScholarshipDocumentService } from './document-service.js';
 import { linkLookupUnavailable } from './parent-links.js';
+import { scholarshipAuditActor } from './scholarship-audit.js';
 import type { ScholarshipService } from './scholarship-service.js';
 
 // PRC-L346: accept any RFC 9562 UUID version (v1-v8), not only v4.
@@ -439,6 +440,7 @@ export async function registerScholarshipDocumentRoutes(
           fileUrl: `scholarship-document:${doc.id}`,
           fileSize: doc.sizeBytes,
         })),
+        scholarshipAuditActor(request),
       );
       return reply.send({
         ...updated,

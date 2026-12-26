@@ -41,9 +41,56 @@ export interface InstitutionFilter {
 }
 
 /**
+ * PRC-L326 (owner decision 2026-11-21: fail-closed): the deactivate/reactivate
+ * audit row is written in the same transaction as the status change, so a
+ * failed audit write rolls the status change back. This package takes no
+ * dependency on `@proctira/backend-audit`; the gateway supplies the real
+ * `appendAuditEntryOnClient` through {@link InstitutionTxnAuditPort}. Mirrors
+ * the staff `StaffTxnAuditPort` (PRC-M013).
+ */
+export interface InstitutionStatusAuditEvent {
+  tenantId: string;
+  entityType: 'institution';
+  entityId: string;
+  operation: 'UPDATE';
+  beforeValues: Record<string, unknown>;
+  afterValues: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  /** JWT `sub` of the caller. */
+  actorId: string;
+  actorName: string;
+  ipAddress: string;
+}
+
+/** Structural client over the mutation's own transaction (no database client import). */
+export interface InstitutionTxnAuditClient {
+  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+export interface InstitutionTxnAuditPort {
+  /** Append the audit row on the caller's transaction client. */
+  appendAuditInTxn(
+    client: InstitutionTxnAuditClient,
+    event: InstitutionStatusAuditEvent,
+  ): Promise<void>;
+}
+
+/** PRC-L326: builds the audit event from the row before and after the update (same txn). */
+export type InstitutionStatusAuditFactory = (
+  before: InstitutionEntity,
+  after: InstitutionEntity,
+) => InstitutionStatusAuditEvent;
+
+/**
  * Repository interface for institution data access.
  */
 export interface InstitutionRepository {
+  /**
+   * PRC-L326: true only when the repository writes the status-change audit row
+   * inside the update transaction (Postgres repository wired with a
+   * {@link InstitutionTxnAuditPort}).
+   */
+  readonly supportsTransactionalAudit?: boolean;
   /** Create a new institution */
   create(data: Omit<InstitutionEntity, 'createdAt' | 'updatedAt'>): Promise<InstitutionEntity>;
 
@@ -61,6 +108,12 @@ export interface InstitutionRepository {
     tenantId: string,
     data: Partial<InstitutionEntity>,
     expectedVersion?: number,
+    /**
+     * PRC-L326: when set and {@link supportsTransactionalAudit} is true, the
+     * audit row is appended in the update transaction; a throwing audit write
+     * rolls the update back.
+     */
+    audit?: InstitutionStatusAuditFactory,
   ): Promise<InstitutionEntity | null>;
 
   /** Find an institution by ID within a tenant */

@@ -17,14 +17,57 @@ import type {
   InstitutionEntity,
   InstitutionFilter,
   InstitutionRepository,
+  InstitutionStatusAuditFactory,
 } from './institution-repository.js';
 import type { CreateInstitutionInput, UpdateInstitutionInput } from './schemas.js';
 
 /**
  * Service handling institution business logic.
  */
+/**
+ * PRC-L326: verified caller of a deactivate/reactivate, used for the
+ * same-transaction status-change audit row.
+ */
+export interface InstitutionStatusAuditContext {
+  actorId: string;
+  actorName: string;
+  ipAddress: string;
+  /** Reason the caller gave (deactivate and reactivate both require one). */
+  reason: string;
+}
+
+function statusAuditFactory(
+  action: 'institution.deactivate' | 'institution.reactivate',
+  ctx: InstitutionStatusAuditContext,
+): InstitutionStatusAuditFactory {
+  return (before, after) => ({
+    tenantId: after.tenantId,
+    entityType: 'institution',
+    entityId: after.id,
+    operation: 'UPDATE',
+    beforeValues: { status: before.status, deactivationReason: before.deactivationReason },
+    afterValues: {
+      status: after.status,
+      deactivationReason: after.deactivationReason,
+      reason: ctx.reason,
+    },
+    metadata: { action, reason: ctx.reason, actorId: ctx.actorId },
+    actorId: ctx.actorId,
+    actorName: ctx.actorName,
+    ipAddress: ctx.ipAddress,
+  });
+}
+
 export class InstitutionService {
   constructor(private readonly repository: InstitutionRepository) {}
+
+  /**
+   * PRC-L326: true when deactivate/reactivate write their audit row in the
+   * status-change transaction (the route then writes no post-hoc row).
+   */
+  get supportsTransactionalStatusAudit(): boolean {
+    return this.repository.supportsTransactionalAudit === true;
+  }
 
   /**
    * FKB-047: the area must belong to this tenant. Another tenant's area and an unknown id
@@ -182,7 +225,12 @@ export class InstitutionService {
    *   active enrollments
    * @throws ConflictError if the institution was modified concurrently
    */
-  async deactivate(tenantId: string, id: string, reason: string): Promise<InstitutionEntity> {
+  async deactivate(
+    tenantId: string,
+    id: string,
+    reason: string,
+    audit?: InstitutionStatusAuditContext,
+  ): Promise<InstitutionEntity> {
     const existing = await this.repository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError(`Institution with id '${id}' not found`);
@@ -207,6 +255,7 @@ export class InstitutionService {
         deactivationReason: reason,
       },
       existing.version,
+      audit ? statusAuditFactory('institution.deactivate', audit) : undefined,
     );
 
     if (!updated) {
@@ -229,7 +278,11 @@ export class InstitutionService {
    * @throws NotFoundError if institution not found in this tenant
    * @throws BusinessRuleError if institution is not inactive
    */
-  async reactivate(tenantId: string, id: string): Promise<InstitutionEntity> {
+  async reactivate(
+    tenantId: string,
+    id: string,
+    audit?: InstitutionStatusAuditContext,
+  ): Promise<InstitutionEntity> {
     const existing = await this.repository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError(`Institution with id '${id}' not found`);
@@ -247,6 +300,7 @@ export class InstitutionService {
         deactivationReason: null,
       },
       existing.version,
+      audit ? statusAuditFactory('institution.reactivate', audit) : undefined,
     );
 
     if (!updated) {

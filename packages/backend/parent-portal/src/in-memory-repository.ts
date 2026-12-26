@@ -189,6 +189,8 @@ export class InMemoryParentPortalRepository implements ParentPortalRepository {
 
   async createThread(
     data: Omit<MessageThreadEntity, 'createdAt' | 'updatedAt'>,
+    // PRC-M533: no-op here — see createChildLink's comment.
+    _auditFactory?: ParentPortalAuditFactory<MessageThreadEntity>,
   ): Promise<MessageThreadEntity> {
     const now = new Date();
     const entity: MessageThreadEntity = { ...data, createdAt: now, updatedAt: now };
@@ -211,7 +213,11 @@ export class InMemoryParentPortalRepository implements ParentPortalRepository {
     return this.threads.find((thread) => thread.id === id && thread.tenantId === tenantId) ?? null;
   }
 
-  async createMessage(data: Omit<MessageEntity, 'createdAt'>): Promise<MessageEntity> {
+  async createMessage(
+    data: Omit<MessageEntity, 'createdAt'>,
+    // PRC-M533: no-op here — see createChildLink's comment.
+    _auditFactory?: ParentPortalAuditFactory<MessageEntity>,
+  ): Promise<MessageEntity> {
     const entity: MessageEntity = { ...data, createdAt: new Date() };
     this.messages.push(entity);
     const threadIndex = this.threads.findIndex(

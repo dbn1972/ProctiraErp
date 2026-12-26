@@ -4,9 +4,10 @@
  *   bell_schedules, bell_periods, section_meetings, substitutions, rooms, sections
  */
 import { NotFoundError } from '@proctira/common';
-import { getSharedPgPool, withPgTenant } from '@proctira/database';
+import { getSharedPgPool } from '@proctira/database';
 import type pg from 'pg';
 
+import { withTimetableTenant } from './timetable-ambient-transaction.js';
 import {
   TimetableClashError,
   TimetableSchemaMissingError,
@@ -353,7 +354,7 @@ export class PgTimetableRepository implements TimetableRepository {
     meetings: SectionMeetingEntity[],
   ): Promise<void> {
     await withSchemaCheck(() =>
-      withPgTenant(this.pool, tenantId, async (client) => {
+      withTimetableTenant(this.pool, tenantId, async (client) => {
         for (const row of sections) {
           if (row.tenantId !== tenantId) throw new Error('clone tenant mismatch');
           await client.query(SECTION_INSERT_SQL, sectionInsertParams(row));
@@ -368,7 +369,7 @@ export class PgTimetableRepository implements TimetableRepository {
 
   /** G-710: every query runs with the tenant GUC bound so RLS applies. */
   private query(tenantId: string, text: string, values?: unknown[]): Promise<pg.QueryResult> {
-    return withPgTenant(
+    return withTimetableTenant(
       this.pool,
       tenantId,
       (client) => client.query(text, values) as unknown as Promise<pg.QueryResult>,
@@ -703,7 +704,7 @@ export class PgTimetableRepository implements TimetableRepository {
     clashCheck: (existing: SectionMeetingEntity[]) => void | Promise<void>,
   ): Promise<SectionMeetingEntity> {
     return withSchemaCheck(() =>
-      withPgTenant(this.pool, tenantId, async (client) => {
+      withTimetableTenant(this.pool, tenantId, async (client) => {
         const lockKey = [
           tenantId,
           candidate.institutionId,
@@ -757,7 +758,7 @@ export class PgTimetableRepository implements TimetableRepository {
   ): Promise<SectionMeetingEntity[]> {
     if (candidates.length === 0) return [];
     return withSchemaCheck(() =>
-      withPgTenant(this.pool, tenantId, async (client) => {
+      withTimetableTenant(this.pool, tenantId, async (client) => {
         const lockKeys = [
           ...new Set(
             candidates.map((c) => [tenantId, c.institutionId, c.dayOfWeek, c.periodId].join('|')),
@@ -1204,7 +1205,7 @@ export class PgTimetableRepository implements TimetableRepository {
     input: EnrollWithinCapacityInput,
   ): Promise<EnrollWithinCapacityResult> {
     return withSchemaCheck(async () =>
-      withPgTenant(this.pool, input.tenantId, async (client) => {
+      withTimetableTenant(this.pool, input.tenantId, async (client) => {
         const q = (text: string, values: unknown[]) =>
           client.query(text, values) as unknown as Promise<pg.QueryResult>;
         // Row lock serialises concurrent enrolls into the same section.

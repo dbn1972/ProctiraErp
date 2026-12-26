@@ -230,7 +230,12 @@ import { createAttendanceHolidayLookup } from './attendance-holiday-lookup.js';
 import { createStaffRecipientPort } from './circular-staff-recipients.js';
 import type { GatewayConfig } from './config.js';
 import { shouldSeedDemoData } from './demo-seed-policy.js';
-import { domainAuditSink, reportCatalogueAuditPort } from './domain-audit-sink.js';
+import {
+  domainAuditSink,
+  etlAuditSink,
+  institutionStatusTxnAuditPort,
+  reportCatalogueAuditPort,
+} from './domain-audit-sink.js';
 import { healthUiPlugin } from './health-ui-plugin.js';
 import { createHealthUiSeed } from './health-ui-seed.js';
 import { insightsUiPlugin } from './insights-ui-plugin.js';
@@ -1215,8 +1220,11 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           options,
         );
       const pgPool = getSharedPgPool();
+      // PRC-L326 (owner decision 2026-11-21, fail-closed): deactivate/reactivate audit
+      // rows are appended in the status-change transaction when a shared pool exists.
+      const institutionTxnAuditPort = institutionStatusTxnAuditPort();
       await scope.register(institutionPlugin, {
-        repository: createInstitutionRepository(),
+        repository: createInstitutionRepository({ txnAuditPort: institutionTxnAuditPort }),
         areaHierarchyDb: createAreaHierarchyDb(),
         prefix: '/institutions',
         academics: true,
@@ -1748,10 +1756,13 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
           await outboxHandle.disconnect();
         });
       }
+      // PRC-L302: pipeline mutations and settled runs write durable keyed-chain audit rows.
+      const auditSink = etlAuditSink();
       await scope.register(etlPlugin, {
         repository,
         config: {
           defaultRetryPolicy: { maxRetries: 3, backoffMs: 1000 },
+          ...(auditSink ? { auditSink } : {}),
           ...(outboxHandle
             ? {
                 eventPublisher: new OutboxPipelineEventPublisher(outboxHandle.outboxStore),

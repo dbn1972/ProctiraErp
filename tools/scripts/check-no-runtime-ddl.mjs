@@ -48,6 +48,10 @@ export const DYNAMIC_SQL_ALLOWLIST = new Map([
     'PRC-L153/L246 pg-style `executor.query(text, values)` on the tenant-bound staff transaction; its only caller (pg-hr-ops-store insertContract) passes static parameterised DML checked at its own call site',
   ],
   [
+    'packages/backend/institution/src/prisma-institution-repository.ts',
+    'PRC-L326 pg-style `client.query(text, values)` executor adapter over the tenant-bound institution status-change transaction; its only caller (the injected InstitutionTxnAuditPort from @proctira/backend-audit) passes static parameterised audit DML checked at its own call site',
+  ],
+  [
     'packages/backend/student/src/prisma-student-repository.ts',
     'PRC-M013 pg-style `client.query(text, values)` executor adapter over the tenant-bound student transaction; its only caller (the injected StudentTxnAuditPort from @proctira/backend-audit) passes static parameterised audit DML checked at its own call site',
   ],

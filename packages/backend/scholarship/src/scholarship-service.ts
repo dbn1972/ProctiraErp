@@ -41,6 +41,14 @@ import type {
   EligibilityCriteria,
 } from './schemas.js';
 import {
+  auditApplication,
+  auditCompliance,
+  auditDisbursement,
+  auditProgram,
+  scholarshipAuditFactory,
+  type ScholarshipAuditActor,
+} from './scholarship-audit.js';
+import {
   outboxBackoffMs,
   type ScholarshipFeeOutbox,
   type ScholarshipFeeOutboxEvent,
@@ -334,6 +342,8 @@ export class ScholarshipService {
   async createProgram(
     tenantId: string,
     input: CreateScholarshipProgramInput,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipProgramEntity> {
     // Validate date range
     if (input.applicationStartDate >= input.applicationEndDate) {
@@ -375,7 +385,17 @@ export class ScholarshipService {
       fundingSourceId: input.fundingSourceId ?? null,
     };
 
-    return withProgramCodeConflict(() => this.repository.createProgram(program));
+    return withProgramCodeConflict(() =>
+      this.repository.createProgram(
+        program,
+        scholarshipAuditFactory(auditActor, {
+          action: 'program.create',
+          entityType: 'scholarship_program',
+          operation: 'CREATE',
+          project: auditProgram,
+        }),
+      ),
+    );
   }
 
   /**
@@ -389,6 +409,8 @@ export class ScholarshipService {
     tenantId: string,
     id: string,
     input: UpdateScholarshipProgramInput,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipProgramEntity> {
     const existing = await this.repository.findProgramById(id, tenantId);
     if (!existing) {
@@ -459,7 +481,17 @@ export class ScholarshipService {
     if (input.fundingSourceId !== undefined) updateData.fundingSourceId = input.fundingSourceId;
 
     const updated = await withProgramCodeConflict(() =>
-      this.repository.updateProgram(id, tenantId, updateData),
+      this.repository.updateProgram(
+        id,
+        tenantId,
+        updateData,
+        scholarshipAuditFactory(auditActor, {
+          action: 'program.update',
+          entityType: 'scholarship_program',
+          operation: 'UPDATE',
+          project: auditProgram,
+        }),
+      ),
     );
     if (!updated) {
       throw new NotFoundError(`Scholarship program with id '${id}' not found`);
@@ -498,7 +530,12 @@ export class ScholarshipService {
    * @throws NotFoundError if program not found
    * @throws BusinessRuleError if program has active applications
    */
-  async deleteProgram(tenantId: string, id: string): Promise<void> {
+  async deleteProgram(
+    tenantId: string,
+    id: string,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
+  ): Promise<void> {
     const existing = await this.repository.findProgramById(id, tenantId);
     if (!existing) {
       throw new NotFoundError(`Scholarship program with id '${id}' not found`);
@@ -511,7 +548,27 @@ export class ScholarshipService {
       );
     }
 
-    await this.repository.deleteProgram(id, tenantId);
+    await this.repository.deleteProgram(
+      id,
+      tenantId,
+      scholarshipAuditFactory<{ id: string }>(auditActor, {
+        action: 'program.delete',
+        entityType: 'scholarship_program',
+        operation: 'DELETE',
+        project: () => ({}),
+        before: auditProgram(existing),
+      }),
+    );
+  }
+
+  /** PRC-M013: audit for routing an application into the approval workflow. */
+  private routeAudit(auditActor: ScholarshipAuditActor | undefined) {
+    return scholarshipAuditFactory(auditActor, {
+      action: 'application.route',
+      entityType: 'scholarship_application',
+      operation: 'UPDATE',
+      project: auditApplication,
+    });
   }
 
   // ─── Application Operations ──────────────────────────────────────────────
@@ -530,6 +587,8 @@ export class ScholarshipService {
   async submitApplication(
     tenantId: string,
     input: CreateApplicationInput,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipApplicationEntity> {
     // Validate program exists and is open
     const program = await this.repository.findProgramById(input.programId, tenantId);
@@ -595,7 +654,15 @@ export class ScholarshipService {
       reviewNotes: null,
     };
 
-    const created = await this.repository.createApplication(application);
+    const created = await this.repository.createApplication(
+      application,
+      scholarshipAuditFactory(auditActor, {
+        action: input.asDraft ? 'application.draft' : 'application.submit',
+        entityType: 'scholarship_application',
+        operation: 'CREATE',
+        project: auditApplication,
+      }),
+    );
 
     // Drafts stay out of the approval workflow until POST …/applications/:id/submit.
     if (!input.asDraft && this.workflowEngine) {
@@ -606,10 +673,12 @@ export class ScholarshipService {
           'scholarship_application',
           created.id,
         );
-        await this.repository.updateApplication(created.id, tenantId, {
-          workflowInstanceId,
-          status: 'under_review',
-        });
+        await this.repository.updateApplication(
+          created.id,
+          tenantId,
+          { workflowInstanceId, status: 'under_review' },
+          this.routeAudit(auditActor),
+        );
         created.workflowInstanceId = workflowInstanceId;
         created.status = 'under_review';
       } catch {
@@ -631,6 +700,8 @@ export class ScholarshipService {
     id: string,
     uploadedTypes: string[],
     uploadedDocuments: CreateApplicationInput['documents'] = [],
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipApplicationEntity> {
     const application = await this.repository.findApplicationById(id, tenantId);
     if (!application) {
@@ -676,11 +747,17 @@ export class ScholarshipService {
       }
     }
 
-    const updated = await this.repository.updateApplication(id, tenantId, {
-      status: 'submitted',
-      documents: mergedDocuments,
-      submittedAt: new Date(),
-    });
+    const updated = await this.repository.updateApplication(
+      id,
+      tenantId,
+      { status: 'submitted', documents: mergedDocuments, submittedAt: new Date() },
+      scholarshipAuditFactory(auditActor, {
+        action: 'application.submit',
+        entityType: 'scholarship_application',
+        operation: 'UPDATE',
+        project: auditApplication,
+      }),
+    );
     if (!updated) {
       throw new NotFoundError(`Scholarship application with id '${id}' not found`);
     }
@@ -693,10 +770,12 @@ export class ScholarshipService {
           'scholarship_application',
           updated.id,
         );
-        await this.repository.updateApplication(updated.id, tenantId, {
-          workflowInstanceId,
-          status: 'under_review',
-        });
+        await this.repository.updateApplication(
+          updated.id,
+          tenantId,
+          { workflowInstanceId, status: 'under_review' },
+          this.routeAudit(auditActor),
+        );
         updated.workflowInstanceId = workflowInstanceId;
         updated.status = 'under_review';
       } catch {
@@ -765,6 +844,8 @@ export class ScholarshipService {
     tenantId: string,
     id: string,
     decision: ApplicationDecision = {},
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipApplicationEntity> {
     const application = await this.repository.findApplicationById(id, tenantId);
     if (!application) {
@@ -786,18 +867,28 @@ export class ScholarshipService {
 
     // PRC-H083: status guard, slot claim, status flip and first instalment are
     // one atomic repository unit — the reads above are only for friendly errors.
-    const outcome = await this.repository.approveApplicationAtomic(id, tenantId, {
-      reviewedAt: new Date(),
-      reviewerId: decision.reviewerId ?? null,
-      reviewNotes: normaliseNotes(decision.notes),
-      firstDisbursement: decision.scheduleFirstDisbursement
-        ? {
-            id: uuidv4(),
-            scheduledDate: await this.tenantToday(tenantId),
-            notes: 'Scheduled on approval',
-          }
-        : null,
-    });
+    const outcome = await this.repository.approveApplicationAtomic(
+      id,
+      tenantId,
+      {
+        reviewedAt: new Date(),
+        reviewerId: decision.reviewerId ?? null,
+        reviewNotes: normaliseNotes(decision.notes),
+        firstDisbursement: decision.scheduleFirstDisbursement
+          ? {
+              id: uuidv4(),
+              scheduledDate: await this.tenantToday(tenantId),
+              notes: 'Scheduled on approval',
+            }
+          : null,
+      },
+      scholarshipAuditFactory(auditActor, {
+        action: 'application.approve',
+        entityType: 'scholarship_application',
+        operation: 'UPDATE',
+        project: auditApplication,
+      }),
+    );
 
     switch (outcome.kind) {
       case 'approved':
@@ -829,6 +920,8 @@ export class ScholarshipService {
     tenantId: string,
     id: string,
     decision: ApplicationDecision = {},
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ScholarshipApplicationEntity> {
     const application = await this.repository.findApplicationById(id, tenantId);
     if (!application) {
@@ -849,12 +942,22 @@ export class ScholarshipService {
       ]);
     }
 
-    const updated = await this.repository.updateApplication(id, tenantId, {
-      status: 'rejected' as ApplicationStatus,
-      reviewedAt: new Date(),
-      reviewerId: decision.reviewerId ?? null,
-      reviewNotes,
-    });
+    const updated = await this.repository.updateApplication(
+      id,
+      tenantId,
+      {
+        status: 'rejected' as ApplicationStatus,
+        reviewedAt: new Date(),
+        reviewerId: decision.reviewerId ?? null,
+        reviewNotes,
+      },
+      scholarshipAuditFactory(auditActor, {
+        action: 'application.reject',
+        entityType: 'scholarship_application',
+        operation: 'UPDATE',
+        project: auditApplication,
+      }),
+    );
 
     return updated!;
   }
@@ -871,6 +974,8 @@ export class ScholarshipService {
   async createDisbursement(
     tenantId: string,
     input: CreateDisbursementInput,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<DisbursementEntity> {
     const application = await this.repository.findApplicationById(input.applicationId, tenantId);
     if (!application) {
@@ -918,7 +1023,15 @@ export class ScholarshipService {
       notes: input.notes ?? null,
     };
 
-    return this.repository.createDisbursement(disbursement);
+    return this.repository.createDisbursement(
+      disbursement,
+      scholarshipAuditFactory(auditActor, {
+        action: 'disbursement.create',
+        entityType: 'scholarship_disbursement',
+        operation: 'CREATE',
+        project: auditDisbursement,
+      }),
+    );
   }
 
   /**
@@ -930,7 +1043,15 @@ export class ScholarshipService {
     tenantId: string,
     id: string,
     input: UpdateDisbursementInput,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<DisbursementEntity> {
+    const statusAudit = scholarshipAuditFactory(auditActor, {
+      action: 'disbursement.update',
+      entityType: 'scholarship_disbursement',
+      operation: 'UPDATE',
+      project: auditDisbursement,
+    });
     const existing = await this.repository.findDisbursementById(id, tenantId);
     if (!existing) {
       throw new NotFoundError(`Disbursement with id '${id}' not found`);
@@ -994,6 +1115,7 @@ export class ScholarshipService {
             event: outboxEvent,
           });
         },
+        statusAudit,
       );
       if (!updatedTx) {
         throw new NotFoundError(`Disbursement with id '${id}' not found`);
@@ -1004,7 +1126,13 @@ export class ScholarshipService {
       return updatedTx;
     }
 
-    const updated = await this.repository.updateDisbursement(id, tenantId, updateData);
+    const updated = await this.repository.updateDisbursement(
+      id,
+      tenantId,
+      updateData,
+      undefined,
+      statusAudit,
+    );
     if (!updated) {
       throw new NotFoundError(`Disbursement with id '${id}' not found`);
     }
@@ -1065,12 +1193,24 @@ export class ScholarshipService {
       }
     } catch (hookError: unknown) {
       try {
-        await this.repository.updateDisbursement(id, tenantId, {
-          paymentStatus: existing.paymentStatus,
-          paidDate: existing.paidDate,
-          transactionReference: existing.transactionReference,
-          notes: existing.notes,
-        });
+        await this.repository.updateDisbursement(
+          id,
+          tenantId,
+          {
+            paymentStatus: existing.paymentStatus,
+            paidDate: existing.paidDate,
+            transactionReference: existing.transactionReference,
+            notes: existing.notes,
+          },
+          undefined,
+          // PRC-M013: the compensating restore is audited as well.
+          scholarshipAuditFactory(auditActor, {
+            action: 'disbursement.restore',
+            entityType: 'scholarship_disbursement',
+            operation: 'UPDATE',
+            project: auditDisbursement,
+          }),
+        );
       } catch (compensationError: unknown) {
         throw new AppError(
           `Fee ledger sync failed and disbursement '${id}' could not be restored to '${existing.paymentStatus}': ${errorMessage(compensationError)} (hook: ${errorMessage(hookError)})`,
@@ -1303,6 +1443,8 @@ export class ScholarshipService {
     input: RecipientComplianceInput,
     /** Authenticated evaluator (JWT sub). Body evaluatorId is ignored (PRC-L345). */
     evaluatorId: string | null = null,
+    // PRC-M013: verified caller; the repository audits in the mutation transaction.
+    auditActor?: ScholarshipAuditActor,
   ): Promise<ComplianceRecordEntity> {
     const application = await this.repository.findApplicationById(input.applicationId, tenantId);
     if (!application) {
@@ -1324,7 +1466,15 @@ export class ScholarshipService {
       evaluatorId: evaluatorId && EVALUATOR_UUID.test(evaluatorId) ? evaluatorId : null,
     };
 
-    return this.repository.createComplianceRecord(record);
+    return this.repository.createComplianceRecord(
+      record,
+      scholarshipAuditFactory(auditActor, {
+        action: 'compliance.record',
+        entityType: 'scholarship_compliance',
+        operation: 'CREATE',
+        project: auditCompliance,
+      }),
+    );
   }
 
   /**

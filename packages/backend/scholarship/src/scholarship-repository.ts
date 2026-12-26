@@ -14,6 +14,7 @@ import type {
   FinancialInfo,
   ApplicationDocument,
 } from './schemas.js';
+import type { ScholarshipAuditFactory } from './scholarship-audit.js';
 import type { ScholarshipTxClient } from './scholarship-fee-outbox.js';
 
 // ─── Program Entity ──────────────────────────────────────────────────────────
@@ -223,15 +224,22 @@ export type ApproveApplicationOutcome =
 
 // ─── Repository Interface ────────────────────────────────────────────────────
 
+/**
+ * PRC-M013: every mutation takes an optional `audit` factory. The Postgres repository appends
+ * its row inside the mutation's own transaction (a failed append rolls the write back); the
+ * in-memory repository has no transaction and ignores it.
+ */
 export interface ScholarshipRepository {
   // Program operations
   createProgram(
     data: Omit<ScholarshipProgramEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity>;
   updateProgram(
     id: string,
     tenantId: string,
     data: Partial<ScholarshipProgramEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity | null>;
   findProgramById(id: string, tenantId: string): Promise<ScholarshipProgramEntity | null>;
   listPrograms(
@@ -239,16 +247,22 @@ export interface ScholarshipRepository {
     filter: ProgramFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<ScholarshipProgramEntity>>;
-  deleteProgram(id: string, tenantId: string): Promise<boolean>;
+  deleteProgram(
+    id: string,
+    tenantId: string,
+    audit?: ScholarshipAuditFactory<{ id: string }>,
+  ): Promise<boolean>;
 
   // Application operations
   createApplication(
     data: Omit<ScholarshipApplicationEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity>;
   updateApplication(
     id: string,
     tenantId: string,
     data: Partial<ScholarshipApplicationEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity | null>;
   findApplicationById(id: string, tenantId: string): Promise<ScholarshipApplicationEntity | null>;
   listApplications(
@@ -266,6 +280,8 @@ export interface ScholarshipRepository {
     id: string,
     tenantId: string,
     command: ApproveApplicationCommand,
+    /** PRC-M013: called only for the `approved` outcome, inside the approval transaction. */
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ApproveApplicationOutcome>;
   countApplicationsByProgram(programId: string, tenantId: string): Promise<number>;
   findApplicationByApplicantAndProgram(
@@ -277,6 +293,7 @@ export interface ScholarshipRepository {
   // Disbursement operations
   createDisbursement(
     data: Omit<DisbursementEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity>;
   /**
    * PRC-H084: `inTx` runs on the same transaction as the status write (Pg client,
@@ -287,6 +304,7 @@ export interface ScholarshipRepository {
     tenantId: string,
     data: Partial<DisbursementEntity>,
     inTx?: (tx: ScholarshipTxClient) => Promise<void>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity | null>;
   findDisbursementById(id: string, tenantId: string): Promise<DisbursementEntity | null>;
   listDisbursements(
@@ -302,6 +320,7 @@ export interface ScholarshipRepository {
   // Compliance operations
   createComplianceRecord(
     data: Omit<ComplianceRecordEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ComplianceRecordEntity>,
   ): Promise<ComplianceRecordEntity>;
   listComplianceRecords(applicationId: string, tenantId: string): Promise<ComplianceRecordEntity[]>;
 
