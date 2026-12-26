@@ -205,15 +205,6 @@ const SERVICES = [
     ['PostgreSQL (billing DB)', 'tenant', 'external payment gateway'],
   ],
   [
-    'policy',
-    'Policy Service',
-    'Security Engineering',
-    '#proctira-security',
-    3023,
-    'Stores authorization policies and per-tenant policy bindings consumed by the auth gateway.',
-    ['PostgreSQL (policy DB)', 'auth'],
-  ],
-  [
     'tenant',
     'Tenant Service',
     'Platform Engineering',

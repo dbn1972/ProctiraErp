@@ -116,3 +116,10 @@ test('PRC-L457 / PRC-M592: the parked data-warehouse package is retired', () => 
   assertRetired('packages/backend/data-warehouse', '@proctira/backend-data-warehouse');
   assert.equal(existsSync(join(ROOT, 'docs/runbooks/data-warehouse.md')), false);
 });
+
+test('PRC-L578 / PRC-L478: the parked policy package is retired', () => {
+  assertRetired('packages/backend/policy', '@proctira/backend-policy');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/policy.md')), false);
+  const codeowners = readFileSync(join(ROOT, '.github/CODEOWNERS'), 'utf8');
+  assert.equal(codeowners.includes('packages/backend/policy/'), false);
+});

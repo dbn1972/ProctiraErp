@@ -4770,63 +4770,6 @@
       "bodyTemplate": {}
     },
     {
-      "module": "policy",
-      "file": "packages/backend/policy/src/routes.ts",
-      "method": "PUT",
-      "pattern": "*/:id",
-      "bodyIdFields": [],
-      "queryIdFields": [],
-      "bodySchema": "UpdatePolicySchema",
-      "bodyTemplate": {}
-    },
-    {
-      "module": "policy",
-      "file": "packages/backend/policy/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/evaluate",
-      "bodyIdFields": [
-        {
-          "path": "institutionId",
-          "name": "institutionId",
-          "array": false,
-          "required": false
-        }
-      ],
-      "queryIdFields": [],
-      "bodySchema": "PolicyEvaluationRequestSchema",
-      "bodyTemplate": {
-        "type": "data_retention",
-        "institutionId": "{{id:institutionId}}"
-      }
-    },
-    {
-      "module": "policy",
-      "file": "packages/backend/policy/src/routes.ts",
-      "method": "POST",
-      "pattern": "*/:id/assignments",
-      "bodyIdFields": [
-        {
-          "path": "policyId",
-          "name": "policyId",
-          "array": false,
-          "required": true
-        },
-        {
-          "path": "targetId",
-          "name": "targetId",
-          "array": false,
-          "required": false
-        }
-      ],
-      "queryIdFields": [],
-      "bodySchema": "CreatePolicyAssignmentSchema",
-      "bodyTemplate": {
-        "policyId": "{{id:policyId}}",
-        "targetType": "platform",
-        "targetId": "{{id:targetId}}"
-      }
-    },
-    {
       "module": "privacy",
       "file": "packages/backend/privacy/src/routes.ts",
       "method": "POST",

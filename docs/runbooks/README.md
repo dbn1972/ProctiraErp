@@ -54,7 +54,6 @@ Commands in these runbooks are checked by `node tools/scripts/check-runbook-comm
 - [plugin](./plugin.md)
 - [theme](./theme.md)
 - [billing](./billing.md)
-- [policy](./policy.md)
 - [tenant](./tenant.md)
 - [install](./install.md)
 - [developer-portal](./developer-portal.md)

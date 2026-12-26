@@ -83,7 +83,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'policy',
   'theme',
 ] as const;
 
@@ -96,7 +95,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'policy',
   'theme',
 ] as const;
 
@@ -113,7 +111,6 @@ export const EXPECTED_PARKED: readonly string[] = [
   'dashboards',
   'install',
   'plugin',
-  'policy',
   'theme',
 ] as const;
 
@@ -487,17 +484,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     notes: 'Unmounted; `/plugins` served by platform-admin UI stub.',
   },
   {
-    package: 'policy',
-    mounted: false,
-    prefixes: ['/policies'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      "G-924 PARKED (superseded) — retention is enforced at runtime by the audit RetentionScheduler (G-913); policy package's generic engine has no other consumer.",
-    notes: 'Unmounted (G-106).',
-  },
-  {
     package: 'privacy',
     mounted: true,
     prefixes: ['/privacy'],
@@ -571,6 +557,12 @@ export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
     prefixes: ['/warehouses'],
     decision:
       'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, superseded by insights `/data-warehouse`.',
+  },
+  {
+    package: 'policy',
+    prefixes: ['/policies'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, retention runs in the audit RetentionScheduler.',
   },
 ];
 

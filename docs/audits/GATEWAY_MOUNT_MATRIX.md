@@ -57,14 +57,13 @@ Table columns: | Package | Mounted? | Prefix(es) | Persistence | RBAC wired? | N
 
 Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` equals `EXPECTED_UNMOUNTED` equals `PLUGIN_EXPORT_ALLOWLIST` in `mount-matrix.ts`. The matrix test fails when a package exports a Fastify plugin that is neither mounted nor allowlisted (W1-ARCH-05).
 
-| Package                   | Mounted? | Prefix(es)           | Persistence | RBAC wired? | Decision / Notes                                                                                                                           |
-| ------------------------- | -------- | -------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `backend/admin-dashboard` | No       | `/admin/scalability` | n/a         | No          | **PARKED — superseded (G-924)**: platform-admin UI + insights own every dashboard surface. Retire when no importer remains.                |
-| `backend/dashboards`      | No       | `/dashboards`        | n/a         | No          | **P0-01 PARKED** — no durable aggregate adapter; role dashboards remain available through `backend/report`.                                |
-| `backend/install`         | No       | `/install`           | n/a         | No          | **PARKED — out of gateway scope (G-924)**: install wizard is portal/demo scoped; must never be reachable on a live tenant gateway.         |
-| `backend/plugin`          | No       | `/plugins`           | n/a         | No          | **PARKED — superseded (G-924)**: `/plugins` served by platform-admin UI; marketplace runtime deferred.                                     |
-| `backend/policy`          | No       | `/policies`          | n/a         | No          | **PARKED — superseded (G-924)**: runtime retention is the audit `RetentionScheduler` (G-913); generic policy engine has no other consumer. |
-| `backend/theme`           | No       | `/themes`            | n/a         | No          | **PARKED (G-605)** — `/themes` owned by platform-admin UI stub (prefix conflict).                                                          |
+| Package                   | Mounted? | Prefix(es)           | Persistence | RBAC wired? | Decision / Notes                                                                                                                   |
+| ------------------------- | -------- | -------------------- | ----------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/admin-dashboard` | No       | `/admin/scalability` | n/a         | No          | **PARKED — superseded (G-924)**: platform-admin UI + insights own every dashboard surface. Retire when no importer remains.        |
+| `backend/dashboards`      | No       | `/dashboards`        | n/a         | No          | **P0-01 PARKED** — no durable aggregate adapter; role dashboards remain available through `backend/report`.                        |
+| `backend/install`         | No       | `/install`           | n/a         | No          | **PARKED — out of gateway scope (G-924)**: install wizard is portal/demo scoped; must never be reachable on a live tenant gateway. |
+| `backend/plugin`          | No       | `/plugins`           | n/a         | No          | **PARKED — superseded (G-924)**: `/plugins` served by platform-admin UI; marketplace runtime deferred.                             |
+| `backend/theme`           | No       | `/themes`            | n/a         | No          | **PARKED (G-605)** — `/themes` owned by platform-admin UI stub (prefix conflict).                                                  |
 
 ### W1-ARCH-05 composed capability
 
@@ -78,11 +77,12 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 
 Parked packages with no gateway consumer were deleted, so their findings close by deletion. `RETIRED_PACKAGES` in `mount-matrix.ts` lists them. Their prefixes stay in `PARKED_GATEWAY_PREFIXES`, so a `SERVICE_ROUTES` entry cannot proxy them either.
 
-| Package                  | Former prefix(es) | Notes                                                                 |
-| ------------------------ | ----------------- | --------------------------------------------------------------------- |
-| `backend/survey`         | `/surveys`        | Was PARKED (G-605). Deleted.                                          |
-| `backend/custom-field`   | `/custom-fields`  | Was P0-01 PARKED (memory-only, no durable schema). Deleted.           |
-| `backend/data-warehouse` | `/warehouses`     | Was G-924 PARKED (superseded by insights `/data-warehouse`). Deleted. |
+| Package                  | Former prefix(es) | Notes                                                                                |
+| ------------------------ | ----------------- | ------------------------------------------------------------------------------------ |
+| `backend/survey`         | `/surveys`        | Was PARKED (G-605). Deleted.                                                         |
+| `backend/custom-field`   | `/custom-fields`  | Was P0-01 PARKED (memory-only, no durable schema). Deleted.                          |
+| `backend/data-warehouse` | `/warehouses`     | Was G-924 PARKED (superseded by insights `/data-warehouse`). Deleted.                |
+| `backend/policy`         | `/policies`       | Was G-924 PARKED (retention runs in the audit `RetentionScheduler`, G-913). Deleted. |
 
 ## Registrar ↔ package map
 
