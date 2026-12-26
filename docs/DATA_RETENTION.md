@@ -9,6 +9,7 @@
 | Database logical backups               |         30 days local | `BACKUP_RETENTION_DAYS` (Helm `dr.backup.retentionDays`) |
 | Communication logs (D5)                |             18 months | `COMMUNICATION_RETENTION_MONTHS`                         |
 | Consent records (D5)                   |  relationship + 3 yrs | `CONSENT_RETENTION_YEARS`                                |
+| Webhook delivery payloads (PRC-M212)   |               90 days | `WEBHOOK_PAYLOAD_RETENTION_DAYS`                         |
 
 `RETENTION_DRY_RUN` is **required**. There is no silent dry-run default:
 
@@ -79,6 +80,19 @@ for a student with a consent given by a guardian under a subject hold.
 `CONSENT_RETENTION_SCHEDULER=0` turns it off; counts are logged as
 `consent retention sweep complete`. The period is one value for the deployment, not per
 tenant yet.
+
+## Webhook delivery payloads (PRC-M212)
+
+The owner decided (2026-11-21) to delete outbound webhook delivery payloads after 90 days and
+keep the delivery metadata. The gateway's privacy domain runs a daily in-process sweep
+(`packages/backend/privacy/src/webhook-payload-retention.ts`) that sets
+`developer_portal_webhook_deliveries.payload` to `{}` on rows created more than
+`WEBHOOK_PAYLOAD_RETENTION_DAYS` (default 90) ago, per tenant, in batches. The row keeps its
+webhook, event, status, HTTP status, attempt count and timestamps. Retries are unaffected: a
+queued attempt carries its own body. A tenant with `tenants.legal_hold` or an active
+tenant-scope hold is skipped. `WEBHOOK_PAYLOAD_RETENTION_SCHEDULER=0` turns it off; counts are
+logged as `webhook payload retention sweep complete`. The period is one value for the
+deployment, not per tenant.
 
 ## Backup / restore
 

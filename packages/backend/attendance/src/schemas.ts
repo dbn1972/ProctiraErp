@@ -223,6 +223,12 @@ export const UpdateAttendanceSettingsSchema = Type.Object(
     onTrackAttendancePercent: Type.Optional(
       Type.Number({ minimum: 0, maximum: 100, description: 'On-track attendance % (0-100)' }),
     ),
+    // X2 (D-UFG-05): SMS template for absence alerts to linked guardians; null = off.
+    absenceAlertSmsTemplateId: Type.Optional(
+      Type.Union([Type.String({ pattern: UuidPattern }), Type.Null()], {
+        description: 'SMS template id for "marked absent today" guardian alerts; null = off',
+      }),
+    ),
   },
   { additionalProperties: false, minProperties: 1 },
 );

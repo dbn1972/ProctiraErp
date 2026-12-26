@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { updateDraftApplication } from './application-draft.js';
 import { resolveScholarshipActor } from './application-intake.js';
 import { UpdateDraftApplicationSchema } from './schemas.js';
+import { scholarshipAuditActor } from './scholarship-audit.js';
 import type { ScholarshipRepository } from './scholarship-repository.js';
 
 const IdParams = Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) });
@@ -61,6 +62,7 @@ export async function registerApplicationDraftRoutes(
           params.data.id,
           actor,
           body.data,
+          scholarshipAuditActor(request),
         );
         return reply.send({
           ...updated,

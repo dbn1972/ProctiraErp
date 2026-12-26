@@ -229,6 +229,8 @@ export interface ParentPortalRepository {
   createHousehold(
     data: Omit<GuardianHouseholdEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdEntity>;
+  /** PRC-M319: the tenant's household with this id, or null (another tenant's id is null). */
+  findHouseholdById(id: string, tenantId: string): Promise<GuardianHouseholdEntity | null>;
   addHouseholdMember(
     data: Omit<GuardianHouseholdMemberEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdMemberEntity>;
@@ -255,13 +257,22 @@ export interface ParentPortalRepository {
     at?: Date,
   ): Promise<GuardianCustodyRestrictionEntity[]>;
 
+  /** PRC-M533: `auditFactory` appends the audit row in the insert transaction. */
   createThread(
     data: Omit<MessageThreadEntity, 'createdAt' | 'updatedAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageThreadEntity>,
   ): Promise<MessageThreadEntity>;
   listThreadsForStudentIds(tenantId: string, studentIds: string[]): Promise<MessageThreadEntity[]>;
   findThreadById(id: string, tenantId: string): Promise<MessageThreadEntity | null>;
 
-  createMessage(data: Omit<MessageEntity, 'createdAt'>): Promise<MessageEntity>;
+  /**
+   * PRC-M533: the message insert, the thread `updated_at` bump and (with `auditFactory`) the
+   * audit row commit in one transaction.
+   */
+  createMessage(
+    data: Omit<MessageEntity, 'createdAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageEntity>,
+  ): Promise<MessageEntity>;
   listMessagesForThread(tenantId: string, threadId: string): Promise<MessageEntity[]>;
 
   createConsent(

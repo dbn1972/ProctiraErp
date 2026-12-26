@@ -5,7 +5,7 @@
  * and db/sql/011_fees_finance_schema.sql.
  */
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
-import { ConflictError } from '@proctira/common';
+import { ConflictError, NotFoundError } from '@proctira/common';
 import {
   createDatabaseSchemaReadinessCheck,
   getSharedPgPool,
@@ -54,6 +54,23 @@ const ensureParentPortalSchemaReady = createDatabaseSchemaReadinessCheck(
   'parent portal',
   'parentPortal',
 );
+
+/**
+ * PRC-M319: provisioning inserts are reachable over HTTP, so a duplicate (23505) or a missing
+ * student/household (23503) is a client error, not a 500.
+ */
+async function provisioningInsert<T>(conflictMessage: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === '23505') throw new ConflictError(conflictMessage);
+    if (code === '23503') {
+      throw new NotFoundError('The referenced student or household does not exist');
+    }
+    throw error;
+  }
+}
 
 export function getSharedParentPortalPool(): pg.Pool | null {
   return getSharedPgPool();
@@ -408,16 +425,29 @@ export class PgParentPortalRepository implements ParentPortalRepository {
     return mapHousehold(result.rows[0] as Record<string, unknown>);
   }
 
+  async findHouseholdById(id: string, tenantId: string): Promise<GuardianHouseholdEntity | null> {
+    await this.ensureSchema();
+    const result = await this.query(
+      tenantId,
+      `SELECT * FROM guardian_households WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+      [id, tenantId],
+    );
+    if (!result.rows[0]) return null;
+    return mapHousehold(result.rows[0] as Record<string, unknown>);
+  }
+
   async addHouseholdMember(
     data: Omit<GuardianHouseholdMemberEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianHouseholdMemberEntity> {
     await this.ensureSchema();
-    const result = await this.query(
-      data.tenantId,
-      `INSERT INTO guardian_household_members (
-         id, tenant_id, household_id, parent_user_id, role, status
-       ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [data.id, data.tenantId, data.householdId, data.parentUserId, data.role, data.status],
+    const result = await provisioningInsert('Guardian is already a member of this household', () =>
+      this.query(
+        data.tenantId,
+        `INSERT INTO guardian_household_members (
+           id, tenant_id, household_id, parent_user_id, role, status
+         ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [data.id, data.tenantId, data.householdId, data.parentUserId, data.role, data.status],
+      ),
     );
     return mapHouseholdMember(result.rows[0] as Record<string, unknown>);
   }
@@ -426,20 +456,24 @@ export class PgParentPortalRepository implements ParentPortalRepository {
     data: Omit<GuardianStudentCustodyEntity, 'createdAt' | 'updatedAt' | 'effectiveTo'>,
   ): Promise<GuardianStudentCustodyEntity> {
     await this.ensureSchema();
-    const result = await this.query(
-      data.tenantId,
-      `INSERT INTO guardian_student_custody (
-         id, tenant_id, student_id, household_id, custody_type, status, effective_from
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [
-        data.id,
-        data.tenantId,
-        data.studentId,
-        data.householdId,
-        data.custodyType,
-        data.status,
-        data.effectiveFrom,
-      ],
+    const result = await provisioningInsert(
+      'Custody of this student is already assigned to this household',
+      () =>
+        this.query(
+          data.tenantId,
+          `INSERT INTO guardian_student_custody (
+             id, tenant_id, student_id, household_id, custody_type, status, effective_from
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+          [
+            data.id,
+            data.tenantId,
+            data.studentId,
+            data.householdId,
+            data.custodyType,
+            data.status,
+            data.effectiveFrom,
+          ],
+        ),
     );
     return mapStudentCustody(result.rows[0] as Record<string, unknown>);
   }
@@ -448,29 +482,31 @@ export class PgParentPortalRepository implements ParentPortalRepository {
     data: Omit<GuardianCustodyRestrictionEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<GuardianCustodyRestrictionEntity> {
     await this.ensureSchema();
-    const result = await this.query(
-      data.tenantId,
-      `INSERT INTO guardian_custody_restrictions (
+    const result = await provisioningInsert('Custody restriction already exists', () =>
+      this.query(
+        data.tenantId,
+        `INSERT INTO guardian_custody_restrictions (
          id, tenant_id, student_id, parent_user_id, household_id, restriction_kind,
          blocks_medical, blocks_fees, blocks_all_access, status,
          effective_from, effective_to, court_order_ref, notes
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-      [
-        data.id,
-        data.tenantId,
-        data.studentId,
-        data.parentUserId,
-        data.householdId,
-        data.restrictionKind,
-        data.blocksMedical,
-        data.blocksFees,
-        data.blocksAllAccess,
-        data.status,
-        data.effectiveFrom,
-        data.effectiveTo,
-        data.courtOrderRef,
-        data.notes,
-      ],
+        [
+          data.id,
+          data.tenantId,
+          data.studentId,
+          data.parentUserId,
+          data.householdId,
+          data.restrictionKind,
+          data.blocksMedical,
+          data.blocksFees,
+          data.blocksAllAccess,
+          data.status,
+          data.effectiveFrom,
+          data.effectiveTo,
+          data.courtOrderRef,
+          data.notes,
+        ],
+      ),
     );
     return mapCustodyRestriction(result.rows[0] as Record<string, unknown>);
   }
@@ -525,16 +561,26 @@ export class PgParentPortalRepository implements ParentPortalRepository {
 
   async createThread(
     data: Omit<MessageThreadEntity, 'createdAt' | 'updatedAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageThreadEntity>,
   ): Promise<MessageThreadEntity> {
     await this.ensureSchema();
-    const result = await this.query(
-      data.tenantId,
-      `INSERT INTO parent_message_threads (
-         id, tenant_id, student_id, subject, created_by, status
-       ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [data.id, data.tenantId, data.studentId, data.subject, data.createdBy, data.status],
-    );
-    return mapThread(result.rows[0] as Record<string, unknown>);
+    return withPgTenant(this.pool, data.tenantId, async (client) => {
+      const result = await client.query(
+        `INSERT INTO parent_message_threads (
+           id, tenant_id, student_id, subject, created_by, status
+         ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [data.id, data.tenantId, data.studentId, data.subject, data.createdBy, data.status],
+      );
+      const thread = mapThread(result.rows[0] as Record<string, unknown>);
+      // PRC-M533: same-transaction audit for thread creation.
+      if (auditFactory) {
+        await appendAuditEntryOnClient(
+          client,
+          toCreateAuditLogInput({ tenantId: data.tenantId, ...auditFactory(thread) }),
+        );
+      }
+      return thread;
+    });
   }
 
   async listThreadsForStudentIds(
@@ -564,21 +610,32 @@ export class PgParentPortalRepository implements ParentPortalRepository {
     return mapThread(result.rows[0] as Record<string, unknown>);
   }
 
-  async createMessage(data: Omit<MessageEntity, 'createdAt'>): Promise<MessageEntity> {
+  async createMessage(
+    data: Omit<MessageEntity, 'createdAt'>,
+    auditFactory?: ParentPortalAuditFactory<MessageEntity>,
+  ): Promise<MessageEntity> {
     await this.ensureSchema();
-    const insertResult = await this.query(
-      data.tenantId,
-      `INSERT INTO parent_messages (
-         id, thread_id, tenant_id, sender_user_id, sender_role, body
-       ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [data.id, data.threadId, data.tenantId, data.senderUserId, data.senderRole, data.body],
-    );
-    await this.query(
-      data.tenantId,
-      `UPDATE parent_message_threads SET updated_at = now() WHERE id = $1 AND tenant_id = $2`,
-      [data.threadId, data.tenantId],
-    );
-    return mapMessage(insertResult.rows[0] as Record<string, unknown>);
+    return withPgTenant(this.pool, data.tenantId, async (client) => {
+      const insertResult = await client.query(
+        `INSERT INTO parent_messages (
+           id, thread_id, tenant_id, sender_user_id, sender_role, body
+         ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [data.id, data.threadId, data.tenantId, data.senderUserId, data.senderRole, data.body],
+      );
+      await client.query(
+        `UPDATE parent_message_threads SET updated_at = now() WHERE id = $1 AND tenant_id = $2`,
+        [data.threadId, data.tenantId],
+      );
+      const message = mapMessage(insertResult.rows[0] as Record<string, unknown>);
+      // PRC-M533: same-transaction audit for the message (never the body).
+      if (auditFactory) {
+        await appendAuditEntryOnClient(
+          client,
+          toCreateAuditLogInput({ tenantId: data.tenantId, ...auditFactory(message) }),
+        );
+      }
+      return message;
+    });
   }
 
   async listMessagesForThread(tenantId: string, threadId: string): Promise<MessageEntity[]> {

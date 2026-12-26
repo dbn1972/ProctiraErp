@@ -64,6 +64,7 @@ import {
   ScholarshipListQuerySchema,
   type ScholarshipParams,
 } from './schemas.js';
+import { scholarshipAuditActor } from './scholarship-audit.js';
 import { requireScholarshipAction } from './scholarship-http-guard.js';
 import type { ApplicationStatus, PaymentStatus, ProgramStatus } from './scholarship-repository.js';
 import type { ScholarshipService } from './scholarship-service.js';
@@ -196,7 +197,11 @@ export async function registerScholarshipRoutes(
       }
 
       try {
-        const program = await scholarshipService.createProgram(tenantId, result.data);
+        const program = await scholarshipService.createProgram(
+          tenantId,
+          result.data,
+          scholarshipAuditActor(request),
+        );
         return reply.status(201).send({
           ...program,
           createdAt: program.createdAt.toISOString(),
@@ -256,6 +261,7 @@ export async function registerScholarshipRoutes(
           tenantId,
           paramsResult.data.id,
           bodyResult.data,
+          scholarshipAuditActor(request),
         );
         return reply.status(200).send({
           ...program,
@@ -403,7 +409,11 @@ export async function registerScholarshipRoutes(
       }
 
       try {
-        await scholarshipService.deleteProgram(tenantId, paramsResult.data.id);
+        await scholarshipService.deleteProgram(
+          tenantId,
+          paramsResult.data.id,
+          scholarshipAuditActor(request),
+        );
         return reply.status(204).send();
       } catch (error: unknown) {
         if (error instanceof AppError) {
@@ -485,11 +495,15 @@ export async function registerScholarshipRoutes(
         const { areaId: _claimedArea, gender: _claimedGender, ...claimedRest } = result.data;
         void _claimedArea;
         void _claimedGender;
-        const application = await scholarshipService.submitApplication(tenantId, {
-          ...claimedRest,
-          ...subject,
-          ...attributes,
-        });
+        const application = await scholarshipService.submitApplication(
+          tenantId,
+          {
+            ...claimedRest,
+            ...subject,
+            ...attributes,
+          },
+          scholarshipAuditActor(request),
+        );
         return reply.status(201).send({
           ...application,
           submittedAt: application.submittedAt.toISOString(),
@@ -675,6 +689,7 @@ export async function registerScholarshipRoutes(
             notes: bodyResult.data.comment ?? null,
             scheduleFirstDisbursement: bodyResult.data.scheduleFirstDisbursement ?? true,
           },
+          scholarshipAuditActor(request),
         );
         return reply.status(200).send({
           ...application,
@@ -736,6 +751,7 @@ export async function registerScholarshipRoutes(
           tenantId,
           paramsResult.data.id,
           { reviewerId: getActorId(request), notes: bodyResult.data.comment ?? null },
+          scholarshipAuditActor(request),
         );
         return reply.status(200).send({
           ...application,
@@ -786,7 +802,11 @@ export async function registerScholarshipRoutes(
       }
 
       try {
-        const disbursement = await scholarshipService.createDisbursement(tenantId, result.data);
+        const disbursement = await scholarshipService.createDisbursement(
+          tenantId,
+          result.data,
+          scholarshipAuditActor(request),
+        );
         return reply.status(201).send({
           ...disbursement,
           createdAt: disbursement.createdAt.toISOString(),
@@ -913,6 +933,7 @@ export async function registerScholarshipRoutes(
           tenantId,
           paramsResult.data.id,
           bodyResult.data,
+          scholarshipAuditActor(request),
         );
         return reply.status(200).send({
           ...disbursement,
@@ -1058,6 +1079,7 @@ export async function registerScholarshipRoutes(
           tenantId,
           result.data,
           getActorId(request),
+          scholarshipAuditActor(request),
         );
         return reply.status(201).send({
           ...record,

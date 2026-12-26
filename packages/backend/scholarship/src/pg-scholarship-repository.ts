@@ -25,6 +25,7 @@ import type {
   EligibilityCriteria,
   FinancialInfo,
 } from './schemas.js';
+import { appendScholarshipAudit, type ScholarshipAuditFactory } from './scholarship-audit.js';
 import type { ScholarshipTxClient } from './scholarship-fee-outbox.js';
 import type {
   ApplicationFilter,
@@ -278,6 +279,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
 
   async createProgram(
     data: Omit<ScholarshipProgramEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity> {
     await this.ensureSchema();
     return this.withTenant(data.tenantId, async (client) => {
@@ -310,7 +312,10 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           data.code ?? null,
         ],
       );
-      return mapProgram(result.rows[0] as Record<string, unknown>);
+      const program = mapProgram(result.rows[0] as Record<string, unknown>);
+      // PRC-M013: audit row in the same transaction as the insert.
+      await appendScholarshipAudit(client, data.tenantId, audit, program, null);
+      return program;
     }).catch(rethrowProgramCodeConflict);
   }
 
@@ -318,6 +323,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
     id: string,
     tenantId: string,
     data: Partial<ScholarshipProgramEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipProgramEntity>,
   ): Promise<ScholarshipProgramEntity | null> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
@@ -358,7 +364,9 @@ export class PgScholarshipRepository implements ScholarshipRepository {
         ],
       );
       if (!result.rows[0]) return null;
-      return mapProgram(result.rows[0] as Record<string, unknown>);
+      const updated = mapProgram(result.rows[0] as Record<string, unknown>);
+      await appendScholarshipAudit(client, tenantId, audit, updated, existing);
+      return updated;
     }).catch(rethrowProgramCodeConflict);
   }
 
@@ -412,19 +420,26 @@ export class PgScholarshipRepository implements ScholarshipRepository {
     });
   }
 
-  async deleteProgram(id: string, tenantId: string): Promise<boolean> {
+  async deleteProgram(
+    id: string,
+    tenantId: string,
+    audit?: ScholarshipAuditFactory<{ id: string }>,
+  ): Promise<boolean> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
       const result = await client.query(
         `DELETE FROM scholarship_programs WHERE id = $1 AND tenant_id = $2`,
         [id, tenantId],
       );
-      return Number((result as { rowCount?: number }).rowCount ?? 0) > 0;
+      const deleted = Number((result as { rowCount?: number }).rowCount ?? 0) > 0;
+      if (deleted) await appendScholarshipAudit(client, tenantId, audit, { id }, null);
+      return deleted;
     });
   }
 
   async createApplication(
     data: Omit<ScholarshipApplicationEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity> {
     await this.ensureSchema();
     return this.withTenant(data.tenantId, async (client) => {
@@ -457,7 +472,9 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           data.reviewNotes ?? null,
         ],
       );
-      return mapApplication(result.rows[0] as Record<string, unknown>);
+      const application = mapApplication(result.rows[0] as Record<string, unknown>);
+      await appendScholarshipAudit(client, data.tenantId, audit, application, null);
+      return application;
     }).catch(rethrowLiveApplicationConflict);
   }
 
@@ -465,6 +482,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
     id: string,
     tenantId: string,
     data: Partial<ScholarshipApplicationEntity>,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ScholarshipApplicationEntity | null> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
@@ -505,7 +523,9 @@ export class PgScholarshipRepository implements ScholarshipRepository {
         ],
       );
       if (!result.rows[0]) return null;
-      return mapApplication(result.rows[0] as Record<string, unknown>);
+      const updated = mapApplication(result.rows[0] as Record<string, unknown>);
+      await appendScholarshipAudit(client, tenantId, audit, updated, existing);
+      return updated;
     });
   }
 
@@ -576,6 +596,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
     id: string,
     tenantId: string,
     command: ApproveApplicationCommand,
+    audit?: ScholarshipAuditFactory<ScholarshipApplicationEntity>,
   ): Promise<ApproveApplicationOutcome> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
@@ -650,9 +671,12 @@ export class PgScholarshipRepository implements ScholarshipRepository {
         disbursement = mapDisbursement(inserted.rows[0] as Record<string, unknown>);
       }
 
+      const approved = mapApplication(updatedApp.rows[0] as Record<string, unknown>);
+      // PRC-M013: the approval audit commits with the slot claim, status flip and instalment.
+      await appendScholarshipAudit(client, tenantId, audit, approved, application);
       return {
         kind: 'approved',
-        application: mapApplication(updatedApp.rows[0] as Record<string, unknown>),
+        application: approved,
         program,
         disbursement,
       } as const;
@@ -693,6 +717,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
 
   async createDisbursement(
     data: Omit<DisbursementEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity> {
     await this.ensureSchema();
     return this.withTenant(data.tenantId, async (client) => {
@@ -715,7 +740,9 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           data.notes,
         ],
       );
-      return mapDisbursement(result.rows[0] as Record<string, unknown>);
+      const disbursement = mapDisbursement(result.rows[0] as Record<string, unknown>);
+      await appendScholarshipAudit(client, data.tenantId, audit, disbursement, null);
+      return disbursement;
     });
   }
 
@@ -724,6 +751,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
     tenantId: string,
     data: Partial<DisbursementEntity>,
     inTx?: (tx: ScholarshipTxClient) => Promise<void>,
+    audit?: ScholarshipAuditFactory<DisbursementEntity>,
   ): Promise<DisbursementEntity | null> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {
@@ -759,7 +787,10 @@ export class PgScholarshipRepository implements ScholarshipRepository {
       if (!result.rows[0]) return null;
       // PRC-H084: outbox row commits (or rolls back) with the status write.
       if (inTx) await inTx(client);
-      return mapDisbursement(result.rows[0] as Record<string, unknown>);
+      const updated = mapDisbursement(result.rows[0] as Record<string, unknown>);
+      // PRC-M013: audit row commits (or rolls back) with the status write and outbox row.
+      await appendScholarshipAudit(client, tenantId, audit, updated, existing);
+      return updated;
     });
   }
 
@@ -839,6 +870,7 @@ export class PgScholarshipRepository implements ScholarshipRepository {
 
   async createComplianceRecord(
     data: Omit<ComplianceRecordEntity, 'createdAt' | 'updatedAt'>,
+    audit?: ScholarshipAuditFactory<ComplianceRecordEntity>,
   ): Promise<ComplianceRecordEntity> {
     await this.ensureSchema();
     return this.withTenant(data.tenantId, async (client) => {
@@ -858,7 +890,9 @@ export class PgScholarshipRepository implements ScholarshipRepository {
           data.evaluatorId,
         ],
       );
-      return mapCompliance(result.rows[0] as Record<string, unknown>);
+      const record = mapCompliance(result.rows[0] as Record<string, unknown>);
+      await appendScholarshipAudit(client, data.tenantId, audit, record, null);
+      return record;
     });
   }
 

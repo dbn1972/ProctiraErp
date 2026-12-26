@@ -2,7 +2,9 @@
  * G-917 — timetable generation jobs + teacher absences.
  * Raw pg (db/sql/041, RLS via withPgTenant) or in-memory for tests.
  */
-import { withPgTenant, type PgQueryable } from '@proctira/database';
+import type { PgQueryable } from '@proctira/database';
+
+import { withTimetableTenant } from './timetable-ambient-transaction.js';
 
 export type GenerationJobStatus = 'queued' | 'running' | 'done' | 'failed';
 
@@ -256,7 +258,8 @@ export class PgTimetableOpsStore implements TimetableOpsStore {
   constructor(private readonly pool: PgQueryable) {}
 
   private run<T>(tenantId: string, fn: (client: PgQueryable) => Promise<T>): Promise<T> {
-    return withPgTenant(this.pool as never, tenantId, fn);
+    // PRC-L373: joins the ambient timetable mutation transaction (same pool + tenant).
+    return withTimetableTenant(this.pool as never, tenantId, fn);
   }
 
   async createJob(row: GenerationJobRecord): Promise<GenerationJobRecord> {

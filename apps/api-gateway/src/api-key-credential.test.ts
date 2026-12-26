@@ -1,6 +1,7 @@
 /**
  * PRC-L298 / DR4-1 — inbound developer-portal API keys authenticate in the
- * app.ts auth hook and are authorised only by the (shipped: empty) scope table,
+ * app.ts auth hook and are authorised only by the scope table (shipped: the
+ * owner-approved read-only list),
  * through the real hook chain (header strip → tenantPlugin → suspension /
  * tenant-session revocation → RBAC).
  */
@@ -221,7 +222,7 @@ describe('PRC-L298 API keys with an injected scope table', () => {
   });
 });
 
-describe('PRC-L298 API keys with the shipped (empty) scope table', () => {
+describe('PRC-L298 API keys with the shipped (owner-approved) scope table', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
     app = await buildApp({
@@ -234,11 +235,50 @@ describe('PRC-L298 API keys with the shipped (empty) scope table', () => {
     await app.close();
   });
 
-  it('a valid key authenticates but every resource is 403', async () => {
-    for (const url of ['/api/v1/students', '/api/v1/institutions', '/api/v1/timetable']) {
+  it('institutions:read reads GET /api/v1/institutions (200)', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/institutions',
+      headers: bearer(KEY_STUDENTS),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+  });
+
+  it('students:read clears the gateway scope check', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/students',
+      headers: bearer(KEY_STUDENTS),
+    });
+    expect(res.statusCode).not.toBe(401);
+    expect(res.json().message).not.toBe(GATEWAY_SCOPE_DENIAL);
+  });
+
+  it('a resource the key holds no approved scope for is 403 (timetable, attendance)', async () => {
+    for (const url of ['/api/v1/timetable', '/api/v1/attendance']) {
       const res = await app.inject({ method: 'GET', url, headers: bearer(KEY_STUDENTS) });
       expect(res.statusCode, url).toBe(403);
       expect(res.json().message).toBe(GATEWAY_SCOPE_DENIAL);
+    }
+  });
+
+  it('writes, free-form scopes and hard-denied scopes stay 403', async () => {
+    const write = await app.inject({
+      method: 'POST',
+      url: '/api/v1/students',
+      headers: bearer(KEY_STUDENTS),
+      payload: {},
+    });
+    expect(write.statusCode).toBe(403);
+    const free = await app.inject({
+      method: 'GET',
+      url: '/api/v1/students',
+      headers: bearer(KEY_FREEFORM),
+    });
+    expect(free.statusCode).toBe(403);
+    for (const url of ['/api/v1/health/records', '/api/v1/fees/invoices', '/api/v1/staff']) {
+      const res = await app.inject({ method: 'GET', url, headers: bearer(KEY_HARD_DENY) });
+      expect(res.statusCode, url).toBe(403);
     }
   });
 });

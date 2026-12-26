@@ -12,7 +12,7 @@ import { AppError } from '@proctira/common';
 import { validate, validateQuery } from '@proctira/validation';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
-import type { InstitutionService } from './institution-service.js';
+import type { InstitutionService, InstitutionStatusAuditContext } from './institution-service.js';
 import {
   CreateInstitutionSchema,
   UpdateInstitutionSchema,
@@ -55,11 +55,51 @@ interface StatusAuditRecorder {
   }) => Promise<unknown>;
 }
 
+type StatusAuditUser = { sub?: string; displayName?: string; email?: string };
+
+function statusAuditUser(request: FastifyRequest): StatusAuditUser | undefined {
+  return (request as FastifyRequest & { user?: StatusAuditUser }).user;
+}
+
+/** PRC-L326: 401 when an audited status change has no verified actor (fail closed). */
+function auditActorRequired(): AppError {
+  return new AppError(
+    'An authenticated actor is required to change institution status',
+    'UNAUTHORIZED',
+    401,
+  );
+}
+
 /**
- * Persist actor, reason, and before/after status when the gateway audit
- * service is decorated. Deactivate does not emit an outbox or plugin event,
- * so reactivate does not either. A missing decorator (package route tests)
- * skips the write. Audit failure is logged and does not hide the status change.
+ * PRC-L326: verified caller for the same-transaction status audit, or null
+ * when the request carries no `sub`.
+ */
+function statusAuditContext(
+  request: FastifyRequest,
+  reason: string,
+): InstitutionStatusAuditContext | null {
+  const user = statusAuditUser(request);
+  if (!user?.sub) return null;
+  return {
+    actorId: user.sub,
+    actorName: user.displayName ?? user.email ?? user.sub,
+    ipAddress: request.ip || '0.0.0.0',
+    reason,
+  };
+}
+
+/**
+ * Post-hoc status audit for a repository that cannot audit in-transaction
+ * (in-memory dev/test): persists actor, reason, and before/after status when
+ * the gateway audit service is decorated. Deactivate does not emit an outbox
+ * or plugin event, so reactivate does not either. A missing decorator
+ * (package route tests) skips the write.
+ *
+ * PRC-L326 (owner decision 2026-11-21, fail-closed): an audit failure or a
+ * missing actor is no longer logged-and-swallowed; it fails the request. The
+ * Postgres path writes the row in the status-change transaction instead
+ * ({@link InstitutionService.supportsTransactionalStatusAudit}), so there a
+ * failed audit write also rolls the status change back.
  */
 async function recordInstitutionStatusAudit(
   fastify: FastifyInstance,
@@ -77,41 +117,53 @@ async function recordInstitutionStatusAudit(
 ): Promise<void> {
   const audit = (fastify as FastifyInstance & { auditService?: StatusAuditRecorder }).auditService;
   if (!audit?.recordAudit) return;
+  const user = statusAuditUser(request);
+  if (!user?.sub) throw auditActorRequired();
+  await audit.recordAudit({
+    tenantId: input.tenantId,
+    entityType: 'institution',
+    entityId: input.institutionId,
+    operation: 'UPDATE',
+    userId: user.sub,
+    userName: user.displayName ?? user.email ?? user.sub,
+    ipAddress: request.ip || '0.0.0.0',
+    beforeValues: {
+      status: input.beforeStatus,
+      deactivationReason: input.beforeReason,
+    },
+    afterValues: {
+      status: input.afterStatus,
+      deactivationReason: input.afterReason,
+      reason: input.reason,
+    },
+    metadata: {
+      action: input.action,
+      reason: input.reason,
+      actorId: user.sub,
+    },
+  });
+}
 
-  const user = (
-    request as FastifyRequest & {
-      user?: { sub?: string; displayName?: string; email?: string };
-    }
-  ).user;
-  if (!user?.sub) return;
-
-  try {
-    await audit.recordAudit({
-      tenantId: input.tenantId,
-      entityType: 'institution',
-      entityId: input.institutionId,
-      operation: 'UPDATE',
-      userId: user.sub,
-      userName: user.displayName ?? user.email ?? user.sub,
-      ipAddress: request.ip || '0.0.0.0',
-      beforeValues: {
-        status: input.beforeStatus,
-        deactivationReason: input.beforeReason,
-      },
-      afterValues: {
-        status: input.afterStatus,
-        deactivationReason: input.afterReason,
-        reason: input.reason,
-      },
-      metadata: {
-        action: input.action,
-        reason: input.reason,
-        actorId: user.sub,
-      },
-    });
-  } catch (error: unknown) {
-    request.log.error({ err: error, action: input.action }, 'institution status audit failed');
+/**
+ * PRC-L326: resolves the audit path before anything is changed. Returns the
+ * context for the service call when the repository audits in-transaction, and
+ * undefined for the post-hoc path. Throws 401 (fail closed, nothing changed)
+ * when an audited status change has no verified actor.
+ */
+function resolveStatusAudit(
+  fastify: FastifyInstance,
+  institutionService: InstitutionService,
+  request: FastifyRequest,
+  reason: string,
+): InstitutionStatusAuditContext | undefined {
+  const ctx = statusAuditContext(request, reason);
+  if (institutionService.supportsTransactionalStatusAudit) {
+    if (!ctx) throw auditActorRequired();
+    return ctx;
   }
+  const audit = (fastify as FastifyInstance & { auditService?: StatusAuditRecorder }).auditService;
+  if (audit && !ctx) throw auditActorRequired();
+  return undefined;
 }
 
 function formatInstitutionResponse(entity: {
@@ -302,22 +354,32 @@ export async function registerInstitutionRoutes(
       }
 
       try {
+        const auditCtx = resolveStatusAudit(
+          fastify,
+          institutionService,
+          request,
+          bodyResult.data.reason,
+        );
         const before = await institutionService.getById(tenantId, paramsResult.data.id);
         const institution = await institutionService.deactivate(
           tenantId,
           paramsResult.data.id,
           bodyResult.data.reason,
+          auditCtx,
         );
-        await recordInstitutionStatusAudit(fastify, request, {
-          tenantId,
-          institutionId: institution.id,
-          action: 'institution.deactivate',
-          reason: bodyResult.data.reason,
-          beforeStatus: before.status,
-          afterStatus: institution.status,
-          beforeReason: before.deactivationReason,
-          afterReason: institution.deactivationReason,
-        });
+        // PRC-L326: written in the status-change transaction when auditCtx is set.
+        if (!auditCtx) {
+          await recordInstitutionStatusAudit(fastify, request, {
+            tenantId,
+            institutionId: institution.id,
+            action: 'institution.deactivate',
+            reason: bodyResult.data.reason,
+            beforeStatus: before.status,
+            afterStatus: institution.status,
+            beforeReason: before.deactivationReason,
+            afterReason: institution.deactivationReason,
+          });
+        }
         return reply.status(200).send(formatInstitutionResponse(institution));
       } catch (error: unknown) {
         if (error instanceof AppError) {
@@ -369,18 +431,31 @@ export async function registerInstitutionRoutes(
       }
 
       try {
+        const auditCtx = resolveStatusAudit(
+          fastify,
+          institutionService,
+          request,
+          bodyResult.data.reason,
+        );
         const before = await institutionService.getById(tenantId, paramsResult.data.id);
-        const institution = await institutionService.reactivate(tenantId, paramsResult.data.id);
-        await recordInstitutionStatusAudit(fastify, request, {
+        const institution = await institutionService.reactivate(
           tenantId,
-          institutionId: institution.id,
-          action: 'institution.reactivate',
-          reason: bodyResult.data.reason,
-          beforeStatus: before.status,
-          afterStatus: institution.status,
-          beforeReason: before.deactivationReason,
-          afterReason: institution.deactivationReason,
-        });
+          paramsResult.data.id,
+          auditCtx,
+        );
+        // PRC-L326: written in the status-change transaction when auditCtx is set.
+        if (!auditCtx) {
+          await recordInstitutionStatusAudit(fastify, request, {
+            tenantId,
+            institutionId: institution.id,
+            action: 'institution.reactivate',
+            reason: bodyResult.data.reason,
+            beforeStatus: before.status,
+            afterStatus: institution.status,
+            beforeReason: before.deactivationReason,
+            afterReason: institution.deactivationReason,
+          });
+        }
         return reply.status(200).send(formatInstitutionResponse(institution));
       } catch (error: unknown) {
         if (error instanceof AppError) {

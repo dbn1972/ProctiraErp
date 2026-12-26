@@ -18,7 +18,11 @@ import type {
   AttendanceRepository,
 } from './attendance-repository.js';
 import { AttendanceService } from './attendance-service.js';
-import type { AttendanceTimeZoneResolver } from './attendance-service.js';
+import type {
+  AbsenceAlertTemplateCheck,
+  AttendanceEventPublisher,
+  AttendanceTimeZoneResolver,
+} from './attendance-service.js';
 import {
   createAttendanceSettingsStore,
   type AttendanceSettingsStore,
@@ -73,6 +77,13 @@ export interface AttendancePluginOptions {
    * `attendance.settings` document collection (Postgres when DATABASE_URL is set).
    */
   settingsStore?: AttendanceSettingsStore;
+  /**
+   * X2 (D-UFG-04): domain event publisher (the gateway's absence-alert bus). Omitted: no events
+   * are published (unchanged behaviour).
+   */
+  eventPublisher?: AttendanceEventPublisher;
+  /** X2 (F2): checks a new absence-alert template id is an SMS template of the tenant. */
+  validateAbsenceAlertTemplate?: AbsenceAlertTemplateCheck;
 }
 
 // Extend Fastify types
@@ -90,12 +101,13 @@ export const attendancePlugin = fp(
     const { repository, prefix = '/attendance' } = options;
 
     // Create attendance service instance
-    const attendanceService = new AttendanceService(repository, undefined, {
+    const attendanceService = new AttendanceService(repository, options.eventPublisher, {
       timeZone: options.timeZone,
       classMembership: options.classMembership ?? null,
       // AIT-T06-008: the same calendar lookup refuses attendance on holidays/breaks.
       holidayLookup: options.holidayLookup,
       settingsStore: options.settingsStore ?? createAttendanceSettingsStore(),
+      validateAbsenceAlertTemplate: options.validateAbsenceAlertTemplate,
     });
     const opsStore = options.opsStore ?? createAttendanceOpsStore();
     const opsService = new AttendanceOpsService(opsStore, repository, options.punchConfig ?? {}, {

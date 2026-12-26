@@ -119,6 +119,16 @@ export {
 } from './consent-retention.js';
 export type { ConsentRetentionResult, ConsentRetentionScheduler } from './consent-retention.js';
 export {
+  createWebhookPayloadRetentionScheduler,
+  DEFAULT_WEBHOOK_PAYLOAD_RETENTION_DAYS,
+  purgeExpiredWebhookPayloads,
+  readWebhookPayloadRetentionDays,
+} from './webhook-payload-retention.js';
+export type {
+  WebhookPayloadRetentionResult,
+  WebhookPayloadRetentionScheduler,
+} from './webhook-payload-retention.js';
+export {
   ERASURE_REAPPLY_ACTOR,
   listCompletedErasures,
   reapplyCompletedErasures,

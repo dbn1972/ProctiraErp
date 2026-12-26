@@ -15,12 +15,17 @@ export type { InstitutionPluginOptions } from './institution-plugin.js';
 
 // Service
 export { InstitutionService } from './institution-service.js';
+export type { InstitutionStatusAuditContext } from './institution-service.js';
 
 // Repository
 export type {
   InstitutionEntity,
   InstitutionFilter,
   InstitutionRepository,
+  InstitutionStatusAuditEvent,
+  InstitutionStatusAuditFactory,
+  InstitutionTxnAuditClient,
+  InstitutionTxnAuditPort,
 } from './institution-repository.js';
 
 // In-memory repository (for testing)
