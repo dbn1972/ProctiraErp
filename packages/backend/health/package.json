@@ -26,7 +26,7 @@
     "fastify-plugin": "^4.5.0",
     "pg": "^8.23.1",
     "uuid": "^14.0.3",
-    "@aws-sdk/client-kms": "^3.1185.0",
+    "@aws-sdk/client-kms": "^3.1195.0",
     "@smithy/node-http-handler": "4.14.2"
   },
   "devDependencies": {
