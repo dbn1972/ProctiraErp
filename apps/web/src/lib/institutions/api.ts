@@ -175,6 +175,34 @@ export async function reactivateInstitution(id: string, reason: string): Promise
 // Areas
 // ---------------------------------------------------------------------------
 
+/** One row of the institution type / sector / ownership catalogue (PRC-M155, db/sql/379). */
+export interface InstitutionLookupEntry {
+  id: string;
+  kind: 'type' | 'sector' | 'ownership';
+  code: string;
+  name: string;
+}
+
+export interface InstitutionLookupCatalogue {
+  types: InstitutionLookupEntry[];
+  sectors: InstitutionLookupEntry[];
+  ownerships: InstitutionLookupEntry[];
+}
+
+/** PRC-M155 / PRC-M290: `GET /institutions/lookups` (the backend catalogue). */
+export async function getInstitutionLookups(): Promise<InstitutionLookupCatalogue> {
+  try {
+    const result = await gatewayFetch<InstitutionLookupCatalogue>('/institutions/lookups', {
+      method: 'GET',
+      throwOnError: true,
+      cache: 'no-store',
+    });
+    return unwrap(result);
+  } catch (error) {
+    rethrowAsApiError(error);
+  }
+}
+
 export async function listAreaTree(rootId?: string): Promise<AreaNode[]> {
   try {
     const result = await gatewayFetch<AreaNode[]>(`/areas/tree${buildQuery({ rootId })}`, {
