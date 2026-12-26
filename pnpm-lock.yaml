@@ -2837,9 +2837,6 @@ importers:
 
   packages/backend/workflow:
     dependencies:
-      '@proctira/cache':
-        specifier: workspace:*
-        version: link:../../shared/cache
       '@proctira/common':
         specifier: workspace:*
         version: link:../../shared/common

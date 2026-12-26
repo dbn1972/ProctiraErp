@@ -42,9 +42,6 @@ export type { WorkflowPgPool } from './pg-workflow-repository.js';
 export { createWorkflowRepositories } from './create-workflow-repositories.js';
 export type { WorkflowRepositories } from './create-workflow-repositories.js';
 
-// Cached repository decorator
-export { CachedWorkflowRepository } from './cached-workflow-repository.js';
-
 // Schemas
 export {
   WorkflowStateSchema,
