@@ -111,3 +111,8 @@ test('PRC-L450: the parked custom-field package is retired', () => {
   assertRetired('packages/backend/custom-field', '@proctira/backend-custom-field');
   assert.equal(existsSync(join(ROOT, 'docs/runbooks/custom-field.md')), false);
 });
+
+test('PRC-L457 / PRC-M592: the parked data-warehouse package is retired', () => {
+  assertRetired('packages/backend/data-warehouse', '@proctira/backend-data-warehouse');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/data-warehouse.md')), false);
+});

@@ -50,7 +50,6 @@ Commands in these runbooks are checked by `node tools/scripts/check-runbook-comm
 - [report](./report.md)
 - [transport](./transport.md)
 - [etl](./etl.md)
-- [data-warehouse](./data-warehouse.md)
 - [registration](./registration.md)
 - [plugin](./plugin.md)
 - [theme](./theme.md)

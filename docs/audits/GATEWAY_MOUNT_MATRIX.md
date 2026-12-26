@@ -51,7 +51,7 @@ Table columns: | Package | Mounted? | Prefix(es) | Persistence | RBAC wired? | N
 | `(gateway) platform-admin-ui` | Yes | `/tenants`, `/plugins`, `/break-glass`, `/plans`, `/themes`, `/platform`, `/audit` | UI seed / stubs | Yes | Registrar `platform-admin` (G-104). |
 | `(gateway) workflow-ui` | Yes | `/workflows` | Engine repositories (db/sql/025 when `DATABASE_URL`; else in-memory) | Yes | Registrar `workflow`. G-924: served by `EngineBackedWorkflowUiStore` — same store as `/workflow-engine`; UI approvals are engine transitions with audit (dual-engine gap closed). |
 | `backend/workflow` | Yes | `/workflow-engine` | Postgres when `DATABASE_URL` (`025`; else in-memory) | Yes | Registrar `workflow-engine` (G-715): definitions, instances, transitions + append-only audit, cases. |
-| `backend/etl` | Yes | `/pipelines` | Raw pg `046` (else in-memory) | Yes (report) | Wave 10 Option C thin un-park. `data-warehouse` package remains PARKED (insights owns `/data-warehouse`). |
+| `backend/etl` | Yes | `/pipelines` | Raw pg `046` (else in-memory) | Yes (report) | Wave 10 Option C thin un-park. The `data-warehouse` package was retired (insights owns `/data-warehouse`). |
 
 ## Unmounted / PARKED (G-605, G-924, W1-ARCH-05)
 
@@ -61,7 +61,6 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 | ------------------------- | -------- | -------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `backend/admin-dashboard` | No       | `/admin/scalability` | n/a         | No          | **PARKED — superseded (G-924)**: platform-admin UI + insights own every dashboard surface. Retire when no importer remains.                |
 | `backend/dashboards`      | No       | `/dashboards`        | n/a         | No          | **P0-01 PARKED** — no durable aggregate adapter; role dashboards remain available through `backend/report`.                                |
-| `backend/data-warehouse`  | No       | `/warehouses`        | n/a         | No          | **PARKED — superseded (G-924)**: insights UI owns `/data-warehouse` (G-209); connector model needs an unfunded ETL runtime.                |
 | `backend/install`         | No       | `/install`           | n/a         | No          | **PARKED — out of gateway scope (G-924)**: install wizard is portal/demo scoped; must never be reachable on a live tenant gateway.         |
 | `backend/plugin`          | No       | `/plugins`           | n/a         | No          | **PARKED — superseded (G-924)**: `/plugins` served by platform-admin UI; marketplace runtime deferred.                                     |
 | `backend/policy`          | No       | `/policies`          | n/a         | No          | **PARKED — superseded (G-924)**: runtime retention is the audit `RetentionScheduler` (G-913); generic policy engine has no other consumer. |
@@ -79,10 +78,11 @@ Every unmounted package carries a **decision** and rationale. `EXPECTED_PARKED` 
 
 Parked packages with no gateway consumer were deleted, so their findings close by deletion. `RETIRED_PACKAGES` in `mount-matrix.ts` lists them. Their prefixes stay in `PARKED_GATEWAY_PREFIXES`, so a `SERVICE_ROUTES` entry cannot proxy them either.
 
-| Package                | Former prefix(es) | Notes                                                       |
-| ---------------------- | ----------------- | ----------------------------------------------------------- |
-| `backend/survey`       | `/surveys`        | Was PARKED (G-605). Deleted.                                |
-| `backend/custom-field` | `/custom-fields`  | Was P0-01 PARKED (memory-only, no durable schema). Deleted. |
+| Package                  | Former prefix(es) | Notes                                                                 |
+| ------------------------ | ----------------- | --------------------------------------------------------------------- |
+| `backend/survey`         | `/surveys`        | Was PARKED (G-605). Deleted.                                          |
+| `backend/custom-field`   | `/custom-fields`  | Was P0-01 PARKED (memory-only, no durable schema). Deleted.           |
+| `backend/data-warehouse` | `/warehouses`     | Was G-924 PARKED (superseded by insights `/data-warehouse`). Deleted. |
 
 ## Registrar ↔ package map
 
@@ -127,4 +127,4 @@ Parked packages with no gateway consumer were deleted, so their findings close b
 
 ## Wave 10 Option C note
 
-`backend/etl` is **mounted** on the gateway at `/pipelines` (PG document store via `db/sql/046_…` when `DATABASE_URL` is set). `backend/data-warehouse` remains **PARKED** (superseded by insights `/data-warehouse`).
+`backend/etl` is **mounted** on the gateway at `/pipelines` (PG document store via `db/sql/046_…` when `DATABASE_URL` is set). `backend/data-warehouse` was **retired** (topic 15; insights owns `/data-warehouse`).

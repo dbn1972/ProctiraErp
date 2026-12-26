@@ -81,7 +81,6 @@ export const EXPECTED_MOUNTED: readonly string[] = [
 export const EXPECTED_UNMOUNTED: readonly string[] = [
   'admin-dashboard',
   'dashboards',
-  'data-warehouse',
   'install',
   'plugin',
   'policy',
@@ -95,7 +94,6 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
 export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'admin-dashboard',
   'dashboards',
-  'data-warehouse',
   'install',
   'plugin',
   'policy',
@@ -113,7 +111,6 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
 export const EXPECTED_PARKED: readonly string[] = [
   'admin-dashboard',
   'dashboards',
-  'data-warehouse',
   'install',
   'plugin',
   'policy',
@@ -458,17 +455,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
       'Package remains available for isolated development/tests; it is not composed into the production gateway.',
   },
   {
-    package: 'data-warehouse',
-    mounted: false,
-    prefixes: ['/warehouses'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      "G-924 PARKED (superseded) — `/data-warehouse` served by insights UI with PG store (G-209); warehouse package's connector model needs an ETL runtime that is not funded this wave.",
-    notes: 'Unmounted; insights UI owns `/data-warehouse` (G-209).',
-  },
-  {
     package: 'etl',
     mounted: true,
     prefixes: ['/pipelines'],
@@ -579,6 +565,12 @@ export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
     prefixes: ['/custom-fields'],
     decision:
       'Topic 15 retire (owner 2026-11-21); was P0-01 PARKED (memory-only, no durable schema).',
+  },
+  {
+    package: 'data-warehouse',
+    prefixes: ['/warehouses'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, superseded by insights `/data-warehouse`.',
   },
 ];
 

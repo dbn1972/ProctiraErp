@@ -169,15 +169,6 @@ const SERVICES = [
     ],
   ],
   [
-    'data-warehouse',
-    'Data Warehouse',
-    'Data Platform',
-    '#proctira-data',
-    3018,
-    'Analytical store. Hosts dimensional and aggregate models populated by etl. Read by report and admin-console for analytics.',
-    ['columnar store (e.g. ClickHouse / Postgres)', 'object storage'],
-  ],
-  [
     'registration',
     'Registration Service',
     'Platform Engineering',
