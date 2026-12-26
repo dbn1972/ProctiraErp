@@ -340,7 +340,7 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     await panel.getByRole('button', { name: 'Build export' }).click();
     const row = panel.getByTestId('staff-payroll-row').filter({ hasText: d.staff.name });
     await expect(row).toHaveText(
-      `${d.staff.name} · band ${p.band} · present 1 · leave 1 · payable 1.5`,
+      `${d.staff.name} · band ${p.band} · present 1 · leave 1 · payable ${p.payableDays}`,
       { timeout: 30_000 },
     );
     const [download] = await Promise.all([
@@ -360,7 +360,7 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
         grossCents: String(p.grossCents),
         deductionsCents: String(p.deductionsCents),
         netCents: String(p.netCents),
-        payableDays: '1.5',
+        payableDays: String(p.payableDays),
       },
     ]);
     // The screen showed the run this test posted in beforeAll.
