@@ -3,7 +3,6 @@
  *
  * Provides multi-step approval workflows with:
  * - Configurable states, transitions, and assignee rules (Req 13.1)
- * - Role/user assignment based on Area_Hierarchy and institution context (Req 13.2)
  * - Transition audit logging with timestamp, actor, and comments (Req 13.3)
  * - Parallel and sequential approval paths with escalation rules (Req 13.4)
  * - Case management (disciplinary, counselling, complaints) with status, attachments, resolution (Req 13.5)
@@ -55,9 +54,6 @@ export {
   WorkflowInstanceParamsSchema,
   WorkflowDefinitionListQuerySchema,
   WorkflowInstanceListQuerySchema,
-  TransitionAuditResponseSchema,
-  WorkflowInstanceResponseSchema,
-  WorkflowDefinitionResponseSchema,
 } from './schemas.js';
 export type {
   WorkflowStateInput,
@@ -71,9 +67,6 @@ export type {
   WorkflowInstanceParams,
   WorkflowDefinitionListQuery,
   WorkflowInstanceListQuery,
-  TransitionAuditResponse,
-  WorkflowInstanceResponse,
-  WorkflowDefinitionResponse,
 } from './schemas.js';
 
 // Routes
@@ -146,13 +139,3 @@ export type {
 
 export { registerCaseRoutes } from './case-routes.js';
 export type { CaseRoutesOptions } from './case-routes.js';
-
-// ─── Assignment Service (Req 13.2) ──────────────────────────────────────────
-
-export { AssignmentService, InMemoryAreaHierarchyResolver } from './assignment-service.js';
-export type {
-  AreaHierarchyResolver,
-  AssignmentContext,
-  AssignmentTarget,
-  AreaNode,
-} from './assignment-service.js';
