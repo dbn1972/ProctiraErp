@@ -155,6 +155,8 @@ export const DATABASE_SCHEMA_CONTRACTS = {
     'public.institutions',
     'public.geographic_areas',
     'public.classes',
+    // PRC-M290: type names come from the institution lookup catalogue (379).
+    'public.institution_lookup_catalogue',
   ],
   admissionsPipeline: [
     'public.admission_enquiries',

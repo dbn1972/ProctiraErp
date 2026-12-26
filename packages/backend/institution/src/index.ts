@@ -34,6 +34,13 @@ export type {
 
 // In-memory repository (for testing)
 export { InMemoryInstitutionRepository } from './in-memory-repository.js';
+export {
+  DEFAULT_INSTITUTION_LOOKUPS,
+  groupInstitutionLookups,
+  type InstitutionLookupEntry,
+  type InstitutionLookupKind,
+  type InstitutionLookups,
+} from './lookup-catalogue.js';
 
 // Cached repository decorator
 export { CachedInstitutionRepository } from './cached-institution-repository.js';

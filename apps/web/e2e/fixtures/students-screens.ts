@@ -327,9 +327,10 @@ export async function placement(request: APIRequestContext, p: Persona): Promise
         name: DEST_SCHOOL.name,
         code: DEST_SCHOOL.code,
         areaId: E2E_AREA_ID,
-        typeId: '00000000-0000-4000-8000-0000000057a1',
-        sectorId: '00000000-0000-4000-8000-0000000057a2',
-        ownershipId: '00000000-0000-4000-8000-0000000057a3',
+        // PRC-M290: type/sector/ownership must be catalogue ids (db/sql/379).
+        typeId: '00000000-0000-4000-8000-000000000010',
+        sectorId: '00000000-0000-4000-8000-000000000021',
+        ownershipId: '00000000-0000-4000-8000-000000000031',
       })
     ).id;
   }

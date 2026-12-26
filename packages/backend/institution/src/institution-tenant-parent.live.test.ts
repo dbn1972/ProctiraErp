@@ -71,9 +71,10 @@ describe.skipIf(!DATABASE_URL)('PR B1 institution tenant-parent integrity (live 
       name: `B1 school ${suffix}`,
       code: `B1-${suffix}`,
       areaId,
-      typeId: randomUUID(),
-      sectorId: randomUUID(),
-      ownershipId: randomUUID(),
+      // PRC-M290: catalogue ids (db/sql/379).
+      typeId: '00000000-0000-4000-8000-000000000010',
+      sectorId: '00000000-0000-4000-8000-000000000021',
+      ownershipId: '00000000-0000-4000-8000-000000000031',
     };
   }
 

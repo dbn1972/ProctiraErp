@@ -9,8 +9,14 @@
  * - 5.3: Validate required fields, unique code, unique name within area
  * - 5.4: Return structured error response on validation failure
  */
-import { ConflictError, NotFoundError, BusinessRuleError, EntityStatus } from '@proctira/common';
-import type { PaginationOptions, PaginatedResult } from '@proctira/common';
+import {
+  ConflictError,
+  NotFoundError,
+  BusinessRuleError,
+  EntityStatus,
+  ValidationError,
+} from '@proctira/common';
+import type { FieldError, PaginationOptions, PaginatedResult } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import type {
@@ -19,7 +25,22 @@ import type {
   InstitutionRepository,
   InstitutionStatusAuditFactory,
 } from './institution-repository.js';
+import {
+  groupInstitutionLookups,
+  type InstitutionLookupKind,
+  type InstitutionLookups,
+} from './lookup-catalogue.js';
 import type { CreateInstitutionInput, UpdateInstitutionInput } from './schemas.js';
+
+const LOOKUP_FIELDS: ReadonlyArray<{
+  field: 'typeId' | 'sectorId' | 'ownershipId';
+  kind: InstitutionLookupKind;
+  label: string;
+}> = [
+  { field: 'typeId', kind: 'type', label: 'institution type' },
+  { field: 'sectorId', kind: 'sector', label: 'sector' },
+  { field: 'ownershipId', kind: 'ownership', label: 'ownership' },
+];
 
 /**
  * Service handling institution business logic.
@@ -107,6 +128,33 @@ export class InstitutionService {
   }
 
   /**
+   * PRC-M290: type/sector/ownership must be active catalogue ids of their kind
+   * (db/sql/379). Only fields present in `input` are checked; update passes
+   * only the fields it changes, so a row holding a legacy code stays editable.
+   */
+  private async assertLookupsInCatalogue(
+    tenantId: string,
+    input: Partial<Pick<CreateInstitutionInput, 'typeId' | 'sectorId' | 'ownershipId'>>,
+  ): Promise<void> {
+    const errors: FieldError[] = [];
+    for (const { field, kind, label } of LOOKUP_FIELDS) {
+      const id = input[field];
+      if (id === undefined) continue;
+      if (!(await this.repository.lookupExists(kind, id, tenantId))) {
+        errors.push({ field, rule: 'catalogue', message: `Unknown ${label}` });
+      }
+    }
+    if (errors.length > 0) {
+      throw new ValidationError('Institution lookup values are not in the catalogue', errors);
+    }
+  }
+
+  /** PRC-M290 / PRC-M155: type, sector and ownership options for the institution form. */
+  async listLookups(tenantId: string): Promise<InstitutionLookups> {
+    return groupInstitutionLookups(await this.repository.listLookups(tenantId));
+  }
+
+  /**
    * Create a new institution.
    *
    * Validates:
@@ -119,6 +167,7 @@ export class InstitutionService {
    */
   async create(tenantId: string, input: CreateInstitutionInput): Promise<InstitutionEntity> {
     await this.assertAreaInTenant(input.areaId, tenantId);
+    await this.assertLookupsInCatalogue(tenantId, input);
 
     // Check per-tenant uniqueness of institution code
     const existingByCode = await this.repository.findByCode(input.code, tenantId);
@@ -184,6 +233,12 @@ export class InstitutionService {
     if (input.areaId !== undefined) {
       await this.assertAreaInTenant(input.areaId, tenantId);
     }
+    // PRC-M290: re-sending the stored value is not a change, so it is not re-checked.
+    await this.assertLookupsInCatalogue(tenantId, {
+      typeId: input.typeId !== existing.typeId ? input.typeId : undefined,
+      sectorId: input.sectorId !== existing.sectorId ? input.sectorId : undefined,
+      ownershipId: input.ownershipId !== existing.ownershipId ? input.ownershipId : undefined,
+    });
 
     // Check code uniqueness (per-tenant) if code is being changed
     if (input.code && input.code !== existing.code) {

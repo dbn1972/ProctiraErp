@@ -163,6 +163,8 @@
     "install_bootstrap_events": "append_only",
     "install_bootstrap_runs": "dml",
     "institution_condition_options": "dml",
+    "institution_lookup_catalogue": "select_insert",
+    "institution_lookup_catalogue": "select_insert",
     "institution_infrastructure": "dml",
     "institution_repair_requests": "append_only",
     "institution_subjects": "dml",

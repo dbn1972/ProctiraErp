@@ -645,7 +645,8 @@ export class PgRegistrationRepository implements RegistrationRepository {
            i.name,
            i.code,
            i.type AS type_id,
-           i.type AS type_name,
+           -- PRC-M290: type holds a catalogue id (379); legacy codes show as stored.
+           COALESCE(lc.name, i.type) AS type_name,
            i.area_id,
            a.name AS area_name,
            i.status,
@@ -673,10 +674,13 @@ export class PgRegistrationRepository implements RegistrationRepository {
            ON c.tenant_id = i.tenant_id
           AND c.institution_id = i.id
           AND c.deleted_at IS NULL
+         LEFT JOIN institution_lookup_catalogue lc
+           ON lc.kind = 'type'
+          AND lc.id::text = i.type
          WHERE i.tenant_id = $1::uuid
            AND i.deleted_at IS NULL
            AND ($2::uuid IS NULL OR i.id = $2::uuid)${filterSql}
-         GROUP BY i.id, a.id, a.name
+         GROUP BY i.id, a.id, a.name, lc.name
          ORDER BY i.name, i.id`,
         [tenantId, institutionId ?? null, ...filterValues],
       ),
