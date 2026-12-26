@@ -58,8 +58,35 @@ function statusAuditFactory(
   });
 }
 
+/**
+ * PRC-L323: active staff assignments at an institution. `staff_assignments` is
+ * owned by the staff service (Charter §32), so the gateway injects its count.
+ */
+export type ActiveStaffAssignmentCount = (
+  tenantId: string,
+  institutionId: string,
+) => Promise<number>;
+
+export interface InstitutionServiceOptions {
+  /**
+   * PRC-L323: staff-owned count of active assignments. When omitted, the
+   * repository's `countActiveStaffAssignments` is used (in-memory tests).
+   */
+  countActiveStaffAssignments?: ActiveStaffAssignmentCount;
+}
+
 export class InstitutionService {
-  constructor(private readonly repository: InstitutionRepository) {}
+  private readonly countActiveStaffAssignments: ActiveStaffAssignmentCount;
+
+  constructor(
+    private readonly repository: InstitutionRepository,
+    options: InstitutionServiceOptions = {},
+  ) {
+    this.countActiveStaffAssignments =
+      options.countActiveStaffAssignments ??
+      ((tenantId, institutionId) =>
+        this.repository.countActiveStaffAssignments(institutionId, tenantId));
+  }
 
   /**
    * PRC-L326: true when deactivate/reactivate write their audit row in the
@@ -210,20 +237,19 @@ export class InstitutionService {
    * Per Requirement 5.1: deactivation sets status to inactive and prevents
    * new enrollments and staff assignments.
    *
-   * PRC-L323: blocks deactivation while active (ENROLLED) enrollments exist,
-   * so students are never left silently enrolled at an inactive institution.
-   * Staff-assignment blocking is NOT implemented — the schema has no
-   * staff-assignment table yet (`countActiveStaffAssignments` always returns
-   * 0), so this half is tracked as a pending owner decision, not a bug.
+   * PRC-L323 (owner decision 2026-11-21): refuses deactivation with a 409
+   * that carries both counts while active (ENROLLED) enrollments or active
+   * staff assignments (ACTIVE, not ended before today) exist, so students and
+   * staff are never left attached to an inactive institution.
    *
    * PRC-L322: writes a compare-and-swap on the entity's `version` so two
    * concurrent read-check-write races produce a `ConflictError` instead of a
    * silent lost update.
    *
    * @throws NotFoundError if institution not found
-   * @throws BusinessRuleError if institution is already inactive, or has
-   *   active enrollments
-   * @throws ConflictError if the institution was modified concurrently
+   * @throws BusinessRuleError if institution is already inactive
+   * @throws ConflictError if the institution has active enrollments or staff
+   *   assignments, or was modified concurrently
    */
   async deactivate(
     tenantId: string,
@@ -240,10 +266,14 @@ export class InstitutionService {
       throw new BusinessRuleError('Institution is already inactive');
     }
 
-    const activeEnrollments = await this.repository.countActiveEnrollments(id, tenantId);
-    if (activeEnrollments > 0) {
-      throw new BusinessRuleError(
-        `Cannot deactivate institution with ${activeEnrollments} active enrollment(s)`,
+    const [activeEnrollments, activeStaffAssignments] = await Promise.all([
+      this.repository.countActiveEnrollments(id, tenantId),
+      this.countActiveStaffAssignments(tenantId, id),
+    ]);
+    if (activeEnrollments > 0 || activeStaffAssignments > 0) {
+      throw new ConflictError(
+        `Cannot deactivate institution: ${activeEnrollments} active enrollment(s) and ` +
+          `${activeStaffAssignments} active staff assignment(s)`,
       );
     }
 

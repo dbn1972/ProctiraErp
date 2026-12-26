@@ -323,20 +323,51 @@ describe('InstitutionService', () => {
       );
     });
 
-    // PRC-L323: deactivate() must refuse when the institution still has
-    // active enrollments — otherwise students are silently left enrolled at
-    // an inactive school.
-    it('should throw BusinessRuleError when the institution has active enrollments (PRC-L323)', async () => {
+    // PRC-L323 (owner decision 2026-11-21): deactivate() refuses with a 409
+    // carrying the counts while the institution still has active enrollments
+    // or active staff assignments.
+    it('should throw a 409 ConflictError with counts when the institution has active enrollments (PRC-L323)', async () => {
       const input = validCreateInput();
       const created = await service.create(TENANT_ID, input);
       repository.setEnrollmentCount(created.id, 3);
 
-      await expect(service.deactivate(TENANT_ID, created.id, 'Closing')).rejects.toThrow(
-        BusinessRuleError,
-      );
+      const error = await service.deactivate(TENANT_ID, created.id, 'Closing').catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictError);
+      expect(error.statusCode).toBe(409);
+      expect(error.message).toContain('3 active enrollment(s)');
+      expect(error.message).toContain('0 active staff assignment(s)');
 
       const stillActive = await service.getById(TENANT_ID, created.id);
       expect(stillActive.status).toBe('ACTIVE');
+    });
+
+    it('should refuse deactivation while staff hold active assignments (injected staff count, PRC-L323)', async () => {
+      const calls: Array<[string, string]> = [];
+      const guarded = new InstitutionService(repository, {
+        countActiveStaffAssignments: async (tenantId, institutionId) => {
+          calls.push([tenantId, institutionId]);
+          return 2;
+        },
+      });
+      const created = await guarded.create(TENANT_ID, validCreateInput());
+
+      const error = await guarded.deactivate(TENANT_ID, created.id, 'Closing').catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictError);
+      expect(error.statusCode).toBe(409);
+      expect(error.message).toContain('0 active enrollment(s)');
+      expect(error.message).toContain('2 active staff assignment(s)');
+      expect(calls).toEqual([[TENANT_ID, created.id]]);
+      expect((await guarded.getById(TENANT_ID, created.id)).status).toBe('ACTIVE');
+    });
+
+    it('should report both counts when enrollments and staff assignments are active (PRC-L323)', async () => {
+      const created = await service.create(TENANT_ID, validCreateInput());
+      repository.setEnrollmentCount(created.id, 4);
+      repository.setStaffAssignmentCount(created.id, 5);
+
+      await expect(service.deactivate(TENANT_ID, created.id, 'Closing')).rejects.toThrow(
+        'Cannot deactivate institution: 4 active enrollment(s) and 5 active staff assignment(s)',
+      );
     });
 
     it('should allow deactivation when there are no active enrollments (PRC-L323)', async () => {
@@ -399,6 +430,7 @@ describe('InstitutionService', () => {
         findById: repository.findById.bind(repository),
         update: async () => null, // simulates a concurrent writer winning the race
         countActiveEnrollments: repository.countActiveEnrollments.bind(repository),
+        countActiveStaffAssignments: repository.countActiveStaffAssignments.bind(repository),
       } as unknown as typeof repository;
       const racingService = new InstitutionService(racingRepository);
 

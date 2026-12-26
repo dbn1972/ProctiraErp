@@ -430,8 +430,10 @@ export class PrismaInstitutionRepository implements InstitutionRepository {
   }
 
   /**
-   * No staff-assignment table exists in the current schema; deactivation is not
-   * blocked on staff assignments until that table lands.
+   * PRC-L323: not the production source. `staff_assignments` is owned by the
+   * staff service (Charter §32); the gateway injects its count into
+   * `InstitutionService` (`countActiveStaffAssignments` option), so this
+   * fallback is only reached by a standalone boot without the staff domain.
    */
   async countActiveStaffAssignments(_institutionId: string, _tenantId: string): Promise<number> {
     return 0;

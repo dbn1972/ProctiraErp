@@ -138,6 +138,14 @@ export interface StaffAssignmentRepository {
   hasActiveAssignmentAt(staffId: string, tenantId: string, institutionId: string): Promise<boolean>;
 
   /**
+   * PRC-L323: number of assignments at the institution that are ACTIVE and not
+   * end-dated before today (ongoing or future-dated). Backs the institution
+   * deactivation guard (Charter §32: `staff_assignments` is owned here, so the
+   * institution package receives this as an injected count). Counts rows only.
+   */
+  countActiveAtInstitution(tenantId: string, institutionId: string): Promise<number>;
+
+  /**
    * PRC-M172 (Charter §32 relocation): staff ids linked (`staff.user_id`) to any of
    * `principalIds` that hold an active (`status = 'ACTIVE'`, not end-dated) `staff_assignments`
    * row for `classId`. Backs attendance-service's teacher-to-class ownership check — this query

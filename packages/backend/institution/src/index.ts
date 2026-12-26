@@ -15,7 +15,11 @@ export type { InstitutionPluginOptions } from './institution-plugin.js';
 
 // Service
 export { InstitutionService } from './institution-service.js';
-export type { InstitutionStatusAuditContext } from './institution-service.js';
+export type {
+  ActiveStaffAssignmentCount,
+  InstitutionServiceOptions,
+  InstitutionStatusAuditContext,
+} from './institution-service.js';
 
 // Repository
 export type {
