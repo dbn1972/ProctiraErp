@@ -398,3 +398,52 @@ test('the runner stops before Playwright when the gateway limit is too low', asy
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('E3R3-N1: the preflight reads the limit from a path the gateway rate-limits', async () => {
+  // AIT-T08-002 (#870) exempts these paths from the limiter, so they send no x-ratelimit-limit.
+  const app = readFileSync(join(ROOT, 'apps/api-gateway/src/app.ts'), 'utf8');
+  const set = /RATE_LIMIT_EXEMPT_PATHS = new Set\(\[([^\]]*)\]\)/.exec(app);
+  assert.ok(set, 'RATE_LIMIT_EXEMPT_PATHS not found in apps/api-gateway/src/app.ts');
+  const exempt = new Set([...set[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  assert.ok(exempt.has('/health/live'), 'the exempt set is the one #870 added');
+  const requested = [];
+  const server = createServer((req, res) => {
+    const path = req.url.split('?')[0];
+    requested.push(path);
+    const headers = { 'content-type': 'application/json' };
+    if (!exempt.has(path)) headers['x-ratelimit-limit'] = '600';
+    res.writeHead(200, headers);
+    res.end('{"status":"ok"}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const out = mkdtempSync(join(tmpdir(), 'uatenv-rl-exempt-'));
+  try {
+    const child = spawn(
+      process.execPath,
+      [join(ROOT, 'tools/scripts/uatenv/uatenv-e2e-nightly.mjs')],
+      {
+        env: {
+          PATH: process.env.PATH,
+          E2E_GATEWAY_URL: `http://127.0.0.1:${server.address().port}`,
+          UATENV_E2E_OUTPUT: join(out, 'run'),
+          UATENV_HOME: out,
+        },
+      },
+    );
+    let stderr = '';
+    child.stderr.on('data', (d) => (stderr += d));
+    const code = await new Promise((r) => child.on('close', r));
+    assert.equal(code, 2, stderr);
+    assert.match(stderr, /rate limit 600/, 'the runner read the header the gateway sends');
+    assert.ok(requested.length > 0, 'the runner probed the gateway');
+    assert.deepEqual(
+      requested.filter((p) => exempt.has(p)),
+      [],
+      'no probe on a rate-limit-exempt path',
+    );
+    assert.ok(!existsSync(join(out, 'run')), 'no Playwright output folder was created');
+  } finally {
+    server.close();
+    rmSync(out, { recursive: true, force: true });
+  }
+});
