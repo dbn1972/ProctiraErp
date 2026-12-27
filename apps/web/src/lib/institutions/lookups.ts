@@ -2,7 +2,7 @@
  * Lookup data sources for institution forms (areas, types, sectors, ownership).
  *
  * PRC-M155 / PRC-M290: types, sectors and ownership come from the backend
- * catalogue (`GET /institutions/lookups`, db/sql/379); areas from the area
+ * catalogue (`GET /institutions/lookups`, db/sql/381); areas from the area
  * tree. A failed read is an error state for the form, never invented options.
  */
 import { getInstitutionLookups, listAreaTree, type InstitutionLookupCatalogue } from './api';

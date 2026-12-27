@@ -155,7 +155,7 @@ export const DATABASE_SCHEMA_CONTRACTS = {
     'public.institutions',
     'public.geographic_areas',
     'public.classes',
-    // PRC-M290: type names come from the institution lookup catalogue (379).
+    // PRC-M290: type names come from the institution lookup catalogue (381).
     'public.institution_lookup_catalogue',
   ],
   admissionsPipeline: [
@@ -213,7 +213,7 @@ export const DATABASE_SCHEMA_CONTRACTS = {
   ],
   workflowEngine: [
     'public.workflow_definitions',
-    // PRC-M462: pinned definition versions (db/sql/380).
+    // PRC-M462: pinned definition versions (db/sql/382).
     'public.workflow_definition_versions',
     'public.workflow_instances',
     'public.workflow_transition_audit',

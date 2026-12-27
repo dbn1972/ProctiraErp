@@ -1,6 +1,6 @@
 /**
  * PRC-M290 / PRC-M155 (owner decision 2026-11-21): institution type, sector and
- * ownership are catalogue UUIDs (db/sql/379_institution_lookup_catalogue.sql),
+ * ownership are catalogue UUIDs (db/sql/381_institution_lookup_catalogue.sql),
  * not free-text codes. `institutions.type/sector/ownership` store the id.
  */
 
@@ -22,7 +22,7 @@ export interface InstitutionLookups {
 }
 
 /**
- * The rows 379 seeds, in display order. Used by the in-memory adapter; the
+ * The rows 381 seeds, in display order. Used by the in-memory adapter; the
  * Postgres adapter reads the table.
  */
 export const DEFAULT_INSTITUTION_LOOKUPS: readonly InstitutionLookupEntry[] = Object.freeze([

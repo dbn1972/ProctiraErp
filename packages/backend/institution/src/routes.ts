@@ -521,7 +521,7 @@ export async function registerInstitutionRoutes(
 
   /**
    * GET /institutions/lookups
-   * PRC-M290 / PRC-M155: type, sector and ownership catalogue (db/sql/379) for
+   * PRC-M290 / PRC-M155: type, sector and ownership catalogue (db/sql/381) for
    * the institution form. Registered before `/:id`; the static segment wins.
    */
   fastify.get(`${prefix}/lookups`, async function lookupsHandler(request, reply) {

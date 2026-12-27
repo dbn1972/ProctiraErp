@@ -4,7 +4,7 @@
  * theirs; delete only when no live instances.
  *
  * Runs on the in-memory adapter; workflow-versioning.live.test.ts repeats the
- * rules on Postgres (db/sql/380, 381).
+ * rules on Postgres (db/sql/382, 383).
  */
 import { ConflictError, NotFoundError, WorkflowStateType } from '@proctira/common';
 import { beforeEach, describe, expect, it } from 'vitest';

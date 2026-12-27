@@ -211,7 +211,7 @@ export function caseScopeClause(
   };
 }
 
-/** PRC-M462: store a definition row's structure as its `version` (db/sql/380). */
+/** PRC-M462: store a definition row's structure as its `version` (db/sql/382). */
 async function insertVersion(c: PgQueryable, row: Row): Promise<void> {
   await c.query(
     `INSERT INTO workflow_definition_versions
@@ -440,7 +440,7 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
         );
         return mapInstance(res.rows[0] as Row);
       } catch (error) {
-        // PRC-M462: workflow_instances_one_active_uidx (381) lost a concurrent create.
+        // PRC-M462: workflow_instances_one_active_uidx (383) lost a concurrent create.
         const pgError = error as { code?: string; constraint?: string };
         if (
           pgError.code === '23505' &&

@@ -1,6 +1,6 @@
 /**
  * PRC-M290 / PRC-M155 (owner decision 2026-11-21) — live Postgres proof for
- * db/sql/379_institution_lookup_catalogue.sql.
+ * db/sql/381_institution_lookup_catalogue.sql.
  *
  * Before (RED, origin/main): no institution_lookup_catalogue table, so the
  * Prisma repository cannot list or check lookups, any UUID is stored as the
@@ -9,7 +9,7 @@
  *   - the catalogue holds exactly the rows DEFAULT_INSTITUTION_LOOKUPS mirrors;
  *   - the runtime role may read it but not UPDATE or DELETE it;
  *   - POST /institutions with a non-catalogue type is a 400 and stores no row;
- *   - re-applying 379 as the migrator remaps stored codes to catalogue ids
+ *   - re-applying 381 as the migrator remaps stored codes to catalogue ids
  *     (case, '-' and '_' insensitive), bumps version, and leaves unknown values
  *     and rows already holding ids unchanged. That run is inside a transaction
  *     that is rolled back, so other suites sharing the database never see it.
@@ -56,7 +56,7 @@ const OWN_MIXED = '00000000-0000-4000-8000-000000000032';
 
 function load379(): string {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-  return readFileSync(path.join(root, 'db/sql/379_institution_lookup_catalogue.sql'), 'utf8');
+  return readFileSync(path.join(root, 'db/sql/381_institution_lookup_catalogue.sql'), 'utf8');
 }
 
 describe.skipIf(!DATABASE_URL || !MIGRATOR_DATABASE_URL)(
@@ -200,7 +200,7 @@ describe.skipIf(!DATABASE_URL || !MIGRATOR_DATABASE_URL)(
       expect(stored.rowCount).toBe(0);
     });
 
-    it('re-applying 379 remaps stored codes to catalogue ids, bumps version, and leaves unknown values alone', async () => {
+    it('re-applying 381 remaps stored codes to catalogue ids, bumps version, and leaves unknown values alone', async () => {
       const senior = await insertInstitution('Senior Secondary', 'private', 'PRIVATE');
       const generic = await insertInstitution('school', 'government', 'government');
       const prePrimary = await insertInstitution('Pre-Primary', 'Public', 'Mixed');

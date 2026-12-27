@@ -645,7 +645,7 @@ export class PgRegistrationRepository implements RegistrationRepository {
            i.name,
            i.code,
            i.type AS type_id,
-           -- PRC-M290: type holds a catalogue id (379); legacy codes show as stored.
+           -- PRC-M290: type holds a catalogue id (381); legacy codes show as stored.
            COALESCE(lc.name, i.type) AS type_name,
            i.area_id,
            a.name AS area_name,

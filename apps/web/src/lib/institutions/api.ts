@@ -175,7 +175,7 @@ export async function reactivateInstitution(id: string, reason: string): Promise
 // Areas
 // ---------------------------------------------------------------------------
 
-/** One row of the institution type / sector / ownership catalogue (PRC-M155, db/sql/379). */
+/** One row of the institution type / sector / ownership catalogue (PRC-M155, db/sql/381). */
 export interface InstitutionLookupEntry {
   id: string;
   kind: 'type' | 'sector' | 'ownership';

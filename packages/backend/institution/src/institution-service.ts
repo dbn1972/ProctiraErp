@@ -129,7 +129,7 @@ export class InstitutionService {
 
   /**
    * PRC-M290: type/sector/ownership must be active catalogue ids of their kind
-   * (db/sql/379). Only fields present in `input` are checked; update passes
+   * (db/sql/381). Only fields present in `input` are checked; update passes
    * only the fields it changes, so a row holding a legacy code stays editable.
    */
   private async assertLookupsInCatalogue(

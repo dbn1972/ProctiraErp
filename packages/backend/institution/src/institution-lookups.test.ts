@@ -1,6 +1,6 @@
 /**
  * PRC-M290 / PRC-M155 (owner decision 2026-11-21): type, sector and ownership
- * are catalogue UUIDs (db/sql/379). The service rejects ids outside the
+ * are catalogue UUIDs (db/sql/381). The service rejects ids outside the
  * catalogue with a 400 naming each field, and GET /institutions/lookups serves
  * the catalogue grouped for the form.
  */

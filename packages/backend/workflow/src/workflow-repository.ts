@@ -26,7 +26,7 @@ export interface WorkflowDefinitionEntity {
   /**
    * PRC-M462: current version. Each structural edit (states, transitions,
    * escalation rules) creates the next version; earlier versions stay readable
-   * for the instances that run them (db/sql/380).
+   * for the instances that run them (db/sql/382).
    */
   version: number;
   createdAt: Date;

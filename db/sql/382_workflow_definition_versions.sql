@@ -28,7 +28,7 @@
 -- per structural edit) but not UPDATE or DELETE them (runtime class
 -- append_only).
 --
--- One live instance per (definition, entity) is 381 (unique index built
+-- One live instance per (definition, entity) is 383 (unique index built
 -- CONCURRENTLY).
 --
 -- Rollback (forward migration):

@@ -441,7 +441,7 @@ export class PrismaInstitutionRepository implements InstitutionRepository {
   }
 
   /**
-   * PRC-M290: `institution_lookup_catalogue` (379) is a platform-global table
+   * PRC-M290: `institution_lookup_catalogue` (381) is a platform-global table
    * (no tenant_id, no RLS). Read through the tenant transaction like every other
    * query here; the GUC does not filter it.
    */

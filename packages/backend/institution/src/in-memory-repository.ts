@@ -24,7 +24,7 @@ export class InMemoryInstitutionRepository implements InstitutionRepository {
   private staffAssignmentCounts: Map<string, number> = new Map();
   /** FKB-047: areaId -> tenantId; when empty every area is accepted (unit-test default). */
   private areas: Map<string, string> = new Map();
-  /** PRC-M290: the 379 catalogue rows. */
+  /** PRC-M290: the 381 catalogue rows. */
   private lookups: InstitutionLookupEntry[] = [...DEFAULT_INSTITUTION_LOOKUPS];
   /**
    * PRC-M290: like {@link areas}, every lookup id is accepted until

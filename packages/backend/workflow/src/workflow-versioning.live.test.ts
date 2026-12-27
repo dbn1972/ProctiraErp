@@ -1,6 +1,6 @@
 /**
- * PRC-M462 (owner decision 2026-11-21) — live Postgres proof for db/sql/380
- * (definition versions, soft delete) and 381 (one ACTIVE instance per
+ * PRC-M462 (owner decision 2026-11-21) — live Postgres proof for db/sql/382
+ * (definition versions, soft delete) and 383 (one ACTIVE instance per
  * definition and entity).
  *
  * Before (RED, origin/main): a definition edit rewrote states/transitions in
@@ -99,7 +99,7 @@ describe.skipIf(!pool)('PRC-M462 workflow versions and live instances (live Post
     ).rejects.toThrow("Transition 'approve' is not allowed");
   });
 
-  it('one ACTIVE instance per (definition, entity): service 409, bypass and race both stopped by 381', async () => {
+  it('one ACTIVE instance per (definition, entity): service 409, bypass and race both stopped by 383', async () => {
     const def = await service.createDefinition(tenantId, approvalDefinition());
     const entityId = `leave-${randomUUID()}`;
     const first = await start(def.id, entityId);

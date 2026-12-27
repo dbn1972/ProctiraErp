@@ -148,7 +148,7 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
   async createInstance(
     entity: Omit<WorkflowInstanceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<WorkflowInstanceEntity> {
-    // PRC-M462: mirrors the definition lock and the one-ACTIVE-instance index (381).
+    // PRC-M462: mirrors the definition lock and the one-ACTIVE-instance index (383).
     if (this.isDeleted(entity.workflowDefinitionId, entity.tenantId)) {
       throw new NotFoundError(
         `Workflow definition with id '${entity.workflowDefinitionId}' not found`,

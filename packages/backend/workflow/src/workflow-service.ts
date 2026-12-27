@@ -276,7 +276,7 @@ export class WorkflowService {
       throw new ValidationError('Workflow definition has no INITIAL state');
     }
 
-    // PRC-M462: one ACTIVE instance per (definition, entity); db/sql/381 backs this
+    // PRC-M462: one ACTIVE instance per (definition, entity); db/sql/383 backs this
     // check against a concurrent create (the repository maps the 23505 to 409).
     const live = await this.repository.listInstances(
       tenantId,
