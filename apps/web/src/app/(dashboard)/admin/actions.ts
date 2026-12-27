@@ -22,7 +22,8 @@ import { settingsIssuesToFieldErrors } from '@/lib/admin/settings-field-errors';
 import { genericActionErrorMessage } from '@/lib/api/action-error';
 
 export interface AdminActionState {
-  status: 'idle' | 'success' | 'error';
+  /** `warning`: the write happened but a follow-up step did not (D-ULG-01). */
+  status: 'idle' | 'success' | 'warning' | 'error';
   message?: string;
   fieldErrors?: Record<string, string>;
 }
@@ -79,8 +80,9 @@ export async function inviteUserAction(
     displayName: parsed.data.displayName,
   }).catch(() => false);
   if (!emailed) {
+    // D-ULG-01: the row was added, so the dialog closes and the page keeps this notice.
     return {
-      status: 'error',
+      status: 'warning',
       message: `Added ${parsed.data.email} to the users list, but the invite email could not be sent.`,
     };
   }

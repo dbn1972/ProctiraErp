@@ -100,22 +100,26 @@ describe('inviteUserAction sends the invite email (E4R3-N1)', () => {
         error: { code: 'CONFLICT', message: 'A pending invite already exists for x' },
       },
     ],
-  ])('%s: reports that no email was sent, with fixed text', async (_name, answer) => {
-    routeTo(answer);
-    const result = await inviteUserAction(INPUT);
-    expect(result).toEqual({
-      status: 'error',
-      message: `Added ${INPUT.email} to the users list, but the invite email could not be sent.`,
-    });
-    expect(JSON.stringify(result)).not.toContain('pending invite');
-  });
+  ])(
+    '%s: warns that the user was added but no email was sent, with fixed text',
+    async (_name, answer) => {
+      routeTo(answer);
+      const result = await inviteUserAction(INPUT);
+      // D-ULG-01: the row exists, so this is a warning (dialog closes), not an error.
+      expect(result).toEqual({
+        status: 'warning',
+        message: `Added ${INPUT.email} to the users list, but the invite email could not be sent.`,
+      });
+      expect(JSON.stringify(result)).not.toContain('pending invite');
+    },
+  );
 
   it('an invite route that throws is reported the same way', async () => {
     gatewayFetch.mockImplementation(async (path: string) => {
       if (path === '/tenant/users') return { ok: true, status: 201, data: DIRECTORY_ROW };
       throw new Error('network down');
     });
-    await expect(inviteUserAction(INPUT)).resolves.toMatchObject({ status: 'error' });
+    await expect(inviteUserAction(INPUT)).resolves.toMatchObject({ status: 'warning' });
     expect(invitePosts()).toHaveLength(1);
   });
 
