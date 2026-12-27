@@ -4,6 +4,10 @@
  * Provides a type-safe way to register UI components in platform
  * extension slots (dashboard widgets, entity detail tabs, etc.).
  */
+import { BUILT_IN_UI_SLOTS } from '../platform/index.js';
+
+const KNOWN_UI_SLOT_IDS: ReadonlySet<string> = new Set(BUILT_IN_UI_SLOTS.map((slot) => slot.id));
+
 /**
  * A UI slot component definition for registering frontend extensions.
  */
@@ -52,6 +56,13 @@ export function defineUISlot(
   }
   if (!options.label) {
     throw new Error('options.label is required for defineUISlot');
+  }
+  // PRC-L483: warn, not throw, so a plugin built against a newer catalogue
+  // still loads. validateManifest rejects unknown ids.
+  if (!KNOWN_UI_SLOT_IDS.has(slotId)) {
+    console.warn(
+      `[plugin-sdk] defineUISlot: UI slot '${slotId}' is not in the platform catalogue (BUILT_IN_UI_SLOTS).`,
+    );
   }
 
   return {
