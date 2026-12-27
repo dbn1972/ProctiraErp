@@ -15,6 +15,11 @@
 -- write is ever unchecked. Existing rows already hold one of the four defaults
 -- (106 remapped them and validated the CHECK); they are not touched.
 --
+-- An UPDATE that leaves condition unchanged is not re-checked. The pg store always
+-- lists condition in its SET clause, so the trigger fires on every facility edit;
+-- a rename must not fail because the tenant's list changed after the value was
+-- stored (InfrastructureService validates condition only when it is supplied).
+--
 -- RLS: the lookup runs as the writing role under FORCE RLS on
 -- institution_condition_options, so it sees the options of the tenant bound
 -- in app.tenant_id (the runtime path binds the row's tenant). A write with no
@@ -27,6 +32,9 @@
 --   DROP FUNCTION IF EXISTS institution_infrastructure_condition_guard();
 CREATE OR REPLACE FUNCTION institution_infrastructure_condition_guard() RETURNS trigger AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.condition IS NOT DISTINCT FROM OLD.condition THEN
+    RETURN NEW;
+  END IF;
   IF EXISTS (
     SELECT 1 FROM institution_condition_options o WHERE o.tenant_id = NEW.tenant_id
   ) THEN

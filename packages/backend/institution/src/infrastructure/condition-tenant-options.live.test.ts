@@ -15,6 +15,8 @@ import { ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import { requireLiveDatabaseUrl } from '@proctira/testing/live-database';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tenantContext } from '../tenant-context.js';
+import { PgInfrastructureStore } from './pg-store.js';
 
 const DATABASE_URL = requireLiveDatabaseUrl({ suite: 'condition-tenant-options.live.test' });
 
@@ -79,5 +81,45 @@ describe.skipIf(!DATABASE_URL)('PRC-L120 tenant facility condition options (live
         ]),
       ),
     ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  // The pg store always lists `condition = COALESCE($4, condition)` in its SET clause, so
+  // an UPDATE OF condition trigger fires on every facility edit. An edit that leaves the
+  // condition unchanged must not be re-validated against a list that changed since.
+  function renameViaStore(tenantId: string, id: string) {
+    const store = new PgInfrastructureStore(pool);
+    return tenantContext.run({ tenantId }, () => store.update(id, { name: 'Block B' }));
+  }
+
+  it('a rename keeps working after the tenant configures options without the stored value', async () => {
+    const tenantId = await tenant([]);
+    const { rows } = await land(tenantId, 'Good');
+    const id = (rows[0] as { id: string }).id;
+    await withPgTenant(pool, tenantId, (client) =>
+      client.query(
+        `INSERT INTO institution_condition_options (id, tenant_id, name) VALUES ($1, $2, 'Excellent')`,
+        [randomUUID(), tenantId],
+      ),
+    );
+    await expect(renameViaStore(tenantId, id)).resolves.toMatchObject({
+      name: 'Block B',
+      condition: 'Good',
+    });
+  });
+
+  it('a rename keeps working after the stored option is removed from the tenant list', async () => {
+    const tenantId = await tenant(['Excellent', 'Condemned']);
+    const { rows } = await land(tenantId, 'Condemned');
+    const id = (rows[0] as { id: string }).id;
+    await withPgTenant(pool, tenantId, (client) =>
+      client.query(
+        `DELETE FROM institution_condition_options WHERE tenant_id = $1 AND name = 'Condemned'`,
+        [tenantId],
+      ),
+    );
+    await expect(renameViaStore(tenantId, id)).resolves.toMatchObject({
+      name: 'Block B',
+      condition: 'Condemned',
+    });
   });
 });
