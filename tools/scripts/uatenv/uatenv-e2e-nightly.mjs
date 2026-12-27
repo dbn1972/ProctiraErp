@@ -27,8 +27,9 @@
  * Rate limit (E3C-N4a, UATENV-D48): even one worker drives up to ~1,930 gateway requests a
  * minute, mostly as one harness user, and the gateway limits each `<tenant>:<sub>` per minute.
  * UAT sets RATE_LIMIT_MAX_REQUESTS for it (uatenv-secrets.sh; production keeps 100). Before
- * Playwright starts, the runner reads the gateway's x-ratelimit-limit from /health/live and
- * stops (exit 2) when it is below the floor, instead of failing tests on 429s.
+ * Playwright starts, the runner reads the gateway's x-ratelimit-limit from /health and stops
+ * (exit 2) when it is below the floor, instead of failing tests on 429s. /health/live and
+ * /health/ready are exempt from the limiter (AIT-T08-002) and send no such header (E3R3-N1).
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -63,12 +64,17 @@ const STRIPPED_ENV = ['JWT_SECRET', 'CI', 'DATABASE_URL', 'MIGRATOR_DATABASE_URL
  * writes this value to the UAT stack.
  */
 export const MIN_GATEWAY_RATE_LIMIT = 3000;
+/**
+ * Gateway path the preflight reads x-ratelimit-limit from. It must be rate-limited: the probe
+ * paths in RATE_LIMIT_EXEMPT_PATHS (apps/api-gateway/src/app.ts) send no header (E3R3-N1).
+ */
+const RATE_LIMIT_PROBE_PATH = '/health';
 
 /** Null when the gateway's x-ratelimit-limit is at least `min`, otherwise what to fix. */
 export function rateLimitProblem(header, min = MIN_GATEWAY_RATE_LIMIT) {
   const limit = /^\d+$/.test(String(header ?? '').trim()) ? Number(header) : NaN;
   if (!Number.isFinite(limit)) {
-    return 'the gateway sent no numeric x-ratelimit-limit on /health/live; cannot confirm the rate limit';
+    return `the gateway sent no numeric x-ratelimit-limit on ${RATE_LIMIT_PROBE_PATH}; cannot confirm the rate limit`;
   }
   if (limit >= min) return null;
   return (
@@ -78,7 +84,7 @@ export function rateLimitProblem(header, min = MIN_GATEWAY_RATE_LIMIT) {
 }
 
 async function gatewayRateLimitHeader(gatewayUrl) {
-  const res = await fetch(new URL('/health/live', gatewayUrl), {
+  const res = await fetch(new URL(RATE_LIMIT_PROBE_PATH, gatewayUrl), {
     signal: AbortSignal.timeout(15_000),
   });
   await res.arrayBuffer();
@@ -246,7 +252,7 @@ async function main(argv) {
   try {
     rateProblem = rateLimitProblem(await gatewayRateLimitHeader(gatewayUrl), minRateLimit);
   } catch (err) {
-    rateProblem = `cannot read the gateway rate limit from ${gatewayUrl}/health/live: ${err.message}`;
+    rateProblem = `cannot read the gateway rate limit from ${new URL(RATE_LIMIT_PROBE_PATH, gatewayUrl)}: ${err.message}`;
   }
   if (rateProblem) {
     console.error(`uatenv-e2e-nightly: ${rateProblem}`);
