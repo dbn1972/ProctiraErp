@@ -23,9 +23,21 @@ export interface WorkflowDefinitionEntity {
   states: WorkflowStateInput[];
   transitions: WorkflowTransitionInput[];
   escalationRules: EscalationRuleInput[] | null;
+  /**
+   * PRC-M462: current version. Each structural edit (states, transitions,
+   * escalation rules) creates the next version; earlier versions stay readable
+   * for the instances that run them (db/sql/380).
+   */
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** PRC-M462: outcome of {@link WorkflowRepository.deleteDefinition}. */
+export type DeleteDefinitionResult =
+  | { deleted: true }
+  | { deleted: false; reason: 'not_found' }
+  | { deleted: false; reason: 'live_instances'; liveInstances: number };
 
 // ─── Workflow Instance Entity ────────────────────────────────────────────────
 
@@ -42,6 +54,8 @@ export interface WorkflowInstanceEntity {
   id: string;
   tenantId: string;
   workflowDefinitionId: string;
+  /** PRC-M462: the definition version this instance runs (pinned at creation). */
+  definitionVersion: number;
   entityType: string;
   entityId: string;
   currentStateId: string;
@@ -96,13 +110,29 @@ export interface WorkflowRepository {
   createDefinition(
     entity: Omit<WorkflowDefinitionEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<WorkflowDefinitionEntity>;
-  findDefinitionById(id: string, tenantId: string): Promise<WorkflowDefinitionEntity | null>;
+  /**
+   * Without `version`: the current, not deleted definition. With `version`
+   * (PRC-M462): the definition with that version's states, transitions and
+   * escalation rules, also when the definition was edited or deleted since.
+   */
+  findDefinitionById(
+    id: string,
+    tenantId: string,
+    version?: number,
+  ): Promise<WorkflowDefinitionEntity | null>;
+  /**
+   * PRC-M462: when `data.version` is set, the edit is structural and the new
+   * version's content is stored alongside. `expectedVersion` makes the write a
+   * compare-and-set; a miss (or a deleted / unknown id) returns null.
+   */
   updateDefinition(
     id: string,
     tenantId: string,
     data: Partial<WorkflowDefinitionEntity>,
+    expectedVersion?: number,
   ): Promise<WorkflowDefinitionEntity | null>;
-  deleteDefinition(id: string, tenantId: string): Promise<boolean>;
+  /** PRC-M462: soft delete, refused while ACTIVE instances exist. */
+  deleteDefinition(id: string, tenantId: string): Promise<DeleteDefinitionResult>;
   listDefinitions(
     tenantId: string,
     filter: WorkflowDefinitionFilter,
@@ -110,6 +140,10 @@ export interface WorkflowRepository {
   ): Promise<PaginatedResult<WorkflowDefinitionEntity>>;
 
   // Workflow Instance operations
+  /**
+   * PRC-M462: fails with NotFoundError when the definition was deleted, and with
+   * ConflictError when the (definition, entity) already has an ACTIVE instance.
+   */
   createInstance(
     entity: Omit<WorkflowInstanceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<WorkflowInstanceEntity>;

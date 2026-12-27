@@ -127,6 +127,7 @@ export class WorkflowService {
       states: input.states,
       transitions: input.transitions,
       escalationRules: withEscalationDefaults(input.escalationRules) ?? null,
+      version: 1,
     };
 
     return this.repository.createDefinition(definition);
@@ -148,8 +149,14 @@ export class WorkflowService {
   /**
    * Update a workflow definition.
    *
+   * PRC-M462 (owner decision 2026-11-21): a structural edit (states,
+   * transitions or escalation rules) creates the next version; live instances
+   * keep running the version they started on. Name/description edits keep the
+   * version. The write is a compare-and-set on the version read here.
+   *
    * @throws NotFoundError if definition not found
    * @throws ValidationError if updated structure is invalid
+   * @throws ConflictError if the definition was edited concurrently
    */
   async updateDefinition(
     tenantId: string,
@@ -178,9 +185,22 @@ export class WorkflowService {
     this.assertEscalationsProcessable(input.escalationRules);
     if (input.escalationRules !== undefined)
       updateData.escalationRules = withEscalationDefaults(input.escalationRules) ?? null;
+    const structural =
+      input.states !== undefined ||
+      input.transitions !== undefined ||
+      input.escalationRules !== undefined;
+    if (structural) updateData.version = existing.version + 1;
 
-    const updated = await this.repository.updateDefinition(id, tenantId, updateData);
+    const updated = await this.repository.updateDefinition(
+      id,
+      tenantId,
+      updateData,
+      existing.version,
+    );
     if (!updated) {
+      if (await this.repository.findDefinitionById(id, tenantId)) {
+        throw new ConflictError('Workflow definition was modified concurrently; reload and retry');
+      }
       throw new NotFoundError(`Workflow definition with id '${id}' not found`);
     }
 
@@ -190,13 +210,22 @@ export class WorkflowService {
   /**
    * Delete a workflow definition.
    *
+   * PRC-M462 (owner decision 2026-11-21): allowed only when no instance is
+   * ACTIVE. The definition is soft-deleted so completed and cancelled
+   * instances keep their version and history.
+   *
    * @throws NotFoundError if definition not found
+   * @throws ConflictError (409) with the count while live instances exist
    */
   async deleteDefinition(tenantId: string, id: string): Promise<void> {
-    const deleted = await this.repository.deleteDefinition(id, tenantId);
-    if (!deleted) {
-      throw new NotFoundError(`Workflow definition with id '${id}' not found`);
+    const result = await this.repository.deleteDefinition(id, tenantId);
+    if (result.deleted) return;
+    if (result.reason === 'live_instances') {
+      throw new ConflictError(
+        `Cannot delete workflow definition: ${result.liveInstances} active instance(s)`,
+      );
     }
+    throw new NotFoundError(`Workflow definition with id '${id}' not found`);
   }
 
   /**
@@ -247,10 +276,28 @@ export class WorkflowService {
       throw new ValidationError('Workflow definition has no INITIAL state');
     }
 
+    // PRC-M462: one ACTIVE instance per (definition, entity); db/sql/381 backs this
+    // check against a concurrent create (the repository maps the 23505 to 409).
+    const live = await this.repository.listInstances(
+      tenantId,
+      {
+        workflowDefinitionId: definition.id,
+        entityType: input.entityType,
+        entityId: input.entityId,
+        status: 'ACTIVE',
+      },
+      { page: 1, pageSize: 1 },
+    );
+    if (live.meta.totalItems > 0) {
+      throw new ConflictError('This entity already has an active instance of this workflow');
+    }
+
     const instance: Omit<WorkflowInstanceEntity, 'createdAt' | 'updatedAt'> = {
       id: uuidv4(),
       tenantId,
       workflowDefinitionId: input.workflowDefinitionId,
+      // PRC-M462: the instance runs the version validated above, whatever edits follow.
+      definitionVersion: definition.version,
       entityType: input.entityType,
       entityId: input.entityId,
       currentStateId: initialState.id,
@@ -268,6 +315,7 @@ export class WorkflowService {
         created.id,
         initialState.id,
         input.workflowDefinitionId,
+        created.definitionVersion,
       );
     }
 
@@ -323,10 +371,11 @@ export class WorkflowService {
       );
     }
 
-    // Get the workflow definition to validate the transition
+    // PRC-M462: validate against the version this instance runs, not the latest edit.
     const definition = await this.repository.findDefinitionById(
       instance.workflowDefinitionId,
       tenantId,
+      instance.definitionVersion,
     );
     if (!definition) {
       throw new NotFoundError(
@@ -450,6 +499,7 @@ export class WorkflowService {
         instanceId,
         newStateId,
         instance.workflowDefinitionId,
+        instance.definitionVersion,
       );
     }
 

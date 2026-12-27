@@ -4,10 +4,12 @@
  * Used for unit testing without database dependencies.
  * Stores workflow definitions, instances, and audit records in memory.
  */
+import { ConflictError, NotFoundError } from '@proctira/common';
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 
 import type {
   WorkflowRepository,
+  DeleteDefinitionResult,
   WorkflowDefinitionEntity,
   WorkflowDefinitionFilter,
   WorkflowInstanceEntity,
@@ -16,8 +18,17 @@ import type {
   InstanceUpdateGuard,
 } from './workflow-repository.js';
 
+type DefinitionStructure = Pick<
+  WorkflowDefinitionEntity,
+  'states' | 'transitions' | 'escalationRules'
+>;
+
 export class InMemoryWorkflowRepository implements WorkflowRepository {
   private definitions: WorkflowDefinitionEntity[] = [];
+  /** PRC-M462: soft-deleted definition keys (`tenantId:id`). */
+  private deleted = new Set<string>();
+  /** PRC-M462: `tenantId:id:version` -> that version's structure. */
+  private versions = new Map<string, DefinitionStructure>();
   private instances: WorkflowInstanceEntity[] = [];
   private auditRecords: TransitionAuditEntity[] = [];
 
@@ -29,26 +40,50 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
     const now = new Date();
     const definition: WorkflowDefinitionEntity = {
       ...entity,
+      version: entity.version ?? 1,
       createdAt: now,
       updatedAt: now,
     };
     this.definitions.push(definition);
+    this.storeVersion(definition);
     return definition;
   }
 
-  async findDefinitionById(id: string, tenantId: string): Promise<WorkflowDefinitionEntity | null> {
-    return this.definitions.find((d) => d.id === id && d.tenantId === tenantId) ?? null;
+  private storeVersion(definition: WorkflowDefinitionEntity): void {
+    this.versions.set(`${definition.tenantId}:${definition.id}:${definition.version}`, {
+      states: definition.states,
+      transitions: definition.transitions,
+      escalationRules: definition.escalationRules,
+    });
+  }
+
+  private isDeleted(id: string, tenantId: string): boolean {
+    return this.deleted.has(`${tenantId}:${id}`);
+  }
+
+  async findDefinitionById(
+    id: string,
+    tenantId: string,
+    version?: number,
+  ): Promise<WorkflowDefinitionEntity | null> {
+    const definition = this.definitions.find((d) => d.id === id && d.tenantId === tenantId);
+    if (!definition) return null;
+    if (version === undefined) return this.isDeleted(id, tenantId) ? null : definition;
+    const structure = this.versions.get(`${tenantId}:${id}:${version}`);
+    return structure ? { ...definition, ...structure, version } : null;
   }
 
   async updateDefinition(
     id: string,
     tenantId: string,
     data: Partial<WorkflowDefinitionEntity>,
+    expectedVersion?: number,
   ): Promise<WorkflowDefinitionEntity | null> {
     const index = this.definitions.findIndex((d) => d.id === id && d.tenantId === tenantId);
-    if (index === -1) return null;
+    if (index === -1 || this.isDeleted(id, tenantId)) return null;
 
     const existing = this.definitions[index]!;
+    if (expectedVersion !== undefined && existing.version !== expectedVersion) return null;
     const updated: WorkflowDefinitionEntity = {
       id: existing.id,
       tenantId: existing.tenantId,
@@ -59,18 +94,24 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
       transitions: data.transitions ?? existing.transitions,
       escalationRules:
         data.escalationRules !== undefined ? data.escalationRules : existing.escalationRules,
+      version: data.version ?? existing.version,
       createdAt: existing.createdAt,
       updatedAt: new Date(),
     };
     this.definitions[index] = updated;
+    if (updated.version !== existing.version) this.storeVersion(updated);
     return updated;
   }
 
-  async deleteDefinition(id: string, tenantId: string): Promise<boolean> {
-    const index = this.definitions.findIndex((d) => d.id === id && d.tenantId === tenantId);
-    if (index === -1) return false;
-    this.definitions.splice(index, 1);
-    return true;
+  async deleteDefinition(id: string, tenantId: string): Promise<DeleteDefinitionResult> {
+    const exists = this.definitions.some((d) => d.id === id && d.tenantId === tenantId);
+    if (!exists || this.isDeleted(id, tenantId)) return { deleted: false, reason: 'not_found' };
+    const liveInstances = this.instances.filter(
+      (i) => i.tenantId === tenantId && i.workflowDefinitionId === id && i.status === 'ACTIVE',
+    ).length;
+    if (liveInstances > 0) return { deleted: false, reason: 'live_instances', liveInstances };
+    this.deleted.add(`${tenantId}:${id}`);
+    return { deleted: true };
   }
 
   async listDefinitions(
@@ -78,7 +119,9 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
     filter: WorkflowDefinitionFilter,
     pagination: PaginationOptions,
   ): Promise<PaginatedResult<WorkflowDefinitionEntity>> {
-    let filtered = this.definitions.filter((d) => d.tenantId === tenantId);
+    let filtered = this.definitions.filter(
+      (d) => d.tenantId === tenantId && !this.isDeleted(d.id, tenantId),
+    );
 
     if (filter.entityType) {
       filtered = filtered.filter((d) => d.entityType === filter.entityType);
@@ -105,9 +148,33 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
   async createInstance(
     entity: Omit<WorkflowInstanceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<WorkflowInstanceEntity> {
+    // PRC-M462: mirrors the definition lock and the one-ACTIVE-instance index (381).
+    if (this.isDeleted(entity.workflowDefinitionId, entity.tenantId)) {
+      throw new NotFoundError(
+        `Workflow definition with id '${entity.workflowDefinitionId}' not found`,
+      );
+    }
+    if (
+      entity.status === 'ACTIVE' &&
+      this.instances.some(
+        (i) =>
+          i.tenantId === entity.tenantId &&
+          i.workflowDefinitionId === entity.workflowDefinitionId &&
+          i.entityType === entity.entityType &&
+          i.entityId === entity.entityId &&
+          i.status === 'ACTIVE',
+      )
+    ) {
+      throw new ConflictError('This entity already has an active instance of this workflow');
+    }
     const now = new Date();
+    const current = this.definitions.find(
+      (d) => d.id === entity.workflowDefinitionId && d.tenantId === entity.tenantId,
+    );
     const instance: WorkflowInstanceEntity = {
       ...entity,
+      // A caller that read no definition pins the current version.
+      definitionVersion: entity.definitionVersion ?? current?.version ?? 1,
       createdAt: now,
       updatedAt: now,
     };
@@ -143,6 +210,7 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
       id: existing.id,
       tenantId: existing.tenantId,
       workflowDefinitionId: data.workflowDefinitionId ?? existing.workflowDefinitionId,
+      definitionVersion: existing.definitionVersion,
       entityType: data.entityType ?? existing.entityType,
       entityId: data.entityId ?? existing.entityId,
       currentStateId: data.currentStateId ?? existing.currentStateId,
@@ -209,6 +277,8 @@ export class InMemoryWorkflowRepository implements WorkflowRepository {
 
   clear(): void {
     this.definitions = [];
+    this.deleted.clear();
+    this.versions.clear();
     this.instances = [];
     this.auditRecords = [];
   }

@@ -119,8 +119,14 @@ export class EscalationService {
     instanceId: string,
     currentStateId: string,
     definitionId: string,
+    /** PRC-M462: the instance's pinned version; omitted means the current version. */
+    definitionVersion?: number,
   ): Promise<void> {
-    const definition = await this.repository.findDefinitionById(definitionId, tenantId);
+    const definition = await this.repository.findDefinitionById(
+      definitionId,
+      tenantId,
+      definitionVersion,
+    );
     if (!definition || !definition.escalationRules) {
       return;
     }
@@ -195,9 +201,11 @@ export class EscalationService {
     }
 
     // PRC-M638: the escalation must still be a rule of the definition, aimed at a real state.
+    // PRC-M462: the rule must belong to the version this instance runs.
     const definition = await this.repository.findDefinitionById(
       instance.workflowDefinitionId,
       tenantId,
+      instance.definitionVersion,
     );
     const rule = definition?.escalationRules?.find(
       (r) => r.stateId === stateId && r.escalateToStateId === escalateToStateId,

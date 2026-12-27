@@ -213,6 +213,8 @@ export const DATABASE_SCHEMA_CONTRACTS = {
   ],
   workflowEngine: [
     'public.workflow_definitions',
+    // PRC-M462: pinned definition versions (db/sql/380).
+    'public.workflow_definition_versions',
     'public.workflow_instances',
     'public.workflow_transition_audit',
     'public.workflow_cases',

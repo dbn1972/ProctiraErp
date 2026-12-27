@@ -293,6 +293,7 @@
     "unit_coverage": "dml",
     "user_sessions": "dml",
     "workflow_cases": "dml",
+    "workflow_definition_versions": "append_only",
     "workflow_definitions": "dml",
     "workflow_instances": "dml",
     "workflow_transition_audit": "append_only",
