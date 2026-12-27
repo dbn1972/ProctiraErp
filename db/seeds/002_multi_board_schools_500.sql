@@ -163,9 +163,10 @@ inst_ins AS (
     sd.school_code,
     b.id,
     a.id,
-    'school',
-    'government',
-    'government',
+    -- PRC-M290: catalogue ids (db/sql/381): School, Government, Government.
+    '00000000-0000-4000-8000-000000000015',
+    '00000000-0000-4000-8000-000000000023',
+    '00000000-0000-4000-8000-000000000030',
     'active',
     jsonb_build_object('boardCode', b.code, 'certificationSeed', true)
   FROM school_defs sd
