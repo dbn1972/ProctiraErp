@@ -466,7 +466,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
     const staff = await createStaff(request, admin, tag, { lastName: 'Payrolled' });
     const p = await seedPayrollMonth(request, admin, staff, tag);
     await openAs(page, admin);
-    const rowText = `${staff.name} · band ${p.band} · present 1 · leave 1 · payable 1.5`;
+    const rowText = `${staff.name} · band ${p.band} · present 1 · leave 1 · payable ${p.payableDays}`;
 
     await page.goto('/staff/payroll', { waitUntil: 'domcontentloaded' });
     const panel = await hydratedForm(page, 'staff-payroll-panel');
@@ -489,7 +489,7 @@ test.describe('Staff screens — form saves (E2E_BACKEND_READY)', () => {
       grossCents: String(p.grossCents),
       deductionsCents: String(p.deductionsCents),
       netCents: String(p.netCents),
-      payableDays: '1.5',
+      payableDays: String(p.payableDays),
     };
     expect(csv.filter((r) => r.staffId === staff.id)).toEqual([expected]);
 

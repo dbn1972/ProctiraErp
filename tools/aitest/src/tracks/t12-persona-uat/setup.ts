@@ -99,6 +99,85 @@ export async function registerSsoCallback(ctx: StackContext): Promise<string> {
   return callback;
 }
 
+/** Gateway base URL, tenant and bearer token of one signed-in persona. */
+export interface GatewaySession {
+  gateway: string;
+  tenantId: string;
+  token: string;
+}
+
+/** Gateway password sign-in; the token is returned in-process (never log it). */
+export async function gatewaySession(
+  gateway: string,
+  tenantId: string,
+  username: string,
+  password: string,
+): Promise<GatewaySession> {
+  const res = await fetch(new URL('/api/v1/auth/password', gateway), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-tenant-id': tenantId },
+    body: JSON.stringify({ username, password }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { accessToken?: string };
+  if (res.status !== 200 || !body.accessToken)
+    throw new Error(`gateway password sign-in HTTP ${res.status}`);
+  return { gateway, tenantId, token: body.accessToken };
+}
+
+/** Bed labels the warden persona creates in set-up-hostel (`Bed {{run}}`, 6 hex run id). */
+export const PERSONA_BED_LABEL = /^Bed [0-9a-f]{6}$/;
+
+async function gatewayJson<T>(s: GatewaySession, method: 'GET' | 'POST', path: string): Promise<T> {
+  const res = await fetch(new URL(`/api/v1${path}`, s.gateway), {
+    method,
+    headers: {
+      authorization: `Bearer ${s.token}`,
+      'x-tenant-id': s.tenantId,
+      ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+    },
+    ...(method === 'POST' ? { body: '{}' } : {}),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`${method} ${path.replace(/\?.*$/, '')} HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/**
+ * E4R3-N2: warden:assign-bed assigns the persona student (PORTAL_STUDENT_ID, Aarav Mehta)
+ * on every run, and a student may hold one active bed. On a reused stack or the persistent
+ * UAT the previous run's assignment is still active, so the next assign gets 409. The web
+ * has no end-assignment control, so before the run this vacates, as the warden through
+ * POST /hostel/assignments/:id/vacate (the product's checkout), the student's active
+ * assignments on beds an earlier persona run created (PERSONA_BED_LABEL). Assignments on
+ * any other bed are left alone. Returns the vacated assignment ids (empty on a fresh stack).
+ */
+export async function releasePersonaBeds(
+  s: GatewaySession,
+  studentId = PORTAL_STUDENT_ID,
+): Promise<string[]> {
+  const beds = await gatewayJson<{ data: Array<{ id: string; bedLabel: string }> }>(
+    s,
+    'GET',
+    '/hostel/beds',
+  );
+  const personaBeds = new Set(
+    beds.data.filter((b) => PERSONA_BED_LABEL.test(b.bedLabel)).map((b) => b.id),
+  );
+  const stale: string[] = [];
+  for (let page = 1; ; page += 1) {
+    const list = await gatewayJson<{
+      data: Array<{ id: string; studentId: string; bedId: string; isActive: boolean }>;
+      meta?: { totalPages?: number };
+    }>(s, 'GET', `/hostel/assignments?page=${page}&pageSize=100`);
+    for (const a of list.data)
+      if (a.isActive && a.studentId === studentId && personaBeds.has(a.bedId)) stale.push(a.id);
+    if (page >= (list.meta?.totalPages ?? 0)) break;
+  }
+  for (const id of stale) await gatewayJson(s, 'POST', `/hostel/assignments/${id}/vacate`);
+  return stale;
+}
+
 export interface PortalLinks {
   parentLinks: number;
   studentBindings: number;
