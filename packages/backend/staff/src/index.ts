@@ -332,3 +332,34 @@ export type {
 export { OFFBOARD_CUSTOM_DATA_KEY, readOffboardMeta, writeOffboardMeta } from './offboard-meta.js';
 export type { StaffOffboardMeta } from './offboard-meta.js';
 export type { StaffOffboardStatusView } from './staff-service.js';
+
+// PR-B6: payroll statutory engine (EPF, ESI, PT, TDS). Needs CA verification.
+export { computeEpf } from './statutory/epf.js';
+export type { EpfInput, EpfResult } from './statutory/epf.js';
+export { computeEsi, esiContributionPeriodStart } from './statutory/esi.js';
+export type { EsiInput, EsiResult } from './statutory/esi.js';
+export { annualTaxFor, computeMonthlyTds, EMPTY_DECLARATIONS } from './statutory/tds.js';
+export type { TaxRegime, TdsDeclarations, TdsInput, TdsResult } from './statutory/tds.js';
+export { computePt, PT_NOT_CONFIGURED, ptSlabProblems } from './statutory/pt.js';
+export type { PtGender, PtSlab } from './statutory/pt.js';
+export {
+  EPF_RULES,
+  ESI_RULES,
+  TDS_RULES,
+  NEEDS_CA_LABEL,
+  epfRuleFor,
+  esiRuleFor,
+  tdsRuleFor,
+  taxYearOfMonth,
+} from './statutory/rule-registry.js';
+export type { PayrollStatutoryBlock } from './statutory/payroll-statutory.js';
+export { InMemoryStatutoryStore } from './statutory/in-memory-statutory-store.js';
+export { PgStatutoryStore } from './statutory/pg-statutory-store.js';
+export { StaffStatutoryService } from './statutory/statutory-service.js';
+export type {
+  PayrollStatutorySettings,
+  StaffStatutoryProfile,
+  StaffTaxDeclaration,
+  StatutorySettingsVersion,
+  StatutoryStore,
+} from './statutory/statutory-store.js';

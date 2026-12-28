@@ -11,6 +11,9 @@
  * POST      /staff/import/dry-run
  * POST      /staff/import/commit
  * GET       /staff/payroll/export
+ * GET/POST  /staff/payroll/statutory-settings       (PR-B6, statutory/statutory-routes.ts)
+ * GET/PUT   /staff/:id/statutory-profile
+ * GET/PUT   /staff/:id/tax-declarations/:taxYear
  */
 import { AppError } from '@proctira/common';
 import { validate, validateQuery } from '@proctira/validation';
@@ -57,11 +60,15 @@ import {
   staffRequestRoles,
 } from './staff-http-guard.js';
 import type { StaffService } from './staff-service.js';
+import { registerStaffStatutoryRoutes } from './statutory/statutory-routes.js';
+import type { StaffStatutoryService } from './statutory/statutory-service.js';
 
 export interface StaffHrRoutesOptions {
   hrService: StaffHrService;
   /** PRC-H090: used to enforce school-scope on HR writes (contracts/qualifications/attendance). */
   staffService: StaffService;
+  /** PR-B6: statutory settings/profile/declaration routes (same preHandler gate). */
+  statutoryService?: StaffStatutoryService;
   prefix?: string;
 }
 
@@ -95,6 +102,7 @@ function formatContract(
     startDate: string;
     endDate: string | null;
     salaryBand: string;
+    basicDaCents?: number | null;
     status: string;
     notes: string | null;
     renewalAlert: boolean;
@@ -104,6 +112,7 @@ function formatContract(
   },
   request: FastifyRequest,
 ) {
+  const compensation = canViewStaffCompensation(staffRequestRoles(request));
   return {
     id: entity.id,
     tenantId: entity.tenantId,
@@ -112,7 +121,9 @@ function formatContract(
     startDate: entity.startDate,
     endDate: entity.endDate,
     // PRC-M378: salary only for HR officers / admins and the payroll roles.
-    salaryBand: canViewStaffCompensation(staffRequestRoles(request)) ? entity.salaryBand : null,
+    salaryBand: compensation ? entity.salaryBand : null,
+    // PR-B6: Basic + DA is salary too.
+    basicDaCents: compensation ? (entity.basicDaCents ?? null) : null,
     status: entity.status,
     notes: entity.notes,
     renewalAlert: entity.renewalAlert,
@@ -176,7 +187,7 @@ export async function registerStaffHrRoutes(
   fastify: FastifyInstance,
   options: StaffHrRoutesOptions,
 ): Promise<void> {
-  const { hrService, staffService, prefix = '/staff' } = options;
+  const { hrService, staffService, statutoryService, prefix = '/staff' } = options;
 
   // PRC-H088: every HR route (reads included) is domain-gated. The old hook returned early for
   // GET, so GET /payroll/export — which persists/reverses payroll runs — never asserted
@@ -662,4 +673,8 @@ export async function registerStaffHrRoutes(
       return reply.status(200).send(exportResult);
     },
   );
+
+  if (statutoryService) {
+    await registerStaffStatutoryRoutes(fastify, { statutoryService, staffService, prefix });
+  }
 }

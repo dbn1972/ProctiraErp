@@ -48,6 +48,21 @@ import { emitStaffAudit, type StaffAuditOptions, type StaffAuditSink } from './s
 import { parseCsv, STAFF_IMPORT_REQUIRED_HEADERS, toCsv } from './staff-csv.js';
 import type { StaffEntity } from './staff-repository.js';
 import type { StaffService } from './staff-service.js';
+import { esiContributionPeriodStart } from './statutory/esi.js';
+import {
+  computeRowStatutory,
+  EMPTY_TDS_HISTORY,
+  statutoryEmployeeTotal,
+  type PayrollStatutoryBlock,
+  type TdsHistory,
+} from './statutory/payroll-statutory.js';
+import { NEEDS_CA_LABEL, taxYearOfMonth } from './statutory/rule-registry.js';
+import type {
+  StaffStatutoryProfile,
+  StaffTaxDeclaration,
+  StatutorySettingsVersion,
+  StatutoryStore,
+} from './statutory/statutory-store.js';
 
 /**
  * PRC-M123: latest calendar date anywhere on Earth (UTC+14). A mark dated
@@ -134,6 +149,12 @@ export interface PayrollRow {
     periodDays: number;
     fullMonthGrossCents: number;
   };
+  /**
+   * PR-B6: EPF, ESI, PT and TDS for staff with a statutory profile (needs CA verification).
+   * Absent for staff without a profile, whose rows are unchanged, and on runs posted before
+   * the statutory engine. Employee shares are included in `deductionsCents`.
+   */
+  statutory?: PayrollStatutoryBlock;
 }
 
 export interface StaffHrServiceOptions extends StaffAuditOptions {
@@ -143,7 +164,51 @@ export interface StaffHrServiceOptions extends StaffAuditOptions {
   lopDivisor?: PayrollLopDivisor;
   /** PRC-M370: approved unpaid leave reduces pay; without a source only attendance counts. */
   unpaidLeaveSource?: Pick<StaffLeaveRepository, 'listLeaves'> | null;
+  /** PR-B6: statutory profiles/settings/declarations. Absent: no statutory deductions. */
+  statutoryStore?: StatutoryStore | null;
 }
+
+/** PR-B6 inputs loaded once per payroll export (only when some staff have a profile). */
+interface PayrollStatutoryContext {
+  profiles: Map<string, StaffStatutoryProfile>;
+  settings: StatutorySettingsVersion | null;
+  declarations: Map<string, StaffTaxDeclaration>;
+  history: Map<string, TdsHistory>;
+}
+
+/** Months of the tax year before `month` ('2026-10' -> 2026-04 .. 2026-09). */
+function earlierTaxYearMonths(month: string): string[] {
+  const start = Number(taxYearOfMonth(month).slice(0, 4));
+  const out: string[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const y = start + Math.floor((3 + i) / 12);
+    const m = ((3 + i) % 12) + 1;
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    if (key >= month) break;
+    out.push(key);
+  }
+  return out;
+}
+
+/** PR-B6: the statutory notice travels with every register that has statutory rows. */
+function withStatutoryNotice(result: PayrollExportResult): PayrollExportResult {
+  return result.rows.some((r) => r.statutory)
+    ? { ...result, statutoryNotice: NEEDS_CA_LABEL }
+    : result;
+}
+
+const STATUTORY_CSV_COLUMNS = [
+  'epfWagesCents',
+  'epfEmployeeCents',
+  'epsCents',
+  'epfEmployerCents',
+  'esiWagesCents',
+  'esiEmployeeCents',
+  'esiEmployerCents',
+  'ptCents',
+  'tdsCents',
+  'statutoryNotes',
+] as const;
 
 export interface PayrollLedgerTrial {
   debitCents: number;
@@ -159,6 +224,8 @@ export interface PayrollExportResult {
   runId: string;
   idempotent: boolean;
   trialBalance: PayrollLedgerTrial;
+  /** PR-B6: 'needs CA verification', present when any row carries statutory deductions. */
+  statutoryNotice?: string;
 }
 
 function todayIso(now = new Date()): string {
@@ -221,7 +288,7 @@ function assertDateOrder(start: string, end: string | null | undefined): void {
 function buildContractRecord(tenantId: string, input: CreateContractInput): StaffContractRecord {
   assertDateOrder(input.startDate, input.endDate);
   const now = new Date();
-  return {
+  const record: StaffContractRecord = {
     id: randomUUID(),
     tenantId,
     staffId: input.staffId,
@@ -238,6 +305,20 @@ function buildContractRecord(tenantId: string, input: CreateContractInput): Staf
     createdAt: now,
     updatedAt: now,
   };
+  if (input.basicDaCents != null) {
+    assertBasicDaWithinGross(input.basicDaCents, record.monthlyGrossCents);
+    record.basicDaCents = input.basicDaCents;
+  }
+  return record;
+}
+
+/** PR-B6: Basic + DA is part of gross (db/sql/385 CHECK); refuse before the database does. */
+function assertBasicDaWithinGross(basicDaCents: number, monthlyGrossCents: number): void {
+  if (basicDaCents > monthlyGrossCents) {
+    throw new ValidationError('Basic + DA cannot exceed the monthly gross', [
+      { field: 'basicDaCents', rule: 'max', message: 'must be <= monthlyGrossCents' },
+    ]);
+  }
 }
 
 interface ImportRowPlan {
@@ -264,6 +345,7 @@ function contractSnapshot(row: StaffContractRecord): Record<string, unknown> {
     endDate: row.endDate,
     salaryBand: row.salaryBand,
     monthlyGrossCents: row.monthlyGrossCents,
+    ...(row.basicDaCents != null ? { basicDaCents: row.basicDaCents } : {}),
     status: row.status,
   };
 }
@@ -275,6 +357,7 @@ export class StaffHrService {
   private readonly lopDivisor: PayrollLopDivisor;
   private readonly unpaidLeaveSource: Pick<StaffLeaveRepository, 'listLeaves'> | null;
   private readonly auditSink: StaffAuditSink | null;
+  private readonly statutoryStore: StatutoryStore | null;
 
   constructor(
     private readonly store: StaffHrStore,
@@ -285,6 +368,7 @@ export class StaffHrService {
     this.lopDivisor = options.lopDivisor ?? DEFAULT_PAYROLL_LOP_DIVISOR;
     this.unpaidLeaveSource = options.unpaidLeaveSource ?? null;
     this.auditSink = options.auditSink ?? null;
+    this.statutoryStore = options.statutoryStore ?? null;
   }
 
   async createContract(
@@ -343,11 +427,16 @@ export class StaffHrService {
     const start = input.startDate ?? existing.startDate;
     const end = input.endDate === undefined ? existing.endDate : input.endDate;
     assertDateOrder(start, end);
+    const basicDa = input.basicDaCents === undefined ? existing.basicDaCents : input.basicDaCents;
+    if (basicDa != null) {
+      assertBasicDaWithinGross(basicDa, input.monthlyGrossCents ?? existing.monthlyGrossCents);
+    }
     const updated = await this.store.updateContract(tenantId, id, input);
     if (!updated) throw new NotFoundError(`Contract with id '${id}' not found`);
     const salaryChanged =
       updated.salaryBand !== existing.salaryBand ||
-      updated.monthlyGrossCents !== existing.monthlyGrossCents;
+      updated.monthlyGrossCents !== existing.monthlyGrossCents ||
+      (updated.basicDaCents ?? null) !== (existing.basicDaCents ?? null);
     await emitStaffAudit(this.auditSink, {
       tenantId,
       action: salaryChanged ? 'contract.salary_change' : 'contract.update',
@@ -798,7 +887,7 @@ export class StaffHrService {
           idempotent: true,
           trialBalance: JSON.parse(stored.trialBalanceJson) as PayrollLedgerTrial,
         };
-        return result;
+        return withStatutoryNotice(result);
       }
     }
 
@@ -844,13 +933,13 @@ export class StaffHrService {
       }
     }
 
+    const statutory = await this.loadStatutoryContext(tenantId, query.month, from);
+    const esiPeriod = monthRange(esiContributionPeriodStart(query.month));
+
     const rows: PayrollRow[] = payrollStaff.map((staff) => {
       const summary = summaries.get(staff.id);
-      const contract = pickContractForMonth(
-        contracts.filter((c) => c.staffId === staff.id),
-        from,
-        to,
-      );
+      const staffContracts = contracts.filter((c) => c.staffId === staff.id);
+      const contract = pickContractForMonth(staffContracts, from, to);
       const absentDays = summary?.absent ?? 0;
       const fullMonthGrossCents = resolveMonthlyGrossCents({
         monthlyGrossCents: contract?.monthlyGrossCents,
@@ -874,7 +963,7 @@ export class StaffHrService {
         (day) => lopCutoff === null || day.date <= lopCutoff,
       );
       const lop = countLopDays(query.month, staffLopDays, this.lopDivisor);
-      const deductionsCents = Math.min(
+      const lopCents = Math.min(
         grossCents,
         lossOfPayDeductionCents({
           monthlyGrossCents: fullMonthGrossCents,
@@ -882,7 +971,6 @@ export class StaffHrService {
           divisorDays,
         }),
       );
-      const netCents = grossCents - deductionsCents;
       // AIT-T13-008 (PRC-M370): payable days = calendar days paid in the month − LOP
       // days, the same days gross − deductions pays for. Paid leave and unmarked days
       // are payable; pay that stops at an offboard date counts the days up to it.
@@ -890,6 +978,35 @@ export class StaffHrService {
         lopCutoff === null
           ? calendarDaysInMonth(query.month)
           : isoDaysBetween(from, lopCutoff).length;
+      const payable = Math.max(0, paidDays - lop.lopDays);
+      // PR-B6: statutory deductions only for staff with a statutory profile.
+      const profile = statutory?.profiles.get(staff.id);
+      let block: PayrollStatutoryBlock | undefined;
+      if (statutory && profile) {
+        const startContract =
+          pickContractForMonth(staffContracts, esiPeriod.from, esiPeriod.to) ?? contract;
+        block = computeRowStatutory({
+          month: query.month,
+          daysInMonth: calendarDaysInMonth(query.month),
+          profile,
+          settings: statutory.settings,
+          dateOfBirth: staff.dateOfBirth,
+          basicDaCents: contract?.basicDaCents ?? null,
+          fullMonthGrossCents,
+          grossCents,
+          lopCents,
+          paidDays: payable,
+          leavesThisMonth: lopCutoff !== null,
+          esiPeriodStartWagesCents: resolveMonthlyGrossCents({
+            monthlyGrossCents: startContract?.monthlyGrossCents,
+            salaryBand: startContract?.salaryBand,
+          }),
+          declaration: statutory.declarations.get(staff.id) ?? null,
+          history: statutory.history.get(staff.id) ?? EMPTY_TDS_HISTORY,
+        });
+      }
+      const deductionsCents = lopCents + (block ? statutoryEmployeeTotal(block) : 0);
+      const netCents = grossCents - deductionsCents;
       const row: PayrollRow = {
         staffId: staff.id,
         name: `${staff.firstName} ${staff.lastName}`.trim(),
@@ -901,7 +1018,7 @@ export class StaffHrService {
         deductionsCents,
         grossCents,
         netCents,
-        payableDays: Math.max(0, paidDays - lop.lopDays),
+        payableDays: payable,
       };
       if (lastDay && lastDay < to) {
         row.proration = {
@@ -912,6 +1029,7 @@ export class StaffHrService {
           fullMonthGrossCents,
         };
       }
+      if (block) row.statutory = block;
       assertPayrollRowBalanced(row);
       return row;
     });
@@ -936,6 +1054,9 @@ export class StaffHrService {
       throw new BusinessRuleError('Payroll ledger trial balance does not balance');
     }
 
+    // PR-B6: statutory columns are appended only when a row carries them, so a tenant
+    // without statutory profiles keeps a byte-identical register CSV.
+    const hasStatutory = rows.some((row) => row.statutory);
     const csv = toCsv(
       [
         'staffId',
@@ -948,6 +1069,7 @@ export class StaffHrService {
         'deductionsCents',
         'netCents',
         'payableDays',
+        ...(hasStatutory ? STATUTORY_CSV_COLUMNS : []),
       ],
       rows.map((row) => [
         row.staffId,
@@ -960,6 +1082,7 @@ export class StaffHrService {
         row.deductionsCents,
         row.netCents,
         row.payableDays,
+        ...(hasStatutory ? statutoryCsvCells(row.statutory) : []),
       ]),
     );
 
@@ -972,6 +1095,7 @@ export class StaffHrService {
       runId,
       idempotent: false,
       trialBalance,
+      ...(hasStatutory ? { statutoryNotice: NEEDS_CA_LABEL } : {}),
     };
     const exportRecord = {
       tenantId,
@@ -997,7 +1121,7 @@ export class StaffHrService {
         if (!(err instanceof PayrollRunAlreadyPostedError)) throw err;
         const winner = await this.store.findPayrollExport(tenantId, query.month);
         if (!winner) throw err;
-        return {
+        return withStatutoryNotice({
           month: winner.month,
           filename: winner.filename,
           csv: winner.csv,
@@ -1005,7 +1129,7 @@ export class StaffHrService {
           runId: winner.runId,
           idempotent: true,
           trialBalance: JSON.parse(winner.trialBalanceJson) as PayrollLedgerTrial,
-        };
+        });
       }
     }
     await emitStaffAudit(this.auditSink, {
@@ -1042,6 +1166,63 @@ export class StaffHrService {
 
     return result;
   }
+
+  /**
+   * PR-B6: profiles, the settings version in force at the month start, this tax year's
+   * declarations and the earlier posted months of the tax year (for the TDS projection).
+   * Null when there is no store or no staff member has a profile: rows stay unchanged.
+   */
+  private async loadStatutoryContext(
+    tenantId: string,
+    month: string,
+    monthStart: string,
+  ): Promise<PayrollStatutoryContext | null> {
+    if (!this.statutoryStore) return null;
+    const profiles = await this.statutoryStore.listProfiles(tenantId);
+    if (profiles.length === 0) return null;
+    const taxYear = taxYearOfMonth(month);
+    const [settings, declarations] = await Promise.all([
+      this.statutoryStore.settingsFor(tenantId, monthStart),
+      this.statutoryStore.listDeclarations(tenantId, taxYear),
+    ]);
+    const history = new Map<string, TdsHistory>();
+    for (const earlier of earlierTaxYearMonths(month)) {
+      const run = await this.store.findPayrollExport(tenantId, earlier);
+      if (!run) continue;
+      for (const row of JSON.parse(run.rowsJson) as PayrollRow[]) {
+        const h = history.get(row.staffId) ?? { ...EMPTY_TDS_HISTORY };
+        // Runs posted before the engine have no statutory block: their deductions were LOP.
+        h.postedGrossCents +=
+          row.statutory?.taxableGrossCents ?? Math.max(0, row.grossCents - row.deductionsCents);
+        h.tdsCents += row.statutory?.tdsCents ?? 0;
+        h.epfEmployeeCents += row.statutory?.epfEmployeeCents ?? 0;
+        h.ptCents += row.statutory?.ptCents ?? 0;
+        history.set(row.staffId, h);
+      }
+    }
+    return {
+      profiles: new Map(profiles.map((p) => [p.staffId, p])),
+      settings,
+      declarations: new Map(declarations.map((d) => [d.staffId, d])),
+      history,
+    };
+  }
+}
+
+function statutoryCsvCells(block: PayrollStatutoryBlock | undefined): Array<string | number> {
+  if (!block) return STATUTORY_CSV_COLUMNS.map(() => '');
+  return [
+    block.epfWagesCents,
+    block.epfEmployeeCents,
+    block.epsCents,
+    block.epfEmployerCents,
+    block.esiWagesCents,
+    block.esiEmployeeCents,
+    block.esiEmployerCents,
+    block.ptCents,
+    block.tdsCents,
+    block.notes.join('; '),
+  ];
 }
 
 function pickContractForMonth(

@@ -77,6 +77,13 @@ const ROUTE_ACTIONS: Record<string, Classification> = {
   'GET /staff/attendance': 'staff.hr.read',
   'GET /staff/attendance/summary': 'staff.hr.read',
   'GET /staff/payroll/export': 'payroll.export',
+  // statutory/statutory-routes.ts (PR-B6): reads need payroll roles, writes payroll.config.write.
+  'GET /staff/payroll/statutory-settings': 'payroll.export',
+  'POST /staff/payroll/statutory-settings': 'payroll.config.write',
+  'GET /staff/:id/statutory-profile': 'payroll.export',
+  'PUT /staff/:id/statutory-profile': 'payroll.config.write',
+  'GET /staff/:id/tax-declarations/:taxYear': 'payroll.export',
+  'PUT /staff/:id/tax-declarations/:taxYear': 'payroll.config.write',
   // appraisal-routes.ts
   'POST /staff/appraisals/templates': 'staff.hr.write',
   'POST /staff/appraisals': 'staff.hr.write',
