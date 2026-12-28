@@ -99,6 +99,8 @@ export const CREDENTIAL_HARD_DENY_RESOURCES: ReadonlySet<string> = new Set([
   'fees',
   'staff',
   'billing-self',
+  // Statutory program PR-A: statutory exports hold child PII and fee amounts.
+  'statutory-report',
 ]);
 
 const SCIM_PATH_PREFIX = '/api/v1/scim/v2/';

@@ -7,6 +7,8 @@ import {
   applyAdmissionsLookupReadGrants,
   applyCampusDomainRoleGrants,
   applyFeesDomainRoleGrants,
+  applyStatutoryReportRoleGrants,
+  STATUTORY_REPORT_RESOURCE,
 } from '@proctira/auth';
 import type { Permission, PermissionAction, RoleDefinition } from '@proctira/backend-auth';
 import { DEFAULT_ROLES, RbacPermissionRegistry } from '@proctira/backend-auth';
@@ -161,6 +163,11 @@ export const SUBPATH_RESOURCE_MAP: Readonly<Record<string, Readonly<Record<strin
   // the hook and being refused by the plugin; the console's narrower platform
   // roles reach the plugin's area check (PRC-H001).
   health: { system: 'platform' },
+  // Statutory program PR-A: /api/v1/reports/statutory/* (attendance register,
+  // tuition fee certificate, UDISE+ DCF, PM POSHAN) is its own resource so the
+  // principal and the accounts roles can generate there without gaining
+  // report:create on the catalogue. The report package decides each key.
+  reports: { statutory: STATUTORY_REPORT_RESOURCE },
 };
 
 /**
@@ -433,6 +440,10 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
   // shared matrix with the web registry; the fees package guard still decides
   // each fees action (e.g. the accountant cannot approve concessions).
   applyFeesDomainRoleGrants(roles);
+  // Statutory program PR-A (decision k): admin manage; principal, accountant, bursar and
+  // finance_officer read/create on `statutory-report`. One matrix with the web registry;
+  // @proctira/backend-report statutory/access.ts still decides each report key.
+  applyStatutoryReportRoleGrants(roles);
   // UATENV-D19: the registrar reads and processes admissions (registration read/list/create/
   // update; the registration package guard still decides each action), plus gateway-only
   // institution read/list for the school-structure lookups the admissions screens show. No fees,
