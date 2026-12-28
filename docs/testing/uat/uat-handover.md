@@ -146,7 +146,7 @@ Against e3r3 on 1d657e04: item 9 NOT MET → MET (#904, #906) and X3 NOT MET →
 
 ## 6. AI E4 rehearsal on 26d778fc (run 2026-12-28, not owner sign-off)
 
-Source: `ProctiraErp-uat-last-gaps-2026-12-25/e4r4/results.md`. Payment, refund, SMS and email results are MET (emulated).
+Source: `ProctiraErp-uat-last-gaps-2026-12-25/e4r4/results.md`. Payment, refund, notification SMS and email results are MET (emulated). The absence-alert SMS was not re-proven in E4R4.
 
 | Role              | Tasks  | Passed (with drift) | Failed | Blocked | Steps passed / steps |
 | ----------------- | ------ | ------------------- | ------ | ------- | -------------------- |
