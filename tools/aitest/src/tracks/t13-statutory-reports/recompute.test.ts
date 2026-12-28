@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { repoRootFromHere } from '../../foundation/index.js';
+
 import {
   boardBand,
   boardReady,
@@ -10,6 +12,10 @@ import {
   expectedDues,
   expectedMarksheetRow,
   expectedPayroll,
+  expectedPayrollStatutory,
+  loadStatutoryRules,
+  taxYearOf,
+  type StatutorySource,
   marksheetHeader,
   nonSchoolDays,
   occurrenceKeyed,
@@ -227,5 +233,78 @@ describe('board packs (PRC-H064)', () => {
       boardBand('MH-STATE', 75),
       boardBand('ICSE', 35),
     ]).toEqual(['D', 'E', 'Distinction', '7']);
+  });
+});
+
+describe('payroll statutory columns (PR-B6, needs CA verification)', () => {
+  const rules = loadStatutoryRules(repoRootFromHere());
+  const base: StatutorySource = {
+    month: '2026-10',
+    dateOfBirth: '1985-01-01',
+    pfEnrolled: true,
+    epsEligible: true,
+    isPwd: false,
+    gender: null,
+    ptStateCode: null,
+    taxRegime: 'new',
+    basicDaCents: 1_500_000,
+    fullMonthGrossCents: 2_000_000,
+    grossCents: 2_000_000,
+    lopCents: 0,
+    payableDays: 31,
+    esiPeriodStartWagesCents: 2_000_000,
+    settings: { esi: { applicable: true } },
+    declaration: null,
+    history: { postedGrossCents: 0, tdsCents: 0, epfEmployeeCents: 0, ptCents: 0 },
+  };
+  it('EPF E1 and ESI S1 from the rule files', () => {
+    const e = expectedPayrollStatutory(rules, base);
+    expect([e.epfWagesCents, e.epfEmployeeCents, e.epsCents, e.epfEmployerCents]).toEqual([
+      1_500_000, 180_000, 125_000, 55_000,
+    ]);
+    expect([e.esiEmployeeCents, e.esiEmployerCents]).toEqual([15_000, 65_000]);
+    expect(e.ptNotConfigured).toBe(true);
+  });
+  it('EPF split month (Sep 2026) and the EPS age limit', () => {
+    const sep = expectedPayrollStatutory(rules, {
+      ...base,
+      month: '2026-09',
+      basicDaCents: 2_000_000,
+      payableDays: 30,
+    });
+    expect([sep.epfWagesCents, sep.epfEmployeeCents, sep.epsCents]).toEqual([
+      1_733_300, 208_000, 144_400,
+    ]);
+    const old = expectedPayrollStatutory(rules, { ...base, dateOfBirth: '1968-10-01' });
+    expect([old.epsCents, old.epfEmployerCents]).toEqual([0, 180_000]);
+  });
+  it('TDS T1 (new regime) and a ZZ PT slab with a February override', () => {
+    const t1 = expectedPayrollStatutory(rules, {
+      ...base,
+      month: '2026-04',
+      pfEnrolled: false,
+      settings: null,
+      fullMonthGrossCents: 12_500_000,
+      grossCents: 12_500_000,
+    });
+    expect(t1.tdsCents).toBe(812_500);
+    const zz = [
+      { fromCents: 0, toCents: 1_499_999, amountCents: 0 },
+      {
+        fromCents: 1_500_000,
+        toCents: null,
+        amountCents: 20_000,
+        monthOverrides: { '02': 30_000 },
+      },
+    ];
+    const feb = expectedPayrollStatutory(rules, {
+      ...base,
+      month: '2027-02',
+      pfEnrolled: false,
+      ptStateCode: 'ZZ',
+      settings: { pt: { byState: { ZZ: { slabs: zz } } } },
+    });
+    expect([feb.ptCents, feb.ptNotConfigured]).toEqual([30_000, false]);
+    expect(taxYearOf('2027-02')).toEqual({ taxYear: '2026-27', index: 10 });
   });
 });

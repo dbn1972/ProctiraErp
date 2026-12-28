@@ -9,8 +9,13 @@
  *   approved unpaid leave = 1, half day = 0.5), deduction = gross × LOP days /
  *   divisor days rounded to the nearest rupee and capped at gross;
  * - board packs: the field maps, required subjects, pass marks and bands of
- *   board-pack-registry.ts (PRC-H064).
+ *   board-pack-registry.ts (PRC-H064);
+ * - payroll statutory columns (PR-B6, needs CA verification): EPF/ESI/TDS values read
+ *   from the staff package's rule JSON files (so a rule change moves both sides), PT
+ *   from the tenant's slab table, recomputed here independently of the engine.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export type Row = Record<string, unknown>;
 
@@ -476,4 +481,257 @@ export function boardReady(pack: PackSpec, c: BoardCandidateSource): boolean {
     const g = c.grades[s];
     return Boolean(g && (g.marks != null || (g.grade != null && g.grade !== '')));
   });
+}
+
+// ─── Payroll statutory columns (PR-B6) ─────────────────────────────────────
+
+interface RuleVersion {
+  version: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  [k: string]: unknown;
+}
+
+export interface StatutoryRuleFiles {
+  epf: RuleVersion[];
+  esi: RuleVersion[];
+  tds: RuleVersion[];
+}
+
+/** The engine's versioned rule files (packages/backend/staff/src/statutory/rules). */
+export function loadStatutoryRules(repoRoot: string): StatutoryRuleFiles {
+  const dir = join(repoRoot, 'packages/backend/staff/src/statutory/rules');
+  const read = (f: string) =>
+    (JSON.parse(readFileSync(join(dir, f), 'utf8')) as { versions: RuleVersion[] }).versions;
+  return { epf: read('epf.json'), esi: read('esi.json'), tds: read('tds.json') };
+}
+
+const inForce = (vs: RuleVersion[], d: string): RuleVersion => {
+  const v = vs.find((x) => x.effectiveFrom <= d && (x.effectiveTo === null || d <= x.effectiveTo));
+  if (!v) throw new Error(`no rule version on ${d}`);
+  return v;
+};
+
+export interface PtSlabSource {
+  fromCents: number;
+  toCents: number | null;
+  amountCents: number;
+  gender?: string;
+  monthOverrides?: Record<string, number>;
+}
+
+export interface StatutorySource {
+  month: string;
+  dateOfBirth: string;
+  pfEnrolled: boolean;
+  epsEligible: boolean;
+  isPwd: boolean;
+  gender: string | null;
+  ptStateCode: string | null;
+  taxRegime: 'new' | 'old';
+  basicDaCents: number | null;
+  fullMonthGrossCents: number;
+  grossCents: number;
+  lopCents: number;
+  payableDays: number;
+  esiPeriodStartWagesCents: number;
+  settings: {
+    pt?: { byState?: Record<string, { slabs: PtSlabSource[] }> };
+    esi?: { applicable?: boolean };
+    epf?: { restrictToCeiling?: boolean };
+  } | null;
+  declaration: {
+    sec80cCents: number;
+    sec80dCents: number;
+    hraExemptCents: number;
+    otherCents: number;
+    previousEmployerIncomeCents: number;
+    previousEmployerTdsCents: number;
+  } | null;
+  history: {
+    postedGrossCents: number;
+    tdsCents: number;
+    epfEmployeeCents: number;
+    ptCents: number;
+  };
+}
+
+export interface StatutoryExpectation {
+  epfWagesCents: number;
+  epsWagesCents: number;
+  edliWagesCents: number;
+  epfEmployeeCents: number;
+  epsCents: number;
+  epfEmployerCents: number;
+  ncpDays: number;
+  esiWagesCents: number;
+  esiEmployeeCents: number;
+  esiEmployerCents: number;
+  ptCents: number;
+  tdsCents: number;
+  ptNotConfigured: boolean;
+  employeeTotalCents: number;
+}
+
+/** Tax year '2026-27' of a month; April is month 0 of the year. */
+export function taxYearOf(month: string): { taxYear: string; index: number } {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  const start = m >= 4 ? y : y - 1;
+  return { taxYear: `${start}-${String((start + 1) % 100).padStart(2, '0')}`, index: (m + 8) % 12 };
+}
+
+export function expectedPayrollStatutory(
+  rules: StatutoryRuleFiles,
+  src: StatutorySource,
+): StatutoryExpectation {
+  const days = daysInMonth(src.month);
+  const monthStart = `${src.month}-01`;
+  const earned = Math.max(0, src.grossCents - src.lopCents);
+  const rupee = (paise: number) => Math.round(paise / 100) * 100;
+
+  // EPF: day-by-day ceiling, wage = Basic + DA x payable / days (fallback: gross).
+  let epf = { wages: 0, eps: 0, edli: 0, ee: 0, epsAmt: 0, er: 0, ncp: 0 };
+  if (src.pfEnrolled) {
+    const basic = src.basicDaCents ?? src.fullMonthGrossCents;
+    const paid = Math.min(Math.max(src.payableDays, 0), days);
+    const wageEarned = (basic * paid) / days;
+    let capped = 0;
+    let rule: RuleVersion | null = null;
+    for (let d = 1; d <= days; d += 1) {
+      rule = inForce(rules.epf, `${src.month}-${String(d).padStart(2, '0')}`);
+      capped += Math.min(wageEarned, Number(rule['wageCeilingCents'])) / days;
+    }
+    const restrict = src.settings?.epf?.restrictToCeiling ?? true;
+    const wages = rupee(restrict ? capped : wageEarned);
+    const cap = Math.min(wages, rupee(capped));
+    const [by, bm, bd] = src.dateOfBirth.split('-').map(Number) as [number, number, number];
+    const age =
+      Number(src.month.slice(0, 4)) -
+      by -
+      (Number(src.month.slice(5, 7)) < bm || (Number(src.month.slice(5, 7)) === bm && 1 < bd)
+        ? 1
+        : 0);
+    const epsOn = src.epsEligible && age < Number(rule!['epsMaxAgeYears']);
+    const ee = Math.round((wages * Number(rule!['employeeRateBp'])) / 1e6) * 100;
+    const epsAmt = epsOn ? Math.round((cap * Number(rule!['epsRateBp'])) / 1e6) * 100 : 0;
+    epf = {
+      wages,
+      eps: epsOn ? cap : 0,
+      edli: cap,
+      ee,
+      epsAmt,
+      er: ee - epsAmt,
+      ncp: Math.max(0, Math.ceil(days - paid - 1e-9)),
+    };
+  }
+
+  // ESI: covered by period-start wages; employee exempt at a low daily wage; round up.
+  let esi = { wages: 0, ee: 0, er: 0 };
+  if (src.settings?.esi?.applicable) {
+    const r = inForce(rules.esi, monthStart);
+    const limit = Number(src.isPwd ? r['pwdWageCeilingCents'] : r['wageCeilingCents']);
+    if (src.esiPeriodStartWagesCents <= limit) {
+      const exempt =
+        earned > 0 &&
+        src.payableDays > 0 &&
+        earned / src.payableDays <= Number(r['employeeExemptDailyWageCents']);
+      esi = {
+        wages: earned,
+        ee: exempt ? 0 : Math.ceil((earned * Number(r['employeeRateBp'])) / 1e6) * 100,
+        er: Math.ceil((earned * Number(r['employerRateBp'])) / 1e6) * 100,
+      };
+    }
+  }
+
+  // PT: tenant table for the profile state; gender table first.
+  let pt = 0;
+  let ptNotConfigured = true;
+  const table = src.ptStateCode ? src.settings?.pt?.byState?.[src.ptStateCode]?.slabs : undefined;
+  if (table && table.length > 0) {
+    ptNotConfigured = false;
+    const g = src.gender ? table.filter((x) => x.gender === src.gender) : [];
+    const use = g.length > 0 ? g : table.filter((x) => !x.gender);
+    const hit = use.find(
+      (x) => earned >= x.fromCents && (x.toCents === null || earned <= x.toCents),
+    );
+    pt = hit ? (hit.monthOverrides?.[src.month.slice(5, 7)] ?? hit.amountCents) : 0;
+  }
+
+  // TDS: projection over the tax year.
+  const { taxYear, index } = taxYearOf(src.month);
+  const t = rules.tds.find((x) => x['taxYear'] === taxYear);
+  let tds = 0;
+  if (t) {
+    const reg = (t['regimes'] as Record<string, Record<string, unknown>>)[src.taxRegime]!;
+    const d = src.declaration;
+    const left = 12 - index;
+    const gross =
+      (d?.previousEmployerIncomeCents ?? 0) +
+      src.history.postedGrossCents +
+      earned +
+      src.fullMonthGrossCents * (left - 1);
+    let ded = Number(reg['standardDeductionCents']);
+    if (reg['allowsProfessionalTax']) ded += src.history.ptCents + pt * left;
+    if (reg['allowsChapterVIA']) {
+      ded +=
+        Math.min(
+          Number(reg['sec80cCapCents']),
+          (d?.sec80cCents ?? 0) + src.history.epfEmployeeCents + epf.ee * left,
+        ) +
+        (d?.sec80dCents ?? 0) +
+        (d?.hraExemptCents ?? 0) +
+        (d?.otherCents ?? 0);
+    }
+    const taxable =
+      Math.round(Math.max(0, gross - ded) / Number(t['roundIncomeToCents'])) *
+      Number(t['roundIncomeToCents']);
+    if (taxable <= Number(t['surchargeThresholdCents'])) {
+      let tax = 0;
+      let lower = 0;
+      for (const sl of reg['slabs'] as Array<{ upToCents: number | null; rateBp: number }>) {
+        const upper = sl.upToCents ?? Infinity;
+        tax += (Math.max(0, Math.min(taxable, upper) - lower) * sl.rateBp) / 10_000;
+        lower = upper;
+        if (taxable <= upper) break;
+      }
+      const rb = reg['rebate'] as {
+        maxTaxableCents: number;
+        maxRebateCents: number;
+        marginalRelief: boolean;
+      };
+      if (taxable <= rb.maxTaxableCents) tax = Math.max(0, tax - rb.maxRebateCents);
+      else if (rb.marginalRelief) tax = Math.min(tax, taxable - rb.maxTaxableCents);
+      const step = Number(t['roundTaxToCents']);
+      const annual = Math.round((tax * (1 + Number(t['cessBp']) / 10_000)) / step) * step;
+      const due = annual - src.history.tdsCents - (d?.previousEmployerTdsCents ?? 0);
+      tds = Math.max(0, Math.round(due / left / 100) * 100);
+    }
+  }
+
+  // Cap employee deductions at earned pay: TDS first, then PT, ESI, EPF.
+  let room = earned;
+  const takeEpf = Math.min(epf.ee, room);
+  room -= takeEpf;
+  const takeEsi = Math.min(esi.ee, room);
+  room -= takeEsi;
+  const takePt = Math.min(pt, room);
+  room -= takePt;
+  const takeTds = Math.min(tds, room);
+  return {
+    epfWagesCents: epf.wages,
+    epsWagesCents: epf.eps,
+    edliWagesCents: epf.edli,
+    epfEmployeeCents: takeEpf,
+    epsCents: epf.epsAmt,
+    epfEmployerCents: epf.er,
+    ncpDays: epf.ncp,
+    esiWagesCents: esi.wages,
+    esiEmployeeCents: takeEsi,
+    esiEmployerCents: esi.er,
+    ptCents: takePt,
+    tdsCents: takeTds,
+    ptNotConfigured,
+    employeeTotalCents: takeEpf + takeEsi + takePt + takeTds,
+  };
 }
