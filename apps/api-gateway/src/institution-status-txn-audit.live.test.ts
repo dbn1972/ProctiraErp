@@ -68,9 +68,10 @@ describe.skipIf(!live)('institution status-change same-transaction audit (PRC-L3
       name: `L326 School ${tenantId.slice(0, 8)}`,
       code: `L326-${randomUUID().slice(0, 8)}`,
       areaId,
-      typeId: randomUUID(),
-      sectorId: randomUUID(),
-      ownershipId: randomUUID(),
+      // PRC-M290: catalogue ids (db/sql/381).
+      typeId: '00000000-0000-4000-8000-000000000010',
+      sectorId: '00000000-0000-4000-8000-000000000021',
+      ownershipId: '00000000-0000-4000-8000-000000000031',
     });
   }
 

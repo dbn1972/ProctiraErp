@@ -12,6 +12,7 @@ import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 
 import type {
   WorkflowRepository,
+  DeleteDefinitionResult,
   WorkflowDefinitionEntity,
   WorkflowDefinitionFilter,
   WorkflowInstanceEntity,
@@ -42,9 +43,14 @@ export class CachedWorkflowRepository implements WorkflowRepository {
     return created;
   }
 
-  async findDefinitionById(id: string, tenantId: string): Promise<WorkflowDefinitionEntity | null> {
-    if (!this.cache) {
-      return this.delegate.findDefinitionById(id, tenantId);
+  async findDefinitionById(
+    id: string,
+    tenantId: string,
+    version?: number,
+  ): Promise<WorkflowDefinitionEntity | null> {
+    // PRC-M462: pinned-version reads go to the delegate; only the current definition is cached.
+    if (!this.cache || version !== undefined) {
+      return this.delegate.findDefinitionById(id, tenantId, version);
     }
 
     const key = tenantKey(tenantId, 'workflow-definition', id);
@@ -64,8 +70,9 @@ export class CachedWorkflowRepository implements WorkflowRepository {
     id: string,
     tenantId: string,
     data: Partial<WorkflowDefinitionEntity>,
+    expectedVersion?: number,
   ): Promise<WorkflowDefinitionEntity | null> {
-    const result = await this.delegate.updateDefinition(id, tenantId, data);
+    const result = await this.delegate.updateDefinition(id, tenantId, data, expectedVersion);
     if (result && this.cache) {
       const key = tenantKey(tenantId, 'workflow-definition', id);
       await this.cache.del(key);
@@ -73,9 +80,9 @@ export class CachedWorkflowRepository implements WorkflowRepository {
     return result;
   }
 
-  async deleteDefinition(id: string, tenantId: string): Promise<boolean> {
+  async deleteDefinition(id: string, tenantId: string): Promise<DeleteDefinitionResult> {
     const result = await this.delegate.deleteDefinition(id, tenantId);
-    if (result && this.cache) {
+    if (result.deleted && this.cache) {
       const key = tenantKey(tenantId, 'workflow-definition', id);
       await this.cache.del(key);
     }

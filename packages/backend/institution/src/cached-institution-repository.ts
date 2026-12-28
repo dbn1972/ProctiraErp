@@ -15,6 +15,7 @@ import type {
   InstitutionFilter,
   InstitutionRepository,
 } from './institution-repository.js';
+import type { InstitutionLookupEntry, InstitutionLookupKind } from './lookup-catalogue.js';
 
 /** TTL for institution entity cache (5 minutes) */
 const INSTITUTION_TTL_SECONDS = 300;
@@ -109,5 +110,14 @@ export class CachedInstitutionRepository implements InstitutionRepository {
 
   async countActiveStaffAssignments(institutionId: string, tenantId: string): Promise<number> {
     return this.delegate.countActiveStaffAssignments(institutionId, tenantId);
+  }
+
+  async listLookups(tenantId: string): Promise<InstitutionLookupEntry[]> {
+    return this.delegate.listLookups(tenantId);
+  }
+
+  async lookupExists(kind: InstitutionLookupKind, id: string, tenantId: string): Promise<boolean> {
+    // Write-path check (PRC-M290); never answered from cache.
+    return this.delegate.lookupExists(kind, id, tenantId);
   }
 }

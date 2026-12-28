@@ -3,7 +3,9 @@
  *
  * - A timer from an earlier visit to the same state is stale and is skipped.
  * - A partial approval in a multi-approver state is not a re-entry, so the timer still fires.
- * - A rule removed from the definition after scheduling no longer escalates.
+ * - A timer whose rule is not in the instance's definition version is skipped.
+ * - PRC-M462: removing a rule creates a new version; an instance running the earlier
+ *   version keeps that version's rules and still escalates.
  * - The escalation update is guarded, so a concurrent transition wins and the
  *   escalation is skipped (no clobbered state, no orphan audit row).
  * - After escalating, the target state's own escalation rule is scheduled (chained).
@@ -133,13 +135,23 @@ describe('PRC-M638 escalation safety', () => {
     expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('level2');
   });
 
-  it('skips a timer whose rule was removed from the definition', async () => {
+  it("skips a timer whose rule is not in the instance's definition version", async () => {
+    const { instance } = await pendingInstance();
+    const timer = lastTaskFor('pending').payload;
+    await expect(
+      escalation.processEscalation({ ...timer, escalateToStateId: 'level3' }),
+    ).resolves.toBe(false);
+    expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('pending');
+  });
+
+  it('PRC-M462: a rule removed in a later version still escalates an instance on the earlier version', async () => {
     const { def, instance } = await pendingInstance();
     const timer = lastTaskFor('pending').payload;
-    await workflow.updateDefinition(TENANT_ID, def.id, { escalationRules: [] });
-
-    await expect(escalation.processEscalation(timer)).resolves.toBe(false);
-    expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('pending');
+    const edited = await workflow.updateDefinition(TENANT_ID, def.id, { escalationRules: [] });
+    expect(edited.version).toBe(2);
+    expect((await workflow.getInstance(TENANT_ID, instance.id)).definitionVersion).toBe(1);
+    await expect(escalation.processEscalation(timer)).resolves.toBe(true);
+    expect((await workflow.getInstance(TENANT_ID, instance.id)).currentStateId).toBe('level2');
   });
 
   it('loses to a concurrent transition instead of clobbering it', async () => {

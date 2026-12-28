@@ -389,6 +389,8 @@ export class EngineBackedWorkflowUiStore implements WorkflowUiStore {
         states,
         transitions,
         escalationRules: null,
+        // PRC-M462: demo definitions start at version 1.
+        version: 1,
       });
     }
     for (const inst of seed.instances) {
@@ -424,6 +426,7 @@ export class EngineBackedWorkflowUiStore implements WorkflowUiStore {
         id: inst.id,
         tenantId: inst.tenantId,
         workflowDefinitionId: inst.definitionId,
+        definitionVersion: 1,
         entityType: inst.subjectType,
         entityId: inst.subjectId,
         currentStateId,
