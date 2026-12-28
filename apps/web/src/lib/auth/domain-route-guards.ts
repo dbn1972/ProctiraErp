@@ -33,6 +33,8 @@ export const DASHBOARD_DOMAIN_RESOURCES = {
   pipelines: 'report',
   reports: 'report',
   scholarships: 'scholarship',
+  // Statutory PR-A: /api/v1/reports/statutory/* (gateway SUBPATH_RESOURCE_MAP).
+  'statutory-reports': 'statutory-report',
   staff: 'staff',
   students: 'student',
   'tenant-lifecycle': 'platform',
@@ -174,6 +176,8 @@ const DOMAIN_PACKAGE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<strin
  * - reports: report-access.ts staff union (admin, finance, academic, exam, registrar)
  *   ∩ gateway report:read (AIT-T01-008: examinations_officer, EXAM_STAFF_ROLES)
  * - scholarships: scholarship-access.ts SCHOLARSHIP_OFFICER_ROLES
+ * - statutory-reports: gateway `statutory-report` (@proctira/auth statutory-report-roles.ts)
+ *   ∩ report statutory/access.ts (admin set: every report; accounts roles: tuition certificate)
  * - staff: staff-access.ts `staff.read`
  * - students: student-access.ts READ_ROLES
  * - workflows: workflow-ui-plugin.ts WORKFLOW_UI_ROLES, matched on the role id
@@ -195,6 +199,14 @@ export const DOMAIN_ROUTE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<
   pipelines: new Set(['admin', 'principal', 'super-admin']),
   reports: new Set(['admin', 'principal', 'teacher', 'super-admin', 'examinations_officer']),
   scholarships: new Set(['admin', 'principal', 'super-admin']),
+  'statutory-reports': new Set([
+    'admin',
+    'principal',
+    'super-admin',
+    'accountant',
+    'bursar',
+    'finance_officer',
+  ]),
   staff: new Set([
     'admin',
     'principal',
@@ -219,6 +231,7 @@ export const ROUTE_ROLE_NAV_DOMAINS: Readonly<Record<string, DashboardDomain>> =
   '/admissions': 'admissions',
   '/communication': 'communication',
   '/library': 'library',
+  '/statutory-reports': 'statutory-reports',
   '/workflows': 'workflows',
 };
 

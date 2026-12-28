@@ -1,0 +1,127 @@
+/**
+ * Statutory PR-A — render tests for /statutory-reports: access checked before
+ * any read, one form per entitled report with its format label and the CA
+ * label on money reports, school picker loading classes and periods, and an
+ * honest banner when the catalogue cannot be loaded.
+ */
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const hasAccess = vi.fn(async () => true);
+vi.mock('@/lib/auth/domain-route-access', () => ({
+  hasDashboardDomainRouteAccess: (...a: unknown[]) => hasAccess(...(a as [])),
+}));
+const listStatutoryReports = vi.fn();
+vi.mock('@/lib/api/statutory-reports', () => ({
+  listStatutoryReports: (...a: unknown[]) => listStatutoryReports(...a),
+}));
+const listInstitutions = vi.fn();
+const listInstitutionClasses = vi.fn();
+const listAcademicPeriods = vi.fn();
+vi.mock('@/lib/api/institutions', () => ({
+  listInstitutions: (...a: unknown[]) => listInstitutions(...a),
+  listInstitutionClasses: (...a: unknown[]) => listInstitutionClasses(...a),
+  listAcademicPeriods: (...a: unknown[]) => listAcademicPeriods(...a),
+}));
+vi.mock('./actions', () => ({ generateStatutoryReportAction: vi.fn() }));
+
+import StatutoryReportsPage from './page';
+
+const INST = '00000000-0000-4000-8000-0000000000e1';
+
+function report(key: string, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    reportKey: key,
+    name,
+    authority: 'MoE',
+    description: `${name} description`,
+    format: ['XLSX'],
+    filters: [
+      { key: 'institutionId', label: 'School', type: 'select', required: true },
+      { key: 'classId', label: 'Class', type: 'select', required: true },
+      { key: 'month', label: 'Month (YYYY-MM)', type: 'text', required: true },
+    ],
+    formatStatus: 'unverified',
+    formatLabel: 'format unverified against official spec',
+    verificationLabel: null,
+    formatSource: {
+      title: 'UDISE+ DCF 2025-26',
+      url: null,
+      version: 'AY 2025-26',
+      retrievedOn: '2026-12-28',
+      status: 'unverified',
+      note: '',
+    },
+    ...extra,
+  };
+}
+
+beforeEach(() => {
+  hasAccess.mockReset();
+  hasAccess.mockResolvedValue(true);
+  listStatutoryReports.mockReset();
+  listInstitutions.mockReset();
+  listInstitutionClasses.mockReset();
+  listAcademicPeriods.mockReset();
+  listInstitutions.mockResolvedValue([
+    { id: INST, name: 'Sunrise', code: '0704', status: 'active', areaId: null },
+  ]);
+  listInstitutionClasses.mockResolvedValue([
+    { id: 'c1', name: '8-A', gradeId: 'g', academicPeriodId: 'p' },
+  ]);
+  listAcademicPeriods.mockResolvedValue([
+    { id: 'p1', name: 'AY 2026-27', startDate: '', endDate: '', isActive: true },
+  ]);
+});
+
+describe('StatutoryReportsPage', () => {
+  it('denies before any read when the route check fails', async () => {
+    hasAccess.mockResolvedValue(false);
+    render(await StatutoryReportsPage({}));
+    expect(listStatutoryReports).not.toHaveBeenCalled();
+    expect(listInstitutions).not.toHaveBeenCalled();
+  });
+
+  it('shows one form per entitled report with its labels', async () => {
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [
+        report('udise_plus_dcf', 'UDISE+ DCF workbook'),
+        report('tuition_fee_certificate', 'Tuition fee certificate', {
+          formatLabel: 'no official format prescribed',
+          verificationLabel: 'needs CA verification',
+        }),
+      ],
+    });
+    render(await StatutoryReportsPage({}));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Statutory reports');
+    const udise = screen.getByTestId('statutory-report-udise_plus_dcf');
+    expect(within(udise).getByText('format unverified against official spec')).toBeInTheDocument();
+    expect(within(udise).queryByText('needs CA verification')).toBeNull();
+    const tuition = screen.getByTestId('statutory-report-tuition_fee_certificate');
+    expect(within(tuition).getByText('needs CA verification')).toBeInTheDocument();
+    expect(within(udise).getByLabelText(/Month/)).toBeInTheDocument();
+    expect(within(udise).getAllByRole('button', { name: 'Generate' })).toHaveLength(1);
+    expect(listInstitutionClasses).not.toHaveBeenCalled();
+  });
+
+  it('loads classes and periods for the chosen school', async () => {
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [report('attendance_register_monthly', 'Register')],
+    });
+    render(await StatutoryReportsPage({ searchParams: Promise.resolve({ institutionId: INST }) }));
+    expect(listInstitutionClasses).toHaveBeenCalledWith(INST);
+    const panel = screen.getByTestId('statutory-report-attendance_register_monthly');
+    expect(within(panel).getByRole('option', { name: '8-A' })).toBeInTheDocument();
+  });
+
+  it('ignores a malformed school id and says when the catalogue is unavailable', async () => {
+    listStatutoryReports.mockResolvedValue({ ok: false, reports: [] });
+    render(
+      await StatutoryReportsPage({ searchParams: Promise.resolve({ institutionId: "x' OR 1=1" }) }),
+    );
+    expect(listInstitutionClasses).not.toHaveBeenCalled();
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+});
