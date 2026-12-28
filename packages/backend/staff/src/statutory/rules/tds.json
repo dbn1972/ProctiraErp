@@ -1,0 +1,109 @@
+{
+  "rule": "tds",
+  "label": "needs CA verification",
+  "units": "money in paise (integer); rates in basis points (1 bp = 0.01%); slab upToCents null = no upper limit",
+  "versions": [
+    {
+      "version": "tds-2025-26",
+      "taxYear": "2025-26",
+      "effectiveFrom": "2025-04-01",
+      "effectiveTo": "2026-03-31",
+      "act": "Income-tax Act, 1961",
+      "salarySection": "192",
+      "quarterlyForm": "24Q",
+      "certificateForm": "Form 16",
+      "regimes": {
+        "new": {
+          "standardDeductionCents": 7500000,
+          "slabs": [
+            { "upToCents": 40000000, "rateBp": 0 },
+            { "upToCents": 80000000, "rateBp": 500 },
+            { "upToCents": 120000000, "rateBp": 1000 },
+            { "upToCents": 160000000, "rateBp": 1500 },
+            { "upToCents": 200000000, "rateBp": 2000 },
+            { "upToCents": 240000000, "rateBp": 2500 },
+            { "upToCents": null, "rateBp": 3000 }
+          ],
+          "rebate": { "maxTaxableCents": 120000000, "maxRebateCents": 6000000, "marginalRelief": true },
+          "allowsChapterVIA": false,
+          "allowsProfessionalTax": false
+        },
+        "old": {
+          "standardDeductionCents": 5000000,
+          "slabs": [
+            { "upToCents": 25000000, "rateBp": 0 },
+            { "upToCents": 50000000, "rateBp": 500 },
+            { "upToCents": 100000000, "rateBp": 2000 },
+            { "upToCents": null, "rateBp": 3000 }
+          ],
+          "rebate": { "maxTaxableCents": 50000000, "maxRebateCents": 1250000, "marginalRelief": false },
+          "allowsChapterVIA": true,
+          "allowsProfessionalTax": true,
+          "sec80cCapCents": 15000000
+        }
+      },
+      "cessBp": 400,
+      "roundIncomeToCents": 1000,
+      "roundTaxToCents": 1000,
+      "surchargeThresholdCents": 500000000,
+      "source": {
+        "title": "Income Tax Department, 'Salaried Individuals for AY 2026-27' (FY 2025-26): old and new regime slabs, standard deduction Rs 75,000 (new) / Rs 50,000 (old), rebate u/s 87A (new: up to Rs 60,000 at total income up to Rs 12 lakh; old: up to Rs 12,500 at up to Rs 5 lakh), 4% health and education cess",
+        "url": "https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1",
+        "retrievedOn": "2026-12-28",
+        "status": "fetched",
+        "note": "Slabs, deductions and rebate fetched during planning. Marginal relief on the new-regime rebate, rounding of total income and tax to the nearest Rs 10 (ss. 288A/288B) and the old-regime 80C cap of Rs 1.5 lakh are long-standing rules not re-fetched. Surcharge (taxable income above Rs 50 lakh) is not computed; such cases are flagged for manual computation. Old-regime senior and super-senior exemption limits are not modelled. Needs CA verification."
+      }
+    },
+    {
+      "version": "tds-2026-27",
+      "taxYear": "2026-27",
+      "effectiveFrom": "2026-04-01",
+      "effectiveTo": "2027-03-31",
+      "act": "Income-tax Act, 2025",
+      "salarySection": "392",
+      "quarterlyForm": "Form 138",
+      "certificateForm": "Form 130",
+      "regimes": {
+        "new": {
+          "standardDeductionCents": 7500000,
+          "slabs": [
+            { "upToCents": 40000000, "rateBp": 0 },
+            { "upToCents": 80000000, "rateBp": 500 },
+            { "upToCents": 120000000, "rateBp": 1000 },
+            { "upToCents": 160000000, "rateBp": 1500 },
+            { "upToCents": 200000000, "rateBp": 2000 },
+            { "upToCents": 240000000, "rateBp": 2500 },
+            { "upToCents": null, "rateBp": 3000 }
+          ],
+          "rebate": { "maxTaxableCents": 120000000, "maxRebateCents": 6000000, "marginalRelief": true },
+          "allowsChapterVIA": false,
+          "allowsProfessionalTax": false
+        },
+        "old": {
+          "standardDeductionCents": 5000000,
+          "slabs": [
+            { "upToCents": 25000000, "rateBp": 0 },
+            { "upToCents": 50000000, "rateBp": 500 },
+            { "upToCents": 100000000, "rateBp": 2000 },
+            { "upToCents": null, "rateBp": 3000 }
+          ],
+          "rebate": { "maxTaxableCents": 50000000, "maxRebateCents": 1250000, "marginalRelief": false },
+          "allowsChapterVIA": true,
+          "allowsProfessionalTax": true,
+          "sec80cCapCents": 15000000
+        }
+      },
+      "cessBp": 400,
+      "roundIncomeToCents": 1000,
+      "roundTaxToCents": 1000,
+      "surchargeThresholdCents": 500000000,
+      "source": {
+        "title": "Income-tax Act, 2025 in force from 01-04-2026 (incometax.gov.in TDS compliance page); Income-tax Rules, 2026 (G.S.R. 198(E), 20-03-2026); salary TDS under s.392, Form 138 (quarterly statement) and Form 130 (certificate) replace Form 24Q and Form 16",
+        "url": "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-09/Notification-no-121-2026.pdf",
+        "retrievedOn": "2026-12-28",
+        "status": "secondary",
+        "note": "TY 2026-27 slabs from secondary sources only (stated unchanged from FY 2025-26); the Act, Rules and form names were read from incometax.gov.in search snippets, not the full documents. Needs CA verification."
+      }
+    }
+  ]
+}
