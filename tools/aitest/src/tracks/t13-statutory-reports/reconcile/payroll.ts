@@ -512,13 +512,17 @@ async function reconcileStatutoryColumns(
       ((noPt?.['notes'] as string[] | undefined) ?? []).includes('PT not configured'),
     JSON.stringify({ ptCents: noPt?.['ptCents'], notes: noPt?.['notes'] }),
   );
+  // Compare the rows whose state has a PT table on both sides (the others are checked by
+  // pt-not-configured); every expected configured row must be present in the register.
+  const ptWant = want.filter((x) => !x['ptNotConfigured']);
+  const ptIds = new Set(ptWant.map(key));
   const ptd = diffRows(
-    want.filter((x) => !x['ptNotConfigured']),
-    gotStat,
+    ptWant,
+    gotStat.filter((x) => ptIds.has(key(x))),
     key,
     ['ptCents'],
   );
-  const ptRows = want.filter((x) => !x['ptNotConfigured']).length;
+  const ptRows = ptWant.length;
   check(
     h,
     'report:payroll:statutory:pt-configured',
