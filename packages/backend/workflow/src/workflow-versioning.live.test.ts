@@ -164,6 +164,166 @@ describe.skipIf(!pool)('PRC-M462 workflow versions and live instances (live Post
     expect(row.rows[0]?.deleted_at).not.toBeNull();
   });
 
+  // ─── N-1 on the new schema (docs/operations/migration-deploy-procedure.md) ───
+  // The statements below are the previous release's PgWorkflowRepository SQL,
+  // verbatim from origin/main before 382: no `version`, no
+  // workflow_definition_versions write, no `definition_version`, hard DELETE.
+  // N-1 runs them during the rolling update and after an image-only rollback.
+  const n1 = {
+    createDefinition: (id: string, def: CreateWorkflowDefinitionInput) =>
+      withPgTenant(pool!, tenantId, (c) =>
+        c.query(
+          `INSERT INTO workflow_definitions
+             (id, tenant_id, name, entity_type, description, states, transitions, escalation_rules)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb)
+           RETURNING *`,
+          [
+            id,
+            tenantId,
+            def.name,
+            def.entityType,
+            null,
+            JSON.stringify(def.states),
+            JSON.stringify(def.transitions),
+            null,
+          ],
+        ),
+      ),
+    updateDefinition: (
+      id: string,
+      data: { name?: string; transitions?: CreateWorkflowDefinitionInput['transitions'] },
+    ) =>
+      withPgTenant(pool!, tenantId, (c) =>
+        c.query(
+          `UPDATE workflow_definitions
+              SET name = COALESCE($3, name),
+                  entity_type = COALESCE($4, entity_type),
+                  description = CASE WHEN $5::boolean THEN $6 ELSE description END,
+                  states = COALESCE($7::jsonb, states),
+                  transitions = COALESCE($8::jsonb, transitions),
+                  escalation_rules = CASE WHEN $9::boolean THEN $10::jsonb ELSE escalation_rules END
+            WHERE id = $1 AND tenant_id = $2
+            RETURNING *`,
+          [
+            id,
+            tenantId,
+            data.name ?? null,
+            null,
+            false,
+            null,
+            null,
+            data.transitions ? JSON.stringify(data.transitions) : null,
+            false,
+            null,
+          ],
+        ),
+      ),
+    deleteDefinition: (id: string) =>
+      withPgTenant(pool!, tenantId, (c) =>
+        c.query(`DELETE FROM workflow_definitions WHERE id = $1 AND tenant_id = $2`, [
+          id,
+          tenantId,
+        ]),
+      ),
+    createInstance: (definitionId: string, entityId: string) =>
+      withPgTenant(pool!, tenantId, (c) =>
+        c.query(
+          `INSERT INTO workflow_instances
+             (id, tenant_id, workflow_definition_id, entity_type, entity_id,
+              current_state_id, status, metadata, approvals)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
+           RETURNING *`,
+          [
+            randomUUID(),
+            tenantId,
+            definitionId,
+            'leave_request',
+            entityId,
+            'submitted',
+            'ACTIVE',
+            null,
+            '[]',
+          ],
+        ),
+      ),
+  };
+
+  const storedVersions = (definitionId: string) =>
+    withPgTenant(pool!, tenantId, (c) =>
+      c.query(
+        `SELECT version, transitions->0->>'action' AS action
+           FROM workflow_definition_versions
+          WHERE tenant_id = $1 AND definition_id = $2 ORDER BY version`,
+        [tenantId, definitionId],
+      ),
+    ).then((r) => r.rows);
+
+  it('N-1 create: the definition gets its v1 snapshot and N-1 and N instances start on it', async () => {
+    const id = randomUUID();
+    await n1.createDefinition(id, approvalDefinition());
+    expect(await storedVersions(id)).toEqual([{ version: 1, action: 'approve' }]);
+
+    const n1Instance = await n1.createInstance(id, `leave-${randomUUID()}`);
+    expect(n1Instance.rows[0]).toMatchObject({ definition_version: 1 });
+    const viaN = await start(id, `leave-${randomUUID()}`);
+    expect(viaN.definitionVersion).toBe(1);
+
+    const done = await service.transition(tenantId, String(n1Instance.rows[0].id), {
+      action: 'approve',
+      actorId: 'm1',
+    });
+    expect(done.status).toBe('COMPLETED');
+  });
+
+  it('N-1 structural PUT bumps the version and snapshots it; a rename does not; new instances pin the latest', async () => {
+    const def = await service.createDefinition(tenantId, approvalDefinition());
+    const live = await start(def.id, `leave-${randomUUID()}`);
+
+    const edited = await n1.updateDefinition(def.id, {
+      transitions: approvalDefinition('sign_off').transitions,
+    });
+    expect(edited.rows[0]).toMatchObject({ version: 2 });
+    await n1.updateDefinition(def.id, { name: 'Renamed by N-1' });
+    expect(await storedVersions(def.id)).toEqual([
+      { version: 1, action: 'approve' },
+      { version: 2, action: 'sign_off' },
+    ]);
+    await expect(service.getDefinition(tenantId, def.id)).resolves.toMatchObject({ version: 2 });
+
+    const n1Instance = await n1.createInstance(def.id, `leave-${randomUUID()}`);
+    expect(n1Instance.rows[0]).toMatchObject({ definition_version: 2 });
+    const viaN = await start(def.id, `leave-${randomUUID()}`);
+    expect(viaN.definitionVersion).toBe(2);
+    await expect(
+      service.transition(tenantId, viaN.id, { action: 'sign_off', actorId: 'm1' }),
+    ).resolves.toMatchObject({ status: 'COMPLETED' });
+
+    // The instance that started on v1 keeps v1.
+    await expect(
+      service.transition(tenantId, live.id, { action: 'approve', actorId: 'm1' }),
+    ).resolves.toMatchObject({ status: 'COMPLETED', definitionVersion: 1 });
+  });
+
+  // Accepted N-1 limit (382 header): the hard DELETE is refused by the versions
+  // FK and leaves the definition intact; N can still use and soft-delete it.
+  it('N-1 hard delete is refused (23503) and leaves the definition usable; N soft-deletes it', async () => {
+    const id = randomUUID();
+    await n1.createDefinition(id, approvalDefinition());
+    await expect(n1.deleteDefinition(id)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'workflow_definition_versions_definition_id_fkey',
+    });
+    expect(await storedVersions(id)).toEqual([{ version: 1, action: 'approve' }]);
+
+    await n1.createInstance(id, `leave-${randomUUID()}`);
+    await expect(n1.deleteDefinition(id)).rejects.toMatchObject({ code: '23503' });
+
+    const unused = (await service.createDefinition(tenantId, approvalDefinition())).id;
+    await expect(n1.deleteDefinition(unused)).rejects.toMatchObject({ code: '23503' });
+    await service.deleteDefinition(tenantId, unused);
+    await expect(service.getDefinition(tenantId, unused)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
   it('the runtime role cannot rewrite or delete a stored version', async () => {
     const def = await service.createDefinition(tenantId, approvalDefinition());
     await expect(

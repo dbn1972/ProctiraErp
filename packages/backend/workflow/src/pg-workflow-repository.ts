@@ -211,12 +211,17 @@ export function caseScopeClause(
   };
 }
 
-/** PRC-M462: store a definition row's structure as its `version` (db/sql/382). */
+/**
+ * PRC-M462: store a definition row's structure as its `version` (db/sql/382).
+ * The 382 trigger already stores it for every writer (including N-1), so this
+ * insert is a no-op on conflict.
+ */
 async function insertVersion(c: PgQueryable, row: Row): Promise<void> {
   await c.query(
     `INSERT INTO workflow_definition_versions
        (tenant_id, definition_id, version, states, transitions, escalation_rules)
-     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)`,
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)
+     ON CONFLICT (tenant_id, definition_id, version) DO NOTHING`,
     [
       row.tenant_id,
       row.id,
