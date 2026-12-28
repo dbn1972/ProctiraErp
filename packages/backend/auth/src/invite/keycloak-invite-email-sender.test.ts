@@ -20,7 +20,10 @@ const OTHER_TENANT = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
 const EMAIL = 'new.teacher@school.test';
 const ADMIN = { baseUrl: 'http://kc:8080', realm: 'proctira', clientId: 'adm', clientSecret: 's' };
 
-function keycloakStub(users: KeycloakRealmUser[], opts: { failCreate?: number } = {}) {
+function keycloakStub(
+  users: KeycloakRealmUser[],
+  opts: { failCreate?: number; failUpdate?: number } = {},
+) {
   const calls: Array<{ method: string; url: string; body?: string }> = [];
   const fetchImpl: UserActionsFetch = async (url, init) => {
     calls.push({ method: init.method, url, body: init.body });
@@ -40,12 +43,16 @@ function keycloakStub(users: KeycloakRealmUser[], opts: { failCreate?: number } 
       return res(null, 201, 'http://kc:8080/admin/realms/proctira/users/kc-new-1');
     }
     if (init.method === 'PUT' && url.includes('/execute-actions-email')) return res(null, 204);
+    if (init.method === 'PUT' && /\/users\/[^/]+$/.test(url)) {
+      return res(null, opts.failUpdate ?? 204);
+    }
     return res({}, 500);
   };
   return {
     fetchImpl,
     calls,
     creates: () => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/users')),
+    updates: () => calls.filter((c) => c.method === 'PUT' && /\/users\/[^/]+$/.test(c.url)),
     emails: () => calls.filter((c) => c.url.includes('/execute-actions-email')),
   };
 }
@@ -75,7 +82,8 @@ describe('KeycloakInviteEmailSender.deliver (X3, D-UFG-07)', () => {
     expect(created).toMatchObject({
       username: EMAIL,
       email: EMAIL,
-      firstName: 'New Teacher',
+      firstName: 'New',
+      lastName: 'Teacher',
       enabled: true,
       attributes: { tenant_id: [TENANT] },
       requiredActions: ['UPDATE_PASSWORD'],
@@ -87,12 +95,13 @@ describe('KeycloakInviteEmailSender.deliver (X3, D-UFG-07)', () => {
     expect(kc.emails()[0]!.url).toContain('/users/kc-new-1/execute-actions-email?lifespan=1800');
   });
 
-  it('existing enabled same-tenant user: emails it without creating', async () => {
-    const kc = keycloakStub([realmUser()]);
+  it('existing enabled same-tenant user with both names: emails it without creating or updating', async () => {
+    const kc = keycloakStub([realmUser({ firstName: 'Asha', lastName: 'Rao' })]);
     await expect(
       new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
     ).resolves.toEqual({ outcome: 'sent', status: null });
     expect(kc.creates()).toHaveLength(0);
+    expect(kc.updates()).toHaveLength(0);
     expect(kc.emails()).toHaveLength(1);
     expect(kc.emails()[0]!.url).toContain('/users/kc-existing-1/');
   });
@@ -123,6 +132,57 @@ describe('KeycloakInviteEmailSender.deliver (X3, D-UFG-07)', () => {
     await expect(
       new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
     ).resolves.toEqual({ outcome: 'failed', status: 409 });
+    expect(kc.emails()).toHaveLength(0);
+  });
+});
+
+describe('E3R3-N3: the invite link is single-use (no profile step after the password)', () => {
+  it('one-word display name: both names are set, and the link expires after 30 minutes', async () => {
+    const kc = keycloakStub([]);
+    await new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver({
+      ...input,
+      displayName: '  Asha  ',
+    });
+    const created = JSON.parse(kc.creates()[0]!.body ?? '{}') as Record<string, unknown>;
+    expect(created).toMatchObject({ firstName: 'Asha', lastName: 'Asha' });
+    expect(kc.emails()[0]!.url).toMatch(/\/execute-actions-email\?lifespan=1800$/);
+  });
+
+  it('no display name: both names come from the email local part', async () => {
+    const kc = keycloakStub([]);
+    await new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver({
+      ...input,
+      displayName: null,
+    });
+    const created = JSON.parse(kc.creates()[0]!.body ?? '{}') as Record<string, unknown>;
+    expect(created).toMatchObject({ firstName: 'new.teacher', lastName: 'new.teacher' });
+  });
+
+  it('existing same-tenant user without a last name: fills the missing name, keeps the rest, then emails', async () => {
+    const existing = realmUser({ firstName: 'Asha' });
+    const kc = keycloakStub([existing]);
+    await expect(
+      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
+    ).resolves.toEqual({ outcome: 'sent', status: null });
+    expect(kc.updates()).toHaveLength(1);
+    expect(kc.updates()[0]!.url).toBe('http://kc:8080/admin/realms/proctira/users/kc-existing-1');
+    expect(JSON.parse(kc.updates()[0]!.body ?? '{}')).toEqual({
+      ...existing,
+      firstName: 'Asha',
+      lastName: 'Teacher',
+    });
+    // The names are in place before Keycloak mails the link.
+    const order = kc.calls.filter((c) => c.method === 'PUT').map((c) => c.url);
+    expect(order[0]).toMatch(/\/users\/kc-existing-1$/);
+    expect(order[1]).toContain('/users/kc-existing-1/execute-actions-email');
+    expect(kc.creates()).toHaveLength(0);
+  });
+
+  it('a failed name update sends no email (outcome failed, status only)', async () => {
+    const kc = keycloakStub([realmUser()], { failUpdate: 400 });
+    await expect(
+      new KeycloakInviteEmailSender(ADMIN, kc.fetchImpl).deliver(input),
+    ).resolves.toEqual({ outcome: 'failed', status: 400 });
     expect(kc.emails()).toHaveLength(0);
   });
 });

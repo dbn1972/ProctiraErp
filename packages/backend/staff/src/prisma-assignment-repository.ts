@@ -216,6 +216,21 @@ export class PrismaAssignmentRepository implements StaffAssignmentRepository {
     });
   }
 
+  /** PRC-L323: ACTIVE assignments at the institution not ended before today (UTC). */
+  async countActiveAtInstitution(tenantId: string, institutionId: string): Promise<number> {
+    const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+    return withTenantTransaction(this.prisma, tenantId, async (tx) =>
+      tx.staffAssignment.count({
+        where: {
+          tenantId,
+          institutionId,
+          status: 'ACTIVE',
+          OR: [{ endDate: null }, { endDate: { gte: today } }],
+        },
+      }),
+    );
+  }
+
   /**
    * PRC-M172 (Charter §32 relocation): resolve `principalIds` -> `staff.user_id` -> active
    * `staff_assignments` rows for `classId`, as two sequential Prisma-model queries (never

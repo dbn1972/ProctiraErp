@@ -15,7 +15,11 @@ export type { InstitutionPluginOptions } from './institution-plugin.js';
 
 // Service
 export { InstitutionService } from './institution-service.js';
-export type { InstitutionStatusAuditContext } from './institution-service.js';
+export type {
+  ActiveStaffAssignmentCount,
+  InstitutionServiceOptions,
+  InstitutionStatusAuditContext,
+} from './institution-service.js';
 
 // Repository
 export type {
@@ -30,6 +34,13 @@ export type {
 
 // In-memory repository (for testing)
 export { InMemoryInstitutionRepository } from './in-memory-repository.js';
+export {
+  DEFAULT_INSTITUTION_LOOKUPS,
+  groupInstitutionLookups,
+  type InstitutionLookupEntry,
+  type InstitutionLookupKind,
+  type InstitutionLookups,
+} from './lookup-catalogue.js';
 
 // Cached repository decorator
 export { CachedInstitutionRepository } from './cached-institution-repository.js';

@@ -12,6 +12,11 @@ import type {
   InstitutionFilter,
   InstitutionRepository,
 } from './institution-repository.js';
+import {
+  DEFAULT_INSTITUTION_LOOKUPS,
+  type InstitutionLookupEntry,
+  type InstitutionLookupKind,
+} from './lookup-catalogue.js';
 
 export class InMemoryInstitutionRepository implements InstitutionRepository {
   private institutions: Map<string, InstitutionEntity> = new Map();
@@ -19,6 +24,13 @@ export class InMemoryInstitutionRepository implements InstitutionRepository {
   private staffAssignmentCounts: Map<string, number> = new Map();
   /** FKB-047: areaId -> tenantId; when empty every area is accepted (unit-test default). */
   private areas: Map<string, string> = new Map();
+  /** PRC-M290: the 381 catalogue rows. */
+  private lookups: InstitutionLookupEntry[] = [...DEFAULT_INSTITUTION_LOOKUPS];
+  /**
+   * PRC-M290: like {@link areas}, every lookup id is accepted until
+   * {@link enforceLookupCatalogue} is called (unit-test default).
+   */
+  private lookupsEnforced = false;
 
   async create(
     data: Omit<InstitutionEntity, 'createdAt' | 'updatedAt'>,
@@ -159,6 +171,20 @@ export class InMemoryInstitutionRepository implements InstitutionRepository {
 
   async countActiveStaffAssignments(institutionId: string, _tenantId: string): Promise<number> {
     return this.staffAssignmentCounts.get(institutionId) ?? 0;
+  }
+
+  async listLookups(_tenantId: string): Promise<InstitutionLookupEntry[]> {
+    return this.lookups.map((entry) => ({ ...entry }));
+  }
+
+  async lookupExists(kind: InstitutionLookupKind, id: string, _tenantId: string): Promise<boolean> {
+    if (!this.lookupsEnforced) return true;
+    return this.lookups.some((entry) => entry.kind === kind && entry.id === id);
+  }
+
+  /** Test helper (PRC-M290): reject ids outside the catalogue, as Postgres does. */
+  enforceLookupCatalogue(): void {
+    this.lookupsEnforced = true;
   }
 
   // Test helpers

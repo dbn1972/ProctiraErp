@@ -32,6 +32,7 @@ import type {
   InstitutionFilter,
   InstitutionRepository,
 } from './institution-repository.js';
+import type { InstitutionLookupEntry, InstitutionLookupKind } from './lookup-catalogue.js';
 
 const PROFILE_KEY = '__profile';
 
@@ -430,10 +431,39 @@ export class PrismaInstitutionRepository implements InstitutionRepository {
   }
 
   /**
-   * No staff-assignment table exists in the current schema; deactivation is not
-   * blocked on staff assignments until that table lands.
+   * PRC-L323: not the production source. `staff_assignments` is owned by the
+   * staff service (Charter §32); the gateway injects its count into
+   * `InstitutionService` (`countActiveStaffAssignments` option), so this
+   * fallback is only reached by a standalone boot without the staff domain.
    */
   async countActiveStaffAssignments(_institutionId: string, _tenantId: string): Promise<number> {
     return 0;
+  }
+
+  /**
+   * PRC-M290: `institution_lookup_catalogue` (381) is a platform-global table
+   * (no tenant_id, no RLS). Read through the tenant transaction like every other
+   * query here; the GUC does not filter it.
+   */
+  async listLookups(tenantId: string): Promise<InstitutionLookupEntry[]> {
+    return withTenantTransaction(this.prisma, tenantId, async (tx) => {
+      const rows = await tx.$queryRaw<InstitutionLookupEntry[]>`
+        SELECT id::text AS id, kind, code, name
+          FROM institution_lookup_catalogue
+         WHERE active
+         ORDER BY kind, sort_order, name`;
+      return rows.map((row) => ({ id: row.id, kind: row.kind, code: row.code, name: row.name }));
+    });
+  }
+
+  async lookupExists(kind: InstitutionLookupKind, id: string, tenantId: string): Promise<boolean> {
+    return withTenantTransaction(this.prisma, tenantId, async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ found: number }>>`
+        SELECT 1 AS found
+          FROM institution_lookup_catalogue
+         WHERE id::text = ${id} AND kind = ${kind} AND active
+         LIMIT 1`;
+      return rows.length > 0;
+    });
   }
 }
