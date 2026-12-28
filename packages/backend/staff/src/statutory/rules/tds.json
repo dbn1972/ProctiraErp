@@ -24,7 +24,11 @@
             { "upToCents": 240000000, "rateBp": 2500 },
             { "upToCents": null, "rateBp": 3000 }
           ],
-          "rebate": { "maxTaxableCents": 120000000, "maxRebateCents": 6000000, "marginalRelief": true },
+          "rebate": {
+            "maxTaxableCents": 120000000,
+            "maxRebateCents": 6000000,
+            "marginalRelief": true
+          },
           "allowsChapterVIA": false,
           "allowsProfessionalTax": false
         },
@@ -36,7 +40,11 @@
             { "upToCents": 100000000, "rateBp": 2000 },
             { "upToCents": null, "rateBp": 3000 }
           ],
-          "rebate": { "maxTaxableCents": 50000000, "maxRebateCents": 1250000, "marginalRelief": false },
+          "rebate": {
+            "maxTaxableCents": 50000000,
+            "maxRebateCents": 1250000,
+            "marginalRelief": false
+          },
           "allowsChapterVIA": true,
           "allowsProfessionalTax": true,
           "sec80cCapCents": 15000000
@@ -75,7 +83,11 @@
             { "upToCents": 240000000, "rateBp": 2500 },
             { "upToCents": null, "rateBp": 3000 }
           ],
-          "rebate": { "maxTaxableCents": 120000000, "maxRebateCents": 6000000, "marginalRelief": true },
+          "rebate": {
+            "maxTaxableCents": 120000000,
+            "maxRebateCents": 6000000,
+            "marginalRelief": true
+          },
           "allowsChapterVIA": false,
           "allowsProfessionalTax": false
         },
@@ -87,7 +99,11 @@
             { "upToCents": 100000000, "rateBp": 2000 },
             { "upToCents": null, "rateBp": 3000 }
           ],
-          "rebate": { "maxTaxableCents": 50000000, "maxRebateCents": 1250000, "marginalRelief": false },
+          "rebate": {
+            "maxTaxableCents": 50000000,
+            "maxRebateCents": 1250000,
+            "marginalRelief": false
+          },
           "allowsChapterVIA": true,
           "allowsProfessionalTax": true,
           "sec80cCapCents": 15000000

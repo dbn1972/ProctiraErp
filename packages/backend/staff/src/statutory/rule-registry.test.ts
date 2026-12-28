@@ -16,7 +16,13 @@ import {
   tdsRuleFor,
 } from './rule-registry.js';
 
-const src = { title: 't', url: 'https://example.invalid', retrievedOn: '2026-12-28', status: 's', note: '' };
+const src = {
+  title: 't',
+  url: 'https://example.invalid',
+  retrievedOn: '2026-12-28',
+  status: 's',
+  note: '',
+};
 
 describe('statutory rule registry (PR-B6)', () => {
   it('every version of every rule cites a source URL', () => {
@@ -63,7 +69,9 @@ describe('statutory rule registry (PR-B6)', () => {
     const gap = { version: 'b', effectiveFrom: '2021-01-02', effectiveTo: null, source: src };
     const overlap = { version: 'b', effectiveFrom: '2020-12-31', effectiveTo: null, source: src };
     const ok = { version: 'b', effectiveFrom: '2021-01-01', effectiveTo: null, source: src };
-    expect(() => assertContiguousVersions('x', [a, gap], { openEnded: true })).toThrow(/gap or overlap/);
+    expect(() => assertContiguousVersions('x', [a, gap], { openEnded: true })).toThrow(
+      /gap or overlap/,
+    );
     expect(() => assertContiguousVersions('x', [a, overlap], { openEnded: true })).toThrow(
       /gap or overlap/,
     );

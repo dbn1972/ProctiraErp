@@ -30,9 +30,12 @@ const base: TdsInput = {
 describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
   it('T1 new: gross 15,00,000 -> taxable 14,25,000 -> 93,750 + 3,750 = 97,500; April TDS 8,125', () => {
     const r = computeMonthlyTds(base);
-    expect([r.projectedGrossCents, r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual(
-      [15 * L, 142_500_000, 9_750_000, 812_500],
-    );
+    expect([
+      r.projectedGrossCents,
+      r.taxableIncomeCents,
+      r.annualTaxCents,
+      r.monthlyTdsCents,
+    ]).toEqual([15 * L, 142_500_000, 9_750_000, 812_500]);
     // The new regime ignores Chapter VI-A declarations and professional tax.
     const withDecl = computeMonthlyTds({
       ...base,
@@ -44,7 +47,11 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
 
   it('T2 new: gross 12,75,000 -> taxable 12,00,000 -> 60,000 less rebate 60,000 = 0', () => {
     expect(annualTaxFor('2025-26', 'new', 12 * L)).toBe(0);
-    const r = computeMonthlyTds({ ...base, currentGrossCents: 10_625_000, projectedMonthlyGrossCents: 10_625_000 });
+    const r = computeMonthlyTds({
+      ...base,
+      currentGrossCents: 10_625_000,
+      projectedMonthlyGrossCents: 10_625_000,
+    });
     expect([r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual([12 * L, 0, 0]);
   });
 
@@ -58,7 +65,9 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
       currentGrossCents: 1 * L,
       projectedMonthlyGrossCents: 1 * L,
     });
-    expect([r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual([121_000_000, 1_040_000, 1_040_000]);
+    expect([r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual([
+      121_000_000, 1_040_000, 1_040_000,
+    ]);
   });
 
   it('T4 old: gross 10,00,000, 80C 1,50,000, SD 50,000 -> taxable 8,00,000 -> 72,500 + 2,900 = 75,400', () => {
@@ -71,7 +80,11 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
       projectedMonthlyGrossCents: 1 * L,
       declarations: { ...EMPTY_DECLARATIONS, sec80cCents: 15_000_000 },
     });
-    expect([r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual([8 * L, 7_540_000, 7_540_000]);
+    expect([r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual([
+      8 * L,
+      7_540_000,
+      7_540_000,
+    ]);
   });
 
   it('T5 old, rebate: gross 5,50,000 -> taxable 5,00,000 -> 12,500 less rebate 12,500 = 0', () => {
@@ -97,9 +110,12 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
       projectedMonthlyGrossCents: 15_000_000,
     });
     // Projection 16,50,000 -> taxable 15,75,000 -> 1,16,250 + 4,650 = 1,20,900.
-    expect([r.projectedGrossCents, r.taxableIncomeCents, r.annualTaxCents, r.monthlyTdsCents]).toEqual(
-      [165_000_000, 157_500_000, 12_090_000, 1_202_500],
-    );
+    expect([
+      r.projectedGrossCents,
+      r.taxableIncomeCents,
+      r.annualTaxCents,
+      r.monthlyTdsCents,
+    ]).toEqual([165_000_000, 157_500_000, 12_090_000, 1_202_500]);
   });
 
   it('T6 variant: previous-employer income and TDS count like posted months', () => {
@@ -118,7 +134,11 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
   });
 
   it('T7: projected taxable income above 50,00,000 -> no automatic TDS, flagged', () => {
-    const r = computeMonthlyTds({ ...base, currentGrossCents: 5 * L, projectedMonthlyGrossCents: 5 * L });
+    const r = computeMonthlyTds({
+      ...base,
+      currentGrossCents: 5 * L,
+      projectedMonthlyGrossCents: 5 * L,
+    });
     expect(r.monthlyTdsCents).toBe(0);
     expect(r.flags).toContain('tds: manual computation required (surcharge not computed)');
   });
@@ -133,7 +153,10 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
       projectedMonthlyGrossCents: 1 * L,
       epfEeAnnualCents: 2_160_000,
     };
-    const capped = computeMonthlyTds({ ...old, declarations: { ...EMPTY_DECLARATIONS, sec80cCents: 14_000_000 } });
+    const capped = computeMonthlyTds({
+      ...old,
+      declarations: { ...EMPTY_DECLARATIONS, sec80cCents: 14_000_000 },
+    });
     expect([capped.taxableIncomeCents, capped.annualTaxCents]).toEqual([8 * L, 7_540_000]);
     // EPF alone: 10,00,000 - 50,000 - 21,600 = 9,28,400 -> 98,180 + 3,927.20 -> 1,02,110.
     const epfOnly = computeMonthlyTds(old);
@@ -147,7 +170,12 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
   });
 
   it('TDS already deducted above the annual tax never goes negative', () => {
-    const r = computeMonthlyTds({ ...base, monthIndex: 6, postedGrossToDateCents: 0, tdsToDateCents: 99 * L });
+    const r = computeMonthlyTds({
+      ...base,
+      monthIndex: 6,
+      postedGrossToDateCents: 0,
+      tdsToDateCents: 99 * L,
+    });
     expect(r.monthlyTdsCents).toBe(0);
   });
 });

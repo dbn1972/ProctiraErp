@@ -39,7 +39,12 @@ describe('computeEsi golden vectors (needs CA verification)', () => {
   });
 
   it('S3 (continued): covered at period start stays covered after a mid-period rise', () => {
-    const r = computeEsi({ ...base, month: '2026-12', wagesCents: 2_200_000, periodStartWagesCents: 2_000_000 });
+    const r = computeEsi({
+      ...base,
+      month: '2026-12',
+      wagesCents: 2_200_000,
+      periodStartWagesCents: 2_000_000,
+    });
     expect(pick(r)).toEqual([true, 16_500, 71_500]);
   });
 
@@ -50,7 +55,12 @@ describe('computeEsi golden vectors (needs CA verification)', () => {
   });
 
   it('S5: 4,500 for 26 paid days (173.08 a day <= 176) -> EE 0, ER 147', () => {
-    const r = computeEsi({ ...base, wagesCents: 450_000, paidDays: 26, periodStartWagesCents: 450_000 });
+    const r = computeEsi({
+      ...base,
+      wagesCents: 450_000,
+      paidDays: 26,
+      periodStartWagesCents: 450_000,
+    });
     expect(pick(r)).toEqual([true, 0, 14_700]);
     expect(r.employeeExempt).toBe(true);
   });

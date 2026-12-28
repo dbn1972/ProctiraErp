@@ -95,7 +95,10 @@ export function assertContiguousVersions(
     if (!DATE_RE.test(v.effectiveFrom)) {
       throw new Error(`statutory rules ${rule}: ${v.version} effectiveFrom invalid`);
     }
-    if (v.effectiveTo !== null && (!DATE_RE.test(v.effectiveTo) || v.effectiveTo < v.effectiveFrom)) {
+    if (
+      v.effectiveTo !== null &&
+      (!DATE_RE.test(v.effectiveTo) || v.effectiveTo < v.effectiveFrom)
+    ) {
       throw new Error(`statutory rules ${rule}: ${v.version} effectiveTo invalid`);
     }
     if (!v.source?.url || !v.source.title || !v.source.retrievedOn) {

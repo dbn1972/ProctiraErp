@@ -17,29 +17,38 @@ const ZZ: PtSlab[] = [
 
 describe('computePt with a tenant slab table', () => {
   it('picks the slab for the monthly gross', () => {
-    expect(computePt({ slabs: ZZ, monthlyGrossCents: 900_000, month: '2026-10', gender: null })).toEqual({
+    expect(
+      computePt({ slabs: ZZ, monthlyGrossCents: 900_000, month: '2026-10', gender: null }),
+    ).toEqual({
       ptCents: 0,
       configured: true,
       note: null,
     });
-    expect(computePt({ slabs: ZZ, monthlyGrossCents: 1_200_000, month: '2026-10', gender: null }).ptCents).toBe(
-      15_000,
-    );
-    expect(computePt({ slabs: ZZ, monthlyGrossCents: 999_999, month: '2026-10', gender: null }).ptCents).toBe(0);
-    expect(computePt({ slabs: ZZ, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null }).ptCents).toBe(
-      20_000,
-    );
+    expect(
+      computePt({ slabs: ZZ, monthlyGrossCents: 1_200_000, month: '2026-10', gender: null })
+        .ptCents,
+    ).toBe(15_000);
+    expect(
+      computePt({ slabs: ZZ, monthlyGrossCents: 999_999, month: '2026-10', gender: null }).ptCents,
+    ).toBe(0);
+    expect(
+      computePt({ slabs: ZZ, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null })
+        .ptCents,
+    ).toBe(20_000);
   });
 
   it('applies a month override (February)', () => {
-    expect(computePt({ slabs: ZZ, monthlyGrossCents: 2_000_000, month: '2027-02', gender: null }).ptCents).toBe(
-      30_000,
-    );
+    expect(
+      computePt({ slabs: ZZ, monthlyGrossCents: 2_000_000, month: '2027-02', gender: null })
+        .ptCents,
+    ).toBe(30_000);
   });
 
   it('no table -> PT 0 and "PT not configured"', () => {
     for (const slabs of [undefined, null, []]) {
-      expect(computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null })).toEqual({
+      expect(
+        computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null }),
+      ).toEqual({
         ptCents: 0,
         configured: false,
         note: PT_NOT_CONFIGURED,
@@ -49,15 +58,30 @@ describe('computePt with a tenant slab table', () => {
   });
 
   it('a gender-specific table wins for that gender; others use the general table', () => {
-    const slabs: PtSlab[] = [...ZZ, { fromCents: 0, toCents: null, amountCents: 0, gender: 'female' }];
-    expect(computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: 'female' }).ptCents).toBe(0);
-    expect(computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: 'male' }).ptCents).toBe(20_000);
-    expect(computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null }).ptCents).toBe(20_000);
+    const slabs: PtSlab[] = [
+      ...ZZ,
+      { fromCents: 0, toCents: null, amountCents: 0, gender: 'female' },
+    ];
+    expect(
+      computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: 'female' })
+        .ptCents,
+    ).toBe(0);
+    expect(
+      computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: 'male' }).ptCents,
+    ).toBe(20_000);
+    expect(
+      computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: null }).ptCents,
+    ).toBe(20_000);
   });
 
   it('only gender-specific slabs and no match -> 0 with a note', () => {
     const slabs: PtSlab[] = [{ fromCents: 0, toCents: null, amountCents: 20_000, gender: 'male' }];
-    const r = computePt({ slabs, monthlyGrossCents: 2_000_000, month: '2026-10', gender: 'female' });
+    const r = computePt({
+      slabs,
+      monthlyGrossCents: 2_000_000,
+      month: '2026-10',
+      gender: 'female',
+    });
     expect(r).toEqual({ ptCents: 0, configured: true, note: 'PT: no slab for this staff member' });
   });
 });
@@ -77,12 +101,17 @@ describe('ptSlabProblems (input validation)', () => {
     expect(ptSlabProblems([{ fromCents: 0, toCents: null, amountCents: -1 }])).toContain(
       'amounts must be non-negative integers',
     );
-    expect(ptSlabProblems([{ fromCents: 0, toCents: 10, amountCents: 0 }, { fromCents: 11, toCents: 5, amountCents: 0 }])).toContain(
-      'toCents must be >= fromCents',
-    );
-    expect(ptSlabProblems([{ fromCents: 0, toCents: null, amountCents: 0, monthOverrides: { '13': 1 } }])).toContain(
-      'monthOverrides keys must be 01-12',
-    );
+    expect(
+      ptSlabProblems([
+        { fromCents: 0, toCents: 10, amountCents: 0 },
+        { fromCents: 11, toCents: 5, amountCents: 0 },
+      ]),
+    ).toContain('toCents must be >= fromCents');
+    expect(
+      ptSlabProblems([
+        { fromCents: 0, toCents: null, amountCents: 0, monthOverrides: { '13': 1 } },
+      ]),
+    ).toContain('monthOverrides keys must be 01-12');
     expect(ptSlabProblems([{ fromCents: 100, toCents: null, amountCents: 0 }])).toContain(
       'slabs must start at 0 (general)',
     );

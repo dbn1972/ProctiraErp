@@ -40,7 +40,13 @@ describe('computeEpf golden vectors (needs CA verification)', () => {
   });
 
   it('E3 (secondary: EPFO FAQ split-month illustration via EY Sep 2026 / engagehrms): Sep 2026, 20,000', () => {
-    const r = computeEpf({ ...base, month: '2026-09', basicDaCents: 2_000_000, paidDays: 30, daysInMonth: 30 });
+    const r = computeEpf({
+      ...base,
+      month: '2026-09',
+      basicDaCents: 2_000_000,
+      paidDays: 30,
+      daysInMonth: 30,
+    });
     // 15,000 x 16/30 + 20,000 x 14/30 = 17,333.33 -> 17,333; EE 2,080; EPS 1,444; ER 636.
     expect(pick(r)).toEqual([1_733_300, 208_000, 144_400, 63_600, 0]);
     expect(r.ruleVersions).toEqual(['epf-2014-09-01', 'epf-2026-09-17']);
@@ -52,7 +58,13 @@ describe('computeEpf golden vectors (needs CA verification)', () => {
   });
 
   it('E5 (secondary worked line, engagehrms): 12,000, 30-day month, 3 LOP days', () => {
-    const r = computeEpf({ ...base, month: '2026-11', basicDaCents: 1_200_000, paidDays: 27, daysInMonth: 30 });
+    const r = computeEpf({
+      ...base,
+      month: '2026-11',
+      basicDaCents: 1_200_000,
+      paidDays: 27,
+      daysInMonth: 30,
+    });
     expect(pick(r)).toEqual([1_080_000, 129_600, 90_000, 39_600, 3]);
   });
 
@@ -69,7 +81,13 @@ describe('computeEpf golden vectors (needs CA verification)', () => {
   });
 
   it('(derived) an unpaid half day counts as one NCP day; wages use the paid fraction', () => {
-    const r = computeEpf({ ...base, month: '2026-11', basicDaCents: 1_200_000, paidDays: 29.5, daysInMonth: 30 });
+    const r = computeEpf({
+      ...base,
+      month: '2026-11',
+      basicDaCents: 1_200_000,
+      paidDays: 29.5,
+      daysInMonth: 30,
+    });
     // 12,000 x 29.5/30 = 11,800; EE 1,416; EPS 982.94 -> 983; ER 433.
     expect(pick(r)).toEqual([1_180_000, 141_600, 98_300, 43_300, 1]);
   });
