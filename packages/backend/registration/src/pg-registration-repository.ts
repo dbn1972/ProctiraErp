@@ -637,16 +637,14 @@ export class PgRegistrationRepository implements RegistrationRepository {
   ): Promise<RegistrationInstitution[]> {
     await this.ensureSchema();
     const { sql: filterSql, values: filterValues } = institutionFilterSql(filter, 3);
-    const result = await this.withTenant(tenantId, (client) =>
-      client.query(
+    const { result, typeNames } = await this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
         `SELECT
            i.id,
            i.tenant_id,
            i.name,
            i.code,
            i.type AS type_id,
-           -- PRC-M290: type holds a catalogue id (381); legacy codes show as stored.
-           COALESCE(lc.name, i.type) AS type_name,
            i.area_id,
            a.name AS area_name,
            i.status,
@@ -674,18 +672,35 @@ export class PgRegistrationRepository implements RegistrationRepository {
            ON c.tenant_id = i.tenant_id
           AND c.institution_id = i.id
           AND c.deleted_at IS NULL
-         LEFT JOIN institution_lookup_catalogue lc
-           ON lc.kind = 'type'
-          AND lc.id::text = i.type
          WHERE i.tenant_id = $1::uuid
            AND i.deleted_at IS NULL
            AND ($2::uuid IS NULL OR i.id = $2::uuid)${filterSql}
-         GROUP BY i.id, a.id, a.name, lc.name
+         GROUP BY i.id, a.id, a.name
          ORDER BY i.name, i.id`,
         [tenantId, institutionId ?? null, ...filterValues],
-      ),
-    );
-    return result.rows.map((row) => mapInstitution(row as Record<string, unknown>));
+      );
+      // PRC-M290: institutions.type holds a catalogue id (381). The platform-global
+      // catalogue is read on its own (no cross-owner JOIN, Charter §5); legacy
+      // codes that match no entry show as stored.
+      const typeNames = new Map<string, string>();
+      if (result.rows.length > 0) {
+        const catalogue = await client.query(
+          `SELECT id::text AS id, name FROM institution_lookup_catalogue WHERE kind = 'type'`,
+        );
+        for (const entry of catalogue.rows as Array<Record<string, unknown>>) {
+          typeNames.set(String(entry.id), String(entry.name));
+        }
+      }
+      return { result, typeNames };
+    });
+    return result.rows.map((raw) => {
+      const row = raw as Record<string, unknown>;
+      const typeId = row.type_id == null ? null : String(row.type_id);
+      return mapInstitution({
+        ...row,
+        type_name: typeId == null ? null : (typeNames.get(typeId) ?? typeId),
+      });
+    });
   }
 
   private paginateLocations(
