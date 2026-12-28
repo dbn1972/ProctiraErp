@@ -1,31 +1,31 @@
-# ProctiraERP UAT handover (26 Dec 2026)
+# ProctiraERP UAT handover (28 Dec 2026)
 
-For the owner and the UAT testers. This file names secrets but holds no secret values. It replaces the 12 Dec handover (deployed `f0afbdaa`). Evidence lives on the UAT host under `/home/ec2-user/ProctiraErp/.agents/tasks/`, not in this repository. Emulated provider results are labelled "MET (emulated)".
+For the owner and the UAT testers. This file names secrets but holds no secret values. It replaces the 26 Dec handover (deployed `1d657e04`). Evidence lives on the UAT host under `/home/ec2-user/ProctiraErp/.agents/tasks/`, not in this repository. Emulated provider results are labelled "MET (emulated)".
 
-| Item                                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Deployed commit on the UAT stack    | `1d657e0476d5d3310bb6badbd7e43f03fdd60693` (PR #890), image tag `uatenv-1d657e0476d5`, deployed 2026-12-25T08:20:08Z. Push CI on that sha green: CI 51739550741, Definition of Done 51739550691, E2E Backend Ready 51739550771, Supply Chain 51739550688, Helm Template 51739550710, Observability Config 51739550704. All 9 app images carry that revision label. Migrations PASS (244 db/sql verified, 8 new: 371-378, plus Prisma `20261214_prc_l350_numeric_marks`); `proctira_app` is NOSUPERUSER NOBYPASSRLS |
-| Previous commit (kept for rollback) | `f0afbdaa3960145d357ec741c61f75992f29ac4c` (PR #865). Backup before the redeploy: `ProctiraErp-uat-environment-ec2/backups/proctira-20261225T075640Z.dump.gpg`. Migrations are forward-only                                                                                                                                                                                                                                                                                                                        |
-| `main` when this was written        | `c4277a942109647103e9c1967c1978c38d213150` (PR #902), push CI green (CI 51823386241, Definition of Done 51823386218, E2E Backend Ready 51823386157, Supply Chain 51823386106). It is ahead of the deployed commit by #901 and #902, which are not deployed. The closeout PR (`fix/uat-final-closeout`: these docs and the E3R3-N1 nightly runner fix) is not deployed                                                                                                                                              |
-| E3 status                           | **PARTIAL on 1d657e04**: items 1-8 MET; X1, X2, X4 MET (emulated); item 9 and X3 NOT MET; X5 EXTERNALLY_BLOCKED; UAT TLS PASS 13/13. E3 is not PASSED                                                                                                                                                                                                                                                                                                                                                              |
-| E4 status                           | Not signed (EXTERNALLY_BLOCKED). An AI-run rehearsal exists (section 6). The owner sign-off pack is `docs/testing/uat/E4-signoff-pack.md`                                                                                                                                                                                                                                                                                                                                                                          |
-| Evidence                            | Current: `ProctiraErp-uat-final-gaps-2026-12-12/redeploy.md`, `e3r3/evidence.md`, `e3r3/new-defects.md`, `e4r3/results.md`. History: `ProctiraErp-finish-up-2026-11-30/e3r2/`, `e4r2/` (f0afbdaa) and `e3/`, `e4/` (c47e3e10)                                                                                                                                                                                                                                                                                      |
+| Item                                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Deployed commit on the UAT stack    | `26d778fc33de6aa3eab875fa96e0f66d6f8ceccd` (PR #905), image tag `uatenv-26d778fc33de`, deployed 2026-12-28T02:58:38Z. Push CI on that sha, all `completed success`: CI 52159052865, E2E Backend Ready 52159052912, Definition of Done 52159052847, Supply Chain 52159052840, Release 52165138526. All 9 app images carry that revision label. No migration in this deploy (Prisma: no pending; db/sql applied 0, 244 in the ledger); `check-force-rls` PASS; `proctira_app` is NOSUPERUSER NOBYPASSRLS |
+| Previous commit (kept for rollback) | `1d657e0476d5d3310bb6badbd7e43f03fdd60693` (PR #890). No migration ran in this deploy, so it runs against the same schema (db/sql 244 including 371-378, and Prisma `20261214_prc_l350_numeric_marks`). Backup before the redeploy: `ProctiraErp-uat-environment-ec2/backups/proctira-20261228T023647Z.dump.gpg`                                                                                                                                                                                       |
+| `main` when this was written        | `c901d428e` (PR #907, dependency minor/patch batch). It is ahead of the deployed commit by #907, which is not deployed. This handover's PR is not deployed either                                                                                                                                                                                                                                                                                                                                      |
+| E3 status on 26d778fc               | Items 1-9 MET; X1, X2, X3, X4 MET (emulated); X5 EXTERNALLY_BLOCKED; UAT TLS PASS 13/13. No item is NOT MET. Real provider keys and the E4 signature are EXTERNALLY_BLOCKED. "MET (emulated)" is not certification against a real provider                                                                                                                                                                                                                                                             |
+| E4 status                           | Not signed (EXTERNALLY_BLOCKED). An AI-run rehearsal exists (section 6): 44 / 54 tasks passed. The owner sign-off pack is `docs/testing/uat/E4-signoff-pack.md`                                                                                                                                                                                                                                                                                                                                        |
+| Evidence                            | Current, under `ProctiraErp-uat-last-gaps-2026-12-25/`: `deploy/evidence.md`, `e3r4/evidence.md`, `e3r4/new-defects.md`, `e4r4/results.md`. History: `ProctiraErp-uat-final-gaps-2026-12-12/e3r3/`, `e4r3/` (1d657e04); `ProctiraErp-finish-up-2026-11-30/e3r2/`, `e4r2/` (f0afbdaa) and `e3/`, `e4/` (c47e3e10)                                                                                                                                                                                       |
 
 ## 1. Fix PRs in the deployed build
 
-Merged in this run (UAT final gaps):
+Merged in this run (UAT last gaps):
 
-| PR                                      | Merge sha                                  | Scope                                                                                                                                                               |
-| --------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #877 (`fix/uat-final-e2e-harness-seed`) | `0ca9f25c183fd80f3bea446f13ef9c49ca883158` | Fees live: staff `cash`/`upi`/`card` are counter tenders recorded directly (D-UFG-01); spec 41 uses `cash`; UAT nurse staff row and ACTIVE assignment (AIT-T12-001) |
-| #878 (`fix/aitest-other-web`)           | `20fdc00d8191f1bbe17f1028e3cfb8f73ecff2b7` | AIT-T12-008 teacher timetable names, AIT-T12-009/010/011 messages and class labels, AIT-T11 accessibility fixes                                                     |
-| #890 (`feat/uat-final-notify-auth`)     | `1d657e0476d5d3310bb6badbd7e43f03fdd60693` | X2 absence-alert SMS, X3 web forgot-password through Keycloak, Keycloak invite emails, UAT Keycloak admin service account                                           |
+| PR                                           | Merge sha                                  | Scope                                                                                                                                                                |
+| -------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #904 (`fix/uat-final-closeout`)              | `910bc633ba3d06bbd6490b99b424a088e59335ff` | Nightly runner reads the rate limit from `/health` (E3R3-N1); the 26 Dec sign-off pack and handover                                                                  |
+| #906 (`test/uat-payroll-e2e-t12-idempotent`) | `be4279e4512d2a3989c2fe82166da11d931d7c9a` | Payroll e2e specs 93/94 expect payable days per #868 (E3R3-N2); the t12 suite releases the persona student's leftover persona bed before warden:assign-bed (E4R3-N2) |
+| #905 (`security/uat-invite-single-use`)      | `26d778fc33de6aa3eab875fa96e0f66d6f8ceccd` | Single-use invite links and no profile form for invitees (E3R3-N3, E3R3-N4); the Users screen's Invite user sends the invite email (E4R3-N1)                         |
 
-Earlier fix PRs in the build (listed in the 12 Dec handover): #843, #855, #851, #866, #862, #857, #863, #865. Also merged between f0afbdaa and 1d657e04: #860, #867, #868, #869, #870, #872, #873, #874, #875, #876, #891, #899.
+Also merged between 1d657e04 and 26d778fc: #901, #902, #903. Earlier fix PRs in the build: #877, #878, #890 (26 Dec handover), #843, #855, #851, #866, #862, #857, #863, #865 (12 Dec handover), and #860, #867, #868, #869, #870, #872, #873, #874, #875, #876, #891, #899.
 
 ## 2. URLs and how to reach them
 
-The stack runs on the EC2 build host, compose project `proctira-uatenv`. Every published port listens on `127.0.0.1` only (`e3r3/evidence/uatenv-after.txt`), so you reach it through an SSH tunnel. There is no public access (X5).
+The stack runs on the EC2 build host, compose project `proctira-uatenv`. Every published port listens on `127.0.0.1` only (`ProctiraErp-uat-last-gaps-2026-12-25/e3r4/evidence/uatenv-after.txt`), so you reach it through an SSH tunnel. There is no public access (X5).
 
 ### Open the tunnel
 
@@ -68,18 +68,18 @@ Use Chrome or Firefox: they resolve `*.localhost` to your own machine. Safari do
 | `http://api.proctira-uat.localhost:29080`                                                  | API gateway (not a tester screen)                              |
 | `http://auth.proctira-uat.localhost:29080`                                                 | Keycloak sign-in, reset and invite action pages                |
 
-Any other host name answers `421 Misdirected Request`.
+Any other host name answers `421 Misdirected Request`. Self-service signup (`/signup`) was removed on main and no longer exists.
 
 ## 3. Test accounts by role
 
 Passwords are generated on the host and stored only in
 `/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-uat-environment-ec2/secrets/uat-users.tsv`
-(mode 600). Ask the host operator for a password; do not copy the file off the host. The 25 Dec redeploy re-applied all 31 users (17 role users below and 14 Playwright harness users).
+(mode 600). Ask the host operator for a password; do not copy the file off the host. The 28 Dec redeploy re-applied all 31 users (17 role users below and 14 Playwright harness users).
 
 | Username                                  | Role                                 | Use it for                                                                                                                                                                                              | Sign in at    |
 | ----------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `uat-platform-admin@proctira-uat.test`    | `super-admin`                        | platform admin inside the school web                                                                                                                                                                    | tenant A      |
-| `uat-tenant-admin@proctira-uat.test`      | `admin`                              | school administrator. The Users screen's "Invite user" sends no email today (E4R3-N1)                                                                                                                   | tenant A      |
+| `uat-tenant-admin@proctira-uat.test`      | `admin`                              | school administrator. The Users screen's "Invite user" sends the invite email (E4R3-N1 fixed on UAT, MET (emulated))                                                                                    | tenant A      |
 | `uat-principal@proctira-uat.test`         | `principal`                          | dashboards, approvals, reports, substitutions, attendance for any class                                                                                                                                 | tenant A      |
 | `uat-teacher@proctira-uat.test`           | `teacher`                            | attendance for its assigned classes 7-A and 9-B at Mayur Vihar (other classes refused by design); timetable with teacher names; it is primary teacher of no section, so gradebook entry is refused (H1) | tenant A      |
 | `uat-staff@proctira-uat.test`             | `staff`                              | non-teaching staff                                                                                                                                                                                      | tenant A      |
@@ -100,7 +100,7 @@ Playwright harness users (not for manual testing) are listed in the same users f
 
 Other secrets (names only): `secrets/uatenv.env` (Keycloak admin, RabbitMQ, MinIO, datastore passwords, `MINIO_KMS_SECRET_KEY`, emulator settings such as `UATENV_EMULATORS`, `EMULATOR_CAPTURE_TOKEN`, `MAILPIT_UI_AUTH` and generated UAT-only provider test secrets), `secrets/gateway.env` (including `KEYCLOAK_ADMIN_URL`, `KEYCLOAK_ADMIN_CLIENT_ID` and `KEYCLOAK_ADMIN_CLIENT_SECRET` for the `proctira-admin-api` service account, D-UFG-08), `secrets/ops.env` (`MIGRATOR_DATABASE_URL` and others), `secrets/gnupg/`, `secrets/tls/` (UAT-internal CA key `ca.key`).
 
-Test data: the Sunrise demo seed plus UAT-only detail records. The 25 Dec restore drill counted 11 tenants, 17 institutions, 4,018 students and 387 staff across the database (other tasks also write to UAT; the source of the growth since 10 Dec was not established). Everything is fictional. The E3 and E4 runs left test rows behind (attendance, substitutions, a registration application, X1 invoices with receipts `RCP-20261225-000005`/`-000006` and refunds, absence and present marks, notifications, invite rows, persona-tagged records from runs `b173d6` and `a45e2b`/`kefocl`).
+Test data: the Sunrise demo seed plus UAT-only detail records. The 28 Dec restore drill counted 11 tenants, 19 institutions, 4,099 students and 425 staff across the database (other tasks also write to UAT; the source of the growth since 25 Dec was not established). Everything is fictional. The E3 and E4 runs left test rows behind (attendance, substitutions, a registration application, X1 invoices with receipts `RCP-20261228-000008`/`-000009` and refunds, absence and present marks, notifications, invite rows whose realm users were deleted, persona-tagged records from runs `b173d6`, `a45e2b`/`kefocl` and `ac96ef`/`kmjgop`).
 
 ## 4. What to test per module
 
@@ -109,41 +109,44 @@ Use the user manual as the script: `/home/ec2-user/ProctiraErp/.agents/tasks/Pro
 Notes that changed since 12 Dec:
 
 - **Fees (ch. 12):** staff counter payments (cash, UPI, card) are recorded directly in live mode (D-UFG-01). Parent online payment, the signed webhook, the receipt and a refund work against the **Razorpay emulator only** (X1 MET (emulated)).
-- **Attendance and communication (ch. 7, ch. 18):** when a school has set an absence-alert SMS template and a guardian has turned on attendance SMS, marking a student ABSENT for today sends one SMS per day to linked guardians (X2 MET (emulated)). SMS goes to the MSG91 emulator and email to the SES emulator or Mailpit. Nothing reaches a real phone or inbox. There is no web screen for the absence-alert setting.
-- **Getting started (ch. 1):** Keycloak "Forgot password" and the web `/forgot-password` page both send a reset mail to Mailpit, and the link opens the Keycloak update-password page (MET (emulated)). Invites sent through the invite API are mailed, but the link keeps working after the password is set (E3R3-N3, security, open), and Keycloak then asks for profile fields (E3R3-N4). The Users screen's "Invite user" creates an invited row but sends no email (E4R3-N1, open).
-- **Health (ch. 17):** `uat-nurse` can record allergies, view the health profile and log visits at Mayur Vihar (e4r3 PASS). A nurse needs an ACTIVE staff assignment at the school (onboarding note, D-UFG-E4).
-- **Timetable (ch. 3):** a teacher sees the timetable grid with teacher names (AIT-T12-008 fixed). The Add meeting form's Staff field still says "Staff directory is unavailable" for a teacher (E4R3-O1).
-- **Admissions (ch. 6):** drafting an offer with no seat row now says to add seats in the Seat matrix (AIT-T12-009).
-- **Staff (ch. 11):** approving a leave with no balance says HR must set the balance first (AIT-T12-010). No web screen sets leave balances. The payroll export's payable days are calendar days paid minus loss-of-pay days (#868).
+- **Attendance and communication (ch. 7, ch. 18):** when a school has set an absence-alert SMS template and a guardian has turned on attendance SMS, marking a student ABSENT for today sends one SMS per day to linked guardians (X2 MET (emulated)). No SMS is sent during the guardian's quiet hours, and a second ABSENT mark for the same student on the same day sends nothing (`already_alerted`); neither is a defect (D-UFG-04/05, N02). SMS goes to the MSG91 emulator and email to the SES emulator or Mailpit. Nothing reaches a real phone or inbox. There is no web screen for the absence-alert setting.
+- **Getting started (ch. 1):** Keycloak "Forgot password" and the web `/forgot-password` page both send a reset mail to Mailpit, and the link opens the Keycloak update-password page (MET (emulated)). Invites, from the invite API or from the Users screen's "Invite user", are mailed; the link sets the password and goes straight to "Account updated", and reopening it shows "Action expired" (E3R3-N3, E3R3-N4, E4R3-N1 fixed on UAT, MET (emulated)). If the invite email is not accepted, the user is still added and an amber notice says "the invite email could not be sent"; there is no resend action (D-ULG-01). Invites sent directly through the invite API do not appear on the Users screen.
+- **Health (ch. 17):** `uat-nurse` can record allergies, view the health profile and log visits at Mayur Vihar (e4r4 PASS). A nurse needs an ACTIVE staff assignment at the school (onboarding note, D-UFG-E4).
+- **Hostel (ch. 15):** the warden can assign a bed to the persona student again on reused UAT data (E4R3-N2 fixed in the t12 suite; e4r4 assign-bed PASS).
+- **Timetable (ch. 3):** a teacher sees the timetable grid with teacher names (AIT-T12-008 fixed). In e4r3 the Add meeting form's Staff field said "Staff directory is unavailable" for a teacher (E4R3-O1); not re-checked since.
+- **Admissions (ch. 6):** drafting an offer with no seat row says to add seats in the Seat matrix (AIT-T12-009, e4r4 PASS).
+- **Staff (ch. 11):** approving a leave with no balance says HR must set the balance first (AIT-T12-010, e4r4 PASS). No web screen sets leave balances. The payroll export's payable days are calendar days paid minus loss-of-pay days (#868; the finance owner still has to confirm this rule).
 - **Mobile push (ch. 26):** device registration and push reach the FCM emulator only (X4 MET (emulated)). The mobile app is not deployed on this stack.
 
-## 5. E3 result on 1d657e04 (run 2026-12-25)
+## 5. E3 result on 26d778fc (run 2026-12-28)
 
-Source: `ProctiraErp-uat-final-gaps-2026-12-12/e3r3/evidence.md`.
+Source: `ProctiraErp-uat-last-gaps-2026-12-25/e3r4/evidence.md`.
 
-| #   | Item                                                 | Result                 | Key numbers                                                                                                                                                                                                           |
-| --- | ---------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Health checks                                        | **MET**                | 45/45 probes, including 3 HTTPS probes. No manual restart                                                                                                                                                             |
-| 2   | All role users: login, home, active and idle refresh | **MET**                | 16/16 E3 role users; platform operator console login and refresh PASS; refusals correct                                                                                                                               |
-| 3   | 209-route render pass                                | **MET**                | 205 PASS / 4 FAIL, the 4 known rows, no regression                                                                                                                                                                    |
-| 4   | Secondary-app pass                                   | **MET**                | 33 PASS / 0 FAIL / 1 SKIP                                                                                                                                                                                             |
-| 5   | Cross-tenant, both ways                              | **MET**                | 36/36 PASS                                                                                                                                                                                                            |
-| 6   | Registration journey                                 | **MET**                | 5/5, 1 CI-only skip                                                                                                                                                                                                   |
-| 7   | Attendance (teacher) and substitution                | **MET**                | first chain run, pinned to the seeded 7-A by default (E3R2-N3 harness fix)                                                                                                                                            |
-| 8   | Backup and restore drill                             | **MET**                | restore into a scratch DB, counts PASS                                                                                                                                                                                |
-| 9   | Playwright nightly against UAT                       | **NOT MET**            | 477 selected: 473 passed, 2 failed, 2 skipped; 75/77 specs. Failures `93:331`, `94:460` are test defects from #868 (E3R3-N2). The documented runner stopped before Playwright (E3R3-N1, fixed on the closeout branch) |
-| X1  | Online fee payment, webhook, receipt, refund         | **MET (emulated)**     | Razorpay emulator                                                                                                                                                                                                     |
-| X2  | Absence-alert SMS (OTP per decision D-UFG-03)        | **MET (emulated)**     | MSG91 emulator captured the alert                                                                                                                                                                                     |
-| X3  | Invite or password-reset email and link              | **NOT MET**            | reset, SES email and web forgot-password MET (emulated); invite link reusable after use (E3R3-N3)                                                                                                                     |
-| X4  | Push to a registered device                          | **MET (emulated)**     | FCM emulator                                                                                                                                                                                                          |
-| X5  | Public exposure                                      | **EXTERNALLY_BLOCKED** | no security group, DNS or public certificate change                                                                                                                                                                   |
-| —   | UAT TLS (loopback, UAT CA)                           | **PASS 13/13**         | loopback only; says nothing about X5                                                                                                                                                                                  |
+| #   | Item                                                 | Result                 | Key numbers                                                                                                                   |
+| --- | ---------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Health checks                                        | **MET**                | 45/45 probes, including 3 HTTPS probes. No manual restart                                                                     |
+| 2   | All role users: login, home, active and idle refresh | **MET**                | 16 E3 role users pass; matrix byte-identical to e3r3; platform operator console login and refresh PASS; refusals correct      |
+| 3   | Render pass (all web routes)                         | **MET**                | 204 PASS / 4 FAIL of 208, the 4 known rows, no regression (`/signup` removed: 209→208)                                        |
+| 4   | Secondary-app pass                                   | **MET**                | 33 PASS / 0 FAIL / 1 SKIP                                                                                                     |
+| 5   | Cross-tenant, both ways                              | **MET**                | 36/36 PASS                                                                                                                    |
+| 6   | Registration journey                                 | **MET**                | 5/5, 1 CI-only skip                                                                                                           |
+| 7   | Attendance (teacher) and substitution                | **MET**                | pinned 7-A, 38 rows saved and read back; substitution saved first try; double booking 409                                     |
+| 8   | Backup and restore drill                             | **MET**                | restore into a scratch DB, counts PASS                                                                                        |
+| 9   | Playwright nightly against UAT                       | **MET**                | documented runner command, rc 0. 475 selected: 473 passed, 0 failed, 0 flaky, 2 skipped; 77/77 specs. `93:331`, `94:460` pass |
+| X1  | Online fee payment, webhook, receipt, refund         | **MET (emulated)**     | Razorpay emulator                                                                                                             |
+| X2  | Absence-alert SMS (OTP per decision D-UFG-03)        | **MET (emulated)**     | MSG91 emulator captured the alert (run A); run B suppressed as `already_alerted`, not a defect                                |
+| X3  | Invite or password-reset email and link              | **MET (emulated)**     | reset, SES email, web forgot-password, invite with reopen refused (400), web Invite user screen 7/7                           |
+| X4  | Push to a registered device                          | **MET (emulated)**     | FCM emulator                                                                                                                  |
+| X5  | Public exposure                                      | **EXTERNALLY_BLOCKED** | no security group, DNS or public certificate change                                                                           |
+| —   | UAT TLS (loopback, UAT CA)                           | **PASS 13/13**         | loopback only; says nothing about X5                                                                                          |
+| —   | Real provider keys                                   | **EXTERNALLY_BLOCKED** | emulators only                                                                                                                |
+| —   | E4 owner signature                                   | **EXTERNALLY_BLOCKED** | not claimed                                                                                                                   |
 
-All 10 repeating e3r2 failures (`16d:26`, `16e:54/64/80`, `20c:37`, `41:239`, `67:314`, `91:198`, `92:476`, `94:342`) and the intermittent `91:367` pass in the full nightly; no allowlist entry was added.
+Against e3r3 on 1d657e04: item 9 NOT MET → MET (#904, #906) and X3 NOT MET → MET (emulated) (#905); everything else is the same. No allowlist entry was added.
 
-## 6. AI E4 rehearsal on 1d657e04 (run 2026-12-25/26, not owner sign-off)
+## 6. AI E4 rehearsal on 26d778fc (run 2026-12-28, not owner sign-off)
 
-Source: `ProctiraErp-uat-final-gaps-2026-12-12/e4r3/results.md`. Payment, refund, SMS and email results are MET (emulated).
+Source: `ProctiraErp-uat-last-gaps-2026-12-25/e4r4/results.md`. Payment, refund, SMS and email results are MET (emulated).
 
 | Role              | Tasks  | Passed (with drift) | Failed | Blocked | Steps passed / steps |
 | ----------------- | ------ | ------------------- | ------ | ------- | -------------------- |
@@ -153,38 +156,40 @@ Source: `ProctiraErp-uat-final-gaps-2026-12-12/e4r3/results.md`. Payment, refund
 | Principal         | 9      | 6 (2)               | 1      | 2       | 56 / 74              |
 | Nurse             | 5      | 4 (1)               | 0      | 1       | 23 / 24              |
 | Librarian         | 4      | 4 (1)               | 0      | 0       | 18 / 18              |
-| Warden            | 5      | 4 (1)               | 1      | 0       | 38 / 38              |
+| Warden            | 5      | 5 (2)               | 0      | 0       | 38 / 38              |
 | Parent            | 6      | 5 (0)               | 0      | 1       | 11 / 15              |
 | Student           | 5      | 5 (0)               | 0      | 0       | 10 / 10              |
 | Platform operator | 3      | 1 (0)               | 2      | 0       | 6 / 13               |
-| **Total**         | **54** | **43 (10)**         | **7**  | **4**   | **252 / 291**        |
+| **Total**         | **54** | **44 (11)**         | **6**  | **4**   | **252 / 291**        |
 
-At f0afbdaa (e4r2): 40 (9) completed, 8 failed, 6 blocked, 246 / 291 steps. Extra journeys: parent web forgot-password and absence-alert SMS PASS (emulated); tenant-admin Users-screen invite FAIL (E4R3-N1); API invite link reuse FAIL (E3R3-N3).
+At 1d657e04 (e4r3): 43 (10) passed, 7 failed, 4 blocked, 252 / 291 steps. Extra journeys: tenant-admin Users-screen invite MET (emulated); parent web forgot-password MET (emulated); X3 API checks including invite reuse refused MET (emulated). The parent absence-alert SMS was not re-proven in this run (same-day `already_alerted`; MET (emulated) in E3r4 run A).
 
 ### AIT-T12 findings
 
-| Finding                         | State on UAT 1d657e04                            |
-| ------------------------------- | ------------------------------------------------ |
-| AIT-T12-001                     | FIXED (#877): nurse tasks pass                   |
-| AIT-T12-003                     | STALE (duplicate of #828 E2E-N4); not reproduced |
-| AIT-T12-008                     | FIXED (#878): teacher view-timetable passes      |
-| AIT-T12-009, 010, 011           | FIXED (#878): direct probes pass                 |
-| AIT-T12-002, 004, 005, 006, 007 | Fixed earlier (#828, #865)                       |
+| Finding                    | State on UAT 26d778fc                                          |
+| -------------------------- | -------------------------------------------------------------- |
+| AIT-T12-001                | FIXED (#877): nurse tasks pass                                 |
+| AIT-T12-002                | Did not reproduce (platform operator tasks fail on harness H4) |
+| AIT-T12-003                | STALE (duplicate of #828 E2E-N4); not reproduced               |
+| AIT-T12-008                | FIXED (#878): teacher view-timetable passes                    |
+| AIT-T12-009, 010, 011      | FIXED (#878): direct probes pass (010 by screenshot and log)   |
+| AIT-T12-004, 005, 006, 007 | Fixed earlier (#828, #865)                                     |
 
-Seed and harness follow-ups without a PR: H1 (teacher section), H2 (sign-out name), H3 (search before picking), H4 (aitest-only tenant), H5 (warden assign-bed reuses a student who still holds a bed from the previous run, E4R3-N2).
+Seed and harness follow-ups without a PR: H1 (teacher section), H2 (sign-out name), H3 (search before picking), H4 (aitest-only tenant). H5 (warden assign-bed on reused data, E4R3-N2) is fixed by #906.
 
 ## 7. Open items
 
-| Id      | What                                                                     | Class                                                                                                 |
-| ------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| E3R3-N1 | Nightly runner reads the rate limit from the exempt `/health/live`       | Fixed on the closeout branch (`fix/uat-final-closeout`); not merged or deployed when this was written |
-| E3R3-N2 | Specs 93/94 expect `payable 1.5` after #868                              | Test defect; keeps item 9 NOT MET                                                                     |
-| E3R3-N3 | Invite (and probably reset) action link usable after the password is set | Security; keeps X3 NOT MET                                                                            |
-| E3R3-N4 | Invitee must fill a Keycloak profile form                                | UX, low                                                                                               |
-| E4R3-N1 | Users screen invite sends no email; two invite lists                     | Product; keeps X3 NOT MET                                                                             |
-| E4R3-O1 | Add meeting Staff field unavailable for a teacher                        | UX observation                                                                                        |
-| E3R2-N1 | Other tasks write to the Sunrise fixture tenant                          | Owner decision                                                                                        |
-| —       | `GET /classes` tie-breaker; teacher class picker lists all classes       | Owner decision                                                                                        |
+No new product, test or environment defect was found in E3r4 or E4R4 (`e3r4/new-defects.md`). E3R3-N1, E3R3-N2, E3R3-N3 (for invites), E3R3-N4, E4R3-N1 and E4R3-N2 are fixed on UAT. Still open:
+
+| Id               | What                                                                                                                                                                                            | Class                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| E3R3-N2          | The #868 payable-days rule that specs 93/94 now encode                                                                                                                                          | Finance owner confirmation |
+| E3R3-N3 residual | Reset-link reuse not re-checked on UAT; reset links for realm users without a full name may stay reusable until they finish the profile form                                                    | Security/IAM follow-up     |
+| #905 follow-ups  | Realm-config guard for single-use links; no resend after a failed invite email; invite and directory permission checks differ; one-word name fallback; API-made invites not on the Users screen | Follow-ups on #905         |
+| E4R3-O1          | Add meeting Staff field unavailable for a teacher (not re-checked since e4r3)                                                                                                                   | UX observation             |
+| E3R2-N1          | Other tasks write to the Sunrise fixture tenant                                                                                                                                                 | Owner decision             |
+| —                | `GET /classes` tie-breaker; teacher class picker lists all classes (37)                                                                                                                         | Owner decision             |
+| H1-H4            | t12 seed and harness follow-ups                                                                                                                                                                 | Harness                    |
 
 `docs/testing/uat/UAT_ENVIRONMENT.md` (status line) and row E3 of `docs/testing/uat/UAT_RELEASE_PLAN.md` still describe the e3r2 result on f0afbdaa; moving them to this result is a follow-up (D-UFG-C03).
 
