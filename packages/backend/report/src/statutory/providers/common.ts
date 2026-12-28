@@ -1,0 +1,110 @@
+/**
+ * Shared tenant-scoped reads for the statutory providers. Every statement runs
+ * inside `withPgTenant` (statutory/fetch.ts) and also filters `tenant_id = $1`
+ * explicitly, as loadExamResults does.
+ */
+import { NotFoundError } from '@proctira/common';
+import type { PgQueryable } from '@proctira/database';
+
+import { INSTITUTION_FIELD_KEYS, readCustomText } from '../field-keys.js';
+
+export interface InstitutionRow {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  sector: string;
+  ownership: string;
+  customData: unknown;
+  boardCode: string | null;
+  boardName: string | null;
+}
+
+export async function loadInstitution(
+  client: PgQueryable,
+  tenantId: string,
+  institutionId: string,
+): Promise<InstitutionRow> {
+  const { rows } = await client.query(
+    `SELECT i.id::text AS id, i.name, i.code, i.type, i.sector, i.ownership, i.custom_data,
+            b.code AS board_code, b.name AS board_name
+       FROM institutions i
+       LEFT JOIN boards b ON b.id = i.board_id AND b.tenant_id = i.tenant_id
+      WHERE i.tenant_id = $1 AND i.id = $2::uuid AND i.deleted_at IS NULL`,
+    [tenantId, institutionId],
+  );
+  const row = rows[0] as
+    | {
+        id: string;
+        name: string;
+        code: string;
+        type: string;
+        sector: string;
+        ownership: string;
+        custom_data: unknown;
+        board_code: string | null;
+        board_name: string | null;
+      }
+    | undefined;
+  if (!row) throw new NotFoundError(`Institution '${institutionId}' not found`);
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    type: row.type,
+    sector: row.sector,
+    ownership: row.ownership,
+    customData: row.custom_data,
+    boardCode: row.board_code,
+    boardName: row.board_name,
+  };
+}
+
+/** UDISE code: the documented custom_data key when set, else `institutions.code` (the form's UDISE field). */
+export function udiseCodeOf(institution: InstitutionRow): string {
+  return readCustomText(institution.customData, INSTITUTION_FIELD_KEYS.udise) ?? institution.code;
+}
+
+/**
+ * Holiday and break dates of the academic calendar between `start` and `end`
+ * that apply to `institutionId` (tenant-wide events included) — the AIT-T13-006
+ * rule loadAttendance uses.
+ */
+export async function loadHolidayDates(
+  client: PgQueryable,
+  tenantId: string,
+  institutionId: string,
+  start: string,
+  end: string,
+): Promise<Set<string>> {
+  const { rows } = await client.query(
+    `SELECT DISTINCT d::date::text AS day
+       FROM academic_calendar_events e
+       CROSS JOIN LATERAL generate_series(GREATEST(e.start_date, $3::date), LEAST(e.end_date, $4::date),
+                                          interval '1 day') AS d
+      WHERE e.tenant_id = $1
+        AND e.kind IN ('holiday', 'break')
+        AND (e.institution_id IS NULL OR e.institution_id = $2::uuid)
+        AND e.start_date <= $4::date AND e.end_date >= $3::date`,
+    [tenantId, institutionId, start, end],
+  );
+  return new Set((rows as Array<{ day: string }>).map((r) => r.day));
+}
+
+export function fullName(first: string | null, last: string | null): string {
+  return [first, last]
+    .map((v) => (v ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Numeric-aware order for roll numbers held as free text; missing values last. */
+export function compareRoll(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  const na = Number(a);
+  const nb = Number(b);
+  if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+  return a.localeCompare(b);
+}

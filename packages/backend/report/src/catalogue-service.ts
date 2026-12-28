@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictError, NotFoundError, ValidationError } from '@proctira/common';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@proctira/common';
 import { getSharedPgPool } from '@proctira/database';
 
 import type { ReportBlobStore } from './blob-store.js';
@@ -33,6 +33,7 @@ import {
   type ReportScheduleRecord,
   type ReportStore,
   type ScheduleCadence,
+  type StoredReportKey,
 } from './report-store.js';
 import { InMemoryScheduleDelivery, type ScheduleDeliveryPort } from './schedule-delivery.js';
 import {
@@ -42,6 +43,10 @@ import {
 } from './schedule-recipients.js';
 import { computeNextRunAt, localDayOfMonth } from './scheduler.js';
 import { createReportDownloadToken } from './signed-download.js';
+import { canAccessStatutoryReport } from './statutory/access.js';
+import { withStatutoryClient } from './statutory/fetch.js';
+import { generateStatutoryBytes } from './statutory/generate.js';
+import { getStatutoryDefinition, isStatutoryReportKey } from './statutory/registry.js';
 
 export const REPORT_SCHEDULE_LEASE_MS = 15 * 60_000;
 export const REPORT_SCHEDULE_RETRY_MS = 5 * 60_000;
@@ -69,6 +74,36 @@ function canonicalJson(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
   }
   return JSON.stringify(value ?? null);
+}
+
+const catalogueDownloadPath = (artifactId: string) =>
+  `/api/v1/reports/artifacts/${artifactId}/download`;
+
+/** Statutory program PR-A: statutory artifacts download through their own route. */
+export const statutoryDownloadPath = (artifactId: string) =>
+  `/api/v1/reports/statutory/artifacts/${artifactId}/download`;
+
+/** W2-RPT-01: synchronous generate has no streaming — refuse more than the cap. */
+function assertRowCap(rowCount: number): void {
+  if (rowCount > MAX_CATALOGUE_REPORT_ROWS) {
+    throw new ValidationError(
+      `Report exceeds maximum of ${MAX_CATALOGUE_REPORT_ROWS} rows; narrow filters or export asynchronously`,
+      [
+        {
+          field: 'filters',
+          rule: 'max',
+          message: `Row count ${rowCount} exceeds cap ${MAX_CATALOGUE_REPORT_ROWS}`,
+        },
+      ],
+    );
+  }
+}
+
+/** Template id and name for a run listing; statutory keys use their registry name. */
+function runLabel(key: StoredReportKey): { id: string; name: string } {
+  if (isStatutoryReportKey(key)) return { id: key, name: getStatutoryDefinition(key).name };
+  const entry = catalogueEntryFor(key);
+  return { id: entry.id, name: entry.name };
 }
 
 /** Minimal structured logger for swallowed scheduler failures (PRC-M346). */
@@ -164,15 +199,121 @@ export class CatalogueService {
       ]);
     }
 
-    const source = options.source ?? 'manual';
-    const idempotencyKey = options.idempotencyKey;
+    return this.persistRun(
+      tenantId,
+      actorId,
+      {
+        reportKey,
+        format,
+        filters: input.filters ?? {},
+        source: options.source ?? 'manual',
+        scheduleId: options.scheduleId ?? null,
+        idempotencyKey: options.idempotencyKey,
+        downloadPath: catalogueDownloadPath,
+      },
+      async () => {
+        const table = await fetchCatalogueTable(tenantId, reportKey, input.filters ?? {});
+        // W2-RPT-01: synchronous generate has no streaming — enforce a hard row cap.
+        assertRowCap(table.rows.length);
+        return generateReportBytes(reportKey, format, table);
+      },
+    );
+  }
+
+  /**
+   * Statutory program PR-A: generate a statutory report (statutory/registry.ts)
+   * through the same run / artifact / blob / signed-token path as `generate`.
+   * Key, format, role and filters are validated, then the definition's
+   * tenant-scoped precheck runs, all before a run row is written. Statutory
+   * reports are never built from demo data and cannot be scheduled.
+   */
+  async generateStatutory(
+    tenantId: string,
+    actorId: string,
+    roles: Parameters<typeof canAccessStatutoryReport>[0],
+    input: { reportKey?: string; format: string; filters?: Record<string, unknown> },
+    options: { idempotencyKey?: string } = {},
+  ): Promise<GenerateResult> {
+    const reportKey = input.reportKey;
+    if (!isStatutoryReportKey(reportKey)) {
+      throw new ValidationError('Unknown statutory report key', [
+        { field: 'reportKey', rule: 'enum', message: 'Must be a statutory report' },
+      ]);
+    }
+    const def = getStatutoryDefinition(reportKey);
+    const format = input.format.trim().toLowerCase() as CatalogueReportFormat;
+    if (!def.formats.includes(format)) {
+      throw new ValidationError('Unsupported format for this statutory report', [
+        { field: 'format', rule: 'enum', message: `Must be one of ${def.formats.join(', ')}` },
+      ]);
+    }
+    if (!canAccessStatutoryReport(roles, reportKey)) {
+      throw new ForbiddenError('Your role is not entitled to this statutory report');
+    }
+    const filters = input.filters ?? {};
+    def.validate(filters);
+    return this.persistRun(
+      tenantId,
+      actorId,
+      {
+        reportKey,
+        format,
+        filters,
+        source: 'manual',
+        scheduleId: null,
+        idempotencyKey: options.idempotencyKey,
+        downloadPath: statutoryDownloadPath,
+        beforeInsert: def.precheck
+          ? () =>
+              withStatutoryClient(tenantId, reportKey, (client) =>
+                def.precheck!(client, tenantId, filters),
+              )
+          : undefined,
+      },
+      async () => {
+        const timeZone = await this.timeZone(tenantId);
+        const output = await withStatutoryClient(tenantId, reportKey, (client) =>
+          def.load(client, tenantId, filters, { timeZone }),
+        );
+        for (const sheet of output.sheets) assertRowCap(sheet.table.rows.length);
+        return generateStatutoryBytes(def, format, output);
+      },
+    );
+  }
+
+  /**
+   * PRC-L144 run lifecycle shared by catalogue and statutory generation:
+   * Idempotency-Key replay, the 'running' run row, the bytes, the blob, the
+   * artifact + completed run in one commit, and a fresh signed token. A failure
+   * after the run row exists marks the run failed.
+   */
+  private async persistRun(
+    tenantId: string,
+    actorId: string,
+    spec: {
+      reportKey: StoredReportKey;
+      format: CatalogueReportFormat;
+      filters: Record<string, unknown>;
+      source: 'manual' | 'schedule';
+      scheduleId: string | null;
+      idempotencyKey?: string;
+      downloadPath: (artifactId: string) => string;
+      /** Runs after the replay lookup and before the run row is written. */
+      beforeInsert?: () => Promise<void>;
+    },
+    produce: () => Promise<Buffer>,
+  ): Promise<GenerateResult> {
+    const { reportKey, format, source, idempotencyKey } = spec;
     const requestHash = sha256Hex(
-      Buffer.from(canonicalJson({ reportKey, format, filters: input.filters ?? {} }), 'utf8'),
+      Buffer.from(canonicalJson({ reportKey, format, filters: spec.filters }), 'utf8'),
     );
     if (idempotencyKey) {
       const earlier = await this.store.findRunByIdempotencyKey(tenantId, actorId, idempotencyKey);
-      if (earlier) return this.replayRun(tenantId, actorId, earlier, requestHash);
+      if (earlier) {
+        return this.replayRun(tenantId, actorId, earlier, requestHash, spec.downloadPath);
+      }
     }
+    if (spec.beforeInsert) await spec.beforeInsert();
     const runId = randomUUID();
     const artifactId = randomUUID();
     const now = new Date();
@@ -180,7 +321,7 @@ export class CatalogueService {
       await this.store.insertRun({
         id: runId,
         tenantId,
-        scheduleId: options.scheduleId ?? null,
+        scheduleId: spec.scheduleId,
         artifactId: null,
         reportKey,
         format,
@@ -200,27 +341,15 @@ export class CatalogueService {
       // A concurrent request with the same key won the insert: answer as its retry.
       if (idempotencyKey && error instanceof ReportRunIdempotencyConflictError) {
         const winner = await this.store.findRunByIdempotencyKey(tenantId, actorId, idempotencyKey);
-        if (winner) return this.replayRun(tenantId, actorId, winner, requestHash);
+        if (winner) {
+          return this.replayRun(tenantId, actorId, winner, requestHash, spec.downloadPath);
+        }
       }
       throw error;
     }
 
     try {
-      const table = await fetchCatalogueTable(tenantId, reportKey, input.filters ?? {});
-      // W2-RPT-01: synchronous generate has no streaming — enforce a hard row cap.
-      if (table.rows.length > MAX_CATALOGUE_REPORT_ROWS) {
-        throw new ValidationError(
-          `Report exceeds maximum of ${MAX_CATALOGUE_REPORT_ROWS} rows; narrow filters or export asynchronously`,
-          [
-            {
-              field: 'filters',
-              rule: 'max',
-              message: `Row count ${table.rows.length} exceeds cap ${MAX_CATALOGUE_REPORT_ROWS}`,
-            },
-          ],
-        );
-      }
-      const bytes = await generateReportBytes(reportKey, format, table);
+      const bytes = await produce();
       const digest = sha256Hex(bytes);
       const objectKey = `${tenantId}/reports/${artifactId}.${format}`;
       await this.blobs.put(objectKey, bytes, contentTypeFor(format));
@@ -259,7 +388,7 @@ export class CatalogueService {
       return {
         artifact,
         run,
-        downloadUrl: `/api/v1/reports/artifacts/${artifactId}/download?token=${signed.token}`,
+        downloadUrl: `${spec.downloadPath(artifactId)}?token=${signed.token}`,
         downloadToken: signed.token,
         bytes,
       };
@@ -295,6 +424,7 @@ export class CatalogueService {
     actorId: string,
     earlier: ReportRunRecord,
     requestHash: string,
+    downloadPath: (artifactId: string) => string,
   ): Promise<GenerateResult> {
     if (earlier.requestHash !== requestHash) {
       throw new ConflictError('Idempotency-Key was already used for a different report request');
@@ -307,7 +437,7 @@ export class CatalogueService {
     return {
       artifact,
       run: earlier,
-      downloadUrl: `/api/v1/reports/artifacts/${artifact.id}/download?token=${signed.token}`,
+      downloadUrl: `${downloadPath(artifact.id)}?token=${signed.token}`,
       downloadToken: signed.token,
       bytes,
       replayed: true,
@@ -386,6 +516,7 @@ export class CatalogueService {
       reportKey: reportKey,
       scheduleId: filter?.scheduleId,
       ...(filter?.reportKeys ? { reportKeys: filter.reportKeys } : {}),
+      ...(filter?.requestedBy ? { requestedBy: filter.requestedBy } : {}),
     };
   }
 
@@ -601,7 +732,7 @@ export class CatalogueService {
   }
 
   toInsightsRun(result: GenerateResult, requestedBy: string) {
-    const entry = catalogueEntryFor(result.artifact.reportKey);
+    const entry = runLabel(result.artifact.reportKey);
     return {
       id: result.run.id,
       templateId: entry.id,
@@ -622,8 +753,9 @@ export class CatalogueService {
     run: ReportRunRecord,
     artifact: ReportArtifactRecord | null,
     requestedBy: string,
+    downloadPath: (artifactId: string) => string = catalogueDownloadPath,
   ) {
-    const entry = catalogueEntryFor(run.reportKey);
+    const entry = runLabel(run.reportKey);
     return {
       id: run.id,
       templateId: entry.id,
@@ -640,7 +772,7 @@ export class CatalogueService {
             : run.status === 'running'
               ? ('RUNNING' as const)
               : ('QUEUED' as const),
-      downloadUrl: artifact ? `/api/v1/reports/artifacts/${artifact.id}/download` : null,
+      downloadUrl: artifact ? downloadPath(artifact.id) : null,
       artifactId: artifact?.id ?? null,
       sha256: artifact?.sha256 ?? run.sha256 ?? null,
       trigger: run.source,

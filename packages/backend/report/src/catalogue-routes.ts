@@ -1,7 +1,7 @@
-import { AppError, NotFoundError } from '@proctira/common';
 import { resolveOptInPagination, validate } from '@proctira/validation';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { registerArtifactDownloadRoute } from './artifact-download.js';
 import {
   ArtifactIdParamsSchema,
   CreateCatalogueScheduleSchema,
@@ -12,25 +12,27 @@ import {
   ScheduleIdParamsSchema,
 } from './catalogue-schemas.js';
 import type { CatalogueService } from './catalogue-service.js';
-import { formatApiLabel, resolveReportKey, type CatalogueReportKey } from './catalogue.js';
+import { formatApiLabel, resolveReportKey } from './catalogue.js';
 import {
   DenialAuditCoalescer,
   type DenialAuditCoalescingOptions,
 } from './denial-audit-coalescer.js';
-import {
-  canAccessReport,
-  entitledReportKeys,
-  isReportManager,
-  isReportStaff,
-} from './report-access.js';
-import {
-  NoopReportAuditPort,
-  type ReportAuditEvent,
-  type ReportAuditPort,
-  type ReportDownloadDenialReason,
-} from './report-audit.js';
+import { canAccessReport, entitledReportKeys, isReportManager } from './report-access.js';
+import { NoopReportAuditPort, type ReportAuditPort } from './report-audit.js';
 import type { ReportArtifactRecord } from './report-store.js';
-import { createReportDownloadToken, verifyReportDownloadToken } from './signed-download.js';
+import {
+  buildDownloadUrl,
+  createAuditEmitter,
+  readIdempotencyKey,
+  requireReportStaff,
+  resolveRoles,
+  resolveTenantId,
+  resolveTrustedApiBase,
+  resolveUserId,
+  sendError,
+  tenantMissing,
+} from './route-context.js';
+import { createReportDownloadToken } from './signed-download.js';
 
 export interface CatalogueRoutesOptions {
   service: CatalogueService;
@@ -60,32 +62,6 @@ export interface CatalogueRoutesOptions {
 }
 
 /**
- * PRC-L338: resolve the trusted public API base from configuration only.
- * Returns the normalised origin+path prefix with no trailing slash, or
- * `undefined` when nothing trustworthy is configured (then links stay
- * relative). The request is never consulted, so a spoofed Host cannot change
- * the link target.
- */
-function resolveTrustedApiBase(
-  explicit: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-  const candidate = (explicit ?? env.PUBLIC_API_BASE_URL ?? env.PUBLIC_BASE_URL)?.trim();
-  if (!candidate) return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    // A misconfigured base must not silently fall back to a request-derived
-    // host; treat it as "no trusted base" so links stay relative.
-    return undefined;
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
-  const path = parsed.pathname.replace(/\/+$/, '');
-  return `${parsed.origin}${path}`;
-}
-
-/**
  * PRC-L338: build the report download link. With a trusted base configured the
  * link is an ABSOLUTE URL; otherwise a relative `/api/v1` path (never derived
  * from the request). The token is always freshly minted by the caller.
@@ -95,75 +71,11 @@ function buildReportDownloadUrl(
   artifactId: string,
   token: string,
 ): string {
-  const relativePath = `/api/v1/reports/artifacts/${artifactId}/download`;
-  const query = `token=${encodeURIComponent(token)}`;
-  if (trustedApiBase) {
-    return `${trustedApiBase}${relativePath}?${query}`;
-  }
-  return `${relativePath}?${query}`;
-}
-
-/**
- * PRC-L339 (topic 4): the caller tenant is taken ONLY from the verified
- * principal — the gateway's decorated `request.tenantId` (set from the verified
- * JWT/credential) or, failing that, the principal's own `tenantId` claim. A
- * client-supplied `x-tenant-id` header is never trusted here; the gateway
- * strips inbound tenant headers before domain plugins run, and honouring it as
- * a fallback would let a verified tenant-B caller spoof tenant A.
- */
-function resolveTenantId(request: FastifyRequest): string | undefined {
-  const fromRequest = (request as FastifyRequest & { tenantId?: string }).tenantId;
-  if (fromRequest) return fromRequest;
-  const user = (request as FastifyRequest & { user?: { tenantId?: string } }).user;
-  return user?.tenantId;
-}
-
-function resolveUserId(request: FastifyRequest): string {
-  const user = (request as FastifyRequest & { user?: { sub?: string; userId?: string } }).user;
-  return user?.sub ?? user?.userId ?? 'system';
-}
-
-/**
- * PRC-L144: the Idempotency-Key header. Returns undefined when absent and false
- * when present but not 1-255 visible ASCII characters (one header value only).
- */
-function readIdempotencyKey(request: FastifyRequest): string | undefined | false {
-  const raw = request.headers['idempotency-key'];
-  if (raw === undefined) return undefined;
-  if (typeof raw !== 'string') return false;
-  const key = raw.trim();
-  return /^[\x21-\x7e]{1,255}$/.test(key) ? key : false;
-}
-
-function resolveRoles(request: FastifyRequest): Array<{ roleId?: string; roleName?: string }> {
-  const user = (
-    request as FastifyRequest & {
-      user?: { roles?: Array<{ roleId?: string; roleName?: string }> };
-    }
-  ).user;
-  return user?.roles ?? [];
-}
-
-function tenantMissing(reply: FastifyReply) {
-  return reply.status(400).send({
-    code: 'TENANT_REQUIRED',
-    message: 'Tenant context is required',
-    statusCode: 400,
-  });
-}
-
-/**
- * PRC-C009: the report catalogue is a staff surface. Deny parent/guardian/student (who hold
- * gateway report:read) before any tenant-wide report data is produced or listed.
- */
-function requireReportStaff(request: FastifyRequest, reply: FastifyReply): boolean {
-  if (isReportStaff(resolveRoles(request))) return true;
-  void reply.status(403).send({
-    code: 'FORBIDDEN',
-    message: 'Report catalogue access is restricted to staff',
-    statusCode: 403,
-  });
-  return false;
+  return buildDownloadUrl(
+    trustedApiBase,
+    `/api/v1/reports/artifacts/${artifactId}/download`,
+    token,
+  );
 }
 
 /**
@@ -173,36 +85,12 @@ function requireReportStaff(request: FastifyRequest, reply: FastifyReply): boole
  */
 function mayAccessArtifact(
   request: FastifyRequest,
-  artifact: { reportKey: CatalogueReportKey; requestedBy: string },
+  artifact: { reportKey: string; requestedBy: string },
 ): boolean {
   const roles = resolveRoles(request);
   if (isReportManager(roles)) return true;
   if (!canAccessReport(roles, artifact.reportKey)) return false;
   return artifact.requestedBy === resolveUserId(request);
-}
-
-/**
- * UAT-SEC-001: 403 body for a refused artifact download. A missing token keeps
- * its actionable message (it does not depend on the artifact). A cross-tenant
- * miss and an invalid/expired token share one generic message so the response
- * never says whether the artifact exists or why the token failed.
- */
-function downloadDenied(reason: ReportDownloadDenialReason) {
-  return {
-    code: 'FORBIDDEN',
-    message:
-      reason === 'token_missing'
-        ? 'A signed download token is required'
-        : 'This download link is not valid for your account',
-    statusCode: 403,
-  };
-}
-
-function sendError(reply: FastifyReply, error: unknown) {
-  if (error instanceof AppError) {
-    return reply.status(error.statusCode).send(error.toJSON());
-  }
-  throw error;
 }
 
 function formatSchedule(record: {
@@ -253,17 +141,7 @@ export function registerCatalogueRoutes(
   const denialCoalescer = new DenialAuditCoalescer(options.denialAudit);
 
   // PRC-L340: emit an audit event without ever failing the user operation.
-  // Audit here is event emission (not the same-tx keyed chain, which is B07),
-  // so a sink error is logged and swallowed rather than taking down a generate,
-  // download or schedule-create that already succeeded. Awaited (not
-  // fire-and-forget) so the event is recorded before the response returns.
-  async function emitAudit(request: FastifyRequest, event: ReportAuditEvent): Promise<void> {
-    try {
-      await audit.record(event);
-    } catch (err: unknown) {
-      request.log.warn({ err, action: event.action }, 'report audit event emission failed');
-    }
-  }
+  const emitAudit = createAuditEmitter(audit);
 
   fastify.get(`${prefix}/catalogue`, async (_request, reply) => {
     return reply.send({ data: service.listCatalogue() });
@@ -459,121 +337,13 @@ export function registerCatalogueRoutes(
     }
   });
 
-  fastify.get<{ Params: { id: string }; Querystring: { token?: string } }>(
-    `${prefix}/artifacts/:id/download`,
-    async (request, reply) => {
-      const params = validate(ArtifactIdParamsSchema, request.params);
-      if (!params.success) {
-        return reply.status(400).send({
-          code: 'VALIDATION_ERROR',
-          message: 'Validation failed',
-          statusCode: 400,
-          errors: params.errors,
-        });
-      }
-      const tenantId = resolveTenantId(request);
-      if (!tenantId) return tenantMissing(reply);
-      if (!requireReportStaff(request, reply)) return;
-      // UAT-SEC-001: every token/tenant denial on this route is a 403 and a
-      // `report.download.denied` audit event carrying only the caller's
-      // tenant + actor, the requested artifact id and the reason. A presented
-      // token that fails for any reason gets one generic body, so the
-      // response does not reveal whether the id exists in any tenant.
-      // UAT-9d: the audit row names the specific reason; repeats of the same (tenant, actor,
-      // artifact, reason) inside the window are logged and counted instead of each writing a
-      // row. The HTTP body depends only on whether a token was presented.
-      const denyDownload = async (reason: ReportDownloadDenialReason) => {
-        const actorId = resolveUserId(request);
-        const artifactId = params.data.id;
-        const admission = denialCoalescer.admit(
-          JSON.stringify([tenantId, actorId, artifactId, reason]),
-        );
-        if (admission.record) {
-          await emitAudit(request, {
-            tenantId,
-            actorId,
-            action: 'report.download.denied',
-            artifactId,
-            reason,
-            ...(admission.suppressedCount > 0
-              ? { suppressedCount: admission.suppressedCount }
-              : {}),
-          });
-        } else {
-          request.log.warn(
-            {
-              event: 'report.download.denied',
-              tenantId,
-              actorId,
-              artifactId,
-              reason,
-              coalesced: true,
-            },
-            'report download denied (audit row coalesced)',
-          );
-        }
-        return reply.status(403).send(downloadDenied(reason));
-      };
-      // PRC-C009: the signed download token is mandatory (was optional/decorative).
-      const token = request.query.token;
-      if (!token) return denyDownload('token_missing');
-      try {
-        // The token is `<exp>.<hmac>` with no plaintext tenant claim; its
-        // tenant binding can only be checked through the HMAC, which needs the
-        // artifact owner (PRC-L337). So the lookup comes first, scoped to the
-        // VERIFIED caller tenant (PRC-L339). A miss while a token is presented
-        // (e.g. tenant A's signed URL replayed by tenant B) is the same 403 as
-        // a bad token, never a 404, and no bytes are read.
-        let artifact: ReportArtifactRecord;
-        try {
-          artifact = await service.getArtifact(tenantId, params.data.id);
-        } catch (error: unknown) {
-          if (error instanceof NotFoundError) return denyDownload('artifact_not_found');
-          throw error;
-        }
-        // PRC-L337: the token binds tenant + artifact + the artifact OWNER
-        // (requestedBy), not the presenting caller. This keeps the signed URL
-        // usable by any caller role authorisation already allows (PRC-M631:
-        // owner + report manager), while binding the link to a specific user
-        // context so it cannot be forged or replayed against another artifact.
-        // Checked before the role/owner gate so an invalid token gets the same
-        // 403 whether or not the id exists in the caller tenant.
-        const check = verifyReportDownloadToken(
-          tenantId,
-          params.data.id,
-          artifact.requestedBy,
-          token,
-        );
-        if (!check.ok) return denyDownload(check.code);
-        if (!mayAccessArtifact(request, artifact)) {
-          // 404 (not 403) so a non-owner cannot probe which artifact ids exist.
-          return reply.status(404).send({
-            code: 'NOT_FOUND',
-            message: `Report artifact '${params.data.id}' not found`,
-            statusCode: 404,
-          });
-        }
-        const file = await service.downloadBytes(tenantId, params.data.id);
-        // PRC-L340: audit the download action (field names + ids, no PHI values).
-        await emitAudit(request, {
-          tenantId,
-          actorId: resolveUserId(request),
-          action: 'report.download',
-          reportKey: file.artifact.reportKey,
-          artifactId: file.artifact.id,
-          format: file.artifact.format,
-        });
-        return reply
-          .status(200)
-          .header('Content-Type', file.contentType)
-          .header('Content-Disposition', `attachment; filename="${file.filename}"`)
-          .header('X-Artifact-Sha256', file.artifact.sha256)
-          .send(file.bytes);
-      } catch (error: unknown) {
-        return sendError(reply, error);
-      }
-    },
-  );
+  registerArtifactDownloadRoute(fastify, {
+    path: `${prefix}/artifacts/:id/download`,
+    service,
+    denialCoalescer,
+    emitAudit,
+    mayAccess: mayAccessArtifact,
+  });
 
   fastify.get(`${prefix}/schedules`, async (request, reply) => {
     const tenantId = resolveTenantId(request);

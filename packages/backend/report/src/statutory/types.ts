@@ -1,0 +1,82 @@
+import type { PgQueryable } from '@proctira/database';
+
+import type { CatalogueEntry, CatalogueReportFormat } from '../catalogue.js';
+import type { ReportTable } from '../generators.js';
+
+import type { FormatSource } from './format-source.js';
+
+/** Group A statutory report keys (statutory program PR-A). */
+export const STATUTORY_REPORT_KEYS = [
+  'attendance_register_monthly',
+  'tuition_fee_certificate',
+  'udise_plus_dcf',
+  'pm_poshan_meal_counts',
+] as const;
+
+export type StatutoryReportKey = (typeof STATUTORY_REPORT_KEYS)[number];
+
+export interface StatutorySheet {
+  /** Worksheet name (unique, at most 31 characters). */
+  name: string;
+  table: ReportTable;
+}
+
+/** One printed page of a per-person PDF (the tuition certificate). */
+export interface StatutoryPdfPage {
+  heading: string;
+  /** Label/value rows drawn under the heading. */
+  facts: Array<[string, string]>;
+  paragraphs: string[];
+}
+
+export interface StatutoryOutput {
+  /** Data sheets. CSV writes the first sheet only. */
+  sheets: StatutorySheet[];
+  /** Lines printed before the data in the PDF and on the XLSX About sheet. */
+  preamble: string[];
+  /** Lines printed after the data in the PDF and on the XLSX About sheet. */
+  footnotes: string[];
+  /** The export-gaps table (UDISE+): every format field the system does not hold. */
+  gaps: ReportTable | null;
+  /** When set, the PDF prints these pages (one per person) instead of the sheets. */
+  pdfPages?: StatutoryPdfPage[];
+}
+
+export interface StatutoryContext {
+  /** Tenant IANA time zone (date windows such as the financial year). */
+  timeZone: string;
+}
+
+export type StatutoryFilterSpec = CatalogueEntry['filters'][number];
+
+export interface StatutoryDefinition {
+  key: StatutoryReportKey;
+  name: string;
+  /** Authority or scheme the report serves (not a claim of acceptance). */
+  authority: string;
+  description: string;
+  formats: readonly CatalogueReportFormat[];
+  filters: readonly StatutoryFilterSpec[];
+  /**
+   * Non-admin roles entitled to the report. Report managers (the admin set in
+   * report-access.ts, including principal) are always entitled; portal roles never.
+   */
+  roles: ReadonlySet<string>;
+  /** Money output: carries the `needs CA verification` label. */
+  money: boolean;
+  formatSource: FormatSource;
+  /** Synchronous filter validation; throws ValidationError. Runs before any read. */
+  validate(filters: Record<string, unknown>): void;
+  /**
+   * Tenant-scoped checks that must pass before a run row is written (the entity
+   * exists in the tenant, required configuration is present). Throws
+   * ValidationError / NotFoundError.
+   */
+  precheck?(client: PgQueryable, tenantId: string, filters: Record<string, unknown>): Promise<void>;
+  load(
+    client: PgQueryable,
+    tenantId: string,
+    filters: Record<string, unknown>,
+    ctx: StatutoryContext,
+  ): Promise<StatutoryOutput>;
+}
