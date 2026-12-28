@@ -75,6 +75,8 @@ function formatDefinitionResponse(entity: WorkflowDefinitionEntity) {
     states: entity.states,
     transitions: entity.transitions,
     escalationRules: entity.escalationRules,
+    // PRC-M462: current version (structural edits create the next one).
+    version: entity.version,
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
@@ -87,6 +89,8 @@ function formatInstanceResponse(entity: WorkflowInstanceEntity) {
   return {
     id: entity.id,
     workflowDefinitionId: entity.workflowDefinitionId,
+    // PRC-M462: the definition version this instance runs.
+    definitionVersion: entity.definitionVersion,
     entityType: entity.entityType,
     entityId: entity.entityId,
     currentStateId: entity.currentStateId,

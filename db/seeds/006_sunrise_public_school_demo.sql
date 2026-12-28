@@ -136,9 +136,10 @@ VALUES (
   '07040100417',
   '00000000-0000-4000-8000-00000000a521',
   '00000000-0000-4000-8000-00000000a511',
-  'Senior Secondary',
-  'private',
-  'private',
+  -- PRC-M290: catalogue ids (db/sql/381): Senior Secondary, Private, Private.
+  '00000000-0000-4000-8000-000000000014',
+  '00000000-0000-4000-8000-000000000021',
+  '00000000-0000-4000-8000-000000000031',
   'active',
   '{"city":"Delhi","boardCode":"CBSE","currency":"INR","demo":"sunrise-screen-review","udise":"07040100417","medium":"English","established":"1998","shift":"Morning (07:30–13:30)","headmaster":"Priya Sharma","__profile":{"latitude":28.6072,"longitude":77.2965,"address":"Plot 12, Pocket B, Mayur Vihar Phase 1, Delhi 110091","contactPhone":"+91 11 2271 0417","contactEmail":"office.mv@sunrisepublic.edu.in","deactivationReason":null}}'::jsonb
 )
@@ -760,7 +761,7 @@ SET name = EXCLUDED.name, code = EXCLUDED.code, path = EXCLUDED.path, updated_at
 UPDATE institutions
 SET name = 'Sunrise Public School – Mayur Vihar',
     code = '07040100417',
-    type = 'Senior Secondary',
+    type = '00000000-0000-4000-8000-000000000014', -- PRC-M290: Senior Secondary (db/sql/381)
     status = 'active',
     area_id = '00000000-0000-4000-8000-00000000a511',
     custom_data = '{"city":"Delhi","boardCode":"CBSE","currency":"INR","demo":"sunrise-screen-review","udise":"07040100417","medium":"English","established":"1998","shift":"Morning (07:30–13:30)","headmaster":"Priya Sharma","__profile":{"latitude":28.6072,"longitude":77.2965,"address":"Plot 12, Pocket B, Mayur Vihar Phase 1, Delhi 110091","contactPhone":"+91 11 2271 0417","contactEmail":"office.mv@sunrisepublic.edu.in","deactivationReason":null}}'::jsonb,
@@ -779,7 +780,7 @@ VALUES
     '07040100522',
     '00000000-0000-4000-8000-00000000a521',
     '00000000-0000-4000-8000-00000000a511',
-    'Secondary', 'private', 'private', 'active',
+    '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000031', 'active', -- PRC-M290: Secondary, Private, Private
     '{"city":"Delhi","boardCode":"CBSE","udise":"07040100522"}'::jsonb
   ),
   (
@@ -789,7 +790,7 @@ VALUES
     '07040100618',
     '00000000-0000-4000-8000-00000000a521',
     '00000000-0000-4000-8000-00000000a511',
-    'Primary', 'private', 'private', 'active',
+    '00000000-0000-4000-8000-000000000010', '00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000031', 'active', -- PRC-M290: Primary, Private, Private
     '{"city":"Delhi","boardCode":"CBSE","udise":"07040100618"}'::jsonb
   ),
   (
@@ -799,7 +800,7 @@ VALUES
     '07040200731',
     '00000000-0000-4000-8000-00000000a521',
     '00000000-0000-4000-8000-00000000a512',
-    'Senior Secondary', 'private', 'private', 'active',
+    '00000000-0000-4000-8000-000000000014', '00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000031', 'active', -- PRC-M290: Senior Secondary, Private, Private
     '{"city":"Delhi","boardCode":"CBSE","udise":"07040200731"}'::jsonb
   ),
   (
@@ -809,7 +810,7 @@ VALUES
     '07040100844',
     '00000000-0000-4000-8000-00000000a521',
     '00000000-0000-4000-8000-00000000a511',
-    'Pre-Primary', 'private', 'private', 'inactive',
+    '00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000031', 'inactive', -- PRC-M290: Pre-Primary, Private, Private
     '{"city":"Delhi","boardCode":"CBSE","udise":"07040100844","__profile":{"deactivationReason":"Merged into Sunrise Public School – Mayur Vihar from academic year 2026–27"}}'::jsonb
   )
 ON CONFLICT (id) DO UPDATE

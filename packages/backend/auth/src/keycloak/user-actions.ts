@@ -57,6 +57,8 @@ export type UserActionsFetch = (
 export interface KeycloakRealmUser {
   id: string;
   email?: string;
+  firstName?: string;
+  lastName?: string;
   enabled?: boolean;
   attributes?: Record<string, string[]>;
 }
@@ -137,6 +139,7 @@ export class KeycloakUserActions {
   async createUser(input: {
     email: string;
     firstName?: string;
+    lastName?: string;
     tenantId: string;
   }): Promise<string> {
     const res = await this.fetchImpl(this.usersUrl, {
@@ -146,6 +149,7 @@ export class KeycloakUserActions {
         username: input.email,
         email: input.email,
         ...(input.firstName ? { firstName: input.firstName } : {}),
+        ...(input.lastName ? { lastName: input.lastName } : {}),
         enabled: true,
         emailVerified: false,
         attributes: { tenant_id: [input.tenantId] },
@@ -163,6 +167,22 @@ export class KeycloakUserActions {
       if (match && isBoundToTenant(match, input.tenantId)) return match.id;
     }
     throw new KeycloakUserActionError('user create', res.status);
+  }
+
+  /**
+   * E3R3-N3: set the user's first and last name. `user` is the full representation from
+   * `findUsersByEmail`; it is sent back whole (attributes included) so nothing else changes.
+   */
+  async updateUserNames(
+    user: KeycloakRealmUser,
+    names: { firstName: string; lastName: string },
+  ): Promise<void> {
+    const res = await this.fetchImpl(`${this.usersUrl}/${encodeURIComponent(user.id)}`, {
+      method: 'PUT',
+      headers: await this.headers(),
+      body: JSON.stringify({ ...user, ...names }),
+    });
+    if (res.status !== 204 && !res.ok) throw new KeycloakUserActionError('user update', res.status);
   }
 
   /** Keycloak emails the user a link to perform `actions` (valid `lifespanSeconds`). */

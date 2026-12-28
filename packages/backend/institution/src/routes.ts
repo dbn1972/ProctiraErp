@@ -6,6 +6,7 @@
  * POST   /institutions/:id/deactivate - Deactivate an institution
  * POST   /institutions/:id/reactivate - Reactivate an inactive institution
  * GET    /institutions       - List institutions (paginated, filterable)
+ * GET    /institutions/lookups - Type / sector / ownership catalogue (PRC-M290)
  * GET    /institutions/:id   - Get a single institution
  */
 import { AppError } from '@proctira/common';
@@ -517,6 +518,23 @@ export async function registerInstitutionRoutes(
       });
     },
   );
+
+  /**
+   * GET /institutions/lookups
+   * PRC-M290 / PRC-M155: type, sector and ownership catalogue (db/sql/381) for
+   * the institution form. Registered before `/:id`; the static segment wins.
+   */
+  fastify.get(`${prefix}/lookups`, async function lookupsHandler(request, reply) {
+    const tenantId = (request as FastifyRequest & { tenantId?: string }).tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({
+        code: 'TENANT_REQUIRED',
+        message: 'Tenant context is required',
+        statusCode: 400,
+      });
+    }
+    return reply.status(200).send(await institutionService.listLookups(tenantId));
+  });
 
   /**
    * GET /institutions/:id

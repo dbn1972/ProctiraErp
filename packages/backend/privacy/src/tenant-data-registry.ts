@@ -148,6 +148,9 @@ const PRESERVED: Record<PreservedDomain, readonly string[]> = {
     'transport_routes',
     'transport_stops',
     'transport_student_assignments',
+    // 382 (PRC-M462): the retained workflow_instances reference their pinned
+    // version (FK, no cascade); deleting it would fail or orphan their history.
+    'workflow_definition_versions',
     'workflow_instances',
   ],
   // PRC-L463 (362): no consumer, runtime privileges revoked (`denied`), proven empty.

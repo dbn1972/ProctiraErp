@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PORTAL_STUDENT_ID, releasePersonaBeds, type GatewaySession } from './setup.js';
+import {
+  gatewaySession,
+  PORTAL_STUDENT_ID,
+  releasePersonaBeds,
+  type GatewaySession,
+} from './setup.js';
 
 const session: GatewaySession = { gateway: 'http://gw.test', tenantId: 't-s', token: 'tok' };
 const OTHER_STUDENT = '00000000-0000-4000-8000-0000000000ff';
@@ -75,5 +80,100 @@ describe('releasePersonaBeds (E4R3-N2)', () => {
     const gw = fakeGateway([[]]);
     await expect(releasePersonaBeds(session)).resolves.toEqual([]);
     expect(gw.vacated).toEqual([]);
+  });
+
+  it('reads one page when the list has no meta', async () => {
+    const pages: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: URL | string) => {
+        const u = new URL(String(url));
+        if (u.pathname === '/api/v1/hostel/assignments') pages.push(u.searchParams.get('page')!);
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }),
+    );
+    await expect(releasePersonaBeds(session)).resolves.toEqual([]);
+    expect(pages).toEqual(['1']);
+  });
+
+  it('rejects on a non-2xx vacate with method, path and status only', async () => {
+    const leftover = { id: 'a-left', studentId: PORTAL_STUDENT_ID, bedId: 'bed-run1' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: URL | string) => {
+        const u = new URL(String(url));
+        if (u.pathname === '/api/v1/hostel/beds')
+          return new Response(
+            JSON.stringify({ data: [{ id: 'bed-run1', bedLabel: 'Bed b173d6' }] }),
+          );
+        if (u.pathname === '/api/v1/hostel/assignments')
+          return new Response(
+            JSON.stringify({ data: [{ ...leftover, isActive: true }], meta: { totalPages: 1 } }),
+          );
+        return new Response(JSON.stringify({ message: 'end date before start date' }), {
+          status: 422,
+        });
+      }),
+    );
+    const err = await releasePersonaBeds(session).catch((e: unknown) => e as Error);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('POST /hostel/assignments/a-left/vacate HTTP 422');
+    expect((err as Error).message).not.toContain('tok');
+  });
+});
+
+describe('gatewaySession (E4R3-N2 warden sign-in)', () => {
+  function fakeSignIn(status: number, body: unknown) {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: URL | string, init?: RequestInit) => {
+        calls.push({ url: String(url), init });
+        return new Response(JSON.stringify(body), { status });
+      }),
+    );
+    return calls;
+  }
+
+  it('returns the bearer token from a 200 sign-in, sent with the tenant header', async () => {
+    const calls = fakeSignIn(200, { accessToken: 'warden-token' });
+    await expect(gatewaySession('http://gw.test', 't-s', 'uat-warden', 'pw-1')).resolves.toEqual({
+      gateway: 'http://gw.test',
+      tenantId: 't-s',
+      token: 'warden-token',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('http://gw.test/api/v1/auth/password');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(new Headers(calls[0]!.init?.headers).get('x-tenant-id')).toBe('t-s');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      username: 'uat-warden',
+      password: 'pw-1',
+    });
+  });
+
+  it('rejects a 401 without echoing the password', async () => {
+    fakeSignIn(401, { message: 'invalid credentials' });
+    const err = await gatewaySession('http://gw.test', 't-s', 'uat-warden', 'pw-1').catch(
+      (e: unknown) => e as Error,
+    );
+    expect((err as Error).message).toBe('gateway password sign-in HTTP 401');
+    expect((err as Error).message).not.toContain('pw-1');
+  });
+
+  it('rejects an MFA challenge, which carries no access token', async () => {
+    fakeSignIn(401, { status: 'mfa_required', mfaToken: 'mfa-secret', method: 'totp' });
+    const err = await gatewaySession('http://gw.test', 't-s', 'uat-warden', 'pw-1').catch(
+      (e: unknown) => e as Error,
+    );
+    expect((err as Error).message).toBe('gateway password sign-in HTTP 401');
+    expect((err as Error).message).not.toContain('mfa-secret');
+  });
+
+  it('rejects a 200 whose body has no access token', async () => {
+    fakeSignIn(200, { provider: 'keycloak' });
+    await expect(gatewaySession('http://gw.test', 't-s', 'uat-warden', 'pw-1')).rejects.toThrow(
+      'gateway password sign-in HTTP 200',
+    );
   });
 });

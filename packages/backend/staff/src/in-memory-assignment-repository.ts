@@ -119,6 +119,18 @@ export class InMemoryAssignmentRepository implements StaffAssignmentRepository {
     return active.some((entity) => entity.institutionId === institutionId);
   }
 
+  /** PRC-L323: ACTIVE assignments at the institution not ended before today. */
+  async countActiveAtInstitution(tenantId: string, institutionId: string): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    return [...this.assignments.values()].filter(
+      (a) =>
+        a.tenantId === tenantId &&
+        a.institutionId === institutionId &&
+        a.status === 'ACTIVE' &&
+        (a.endDate === null || a.endDate >= today),
+    ).length;
+  }
+
   /** PRC-M172: staff ids linked to any of `principalIds` with an active assignment to `classId`. */
   async listActiveStaffIdsForClass(
     tenantId: string,

@@ -46,6 +46,8 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: fastify
         update-types: [version-update:semver-major]
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   # ---- GitHub Actions ----------------------------------------------------------
   - package-ecosystem: github-actions
@@ -61,6 +63,9 @@ updates:
     groups:
       actions:
         patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   # ---- Container base images ---------------------------------------------------
   # PRC-L111: every git-tracked Dockerfile* directory (root base images, each
@@ -76,6 +81,9 @@ updates:
     labels: [dependencies, docker]
     commit-message:
       prefix: chore(docker)
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   # ---- Compose service images (PRC-L111) ----------------------------------------
   # Helm charts have no `dependencies` and reference only first-party
@@ -96,6 +104,9 @@ updates:
     labels: [dependencies, docker]
     commit-message:
       prefix: chore(docker)
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
 
   # ---- Flutter / Dart mobile app -------------------------------------------------
   - package-ecosystem: pub
@@ -111,3 +122,6 @@ updates:
     groups:
       pub-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]

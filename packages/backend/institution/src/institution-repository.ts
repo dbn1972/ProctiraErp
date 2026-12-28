@@ -6,6 +6,8 @@
  */
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 
+import type { InstitutionLookupEntry, InstitutionLookupKind } from './lookup-catalogue.js';
+
 /**
  * Institution entity as stored in the database.
  */
@@ -154,4 +156,10 @@ export interface InstitutionRepository {
 
   /** Count active staff assignments for an institution (used for deactivation check) */
   countActiveStaffAssignments(institutionId: string, tenantId: string): Promise<number>;
+
+  /** PRC-M290: active type/sector/ownership catalogue rows, in display order. */
+  listLookups(tenantId: string): Promise<InstitutionLookupEntry[]>;
+
+  /** PRC-M290: whether `id` is an active catalogue row of `kind`. */
+  lookupExists(kind: InstitutionLookupKind, id: string, tenantId: string): Promise<boolean>;
 }
