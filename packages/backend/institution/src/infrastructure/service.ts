@@ -174,21 +174,16 @@ export class InfrastructureService {
   }
 
   /**
-   * Validates that the condition value exists in the configurable options.
+   * Validates that the condition value is one of the tenant's configured options.
+   * PRC-L120 (owner decision 2026-11-21): the tenant list is authoritative; the
+   * FACILITY_CONDITIONS enum applies only when the tenant has configured none.
    */
   private async validateCondition(condition: string): Promise<void> {
-    if (!(FACILITY_CONDITIONS as readonly string[]).includes(condition)) {
-      throw new BusinessRuleError(
-        `Invalid condition '${condition}'. Valid options are: ${FACILITY_CONDITIONS.join(', ')}`,
-      );
-    }
     const options = await this.conditionStore.findAll();
-    if (options.length === 0) return;
-    const found = options.find((opt) => opt.name === condition);
-    if (!found) {
-      const validOptions = options.map((opt) => opt.name).join(', ');
+    const valid = options.length > 0 ? options.map((opt) => opt.name) : [...FACILITY_CONDITIONS];
+    if (!valid.includes(condition)) {
       throw new BusinessRuleError(
-        `Invalid condition '${condition}'. Valid options are: ${validOptions}`,
+        `Invalid condition '${condition}'. Valid options are: ${valid.join(', ')}`,
       );
     }
   }

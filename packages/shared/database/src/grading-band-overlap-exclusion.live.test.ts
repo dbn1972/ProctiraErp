@@ -55,33 +55,47 @@ describe.skipIf(!DATABASE_URL)('PRC-L555 grading band overlap exclusion (live)',
     return { tenantId, scaleId, otherScaleId };
   }
 
-  function band(tenantId: string, scaleId: string, label: string, min: number, max: number) {
-    return withPgTenant(pool, tenantId, (client) =>
-      client.query(
-        `INSERT INTO grading_scale_bands (tenant_id, grading_scale_id, label, min_percent, max_percent)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [tenantId, scaleId, label, min, max],
-      ),
-    );
+  type Band = readonly [label: string, min: number, max: number];
+
+  /**
+   * Writes bands in one transaction. PRC-L555 (db/sql/380): a scale's bands must cover 0-100
+   * without gaps at COMMIT, so every case writes a whole scale; the EXCLUDE fires per row.
+   */
+  function bands(tenantId: string, scaleId: string, rows: readonly Band[]) {
+    return withPgTenant(pool, tenantId, async (client) => {
+      for (const [label, min, max] of rows) {
+        await client.query(
+          `INSERT INTO grading_scale_bands (tenant_id, grading_scale_id, label, min_percent, max_percent)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [tenantId, scaleId, label, min, max],
+        );
+      }
+    });
   }
+
+  const VALID: readonly Band[] = [
+    ['A', 80, 100],
+    ['B', 60, 79.99],
+    ['C', 0, 59.99],
+  ];
 
   it('an overlapping band in the same scale is rejected with 23P01', async () => {
     const fx = await scale();
-    await band(fx.tenantId, fx.scaleId, 'B', 60, 79.99);
-    await expect(band(fx.tenantId, fx.scaleId, 'A', 75, 100)).rejects.toMatchObject({
+    await expect(bands(fx.tenantId, fx.scaleId, [...VALID, ['X', 75, 100]])).rejects.toMatchObject({
       code: '23P01',
     });
     // Closed bounds: a band starting exactly at another's max overlaps it.
-    await expect(band(fx.tenantId, fx.scaleId, 'C', 40, 60)).rejects.toMatchObject({
+    await expect(bands(fx.tenantId, fx.scaleId, [...VALID, ['Y', 40, 60]])).rejects.toMatchObject({
       code: '23P01',
     });
   });
 
   it('contiguous bands, and the same range in another scale, are accepted', async () => {
     const fx = await scale();
-    await band(fx.tenantId, fx.scaleId, 'B', 60, 79.99);
-    await band(fx.tenantId, fx.scaleId, 'A', 80, 100);
-    await band(fx.tenantId, fx.scaleId, 'C', 40, 59.99);
-    await band(fx.tenantId, fx.otherScaleId, 'X', 60, 100);
+    await bands(fx.tenantId, fx.scaleId, VALID);
+    await bands(fx.tenantId, fx.otherScaleId, [
+      ['X', 60, 100],
+      ['Y', 0, 59.99],
+    ]);
   });
 });

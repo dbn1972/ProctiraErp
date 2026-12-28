@@ -646,6 +646,8 @@ export interface MessageSchema {
     gradeSubmission: string;
     fieldFeedback: string;
     saveGrade: string;
+    releaseGrade: string;
+    gradeReleased: string;
     palSubtitle: string;
     kpiSkills: string;
     kpiSkillsFoot: string;

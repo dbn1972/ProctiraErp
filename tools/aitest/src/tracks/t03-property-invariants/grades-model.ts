@@ -232,11 +232,14 @@ export function buildThresholds(
   return t;
 }
 
-/** Random contiguous 0-100 scale with 2-dp boundaries and descending grade points. */
+/**
+ * Random contiguous 0-100 scale and descending grade points. PRC-L555 (db/sql/380): bands
+ * start on whole percentages and end 0.01 before the next band starts.
+ */
 export const scaleArb = fc
-  .uniqueArray(fc.integer({ min: 100, max: 9_900 }), { minLength: 2, maxLength: 8 })
+  .uniqueArray(fc.integer({ min: 1, max: 99 }), { minLength: 2, maxLength: 8 })
   .map((raw) => {
-    const cutsAsc = [...raw].sort((a, b) => a - b).map((c) => c / 100);
+    const cutsAsc = [...raw].sort((a, b) => a - b);
     const starts = [0, ...cutsAsc];
     return starts.map((start, i) => ({
       label: `G${starts.length - i}`,

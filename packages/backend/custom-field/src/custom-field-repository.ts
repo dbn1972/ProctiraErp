@@ -14,13 +14,7 @@ import type { PaginationOptions, PaginatedResult } from '@proctira/common';
  * Supported custom field types.
  */
 export type CustomFieldType =
-  | 'text'
-  | 'number'
-  | 'date'
-  | 'dropdown'
-  | 'checkbox'
-  | 'textarea'
-  | 'file';
+  'text' | 'number' | 'date' | 'dropdown' | 'checkbox' | 'textarea' | 'file';
 
 /**
  * Entity types that support custom fields.
@@ -162,6 +156,9 @@ export interface CustomFieldValueRepository {
     entityId: string,
     fieldDefinitionId: string,
   ): Promise<CustomFieldValue | null>;
+
+  /** PRC-L448: all stored values of one field definition (every entity) in a tenant */
+  listValuesForDefinition(tenantId: string, fieldDefinitionId: string): Promise<CustomFieldValue[]>;
 
   /** Delete all custom field values for an entity */
   deleteValuesForEntity(

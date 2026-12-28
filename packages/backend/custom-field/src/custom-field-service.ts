@@ -83,6 +83,28 @@ export class CustomFieldService {
     this.nodeEnv = 'nodeEnv' in options ? options.nodeEnv : process.env.NODE_ENV;
   }
 
+  /**
+   * PRC-L448: a dropdown option may only be removed when no stored value uses it,
+   * so existing records never hold a value their definition no longer allows.
+   */
+  private async assertRemovedOptionsUnused(
+    tenantId: string,
+    existing: CustomFieldDefinition,
+    nextOptions: readonly string[],
+  ): Promise<void> {
+    const removed = (existing.validationRules.options ?? []).filter(
+      (option) => !nextOptions.includes(option),
+    );
+    if (removed.length === 0) return;
+    const values = await this.valueRepository.listValuesForDefinition(tenantId, existing.id);
+    const inUse = removed.filter((option) => values.some((stored) => stored.value === option));
+    if (inUse.length > 0) {
+      throw new ConflictError(
+        `Dropdown option(s) still used by stored values cannot be removed: ${inUse.join(', ')}`,
+      );
+    }
+  }
+
   /** PRC-L449: refuse values for an entity that does not exist in the tenant. */
   private async assertEntityExists(
     tenantId: string,
@@ -156,7 +178,13 @@ export class CustomFieldService {
   /**
    * Update an existing custom field definition.
    *
+   * PRC-L448 (owner decision 2026-11-21): PUT has replace semantics. A supplied
+   * `validationRules` replaces the stored rules wholesale (rules left out are
+   * dropped); omitted top-level fields are unchanged.
+   *
    * @throws NotFoundError if definition not found
+   * @throws ValidationError if a dropdown would be left without options
+   * @throws ConflictError if a removed dropdown option is still used by a stored value
    */
   async updateDefinition(
     tenantId: string,
@@ -172,6 +200,11 @@ export class CustomFieldService {
     // create-time dropdown invariant (PRC-L448). fieldType is immutable on update.
     if (existing.fieldType === 'dropdown' && input.validationRules !== undefined) {
       assertDropdownHasOptions(input.validationRules.options);
+      await this.assertRemovedOptionsUnused(
+        tenantId,
+        existing,
+        input.validationRules.options ?? [],
+      );
     }
 
     const updateData: Partial<CustomFieldDefinition> = {};

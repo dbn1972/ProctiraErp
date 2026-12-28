@@ -198,6 +198,15 @@ export class InMemoryCustomFieldValueRepository implements CustomFieldValueRepos
     return value;
   }
 
+  async listValuesForDefinition(
+    tenantId: string,
+    fieldDefinitionId: string,
+  ): Promise<CustomFieldValue[]> {
+    return [...this.values.values()].filter(
+      (value) => value.tenantId === tenantId && value.fieldDefinitionId === fieldDefinitionId,
+    );
+  }
+
   async deleteValuesForEntity(
     tenantId: string,
     entityType: CustomFieldEntityType,

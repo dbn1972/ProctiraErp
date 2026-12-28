@@ -15,7 +15,6 @@ import { GradebookService } from './gradebook-service.js';
 import { getSharedGradebookPool, PgGradebookRepository } from './pg-gradebook-repository.js';
 const DATABASE_URL = requireLiveDatabaseUrl({ suite: 'pg-gradebook-repository.live.test' });
 
-
 const pool = getSharedGradebookPool();
 const live = Boolean(DATABASE_URL) && pool !== null;
 
@@ -106,7 +105,7 @@ describe('PgGradebookRepository (live)', () => {
       );
       await client.query(
         `INSERT INTO grading_scale_bands (tenant_id, grading_scale_id, label, min_percent, max_percent, grade_points, sort_order)
-         VALUES ($1, $2, 'A', 90, 100, 10, 1), ($1, $2, 'B', 80, 89.99, 9, 2)`,
+         VALUES ($1, $2, 'A', 90, 100, 10, 1), ($1, $2, 'B', 0, 89.99, 9, 2)`,
         [tenantA, scaleId],
       );
     });

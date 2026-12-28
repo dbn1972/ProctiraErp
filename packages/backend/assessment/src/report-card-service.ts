@@ -208,6 +208,13 @@ export interface ProcessReportCardJobOptions {
 export const DEFAULT_STALE_PROCESSING_MS = 15 * 60 * 1000;
 
 /**
+ * PRC-M166 (owner decision 2026-11-21): without a task queue, a bulk request
+ * generates at most this many report cards inside the request. A larger batch
+ * returns its `queued` jobs at once and is processed after the response.
+ */
+export const INLINE_BULK_REPORT_CARD_LIMIT = 50;
+
+/**
  * PRC-M166: a job still generating the same card (same template + institution;
  * callers match student/period) — `queued`, or `processing` and not abandoned.
  */
@@ -541,6 +548,12 @@ export class ReportCardService {
     await this.assertStudentsInTenant(tenantId, input.studentIds);
 
     const jobs: ReportCardJobEntity[] = [];
+    // PRC-M166: over the inline limit, queued jobs are processed after the response.
+    const processAfterResponse =
+      !this.taskQueuePublisher &&
+      this.options.processInline === true &&
+      input.studentIds.length > INLINE_BULK_REPORT_CARD_LIMIT;
+    const deferredJobIds: string[] = [];
 
     // PRC-M166: in-flight jobs for this period/template/institution, by student.
     const staleBefore = this.staleBefore();
@@ -609,6 +622,8 @@ export class ReportCardService {
           // Leave status=queued for reclaimQueuedJobs (PRC-M165: but log it).
           this.logPublishFailure(tenantId, job.id, error);
         }
+      } else if (processAfterResponse) {
+        deferredJobIds.push(job.id);
       } else if (this.options.processInline) {
         jobs.push(await this.processReportCardJob(tenantId, job.id));
         continue;
@@ -634,6 +649,10 @@ export class ReportCardService {
         jobIds: jobs.map((j) => j.id),
       },
     });
+
+    if (deferredJobIds.length > 0) {
+      this.processJobsAfterResponse(tenantId, deferredJobIds);
+    }
 
     return {
       totalStudents: input.studentIds.length,
@@ -945,6 +964,28 @@ export class ReportCardService {
 
   private staleBefore(): Date {
     return new Date(Date.now() - (this.options.staleProcessingMs ?? DEFAULT_STALE_PROCESSING_MS));
+  }
+
+  /**
+   * PRC-M166: process queued jobs one at a time after the bulk response has been
+   * returned (no task queue configured). Each job keeps its own queued / failed /
+   * completed status for polling; a failure is logged and the next job still runs.
+   */
+  private processJobsAfterResponse(tenantId: string, jobIds: readonly string[]): void {
+    setImmediate(() => {
+      void (async () => {
+        for (const jobId of jobIds) {
+          try {
+            await this.processReportCardJob(tenantId, jobId);
+          } catch (error: unknown) {
+            this.options.logger?.error(
+              { tenantId, jobId, err: error instanceof Error ? error.message : String(error) },
+              'report-card bulk job failed after the response',
+            );
+          }
+        }
+      })();
+    });
   }
 
   private logPublishFailure(tenantId: string, jobId: string, error: unknown): void {

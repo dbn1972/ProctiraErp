@@ -633,6 +633,10 @@ export class NotificationService {
    * Handle a delivery failure — either queue for retry or mark as permanently failed.
    *
    * Requirement 22.6: Retry email delivery up to 3 times with exponential backoff.
+   *
+   * PRC-L333 (owner decision 2026-11-21): `maxRetries` counts retries after the
+   * first attempt, so a notification gets up to `maxRetries + 1` attempts.
+   * `retryCount` is the number of failed attempts so far.
    */
   private async handleDeliveryFailure(
     notification: NotificationEntity,
@@ -641,7 +645,7 @@ export class NotificationService {
   ): Promise<void> {
     const newRetryCount = notification.retryCount + 1;
 
-    if (newRetryCount < notification.maxRetries) {
+    if (newRetryCount <= notification.maxRetries) {
       // Queue for retry with exponential backoff
       const delayMs = this.calculateBackoffDelay(newRetryCount);
 
@@ -726,7 +730,8 @@ export class NotificationService {
     }
 
     // PRC-L576: conditional write. An already-read notification is returned unchanged
-    // (idempotent; the first read_at is kept) instead of being overwritten.
+    // (idempotent; the first read_at is kept) instead of being overwritten. A failed
+    // notification gets read_at but keeps status 'failed' (owner decision, option c).
     const updated = await this.repository.markNotificationRead(
       tenantId,
       notificationId,
