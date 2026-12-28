@@ -50,7 +50,9 @@ export function assertHookResult<T = unknown>(
   }
 
   if (opts.noAbort && result.abort) {
-    throw new Error(`Expected hook not to abort but it did: ${result.abortReason}`);
+    throw new Error(
+      `Expected hook not to abort but it did: ${result.abortReason ?? 'no reason given'}`,
+    );
   }
 
   if (opts.maxExecutionTimeMs !== undefined && result.executionTimeMs > opts.maxExecutionTimeMs) {
