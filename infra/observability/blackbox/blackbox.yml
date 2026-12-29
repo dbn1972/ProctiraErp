@@ -1,0 +1,18 @@
+# blackbox-exporter modules for the `blackbox-ingress` job in prometheus.yml
+# (PRT-T07-2). Install blackbox-exporter in the Prometheus namespace with this
+# file as its config (see infra/observability/README.md, "Endpoint and
+# certificate probes"). Check with: blackbox_exporter --config.check --config.file=blackbox.yml
+modules:
+  # GET the service's readiness path through the public Ingress. Fails on a
+  # non-2xx status, plain HTTP, or a certificate that does not verify against
+  # the system CA bundle (expired, wrong host, untrusted issuer). On success
+  # it exports probe_ssl_earliest_cert_expiry for the expiry alerts.
+  http_2xx_tls:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      fail_if_not_ssl: true
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true

@@ -1,0 +1,88 @@
+# External endpoint and TLS certificate alerts (PRT-T07-2).
+#
+# Input: the `blackbox-ingress` job in prometheus.yml. It discovers every
+# Ingress the proctira-service chart renders with `prometheus.io/probe: "true"`
+# and probes https://<host><prometheus.io/probe-path> (the service's readiness
+# path) through blackbox-exporter (module http_2xx_tls in blackbox/blackbox.yml).
+# The probe sees what a client sees: certificate, ingress, DNS and whether any
+# ready replica answers. The gateway's own metrics cannot, because a request
+# that fails at TLS or at the ingress never reaches it.
+#
+# An expired certificate fails verification, so blackbox reports
+# probe_success 0 and no probe_ssl_* series: EndpointProbeFailing pages then.
+# The two expiry alerts page or warn while the certificate is still valid.
+groups:
+  - name: endpoint_probes
+    interval: 30s
+    rules:
+      - alert: EndpointProbeFailing
+        expr: probe_success{job="blackbox-ingress"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: ops
+          slo: availability
+        annotations:
+          summary: '{{ $labels.instance }} fails its external probe'
+          description: |
+            The blackbox probe of {{ $labels.instance }} (Ingress
+            {{ $labels.namespace }}/{{ $labels.ingress }}) has failed for 2 minutes. Clients
+            that reach the service through this host get a TLS error, an error
+            status or a timeout. Causes include an expired or wrong certificate, no
+            ready replica behind the ingress, and an ingress or DNS failure.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbeFailing.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+
+      - alert: TLSCertificateExpiryCritical
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox-ingress"} - time()) < 7 * 86400
+        for: 10m
+        labels:
+          severity: critical
+          team: ops
+          slo: availability
+        annotations:
+          summary: 'TLS certificate for {{ $labels.instance }} expires in less than 7 days'
+          description: |
+            The certificate chain served for {{ $labels.instance }}
+            (Ingress {{ $labels.namespace }}/{{ $labels.ingress }}) expires in {{ $value | humanizeDuration }}.
+            When it expires every client fails the TLS handshake. Renew or
+            replace the certificate now.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiryCritical.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+
+      - alert: TLSCertificateExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry{job="blackbox-ingress"} - time()) < 21 * 86400
+        for: 1h
+        labels:
+          severity: warning
+          team: ops
+          slo: availability
+        annotations:
+          summary: 'TLS certificate for {{ $labels.instance }} expires in less than 21 days'
+          description: |
+            The certificate chain served for {{ $labels.instance }}
+            (Ingress {{ $labels.namespace }}/{{ $labels.ingress }}) expires in {{ $value | humanizeDuration }}.
+            Renewal should have happened by now; check the certificate source
+            before it becomes a page.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiringSoon.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+
+      # Guard: on Kubernetes (kube-state-metrics is scraped) the probe job must
+      # produce results, otherwise the alerts above can never fire. The compose
+      # stack has no kube-state-metrics and no Ingress, so it stays quiet there.
+      - alert: EndpointProbesAbsent
+        expr: absent(probe_success{job="blackbox-ingress"}) and on () (count(up{job="kube-state-metrics"} == 1) > 0)
+        for: 30m
+        labels:
+          severity: warning
+          team: ops
+          slo: availability
+        annotations:
+          summary: 'No endpoint probe results'
+          description: |
+            Prometheus scrapes kube-state-metrics but has no probe_success series
+            from the blackbox-ingress job for 30 minutes. Certificate expiry and
+            public endpoint failures cannot alert until the blackbox exporter and
+            the probe job are running.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbesAbsent.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
