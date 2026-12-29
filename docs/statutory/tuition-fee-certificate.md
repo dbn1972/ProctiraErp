@@ -17,6 +17,8 @@ Admin set, accountant, bursar and finance officer.
 | Financial year           | yes          | `YYYY-YY`, e.g. `2026-27` (1 April to 31 March) |
 | School, class or student | at least one | id; combined filters narrow the list            |
 
+The accounts office (accountant, bursar, finance officer) has no school list on the screen and types a class or student ID. The certificate still names the school from the student's enrollment.
+
 ## Rules (decision h)
 
 - The financial year is decided by the payment's date in the school's time zone (Asia/Kolkata for an Indian school). A payment at 23:30 IST on 31 March belongs to the earlier year.
@@ -26,10 +28,12 @@ Admin set, accountant, bursar and finance officer.
 - The student's total is rounded to the rupee once. A negative total prints 0.
 - A student appears when they have at least one succeeded payment in the year on an invoice that carries tuition.
 
+- School and class: taken from the student's enrollment that overlaps the financial year (in the chosen school first, else the latest). Without a school filter, each certificate names the school of that enrollment with its UDISE code, so a run by class or student ID still names the school.
+
 ## Outputs
 
 - PDF: one page per student with the school, student, admission number, class, financial year, amount, receipts counted and components counted, the statement that only the tuition component is counted, `needs CA verification`, and a signature line.
-- CSV / XLSX register: Student ID, student name, admission number, class, financial year, tuition paid (Rs), receipts counted, components counted. The XLSX adds an `About` sheet.
+- CSV / XLSX register: Student ID, student name, admission number, class, school, financial year, tuition paid (Rs), receipts counted, components counted. The CSV ends with the rows `# no official format prescribed` and `# needs CA verification` after the data; the XLSX adds an `About` sheet with the same labels.
 
 ## Format source
 

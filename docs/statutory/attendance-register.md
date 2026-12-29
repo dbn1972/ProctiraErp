@@ -38,7 +38,7 @@ No date of birth, national id or contact detail is printed.
 
 - PDF: header, the grid (landscape when needed), footer, and the format label on the last line.
 - XLSX: the `Register` sheet (numbers as number cells), then an `About` sheet with the format source and label.
-- CSV: the register grid only.
+- CSV: the register grid, then a last row `# format unverified against official spec` after the data.
 
 ## Format source
 

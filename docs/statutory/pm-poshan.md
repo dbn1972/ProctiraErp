@@ -1,6 +1,6 @@
 # PM POSHAN daily and monthly counts
 
-**Report key:** `pm_poshan_meal_counts` · **Formats:** XLSX, CSV (daily sheet), PDF · **Status:** `format unverified against official spec`
+**Report key:** `pm_poshan_meal_counts` · **Formats:** XLSX, CSV (daily sheet, then a `# format unverified against official spec` row after the data), PDF · **Status:** `format unverified against official spec`
 
 ## Purpose
 
@@ -29,7 +29,7 @@ The scheme covers Balvatika and Classes I-VIII in Government and Government-Aide
 - School day: a date in the month that is not a holiday or break in the academic calendar and has at least one day-level mark in an eligible class.
 - Present = PRESENT + LATE + EARLY_DEPARTURE (a child who came counts once). EXCUSED and ABSENT are not present.
 - Enrolled on a date: students on the class roll that day. Enrolment during the month: students on the roll at any time in the month.
-- Stage (MDCF): grades numbered 1-5 are Primary, 6-8 Upper Primary, unnumbered eligible grades (LKG, UKG, Balvatika) Bal Vatika.
+- Stage (MDCF): pre-primary names are Bal Vatika whatever their number (Balvatika 1-3, Bal Vatika-3, KG1/KG2, LKG/UKG, Nursery, Pre-Primary I/II, codes BV1-BV3). Otherwise grades numbered 1-5 (or I-V) are Primary, 6-8 (VI-VIII) Upper Primary, other numbers outside scheme coverage, and unnumbered grades Bal Vatika.
 
 ## Sheets
 
