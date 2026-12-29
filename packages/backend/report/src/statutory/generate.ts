@@ -120,10 +120,11 @@ function generateStatutoryPdf(def: StatutoryDefinition, output: StatutoryOutput)
   }
   for (const line of output.footnotes) flow.paragraph(line, { size: 8 });
   flow.spacer(4);
-  flow.paragraph(
-    `Format source: ${def.formatSource.title} (${def.formatSource.version}). ${labels.join(' | ')}`,
-    { size: 8 },
-  );
+  flow.paragraph(`Format source: ${def.formatSource.title} (${def.formatSource.version}).`, {
+    size: 8,
+  });
+  // Each label on its own short line so a wrap never splits it.
+  for (const label of labels) flow.paragraph(label, { size: 8 });
   return flow.finish();
 }
 

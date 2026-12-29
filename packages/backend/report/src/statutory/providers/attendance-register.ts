@@ -1,6 +1,6 @@
 /**
- * Monthly attendance register (class × month, student × day grid), program
- * decision j:
+ * Monthly attendance register export (PDF, XLSX, CSV) for one class and month:
+ * a student × day grid, program decision j:
  * - Day-level marks only (`period_id IS NULL AND subject_id IS NULL`).
  * - Holidays and breaks of the academic calendar show H and are not counted.
  * - Present = PRESENT + LATE + 0.5 × EARLY_DEPARTURE; attendance % = present ÷

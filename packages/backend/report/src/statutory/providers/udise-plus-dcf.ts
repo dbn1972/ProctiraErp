@@ -349,7 +349,7 @@ const STATIC_GAPS: Row[] = [
   {
     section: '3',
     ref: '3.4',
-    field: 'Non-teaching staff details (student-style list)',
+    field: 'Non-teaching staff details (per-person list)',
     reason: 'Counted on sheet 3.1; the per-person list is not exported',
     capture: 'UDISE+ portal',
   },
