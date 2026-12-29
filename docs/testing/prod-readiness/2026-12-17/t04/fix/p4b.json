@@ -1,0 +1,20 @@
+{
+  "leg": "PRT-T04-3 re-run: node loss, fixed 30 s tolerations vs Kubernetes default 300 s",
+  "node": "prt1217-worker4",
+  "stoppedAt": "2026-12-29T14:23:40Z",
+  "nodeNotReadyMs": 46822,
+  "tolFixed": {
+    "replacementScheduledMs": 81696,
+    "replacementReadyMs": 88636
+  },
+  "tolDefault": {
+    "replacementScheduledMs": 351704,
+    "replacementReadyMs": 358703
+  },
+  "target": "full replica count Ready <= 360 s after the node stop",
+  "note": "The sampler's eviction match never fired: the evicted pods (terminationGracePeriodSeconds 0) were gone from the API before a 1 s sample caught a deletionTimestamp. replacementScheduledMs is the first sample with the replacement pod bound to another node (from p4b-timeline.jsonl); the eviction happened at or before it.",
+  "verdict": {
+    "tolFixed": "PASS (88.6 s <= 360 s; expected ~ 47 s detection + 30 s + start)",
+    "tolDefault": "control: 358.7 s, the 300 s default (RUN: 363.3 s with the gateway)"
+  }
+}

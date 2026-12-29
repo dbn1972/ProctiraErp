@@ -372,6 +372,54 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     expect(stored.idempotent).toBe(true);
   });
 
+  test('/staff/payroll/statutory-settings shows the CA banner and every stored version', async ({
+    page,
+    request,
+  }) => {
+    const stored = await getJson<{ data: Array<{ version: number }> }>(
+      request,
+      admin,
+      '/staff/payroll/statutory-settings',
+    );
+    await page.goto('/staff/payroll/statutory-settings', { waitUntil: 'domcontentloaded' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Payroll statutory settings' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('statutory-ca-banner')).toContainText('Needs CA verification');
+    await hydratedForm(page, 'statutory-settings-form');
+    const rows = page.getByTestId('statutory-version-row');
+    if (stored.data.length === 0) {
+      await expect(page.getByText('No versions yet.')).toBeVisible();
+    } else {
+      await expect(rows).toHaveCount(stored.data.length);
+      await expect(rows.first().locator('td').first()).toHaveText(String(stored.data[0]!.version));
+    }
+  });
+
+  test('/payroll-returns shows the CA banner and every return card unverified', async ({
+    page,
+  }) => {
+    await page.goto('/payroll-returns', { waitUntil: 'domcontentloaded' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Payroll statutory returns' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('payroll-returns-ca-banner')).toContainText(
+      'Needs CA verification',
+    );
+    for (const kind of [
+      'epf-ecr',
+      'esi-contribution',
+      'tds-quarterly',
+      'form-130-part-b',
+      'gratuity-provision',
+      'bonus-register',
+    ]) {
+      const card = page.getByTestId(`payroll-return-${kind}`);
+      await expect(card).toBeVisible();
+      await expect(card).toContainText('format unverified against official spec');
+    }
+  });
+
   test('/staff/substitutions lists the seeded substitution with both teachers', async ({
     page,
     request,

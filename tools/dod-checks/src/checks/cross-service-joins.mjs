@@ -9,6 +9,12 @@
  * body references a table prefix belonging to a different service than the
  * one owning the file.
  *
+ * PRC-M409: tables without a service prefix are attributed through the
+ * generated table-ownership registry (lib/table-ownership.mjs: tables from
+ * db/runtime-table-privileges.json, owner = the single backend package that
+ * writes the table, CODEOWNERS owner of that package). Shared and unowned
+ * tables are never attributed.
+ *
  * Implementation:
  *   - Use ts-morph to find every TaggedTemplateExpression / CallExpression
  *     that touches the Prisma raw-SQL surface so we get accurate line numbers.
@@ -21,6 +27,7 @@ import { CHECK_IDS, serviceCatalog, servicePrefix } from '../lib/constants.mjs';
 import { findFiles, isProductionTsFile, safeReadFile } from '../lib/fs-utils.mjs';
 import { BACKEND_DIR, getBackendServiceName } from '../lib/paths.mjs';
 import { Report, printReport } from '../lib/reporter.mjs';
+import { buildTableOwnership } from '../lib/table-ownership.mjs';
 import { loadSourceFile } from '../lib/ts-ast.mjs';
 
 const TITLE = 'Cross-Service SQL Join Prevention (no JOINs across owners)';
@@ -38,8 +45,8 @@ const RAW_SQL_CALLEES = new Set([
  * so that foreign-key column references (e.g. `s.institution_id`) on
  * service-owned tables are not falsely flagged.
  */
-function findCrossServiceTables(sqlText, ownerService, services) {
-  /** @type {Array<{ otherService: string, table: string }>} */
+function findCrossServiceTables(sqlText, ownerService, services, ownership = new Map()) {
+  /** @type {Array<{ otherService: string, table: string, via?: string }>} */
   const hits = [];
   if (!/\bJOIN\b/i.test(sqlText)) return hits;
   // Pull every identifier that follows FROM or JOIN.
@@ -49,6 +56,14 @@ function findCrossServiceTables(sqlText, ownerService, services) {
     // Strip optional schema prefix and quoting: schema."tbl" -> tbl
     const raw = m[1].replace(/"/g, '');
     const tableName = raw.includes('.') ? raw.split('.').pop() : raw;
+    const prefixed = services.some((svc) => tableName.startsWith(`${servicePrefix(svc)}_`));
+    if (!prefixed) {
+      const entry = ownership.get(tableName.toLowerCase());
+      if (entry?.service && entry.service !== ownerService) {
+        hits.push({ otherService: entry.service, table: tableName, via: 'registry' });
+      }
+      continue;
+    }
     for (const svc of services) {
       if (svc === ownerService) continue;
       // A longer owner prefix (e.g. custom-field vs custom) is not cross-service.
@@ -147,9 +162,14 @@ function collectRawSqlNodesViaRegex(text) {
 /**
  * @param {{ backendDir?: string }} [opts] backendDir overrides packages/backend (fixture tests).
  */
-export async function runCrossServiceJoinsCheck({ backendDir = BACKEND_DIR } = {}) {
+export async function runCrossServiceJoinsCheck({
+  backendDir = BACKEND_DIR,
+  tablePrivilegesFile,
+  codeownersFile,
+} = {}) {
   const report = new Report(CHECK_IDS.CROSS_SERVICE_JOINS, TITLE);
   const services = serviceCatalog(backendDir);
+  const ownership = await buildTableOwnership({ backendDir, tablePrivilegesFile, codeownersFile });
   const tsFiles = await findFiles(backendDir, (name) => isProductionTsFile(name));
   report.filesScanned = tsFiles.length;
 
@@ -169,8 +189,24 @@ export async function runCrossServiceJoinsCheck({ backendDir = BACKEND_DIR } = {
     }
 
     for (const node of nodes) {
-      const hits = findCrossServiceTables(node.text, ownerService, services);
+      const hits = findCrossServiceTables(node.text, ownerService, services, ownership);
       for (const hit of hits) {
+        if (hit.via === 'registry') {
+          // PRC-M409: registry attributions are warnings until the existing
+          // unprefixed-table JOINs are refactored; the DoD error baseline may
+          // only shrink (PRC-M551).
+          report.addWarning(
+            file,
+            `Raw SQL in "${ownerService}" service references "${hit.table}", which the table-ownership registry attributes to "${hit.otherService}".`,
+            {
+              line: node.line,
+              suggestion:
+                'Replace cross-service JOIN with an API call, domain event, or pre-built read model.',
+              ruleRef: 'Charter §5 + §32 (PRC-M409)',
+            },
+          );
+          continue;
+        }
         report.addError(
           file,
           `Raw SQL in "${ownerService}" service references "${hit.table}" owned by "${hit.otherService}".`,

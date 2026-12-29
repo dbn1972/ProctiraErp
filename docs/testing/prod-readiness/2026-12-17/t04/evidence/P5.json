@@ -1,0 +1,13 @@
+{
+  "phase": "P5",
+  "target": "2026-12-19 16:09:04.872+00",
+  "cutAfterTick": 220,
+  "ackedAtOrBeforeT": 220,
+  "ackedAfterT": 776,
+  "restoredP1Markers": 220,
+  "missingAtOrBeforeT": [],
+  "presentAfterT": [],
+  "exact": true,
+  "stagedMs": 197338,
+  "promotedMs": 205095
+}

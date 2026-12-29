@@ -1,0 +1,4 @@
+pod pod/proctira-api-gateway-884b45d95-fmkjk image localhost:5000/prt1217/api-gateway@sha256:5badeec8d536761056d595954d840d70d37a4087381085260f8dcf2a7d451159
+correct bearer -> 500 {"code":"INTERNAL_ERROR","message":"Internal server error","statusCode":500,"correlationId
+wrong bearer -> 500 {"code":"INTERNAL_ERROR","message":"Internal server error","statusCode":500,"correlationId
+no header -> 500 {"code":"INTERNAL_ERROR","message":"Internal server error","statusCode":500,"correlationId

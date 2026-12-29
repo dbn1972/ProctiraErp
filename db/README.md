@@ -273,6 +273,16 @@ Post-baseline migrations (`db/sql` after `075_…`, Prisma dirs after
 Approved maintenance-window exceptions go in
 `tools/scripts/migration-ddl-hazard-waiver.json`.
 
+`db/sql` files after `383_…` are also checked for `scan_under_force_lift`
+(PRT-T03-1): a read of a table between `NO FORCE ROW LEVEL SECURITY` and the
+restore. The lift takes ACCESS EXCLUSIVE and holds it to COMMIT, so app reads of
+the table wait for the whole scan (369's preflight blocked `section_meetings`
+reads for 43.6 s at 2 × 25,000 students). Lift FORCE only around
+`VALIDATE CONSTRAINT`. Run preflight counts and backfill reads before the lift,
+under `set_config('app.platform_admin', '1', true)` where the table's policy
+admits it (263, 370), or per tenant with `app.tenant_id` bound. Both take
+ACCESS SHARE only. If neither works, add a waiver with a maintenance window.
+
 Executable gates:
 
 ```bash

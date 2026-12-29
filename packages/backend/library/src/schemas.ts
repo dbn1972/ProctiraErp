@@ -99,7 +99,8 @@ export const CheckoutSchema = Type.Object({
   itemId: Type.Optional(Type.String({ pattern: UUID_PATTERN })),
   barcode: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
   patronUserId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-  studentId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+  /** AIT-T02-007: students.id is a uuid column; a malformed id is a 400, not a Prisma 500. */
+  studentId: Type.Optional(Type.String({ pattern: ANY_UUID_PATTERN })),
   dueAt: Type.Optional(Type.String()),
 });
 

@@ -21,6 +21,10 @@
 #     literally, so BIND_ADDRESS/APP_BIND_ADDRESS cannot widen them. Put a TLS
 #     reverse proxy (owner DNS + certificate) in front of 127.0.0.1.
 #   - every application secret is required via ${VAR:?}; no :latest images
+#   - PRT-T04-1: Postgres archives WAL (wal_level=replica, archive_mode=on,
+#     archive_timeout=60s) and wal-shipper moves it, encrypted, to
+#     PITR_OFFSITE_URI; base backups and restores are operator commands
+#     (docs/runbooks/restore.md §7)
 #
 # Secrets come from an env file outside the repo (never committed). Variable
 # names: docs/operations/go-live-checklist.md ("Single-node compose").
@@ -28,8 +32,81 @@
 # =============================================================================
 
 services:
+  # PRT-T04-1: point-in-time recovery. Postgres archives every closed WAL
+  # segment (at most archive_timeout after the write) into the wal-archive
+  # volume: copy to <name>.part, fsync, rename, fsync the directory, never
+  # overwrite. wal-shipper encrypts each file and moves it to the offsite
+  # bucket; tools/scripts/pg-basebackup.sh takes the base backups and
+  # tools/scripts/pg-pitr-restore.sh restores to a time
+  # (docs/runbooks/restore.md §7, docs/BACKUP_RESTORE.md §3.3).
   postgres:
     ports: !reset []
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - archive_command=test ! -f /wal-archive/%f && cp %p /wal-archive/%f.part && sync /wal-archive/%f.part && mv /wal-archive/%f.part /wal-archive/%f && sync /wal-archive
+    volumes:
+      - wal-archive:/wal-archive
+    depends_on:
+      wal-archive-init:
+        condition: service_completed_successfully
+
+  # One-shot: the archive volume must belong to the postgres user (uid 70).
+  wal-archive-init:
+    image: postgis/postgis:16-3.7-alpine
+    restart: 'no'
+    user: '0:0'
+    entrypoint: ['sh', '-c', 'chown 70:70 /wal-archive && chmod 0700 /wal-archive']
+    volumes:
+      - wal-archive:/wal-archive
+    network_mode: none
+
+  # Ships the archive offsite: gzip + age (recipient only; the identity never
+  # lives on this host), one put-object with Object Lock, size read back, then
+  # the local copy is deleted. A failed upload keeps the file, and the
+  # healthcheck turns unhealthy 2 minutes after the last clean pass. The
+  # credentials need s3:PutObject, s3:PutObjectRetention,
+  # s3:GetObjectRetention and s3:GetObject (HeadObject), nothing else.
+  wal-shipper:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.dr-tools
+    restart: unless-stopped
+    user: '70:70'
+    command: ['bash', 'tools/scripts/pg-wal-ship.sh']
+    depends_on:
+      wal-archive-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      WAL_ARCHIVE_DIR: /wal-archive
+      PITR_OFFSITE_URI: ${PITR_OFFSITE_URI:?Set PITR_OFFSITE_URI (s3 bucket and prefix for WAL and base backups)}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Set BACKUP_AGE_RECIPIENT (age public key)}
+      BACKUP_S3_SSE: ${BACKUP_S3_SSE:-AES256}
+      BACKUP_S3_OBJECT_LOCK_MODE: ${BACKUP_S3_OBJECT_LOCK_MODE:-GOVERNANCE}
+      BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS: ${BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS:-35}
+      BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL: ${BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL:-}
+      AWS_ACCESS_KEY_ID: ${PITR_AWS_ACCESS_KEY_ID:?Set PITR_AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${PITR_AWS_SECRET_ACCESS_KEY:?Set PITR_AWS_SECRET_ACCESS_KEY}
+      AWS_DEFAULT_REGION: ${PITR_AWS_REGION:?Set PITR_AWS_REGION}
+      # Empty (the aws CLI then uses AWS S3) or an S3-compatible endpoint.
+      AWS_ENDPOINT_URL: ${PITR_S3_ENDPOINT_URL:-}
+    volumes:
+      - wal-archive:/wal-archive
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$(find /tmp/wal-ship.heartbeat -mmin -2 2>/dev/null)"']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks:
+      - proctira
 
   redis:
     ports: !reset []
@@ -54,7 +131,7 @@ services:
   # Re-run for each new tenant:
   #   KAFKA_INIT_TENANT_IDS=<uuid>[,<uuid>] docker compose ... run --rm kafka-topics-init
   kafka-topics-init:
-    image: confluentinc/cp-kafka:7.6.1
+    image: confluentinc/cp-kafka:7.9.11
     restart: 'no'
     depends_on:
       kafka:
@@ -88,7 +165,7 @@ services:
   # PRC-M530: Keycloak's own database and role on the platform Postgres.
   # One-shot and idempotent; runs as the bootstrap superuser.
   keycloak-db-init:
-    image: postgis/postgis:16-3.4-alpine
+    image: postgis/postgis:16-3.7-alpine
     restart: 'no'
     depends_on:
       postgres:
@@ -223,3 +300,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+
+volumes:
+  # PRT-T04-1: local WAL archive; wal-shipper empties it as files reach offsite.
+  wal-archive: {}

@@ -29,6 +29,12 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.metrics.enabled }}
+        # PRT-T02-4: kept by the kubernetes-pods job (infra/observability/prometheus.yml).
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.etlWorker.service.targetPort | quote }}
+        prometheus.io/path: {{ .Values.metrics.path | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "proctira.serviceAccountName" . }}
       automountServiceAccountToken: false
@@ -87,6 +93,32 @@ spec:
                   name: {{ include "proctira.secretName" . }}
                   key: REDIS_URL
                   optional: true
+            # PRT-T02-1 / PRC-M030: the worker verifies gateway-issued platform
+            # tokens and refuses to start in production without JWT_SECRET (the
+            # gateway's value). JWT_SECRET_PREVIOUS is the rotation key; a
+            # hand-made Secret may omit it outside a rotation.
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "proctira.secretName" . }}
+                  key: JWT_SECRET
+            - name: JWT_SECRET_PREVIOUS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "proctira.secretName" . }}
+                  key: JWT_SECRET_PREVIOUS
+                  optional: true
+            {{- if .Values.metrics.enabled }}
+            {{- with .Values.metrics.bearerTokenSecret.name }}
+            # PRT-T02-4 / W1-SEC-07: /metrics bearer, never in values.
+            - name: METRICS_BEARER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.metrics.bearerTokenSecret.key }}
+                  optional: false
+            {{- end }}
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "proctira.configmapName" . }}

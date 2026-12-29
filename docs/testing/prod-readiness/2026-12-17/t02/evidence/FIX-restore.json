@@ -1,0 +1,42 @@
+{
+  "at": "2026-12-29T07:21:52.246Z",
+  "rc": { "api-gateway": 0, "platform": 0 },
+  "workerEnv": {
+    "api-gateway": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": "secretKeyRef:proctira-metrics/token",
+      "scrape": {
+        "prometheus.io/path": "/metrics",
+        "prometheus.io/port": "3000",
+        "prometheus.io/scrape": "true"
+      }
+    },
+    "web": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": null,
+      "scrape": {}
+    },
+    "etl-worker": {
+      "JWT_SECRET": "PLAIN-VALUE",
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": null,
+      "METRICS_BEARER_TOKEN": null,
+      "scrape": {}
+    },
+    "exam-document-worker": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": null,
+      "scrape": {}
+    }
+  }
+}

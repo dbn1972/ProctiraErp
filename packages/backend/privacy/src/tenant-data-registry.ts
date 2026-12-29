@@ -79,10 +79,15 @@ const RETAINED: Record<RetainedDomain, readonly string[]> = {
     'transport_fee_structures',
   ],
   payroll: [
+    // 384 (PR-B6): append-only per-tenant statutory settings (PT slabs, ESI/EPF/TDS switches).
+    'payroll_statutory_settings',
     'staff_contracts',
     'staff_payroll_ledger_entries',
     'staff_payroll_lines',
     'staff_payroll_runs',
+    // 385 (PR-B6): UAN/ESI IP/PAN and tax declarations behind statutory returns.
+    'staff_statutory_profiles',
+    'staff_tax_declarations',
   ],
   health: [
     'counselling_sessions',
@@ -541,6 +546,8 @@ export const SUBJECT_LINK_REGISTRY: Record<SubjectKind, readonly SubjectLink[]> 
     link('counselling_sessions', 'counsellor_id', 'retained'),
     link('staff_contracts', 'staff_id', 'retained'),
     link('staff_payroll_lines', 'staff_id', 'retained'),
+    link('staff_statutory_profiles', 'staff_id', 'retained'),
+    link('staff_tax_declarations', 'staff_id', 'retained'),
     link('exam_invigilators', 'staff_id', 'pseudonymous'),
     link('hr_training_attendance', 'staff_id', 'pseudonymous'),
     link('staff_assignments', 'staff_id', 'pseudonymous'),

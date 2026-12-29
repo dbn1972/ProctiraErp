@@ -119,11 +119,15 @@ export function entitledReportKeys(
 
 export function canAccessReport(
   roles: Parameters<typeof normalizeReportRoles>[0],
-  reportKey: CatalogueReportKey,
+  reportKey: string,
 ): boolean {
   if (hasPortalRole(roles) && !isReportStaff(roles)) return false;
   if (isReportManager(roles)) return true;
+  // Statutory program PR-A: report_runs / report_artifacts also hold statutory keys,
+  // which have no catalogue entitlement. Unknown keys are denied (the lookup was
+  // undefined and `.has` threw a TypeError).
+  if (!Object.prototype.hasOwnProperty.call(REPORT_ENTITLEMENTS, reportKey)) return false;
   const names = normalizeReportRoles(roles);
-  const allowed = REPORT_ENTITLEMENTS[reportKey];
+  const allowed = REPORT_ENTITLEMENTS[reportKey as CatalogueReportKey];
   return names.some((r) => allowed.has(r));
 }

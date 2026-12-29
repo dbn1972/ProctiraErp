@@ -446,6 +446,8 @@ export interface StaffContract {
   startDate: string;
   endDate: string | null;
   salaryBand: string;
+  /** PR-B6: monthly Basic + DA in paise (null when not entered or not visible to the role). */
+  basicDaCents?: number | null;
   status: string;
   notes: string | null;
   renewalAlert: boolean;
@@ -496,6 +498,30 @@ export interface StaffImportReport {
   errors: Array<{ row: number; field?: string; message: string }>;
 }
 
+/** PR-B6: statutory deductions on a payroll row (staff with a statutory profile only). */
+export interface PayrollStatutoryBlock {
+  epfWagesCents: number;
+  epsWagesCents: number;
+  edliWagesCents: number;
+  epfEmployeeCents: number;
+  epsCents: number;
+  epfEmployerCents: number;
+  ncpDays: number;
+  esiWagesCents: number;
+  esiEmployeeCents: number;
+  esiEmployerCents: number;
+  ptCents: number;
+  tdsCents: number;
+  taxableGrossCents: number;
+  notes: string[];
+  ruleVersions: {
+    epf: string[] | null;
+    esi: string | null;
+    tds: string | null;
+    settings: number | null;
+  };
+}
+
 export interface PayrollExport {
   month: string;
   filename: string;
@@ -512,8 +538,76 @@ export interface PayrollExport {
     grossCents: number;
     netCents: number;
     payableDays: number;
+    statutory?: PayrollStatutoryBlock;
   }>;
+  /** PR-B6: 'needs CA verification' when any row carries statutory deductions. */
+  statutoryNotice?: string;
 }
+
+/** PR-B6 payroll statutory settings (per tenant, versioned, effective from a month start). */
+export interface PtSlab {
+  fromCents: number;
+  toCents: number | null;
+  amountCents: number;
+  gender?: 'female' | 'male' | 'other';
+  monthOverrides?: Record<string, number>;
+}
+
+export interface PayrollStatutorySettings {
+  pt?: { byState: Record<string, { slabs: PtSlab[] }> };
+  epf?: { establishmentCode?: string; restrictToCeiling?: boolean };
+  esi?: { applicable?: boolean; employerCode?: string };
+  tds?: { tan?: string; deductorName?: string };
+  bonus?: { applicable?: boolean; ratePercent?: number; calculationCeilingCents?: number };
+}
+
+export interface StatutorySettingsVersion {
+  id: string;
+  version: number;
+  effectiveFrom: string;
+  settings: PayrollStatutorySettings;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export interface StaffStatutoryProfile {
+  staffId: string;
+  uan: string | null;
+  esiIpNumber: string | null;
+  pan: string | null;
+  identifiersMasked: boolean;
+  pfEnrolled: boolean;
+  epsEligible: boolean;
+  isPwd: boolean;
+  gender: 'female' | 'male' | 'other' | null;
+  ptStateCode: string | null;
+  taxRegime: 'new' | 'old';
+  updatedAt: string;
+}
+
+export type StaffStatutoryProfileInput = Partial<
+  Omit<StaffStatutoryProfile, 'staffId' | 'identifiersMasked' | 'updatedAt'>
+>;
+
+export interface StaffTaxDeclaration {
+  staffId: string;
+  taxYear: string;
+  sec80cCents: number;
+  sec80dCents: number;
+  hraExemptCents: number;
+  otherCents: number;
+  previousEmployerIncomeCents: number;
+  previousEmployerTdsCents: number;
+  updatedAt: string;
+}
+
+export type StaffTaxDeclarationInput = Partial<
+  Omit<StaffTaxDeclaration, 'staffId' | 'taxYear' | 'updatedAt'>
+>;
+
+/** Result of a read that may be denied (403) or absent (404). */
+export type StatutoryRead<T> = { ok: true; data: T | null } | { ok: false; status: number };
 
 export interface CreateContractInput {
   staffId: string;
@@ -521,6 +615,8 @@ export interface CreateContractInput {
   startDate: string;
   endDate?: string;
   salaryBand?: string;
+  /** PR-B6: monthly Basic + DA in paise (EPF wage base). */
+  basicDaCents?: number;
   status?: StaffContractStatus;
   notes?: string;
 }
@@ -681,4 +777,121 @@ export async function exportStaffPayroll(month: string): Promise<PayrollExport> 
   );
   if (!result.data) throw new Error('Empty response from staff-service');
   return result.data;
+}
+
+/* ── PR-B6 payroll statutory engine (needs CA verification) ── */
+
+async function statutoryRead<T>(path: string): Promise<StatutoryRead<T>> {
+  const result = await gatewayFetch<T>(path, {
+    method: 'GET',
+    throwOnError: false,
+    next: { revalidate: 0 },
+  });
+  if (result.ok) return { ok: true, data: result.data ?? null };
+  if (result.status === 404) return { ok: true, data: null };
+  return { ok: false, status: result.status };
+}
+
+export async function listPayrollStatutorySettings(): Promise<
+  StatutoryRead<{ data: StatutorySettingsVersion[]; statutoryNotice?: string }>
+> {
+  return statutoryRead('/staff/payroll/statutory-settings');
+}
+
+export async function appendPayrollStatutorySettings(input: {
+  effectiveFrom: string;
+  settings: PayrollStatutorySettings;
+  note?: string;
+}): Promise<StatutorySettingsVersion> {
+  const result = await gatewayFetch<StatutorySettingsVersion>('/staff/payroll/statutory-settings', {
+    method: 'POST',
+    json: input,
+  });
+  if (!result.data) throw new Error('Empty response from staff-service');
+  return result.data;
+}
+
+export async function getStaffStatutoryProfile(
+  staffId: string,
+): Promise<StatutoryRead<StaffStatutoryProfile>> {
+  return statutoryRead(`/staff/${encodeURIComponent(staffId)}/statutory-profile`);
+}
+
+export async function putStaffStatutoryProfile(
+  staffId: string,
+  input: StaffStatutoryProfileInput,
+): Promise<StaffStatutoryProfile> {
+  const result = await gatewayFetch<StaffStatutoryProfile>(
+    `/staff/${encodeURIComponent(staffId)}/statutory-profile`,
+    { method: 'PUT', json: input },
+  );
+  if (!result.data) throw new Error('Empty response from staff-service');
+  return result.data;
+}
+
+export async function getStaffTaxDeclaration(
+  staffId: string,
+  taxYear: string,
+): Promise<StatutoryRead<StaffTaxDeclaration>> {
+  return statutoryRead(
+    `/staff/${encodeURIComponent(staffId)}/tax-declarations/${encodeURIComponent(taxYear)}`,
+  );
+}
+
+export async function putStaffTaxDeclaration(
+  staffId: string,
+  taxYear: string,
+  input: StaffTaxDeclarationInput,
+): Promise<StaffTaxDeclaration> {
+  const result = await gatewayFetch<StaffTaxDeclaration>(
+    `/staff/${encodeURIComponent(staffId)}/tax-declarations/${encodeURIComponent(taxYear)}`,
+    { method: 'PUT', json: input },
+  );
+  if (!result.data) throw new Error('Empty response from staff-service');
+  return result.data;
+}
+
+/* ── PR-B7 payroll returns (needs CA verification; format unverified) ── */
+
+export interface PayrollReturnSummary {
+  kind: string;
+  formName: string;
+  period: string;
+  formatStatus: string;
+  label: string;
+  source: {
+    title: string;
+    url: string;
+    version: string;
+    retrievedOn: string;
+    status: string;
+    note: string;
+  };
+  caNotice: string;
+  runIds: string[];
+  totals: Record<string, number>;
+  gaps: Array<{ staffId: string; field: string; reason: string }>;
+  notes: string[];
+  fileBlocked?: string;
+  employer?: Record<string, string | null>;
+}
+
+export type PayrollReturnSummaryResult =
+  { ok: true; summary: PayrollReturnSummary } | { ok: false; status: number; message: string };
+
+/** GET /staff/payroll-returns/<kind>/summary?<query> (JSON only, no file, not audited). */
+export async function getPayrollReturnSummary(
+  kind: string,
+  query: string,
+): Promise<PayrollReturnSummaryResult> {
+  const result = await gatewayFetch<PayrollReturnSummary>(
+    `/staff/payroll-returns/${encodeURIComponent(kind)}/summary?${query}`,
+    { method: 'GET', throwOnError: false, next: { revalidate: 0 } },
+  );
+  if (result.ok && result.data) return { ok: true, summary: result.data };
+  return {
+    ok: false,
+    status: result.status,
+    message: result.error?.message ?? 'The return could not be checked. Try again later.',
+  };
 }

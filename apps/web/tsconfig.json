@@ -32,8 +32,7 @@
       "@proctira/ui/data-grid": ["../../packages/ui/data-grid/src"],
       "@proctira/ui/file-upload": ["../../packages/ui/file-upload/src"],
       "@proctira/ui/form-builder": ["../../packages/ui/form-builder/src"],
-      "@proctira/ui/bulk-import": ["../../packages/ui/bulk-import/src"],
-      "@proctira/ui/motion-gate": ["../../packages/ui/motion-gate/src"]
+      "@proctira/ui/bulk-import": ["../../packages/ui/bulk-import/src"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],

@@ -69,6 +69,23 @@ topologySpreadConstraints:
     topologyKey: kubernetes.io/hostname
     whenUnsatisfiable: ScheduleAnyway
 
+# PRT-T04-3: replace pods on a lost node 30 s after it is marked unreachable or
+# not-ready, instead of the Kubernetes default 300 s. The T4 node-loss drill
+# measured the default: the replacement gateway was Ready 363 s after the node
+# stopped, leaving 2 of 3 replicas (the PDB floor) for about 6 minutes. These
+# releases are stateless Deployments, so early eviction loses no data; a node
+# that is only briefly partitioned costs one pod restart. Owner confirms the
+# number (T4 owner item O7).
+tolerations:
+  - key: node.kubernetes.io/unreachable
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 30
+  - key: node.kubernetes.io/not-ready
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 30
+
 # W1-SEC-07: the application receives a Secret-backed bearer. Prometheus must
 # mount the same external-secret value in its own namespace at the documented
 # credentials_file path. Missing Secret => pod startup fails closed.

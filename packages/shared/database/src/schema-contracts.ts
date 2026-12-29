@@ -197,6 +197,12 @@ export const DATABASE_SCHEMA_CONTRACTS = {
     'public.staff_payroll_ledger_entries',
   ],
   staffLeave: ['public.staff_leave_requests', 'public.staff_leave_balances'],
+  // PR-B6 (db/sql/384, 385): payroll statutory engine settings, profiles and declarations.
+  staffStatutory: [
+    'public.payroll_statutory_settings',
+    'public.staff_statutory_profiles',
+    'public.staff_tax_declarations',
+  ],
   transport: [
     'public.transport_routes',
     'public.transport_stops',
