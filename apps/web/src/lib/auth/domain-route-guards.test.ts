@@ -46,6 +46,10 @@ const GATEWAY_ROLE_IDS: ReadonlySet<string> = new Set([
   'librarian',
   'communications_officer',
   'examinations_officer',
+  // DEFAULT_ROLES finance roles (rbac.ts; PR-B7 payroll-returns).
+  'accountant',
+  'bursar',
+  'finance_officer',
 ]);
 
 /** Gateway `report:read` holders (evidence rbac-matrix.json, rbac-registry.ts). */
@@ -186,6 +190,32 @@ const A_BATCH_SET_DOMAINS: DomainCase[] = [
     allowed: ['admin', 'principal', 'teacher', 'staff', 'nurse', 'super-admin'],
     denied: ['registrar', 'hr_officer', 'platform_admin', 'student', 'guardian', 'parent'],
     packageFile: 'student/src/student-access.ts',
+  },
+  {
+    // PR-B7: payroll returns (staff-access payroll.returns.read ∩ gateway payroll-return).
+    domain: 'payroll-returns',
+    allowed: [
+      'admin',
+      'principal',
+      'super-admin',
+      'hr_officer',
+      'staff_admin',
+      'accountant',
+      'bursar',
+      'finance_officer',
+    ],
+    denied: [
+      'teacher',
+      'staff',
+      'registrar',
+      'admissions_officer',
+      'nurse',
+      'platform_admin',
+      'student',
+      'guardian',
+      'parent',
+    ],
+    packageFile: 'staff/src/staff-access.ts',
   },
   {
     // UATENV-D25: the gateway workflow UI plugin refuses teacher, staff and

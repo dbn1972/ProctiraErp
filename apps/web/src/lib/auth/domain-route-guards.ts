@@ -30,6 +30,8 @@ export const DASHBOARD_DOMAIN_RESOURCES = {
   institutions: 'institution',
   library: 'library',
   lms: 'lms',
+  // PR-B7: payroll statutory returns (gateway `payroll-return`, @proctira/auth payroll-return-roles.ts).
+  'payroll-returns': 'payroll-return',
   pipelines: 'report',
   reports: 'report',
   scholarships: 'scholarship',
@@ -170,6 +172,8 @@ const DOMAIN_PACKAGE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<strin
  * - library: library-access.ts LIBRARY_STAFF_ROLES (UATENV-D20: librarian holds
  *   the gateway `library: manage` grant, packages/shared/auth rbac.ts)
  * - lms: lms-access.ts LMS_STAFF_ROLES
+ * - payroll-returns: staff-access.ts `payroll.returns.read` ∩ the gateway `payroll-return`
+ *   grant (PR-B7: HR, finance and school admins; super-admin holds `*`)
  * - pipelines: etl-access.ts ETL_STAFF_ROLES
  * - reports: report-access.ts staff union (admin, finance, academic, exam, registrar)
  *   ∩ gateway report:read (AIT-T01-008: examinations_officer, EXAM_STAFF_ROLES)
@@ -192,6 +196,16 @@ export const DOMAIN_ROUTE_ROLE_IDS: Partial<Record<DashboardDomain, ReadonlySet<
   communication: new Set(['admin', 'principal', 'super-admin', 'communications_officer']),
   library: new Set(['admin', 'principal', 'super-admin', 'librarian']),
   lms: new Set(['admin', 'principal', 'teacher', 'super-admin']),
+  'payroll-returns': new Set([
+    'admin',
+    'principal',
+    'super-admin',
+    'hr_officer',
+    'staff_admin',
+    'accountant',
+    'bursar',
+    'finance_officer',
+  ]),
   pipelines: new Set(['admin', 'principal', 'super-admin']),
   reports: new Set(['admin', 'principal', 'teacher', 'super-admin', 'examinations_officer']),
   scholarships: new Set(['admin', 'principal', 'super-admin']),
