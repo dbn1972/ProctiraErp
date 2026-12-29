@@ -63,12 +63,23 @@ export interface ExamSeed {
   candidates: number;
 }
 
+/** PR-B6: staff with statutory profiles and the settings versions around the payroll month. */
+export interface PayrollStatutorySeed {
+  month: string;
+  staff: Array<{ key: string; staffId: string }>;
+  /** Settings version numbers: before the month, from the month start, after the month. */
+  versions: { before: number | null; month: number | null; after: number | null };
+  /** Fake identifiers written to one profile (the audit must never contain them). */
+  identifiers: { pan: string; uan: string; esiIpNumber: string };
+}
+
 export interface SeedResult {
   today: string;
   board: BoardSeed;
   fees: FeesSeed;
   attendance: AttendanceSeed | null;
   payroll: PayrollSeed | null;
+  payrollStatutory: PayrollStatutorySeed | null;
   exam: ExamSeed;
 }
 
@@ -449,6 +460,166 @@ export async function seedPayroll(h: T13, today: string): Promise<PayrollSeed | 
   return out;
 }
 
+// ─── Payroll statutory (S, PR-B6) ───────────────────────────────────────────
+
+/** Test-only fake state `ZZ`: no real state's PT rates are shipped or seeded. */
+export const T13_PT_ZZ = [
+  { fromCents: 0, toCents: 999_999, amountCents: 0 },
+  { fromCents: 1_000_000, toCents: 1_499_999, amountCents: 15_000 },
+  { fromCents: 1_500_000, toCents: null, amountCents: 20_000, monthOverrides: { '02': 30_000 } },
+];
+
+function nextMonthOf(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
+
+/**
+ * Five new staff with contracts (Basic + DA) and statutory profiles, ESI switched on,
+ * and three settings versions: before the month (no PT), from the month start (ZZ PT)
+ * and from the next month (higher ZZ PT, which the month must not use). Runs after
+ * seedPayroll so those staff keep their own (unprofiled) rows.
+ */
+export async function seedPayrollStatutory(h: T13, month: string): Promise<PayrollStatutorySeed> {
+  const admin: Principal = h.ctx.tokens.principal('admin', 'S');
+  const problems: string[] = [];
+  const tag = Date.now().toString(36).toUpperCase().slice(-5);
+  const identifiers = { pan: 'AAAPZ9876K', uan: '100987654321', esiIpNumber: '3109876543' };
+  const plan = [
+    {
+      key: 'epf-below-ceiling',
+      dob: '1985-04-10',
+      gross: 3_100_000,
+      basicDa: 1_500_000,
+      profile: { pfEnrolled: true, ...identifiers },
+    },
+    {
+      key: 'epf-above-ceiling-pt',
+      dob: '1980-02-02',
+      gross: 4_550_000,
+      basicDa: 3_000_000,
+      profile: { pfEnrolled: true, ptStateCode: 'ZZ' },
+    },
+    {
+      key: 'eps-age-58',
+      dob: '1960-06-15',
+      gross: 2_999_900,
+      basicDa: 2_000_000,
+      profile: { pfEnrolled: true, taxRegime: 'old' },
+    },
+    {
+      key: 'esi-covered',
+      dob: '1995-09-09',
+      gross: 1_800_000,
+      basicDa: 1_200_000,
+      profile: { pfEnrolled: true, ptStateCode: 'ZZ' },
+    },
+    {
+      key: 'tds-old-regime',
+      dob: '1975-12-12',
+      gross: 15_000_000,
+      basicDa: undefined,
+      profile: { pfEnrolled: false, taxRegime: 'old', ptStateCode: 'ZZ' },
+    },
+  ] as const;
+  const out: PayrollStatutorySeed = {
+    month,
+    staff: [],
+    versions: { before: null, month: null, after: null },
+    identifiers,
+  };
+  for (const [i, p] of plan.entries()) {
+    const st = await api(h, admin).post('/api/v1/staff', {
+      firstName: 'Statutory',
+      lastName: `T13 ${p.key}`,
+      dateOfBirth: p.dob,
+      identityNumber: `AIT13-ST${i}-${tag}`,
+      contactPhone: '+910000000013',
+      position: 'Teacher',
+    });
+    const id = (st.json as { id?: string } | undefined)?.id;
+    if (st.status !== 201 || !id) {
+      problems.push(`staff ${p.key}: ${brief(st)}`);
+      continue;
+    }
+    const c = await api(h, admin).post('/api/v1/staff/contracts', {
+      staffId: id,
+      contractType: 'permanent',
+      startDate: `${month.slice(0, 4)}-01-01`,
+      salaryBand: `ST${i}`,
+      monthlyGrossCents: p.gross,
+      ...(p.basicDa !== undefined ? { basicDaCents: p.basicDa } : {}),
+      status: 'active',
+    });
+    if (c.status >= 300) problems.push(`contract ${p.key}: ${brief(c)}`);
+    const pr = await api(h, admin).put(`/api/v1/staff/${id}/statutory-profile`, p.profile);
+    if (pr.status !== 200) problems.push(`profile ${p.key}: ${brief(pr)}`);
+    out.staff.push({ key: p.key, staffId: id });
+  }
+  const esiStaff = out.staff.find((x) => x.key === 'esi-covered');
+  if (esiStaff) {
+    const r = await api(h, admin).post('/api/v1/staff/attendance/bulk', {
+      date: `${month}-13`,
+      marks: [{ staffId: esiStaff.staffId, status: 'absent' }],
+    });
+    if (r.status >= 300) problems.push(`attendance: ${brief(r)}`);
+  }
+  const tdsStaff = out.staff.find((x) => x.key === 'tds-old-regime');
+  if (tdsStaff) {
+    const y = Number(month.slice(0, 4));
+    const start = Number(month.slice(5, 7)) >= 4 ? y : y - 1;
+    const taxYear = `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+    const r = await api(h, admin).put(
+      `/api/v1/staff/${tdsStaff.staffId}/tax-declarations/${taxYear}`,
+      { sec80cCents: 15_000_000, sec80dCents: 2_500_000 },
+    );
+    if (r.status !== 200) problems.push(`declaration: ${brief(r)}`);
+  }
+  const before = previousMonth(`${month}-01`);
+  const versions: Array<[keyof PayrollStatutorySeed['versions'], string, unknown]> = [
+    ['before', `${before}-01`, { esi: { applicable: true } }],
+    [
+      'month',
+      `${month}-01`,
+      { esi: { applicable: true }, pt: { byState: { ZZ: { slabs: T13_PT_ZZ } } } },
+    ],
+    [
+      'after',
+      `${nextMonthOf(month)}-01`,
+      {
+        esi: { applicable: true },
+        pt: {
+          byState: {
+            ZZ: { slabs: T13_PT_ZZ.map((x) => ({ ...x, amountCents: x.amountCents + 5_000 })) },
+          },
+        },
+      },
+    ],
+  ];
+  for (const [key, effectiveFrom, settings] of versions) {
+    const r = await api(h, admin).post('/api/v1/staff/payroll/statutory-settings', {
+      effectiveFrom,
+      settings,
+      note: `aitest t13 ${key}`,
+    });
+    // Every post appends a new version (several may share an effective date; the highest
+    // wins), so a re-run on the same stack supersedes the earlier run's versions.
+    if (r.status === 201) {
+      out.versions[key] = (r.json as { version: number }).version;
+    } else {
+      problems.push(`settings ${key}: ${brief(r)}`);
+    }
+  }
+  check(
+    h,
+    'seed:payroll-statutory:profiles-and-settings',
+    problems.length === 0 && out.staff.length === plan.length,
+    problems.join(' | ') ||
+      `${out.staff.length} profiled staff; settings versions ${JSON.stringify(out.versions)}`,
+  );
+  return out;
+}
+
 // ─── Exam results (S) ───────────────────────────────────────────────────────
 
 export const EXAM_THRESHOLDS = [
@@ -553,8 +724,14 @@ export async function seedAll(h: T13): Promise<SeedResult> {
   const fees = await safe('fees', () => seedFees(h, today), { invoices: [] });
   const attendance = await safe('attendance', () => seedAttendance(h), null);
   const payroll = await safe('payroll', () => seedPayroll(h, today), null);
+  // PR-B6: after seedPayroll, which picks staff without a contract.
+  const payrollStatutory = await safe(
+    'payroll-statutory',
+    () => seedPayrollStatutory(h, previousMonth(today)),
+    null,
+  );
   const exam = await safe('exam', () => seedExam(h, today), { examinationId: null, candidates: 0 });
-  const seed = { today, board, fees, attendance, payroll, exam };
+  const seed = { today, board, fees, attendance, payroll, payrollStatutory, exam };
   h.evidence['seed'] = {
     today,
     board: board.boards.map((b) => ({
@@ -574,6 +751,11 @@ export async function seedAll(h: T13): Promise<SeedResult> {
       holiday: attendance.holiday,
     },
     payroll: payroll && { month: payroll.month, staff: payroll.staff.length },
+    payrollStatutory: payrollStatutory && {
+      month: payrollStatutory.month,
+      staff: payrollStatutory.staff.map((x) => x.key),
+      versions: payrollStatutory.versions,
+    },
     exam,
   };
   return seed;

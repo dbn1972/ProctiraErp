@@ -27,6 +27,9 @@ import {
   PgTrainingProgramRepository,
   PgTrainingSessionRepository,
 } from './pg-training-repository.js';
+import { InMemoryStatutoryStore } from './statutory/in-memory-statutory-store.js';
+import { PgStatutoryStore } from './statutory/pg-statutory-store.js';
+import type { StatutoryStore } from './statutory/statutory-store.js';
 import type {
   CertificationRepository,
   TrainingAttendanceRepository,
@@ -80,4 +83,15 @@ export function createTrainingRepositories(): TrainingRepositories {
     attendanceRepository: new InMemoryTrainingAttendanceRepository(),
     certificationRepository: new InMemoryCertificationRepository(),
   };
+}
+
+/** PR-B6: payroll statutory settings, staff statutory profiles and tax declarations. */
+export function createStatutoryStore(): StatutoryStore {
+  if (process.env.DATABASE_URL?.trim()) {
+    const pool = getSharedPgPool();
+    assertPostgresRepositoryAvailable('staff-statutory', pool);
+    return new PgStatutoryStore(pool);
+  }
+  assertInMemoryFallbackAllowed('staff-statutory');
+  return new InMemoryStatutoryStore();
 }

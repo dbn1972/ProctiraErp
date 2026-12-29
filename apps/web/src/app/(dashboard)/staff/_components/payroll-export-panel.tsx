@@ -13,6 +13,25 @@ function defaultMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+/** Paise -> "₹1,234.56" (Indian grouping). */
+function inr(paise: number): string {
+  return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+/** PR-B6 statutory columns, appended only when a row carries them (matches the API CSV). */
+const STATUTORY_HEADERS = [
+  'epfWagesCents',
+  'epfEmployeeCents',
+  'epsCents',
+  'epfEmployerCents',
+  'esiWagesCents',
+  'esiEmployeeCents',
+  'esiEmployerCents',
+  'ptCents',
+  'tdsCents',
+  'statutoryNotes',
+];
+
 export function PayrollExportPanel({ initial }: { initial: PayrollExport | null }) {
   const hydrated = useHydrated();
   const [pending, startTransition] = useTransition();
@@ -34,6 +53,7 @@ export function PayrollExportPanel({ initial }: { initial: PayrollExport | null 
 
   function onDownload() {
     if (!payroll) return;
+    const statutory = payroll.rows.some((row) => row.statutory);
     downloadCsv(
       payroll.filename,
       [
@@ -47,6 +67,7 @@ export function PayrollExportPanel({ initial }: { initial: PayrollExport | null 
         'deductionsCents',
         'netCents',
         'payableDays',
+        ...(statutory ? STATUTORY_HEADERS : []),
       ],
       payroll.rows.map((row) => [
         row.staffId,
@@ -59,6 +80,22 @@ export function PayrollExportPanel({ initial }: { initial: PayrollExport | null 
         row.deductionsCents,
         row.netCents,
         row.payableDays,
+        ...(statutory
+          ? row.statutory
+            ? [
+                row.statutory.epfWagesCents,
+                row.statutory.epfEmployeeCents,
+                row.statutory.epsCents,
+                row.statutory.epfEmployerCents,
+                row.statutory.esiWagesCents,
+                row.statutory.esiEmployeeCents,
+                row.statutory.esiEmployerCents,
+                row.statutory.ptCents,
+                row.statutory.tdsCents,
+                row.statutory.notes.join('; '),
+              ]
+            : STATUTORY_HEADERS.map(() => '')
+          : []),
       ]),
     );
   }
@@ -96,6 +133,16 @@ export function PayrollExportPanel({ initial }: { initial: PayrollExport | null 
           {error}
         </p>
       ) : null}
+      {payroll?.statutoryNotice ? (
+        <p
+          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          role="status"
+          data-testid="payroll-statutory-notice"
+        >
+          EPF, ESI, Professional Tax and TDS on this register: {payroll.statutoryNotice}. Employer
+          shares are shown but not posted to the ledger.
+        </p>
+      ) : null}
       {payroll ? (
         payroll.rows.length === 0 ? (
           <p className="text-sm text-muted-foreground" role="status">
@@ -107,6 +154,19 @@ export function PayrollExportPanel({ initial }: { initial: PayrollExport | null 
               <li key={row.staffId} className="py-2 text-sm" data-testid="staff-payroll-row">
                 {row.name} · band {row.salaryBand || '—'} · present {row.daysPresent} · leave{' '}
                 {row.leaveDays} · payable {row.payableDays}
+                {row.statutory ? (
+                  <span
+                    className="block text-xs text-muted-foreground"
+                    data-testid="staff-payroll-statutory"
+                  >
+                    EPF {inr(row.statutory.epfEmployeeCents)} (employer{' '}
+                    {inr(row.statutory.epfEmployerCents)}, EPS {inr(row.statutory.epsCents)}) · ESI{' '}
+                    {inr(row.statutory.esiEmployeeCents)} (employer{' '}
+                    {inr(row.statutory.esiEmployerCents)}) · PT {inr(row.statutory.ptCents)} · TDS{' '}
+                    {inr(row.statutory.tdsCents)} · net {inr(row.netCents)}
+                    {row.statutory.notes.length > 0 ? ` · ${row.statutory.notes.join('; ')}` : ''}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

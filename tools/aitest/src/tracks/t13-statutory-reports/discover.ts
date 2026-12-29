@@ -111,6 +111,26 @@ export const REPORT_FAMILIES: readonly ReportFamily[] = [
     reconciledBy: 'report:payroll:',
   },
   {
+    // PR-B6: EPF, ESI, PT and TDS on the payroll register (needs CA verification).
+    id: 'payroll-statutory',
+    name: 'Payroll statutory deductions (EPF, ESI, PT, TDS) and statutory settings',
+    statutory: true,
+    module: 'staff',
+    routes: ['/api/v1/staff/payroll/statutory-settings'],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/statutory-routes.ts',
+        marker: '/payroll/statutory-settings',
+      },
+      {
+        file: 'packages/backend/staff/src/statutory/payroll-statutory.ts',
+        marker: 'computeRowStatutory',
+      },
+    ],
+    formats: ['JSON', 'CSV'],
+    reconciledBy: 'report:payroll:statutory:',
+  },
+  {
     id: 'staff-attendance-summary',
     name: 'Staff attendance summary (monthly)',
     statutory: false,

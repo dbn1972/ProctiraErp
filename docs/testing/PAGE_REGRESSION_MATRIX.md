@@ -4,7 +4,7 @@
 > Gate: `apps/web/src/app/page-regression-matrix.test.ts` fails when any page lacks an e2e navigation.
 > Coverage means navigation: a literal `goto` / `gotoDashboardRoute`, or a table entry in a spec that navigates, excluding assertion and link contexts (PRC-L187).
 
-- App Router pages: **208**
+- App Router pages: **209**
 - Playwright specs: **128**
 - Pages without any e2e navigation: **0**
 
@@ -170,6 +170,7 @@ Coverage kinds: `functional` (page-wise functional / write flow), `a11y` (axe WC
 | `/staff/leaves` | a11y, functional, smoke | `93-staff-screens-read.spec.ts`<br>`94-staff-screens-write.spec.ts`<br>`95-staff-privacy-tenancy.spec.ts`<br>`a11y-axe.spec.ts` |
 | `/staff/new` | a11y, functional, smoke | `15-overview-people-inventory-smoke.spec.ts`<br>`15b-staff-write-validation-smoke.spec.ts`<br>`93-staff-screens-read.spec.ts`<br>`94-staff-screens-write.spec.ts`<br>`a11y-axe.spec.ts` |
 | `/staff/payroll` | a11y, dark, functional, smoke, touch | `52-staff-hr-write-smoke.spec.ts`<br>`93-staff-screens-read.spec.ts`<br>`94-staff-screens-write.spec.ts`<br>`95-staff-privacy-tenancy.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
+| `/staff/payroll/statutory-settings` | smoke | `93-staff-screens-read.spec.ts` |
 | `/staff/substitutions` | a11y, functional, smoke | `22-timetable-inventory-smoke.spec.ts`<br>`93-staff-screens-read.spec.ts`<br>`94-staff-screens-write.spec.ts`<br>`a11y-axe.spec.ts` |
 | `/students` | a11y, dark, functional, rtl, smoke, touch | `04-transfer-and-workflow.spec.ts`<br>`05-bulk-import.spec.ts`<br>`06-language-and-rtl.spec.ts`<br>`07-tenant-isolation.spec.ts`<br>`09-error-boundary-recovery.spec.ts`<br>`09-route-permission-coupling.spec.ts`<br>`100-students-screens-read.spec.ts`<br>`101-students-screens-write.spec.ts`<br>`102-students-privacy-tenancy.spec.ts`<br>`15-overview-people-inventory-smoke.spec.ts`<br>`34-examinations-write-smoke.spec.ts`<br>`44-students-360-write-smoke.spec.ts`<br>`45-exam-ops-write-smoke.spec.ts`<br>`51-attendance-ops-write-smoke.spec.ts`<br>`54-transport-ops-write-smoke.spec.ts`<br>`55-enrol-progression-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`rtl-arabic.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/students/[id]` | a11y, functional, smoke | `01-login-and-create-student.spec.ts`<br>`05-bulk-import.spec.ts`<br>`09-route-permission-coupling.spec.ts`<br>`100-students-screens-read.spec.ts`<br>`101-students-screens-write.spec.ts`<br>`102-students-privacy-tenancy.spec.ts`<br>`15-overview-people-inventory-smoke.spec.ts`<br>`15d-student-write-validation-smoke.spec.ts`<br>`23-gradebook-inventory-smoke.spec.ts`<br>`44-students-360-write-smoke.spec.ts`<br>`55-enrol-progression-smoke.spec.ts`<br>`59-parent-portal-privacy-tenancy.spec.ts`<br>`61-student-portal-privacy-tenancy.spec.ts`<br>`a11y-axe.spec.ts` |

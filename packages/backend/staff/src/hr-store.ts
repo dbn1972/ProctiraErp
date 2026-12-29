@@ -44,6 +44,8 @@ export interface StaffContractRecord {
   salaryBand: string;
   /** W2-HR-01: monthly gross pay in integer cents (0 if unset). */
   monthlyGrossCents: number;
+  /** PR-B6 (db/sql/385): monthly Basic + DA, the EPF wage base; null/absent = not entered. */
+  basicDaCents?: number | null;
   status: StaffContractStatus;
   notes: string | null;
   createdAt: Date;
@@ -141,6 +143,7 @@ export interface StaffHrStore {
         | 'endDate'
         | 'salaryBand'
         | 'monthlyGrossCents'
+        | 'basicDaCents'
         | 'status'
         | 'notes'
       >
@@ -257,6 +260,7 @@ export class InMemoryStaffHrStore implements StaffHrStore {
         | 'endDate'
         | 'salaryBand'
         | 'monthlyGrossCents'
+        | 'basicDaCents'
         | 'status'
         | 'notes'
       >

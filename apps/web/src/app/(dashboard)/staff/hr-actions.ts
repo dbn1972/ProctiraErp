@@ -40,6 +40,13 @@ export async function createContractAction(input: CreateContractInput): Promise<
   if (!parsed.success) {
     return { status: 'error', message: parsed.error.issues[0]?.message ?? 'Invalid contract' };
   }
+  // PR-B6: Basic + DA arrives in paise from the form; the API checks it is <= gross.
+  if (
+    input.basicDaCents !== undefined &&
+    (!Number.isSafeInteger(input.basicDaCents) || input.basicDaCents < 0)
+  ) {
+    return { status: 'error', message: 'Basic + DA must be a non-negative amount' };
+  }
   try {
     const row = await createStaffContract({
       staffId: parsed.data.staffId,
@@ -47,6 +54,7 @@ export async function createContractAction(input: CreateContractInput): Promise<
       startDate: parsed.data.startDate,
       endDate: parsed.data.endDate || undefined,
       salaryBand: parsed.data.salaryBand || undefined,
+      ...(input.basicDaCents !== undefined ? { basicDaCents: input.basicDaCents } : {}),
       notes: parsed.data.notes || undefined,
     });
     revalidatePath('/staff/contracts');
