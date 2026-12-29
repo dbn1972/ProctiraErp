@@ -54,7 +54,7 @@ services:
   # Re-run for each new tenant:
   #   KAFKA_INIT_TENANT_IDS=<uuid>[,<uuid>] docker compose ... run --rm kafka-topics-init
   kafka-topics-init:
-    image: confluentinc/cp-kafka:7.6.1
+    image: confluentinc/cp-kafka:7.9.11
     restart: 'no'
     depends_on:
       kafka:
