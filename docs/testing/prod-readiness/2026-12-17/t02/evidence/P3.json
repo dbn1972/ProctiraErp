@@ -1,0 +1,10 @@
+{
+  "at": "2026-12-29T03:14:46.709Z",
+  "seedMs": 2724495,
+  "tenants": 50,
+  "keycloakUsers": 50,
+  "backupJobMs": 141229,
+  "artifact": "/backups/proctira-20261229T031225Z.dump.age",
+  "offsiteObjectLock": "GOVERNANCE",
+  "dbBytes": 4099453411
+}

@@ -86,23 +86,94 @@ function slabTax(slabs: readonly TaxSlab[], income: number): number {
   return tax;
 }
 
-/** Annual tax (after rebate, with cess, nearest Rs 10) on a taxable income. */
-export function annualTaxFor(taxYear: string, regime: TaxRegime, taxableCents: number): number {
+/** PR-B7: the parts of the annual tax, for Form 130/16 Part B. Paise, not rounded. */
+export interface AnnualTaxBreakdown {
+  slabTaxCents: number;
+  /** s.87A rebate, including marginal relief on the new regime. */
+  rebateCents: number;
+  cessCents: number;
+  /** Slab tax - rebate + cess, rounded to the rule's step (nearest Rs 10). */
+  totalCents: number;
+}
+
+/** Slab tax, rebate and cess on a taxable income (the steps of {@link annualTaxFor}). */
+export function annualTaxBreakdown(
+  taxYear: string,
+  regime: TaxRegime,
+  taxableCents: number,
+): AnnualTaxBreakdown {
   const rule = tdsRuleFor(taxYear);
   const r = rule.regimes[regime];
-  let tax = slabTax(r.slabs, taxableCents);
+  const gross = slabTax(r.slabs, taxableCents);
+  let tax = gross;
   if (taxableCents <= r.rebate.maxTaxableCents) {
     tax -= Math.min(tax, r.rebate.maxRebateCents);
   } else if (r.rebate.marginalRelief) {
     tax = Math.min(tax, taxableCents - r.rebate.maxTaxableCents);
   }
-  const withCess = tax + (tax * rule.cessBp) / 10_000;
-  return roundNearest(withCess, rule.roundTaxToCents);
+  const cess = (tax * rule.cessBp) / 10_000;
+  return {
+    slabTaxCents: gross,
+    rebateCents: gross - tax,
+    cessCents: cess,
+    totalCents: roundNearest(tax + cess, rule.roundTaxToCents),
+  };
+}
+
+/** Annual tax (after rebate, with cess, nearest Rs 10) on a taxable income. */
+export function annualTaxFor(taxYear: string, regime: TaxRegime, taxableCents: number): number {
+  return annualTaxBreakdown(taxYear, regime, taxableCents).totalCents;
+}
+
+/** PR-B7: the deductions from salary income, item by item (Form 130/16 Part B). */
+export interface SalaryDeductions {
+  standardDeductionCents: number;
+  /** Professional tax (old regime only). */
+  professionalTaxCents: number;
+  /** 80C: declared plus employee EPF, capped (old regime only). */
+  sec80cCents: number;
+  sec80dCents: number;
+  hraExemptCents: number;
+  otherCents: number;
+  totalCents: number;
+}
+
+/** The deductions {@link computeMonthlyTds} applies, by regime. */
+export function salaryDeductions(
+  taxYear: string,
+  regime: TaxRegime,
+  d: TdsDeclarations,
+  ptAnnualCents: number,
+  epfEeAnnualCents: number,
+): SalaryDeductions {
+  const r = tdsRuleFor(taxYear).regimes[regime];
+  const out: SalaryDeductions = {
+    standardDeductionCents: r.standardDeductionCents,
+    professionalTaxCents: r.allowsProfessionalTax ? ptAnnualCents : 0,
+    sec80cCents: 0,
+    sec80dCents: 0,
+    hraExemptCents: 0,
+    otherCents: 0,
+    totalCents: 0,
+  };
+  if (r.allowsChapterVIA) {
+    out.sec80cCents = Math.min(r.sec80cCapCents ?? 0, d.sec80cCents + epfEeAnnualCents);
+    out.sec80dCents = d.sec80dCents;
+    out.hraExemptCents = d.hraExemptCents;
+    out.otherCents = d.otherCents;
+  }
+  out.totalCents =
+    out.standardDeductionCents +
+    out.professionalTaxCents +
+    out.sec80cCents +
+    out.sec80dCents +
+    out.hraExemptCents +
+    out.otherCents;
+  return out;
 }
 
 export function computeMonthlyTds(input: TdsInput): TdsResult {
   const rule = tdsRuleFor(input.taxYear);
-  const r = rule.regimes[input.regime];
   if (!Number.isInteger(input.monthIndex) || input.monthIndex < 0 || input.monthIndex > 11) {
     throw new Error(`computeMonthlyTds: monthIndex ${input.monthIndex} out of range`);
   }
@@ -113,16 +184,13 @@ export function computeMonthlyTds(input: TdsInput): TdsResult {
     input.postedGrossToDateCents +
     input.currentGrossCents +
     input.projectedMonthlyGrossCents * (monthsLeft - 1);
-  let deductions = r.standardDeductionCents;
-  if (r.allowsProfessionalTax) deductions += input.ptAnnualCents;
-  if (r.allowsChapterVIA) {
-    const cap = r.sec80cCapCents ?? 0;
-    deductions +=
-      Math.min(cap, d.sec80cCents + input.epfEeAnnualCents) +
-      d.sec80dCents +
-      d.hraExemptCents +
-      d.otherCents;
-  }
+  const deductions = salaryDeductions(
+    input.taxYear,
+    input.regime,
+    d,
+    input.ptAnnualCents,
+    input.epfEeAnnualCents,
+  ).totalCents;
   const taxable = roundNearest(Math.max(0, projectedGross - deductions), rule.roundIncomeToCents);
   const base = {
     projectedGrossCents: projectedGross,

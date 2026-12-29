@@ -1,0 +1,8 @@
+# T2: web release only (after values-t02.yaml): smaller request (plan §3).
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    cpu: '1'
+    memory: 1Gi

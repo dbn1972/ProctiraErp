@@ -2298,6 +2298,9 @@ importers:
       '@prisma/client':
         specifier: ^5.22.0
         version: 5.22.0(prisma@5.22.0)
+      '@proctira/backend-report':
+        specifier: workspace:*
+        version: link:../report
       '@proctira/common':
         specifier: workspace:*
         version: link:../../shared/common
@@ -2310,6 +2313,9 @@ importers:
       '@proctira/observability':
         specifier: workspace:*
         version: link:../../shared/observability
+      '@proctira/pdf-lite':
+        specifier: workspace:*
+        version: link:../../shared/pdf-lite
       '@proctira/validation':
         specifier: workspace:*
         version: link:../../shared/validation

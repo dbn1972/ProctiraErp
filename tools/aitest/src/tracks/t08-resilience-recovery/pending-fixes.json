@@ -18,9 +18,6 @@
     "net:postgres:reset_peer:readiness": "AIT-T08-001",
     "net:postgres:reset_peer:no-crash": "AIT-T08-001",
     "net:postgres:reset_peer:recovery": "AIT-T08-001",
-    "net:postgres:reset_peer:replay-exactly-once": "AIT-T08-001",
-    "restore:restore-as-migrator": "AIT-T08-006",
-    "restore:privileges-step": "AIT-T08-006",
-    "restore:migrator-can-migrate": "AIT-T08-006"
+    "net:postgres:reset_peer:replay-exactly-once": "AIT-T08-001"
   }
 }

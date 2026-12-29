@@ -7,8 +7,10 @@
  *
  * Every value needs CA verification before use.
  */
+import bonusJson from './rules/bonus.json';
 import epfJson from './rules/epf.json';
 import esiJson from './rules/esi.json';
+import gratuityJson from './rules/gratuity.json';
 import tdsJson from './rules/tds.json';
 
 export const NEEDS_CA_LABEL = 'needs CA verification';
@@ -194,4 +196,41 @@ export function epfCeilingSegments(month: string): EpfCeilingSegment[] {
     }
   }
   return segments;
+}
+
+// ─── PR-B7: gratuity and bonus (returns) ────────────────────────────────────
+
+export interface GratuityRule extends DatedVersion {
+  daysWagesPerYear: number;
+  monthDivisorDays: number;
+  minServiceYears: number;
+  minServicePartYearDays: number;
+  roundUpPartYearOverMonths: number;
+  /** Fixed-term employees qualify after this many years; null = no special rule. */
+  fixedTermMinServiceYears: number | null;
+  ceilingCents: number;
+  rounding: 'nearest_rupee';
+}
+
+export interface BonusRule extends DatedVersion {
+  eligibilityWageCeilingCents: number;
+  minWorkingDays: number;
+  minRatePercent: number;
+  maxRatePercent: number;
+  /** s.12: bonus is calculated on at least this monthly salary (Rs 7,000). */
+  minCalculationCeilingCents: number;
+  rounding: 'nearest_rupee';
+}
+
+export const GRATUITY_RULES: readonly GratuityRule[] = gratuityJson.versions as GratuityRule[];
+export const BONUS_RULES: readonly BonusRule[] = bonusJson.versions as BonusRule[];
+assertContiguousVersions('gratuity', GRATUITY_RULES, { openEnded: true });
+assertContiguousVersions('bonus', BONUS_RULES, { openEnded: true });
+
+export function gratuityRuleFor(date: string): GratuityRule {
+  return pick('gratuity', GRATUITY_RULES, date);
+}
+
+export function bonusRuleFor(date: string): BonusRule {
+  return pick('bonus', BONUS_RULES, date);
 }

@@ -1,0 +1,90 @@
+{
+  "label": "fix-restored",
+  "at": "2026-12-29T07:21:52.182Z",
+  "deployments": [
+    {
+      "name": "proctira-api-gateway",
+      "replicas": 3,
+      "ready": 3,
+      "updated": 3,
+      "image": "localhost:5000/prt1217/api-gateway@sha256:5badeec8d536761056d595954d840d70d37a4087381085260f8dcf2a7d451159"
+    },
+    {
+      "name": "proctira-web",
+      "replicas": 3,
+      "ready": 3,
+      "updated": 3,
+      "image": "localhost:5000/prt1217/web@sha256:039ebbaf0ca43dc7dbf8997133f6c52a5bc836d68243273ec997ac6a139661a0"
+    },
+    {
+      "name": "prt1217-t02-platform-proctira-platform-etl-worker",
+      "replicas": 2,
+      "ready": 2,
+      "updated": 2,
+      "image": "localhost:5000/prt1217/proctira/etl-worker@sha256:6d1ab084e79853e43f4443298e91b0d3e1d6bdf377eb40c804f5fe7fbb90beda"
+    },
+    {
+      "name": "prt1217-t02-platform-proctira-platform-exam-document-worker",
+      "replicas": 2,
+      "ready": 2,
+      "updated": 2,
+      "image": "localhost:5000/prt1217/proctira/exam-document-worker@sha256:02ab0a467205ba0c011bc7b5ac8375e5566e170f7a743160387973e55f7a6d3e"
+    }
+  ],
+  "allDeploymentsReady": true,
+  "externalSecrets": [
+    {
+      "name": "proctira-api-gateway",
+      "ready": "True"
+    },
+    {
+      "name": "prt1217-t02-platform",
+      "ready": "True"
+    }
+  ],
+  "allExternalSecretsReady": true,
+  "gatewayReady": {
+    "code": "200",
+    "status": "up"
+  },
+  "webReady": {
+    "code": "200"
+  },
+  "ingress": {
+    "api": "200",
+    "web": "200"
+  },
+  "prometheusUp": [
+    {
+      "job": "prometheus",
+      "service": "prometheus",
+      "value": "1"
+    },
+    {
+      "job": "kube-state-metrics",
+      "service": "kube-state-metrics",
+      "value": "1"
+    },
+    {
+      "job": "kubernetes-pods",
+      "service": "api-gateway",
+      "pod": "proctira-api-gateway-884b45d95-h58s5",
+      "value": "0"
+    },
+    {
+      "job": "kubernetes-pods",
+      "service": "api-gateway",
+      "pod": "proctira-api-gateway-884b45d95-tzmcf",
+      "value": "0"
+    },
+    {
+      "job": "kubernetes-pods",
+      "service": "api-gateway",
+      "pod": "proctira-api-gateway-884b45d95-sw2r4",
+      "value": "0"
+    }
+  ],
+  "appTargetsUp": false,
+  "gatewayMinioTls": "200",
+  "green": false
+}

@@ -1,0 +1,43 @@
+{
+  "drill": "tools/scripts/pitr-drill.sh (PRT-T04-1)",
+  "recordedAt": "2026-12-29T14:14:31Z",
+  "images": {
+    "drTools": "prt1217/dr-tools:t04-pitr",
+    "postgres": "postgis/postgis:16-3.7-alpine",
+    "minio": "docker.io/alpine/minio:RELEASE.2025-10-15T17-29-55Z@sha256:cf23643a6cf9ce159c57643ceb88279e431262282428c9e0bf3a7ef1a97e84b4"
+  },
+  "postgresCommand": "postgres -c wal_level=replica -c archive_mode=on -c archive_timeout=60s -c archive_command=test ! -f /wal-archive/%f && cp %p /wal-archive/%f.part && sync /wal-archive/%f.part && mv /wal-archive/%f.part /wal-archive/%f && sync /wal-archive",
+  "offsite": {
+    "uri": "s3://pitr-drill/proctira/pitr/",
+    "objectLock": "GOVERNANCE",
+    "walObjects": 120,
+    "walShipped": 120,
+    "backlogDrainMs": 643396
+  },
+  "baseBackup": { "key": "base/base-20261229T135958Z.tar.gz.age", "ms": 85903 },
+  "phaseARows": 5000000,
+  "targetTime": "2026-12-29 14:01:25.783653Z",
+  "restoreToTarget": {
+    "target": "2026-12-29 14:01:25.783653Z",
+    "rows": 5000025,
+    "rowsAfterT": 0,
+    "expectedRows": 5000025,
+    "expectedRowsAfterT": 0,
+    "stagedMs": 44335,
+    "promotedMs": 59437,
+    "walFiles": 4,
+    "ok": true
+  },
+  "restoreToLatest": {
+    "target": "latest",
+    "rows": 5000050,
+    "rowsAfterT": 25,
+    "expectedRows": 5000050,
+    "expectedRowsAfterT": 25,
+    "stagedMs": 44994,
+    "promotedMs": 61932,
+    "walFiles": 4,
+    "ok": true
+  },
+  "ok": true
+}

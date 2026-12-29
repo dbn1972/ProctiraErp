@@ -210,6 +210,32 @@ const A_BATCH_SET_DOMAINS: DomainCase[] = [
     packageFile: 'student/src/student-access.ts',
   },
   {
+    // PR-B7: payroll returns (staff-access payroll.returns.read ∩ gateway payroll-return).
+    domain: 'payroll-returns',
+    allowed: [
+      'admin',
+      'principal',
+      'super-admin',
+      'hr_officer',
+      'staff_admin',
+      'accountant',
+      'bursar',
+      'finance_officer',
+    ],
+    denied: [
+      'teacher',
+      'staff',
+      'registrar',
+      'admissions_officer',
+      'nurse',
+      'platform_admin',
+      'student',
+      'guardian',
+      'parent',
+    ],
+    packageFile: 'staff/src/staff-access.ts',
+  },
+  {
     // UATENV-D25: the gateway workflow UI plugin refuses teacher, staff and
     // platform_admin (WORKFLOW_UI_ROLES, matched on the role id).
     domain: 'workflows',

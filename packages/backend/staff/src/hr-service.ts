@@ -1228,7 +1228,7 @@ function statutoryCsvCells(block: PayrollStatutoryBlock | undefined): Array<stri
   ];
 }
 
-function pickContractForMonth(
+export function pickContractForMonth(
   contracts: StaffContractRecord[],
   from: string,
   to: string,

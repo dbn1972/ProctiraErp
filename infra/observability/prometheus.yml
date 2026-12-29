@@ -80,9 +80,10 @@ scrape_configs:
           team: ops
 
   # ─── Kubernetes (Helm deployments) ─────────────────────────────────────────
-  # Pods rendered by infrastructure/helm/proctira-service carry
-  # prometheus.io/scrape|port|path annotations (Fastify services only). The
-  # chart injects METRICS_BEARER_TOKEN from the proctira-metrics Secret. Mount
+  # Pods rendered by infrastructure/helm/proctira-service (Fastify services
+  # only) and the proctira-platform etl-worker (PRT-T02-4) carry
+  # prometheus.io/scrape|port|path annotations. Both charts inject
+  # METRICS_BEARER_TOKEN from the proctira-metrics Secret. Mount
   # the same external-secret value in the Prometheus namespace at the path
   # below; the Secret is never placed in annotations or this config.
   - job_name: kubernetes-pods

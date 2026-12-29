@@ -1,0 +1,5 @@
+base=base/base-20261229T134857Z.tar.gz.age
+baseStartWal=000000010000000000000004
+walFiles=2
+target=latest
+timeline=latest

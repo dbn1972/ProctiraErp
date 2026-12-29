@@ -1,0 +1,32 @@
+{
+  "which": "n1",
+  "sha": "f0afbdaa3960145d357ec741c61f75992f29ac4c",
+  "images": {
+    "api-gateway": {
+      "repository": "localhost:5000/prt1217/api-gateway",
+      "tag": "n1-f0afbdaa3960",
+      "digest": "sha256:030031ddc463251a2667180538b612ad5cac999b517881d574349c5596804c24"
+    },
+    "web": {
+      "repository": "localhost:5000/prt1217/web",
+      "tag": "n1-f0afbdaa3960",
+      "digest": "sha256:fb2b9e842728fe6366afe66887908482d6231da12f49860da3dd4ea96ccf57d8"
+    },
+    "etl-worker": {
+      "repository": "localhost:5000/prt1217/proctira/etl-worker",
+      "tag": "sha-f0afbdaa3960145d357ec741c61f75992f29ac4c",
+      "digest": "sha256:b67ff93621ee9b79203aed859b9b8fbb3d6389af211b637ca71dbbc2b2fed30b"
+    },
+    "exam-document-worker": {
+      "repository": "localhost:5000/prt1217/proctira/exam-document-worker",
+      "tag": "sha-f0afbdaa3960145d357ec741c61f75992f29ac4c",
+      "digest": "sha256:5dcb975ba61e7f229987baf45fc1f9ead57013041788a24a57fcf48a9bf219bb"
+    },
+    "dr-tools": {
+      "repository": "localhost:5000/prt1217/proctira/dr-tools",
+      "tag": "sha-f0afbdaa3960145d357ec741c61f75992f29ac4c",
+      "digest": "sha256:01b717b7a019120d13c8fdd145dd5f2663ca3c70c4707894c6cbb9af72a4e563"
+    }
+  },
+  "recordedAt": "2026-12-18T10:12:25.376Z"
+}

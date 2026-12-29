@@ -22,6 +22,11 @@ const BUILT = [
   'professional-tax',
   // PR-CBSE: Class IX/XI registration and Class X/XII LOC data exports.
   'cbse-loc-registration',
+  // PR-B7: payroll returns from posted runs (format unverified against official spec).
+  'pf-ecr',
+  'esi-contribution',
+  'tds-24q-form16',
+  'gratuity-bonus',
 ];
 const FAMILIES = [
   'statutory-attendance-register',

@@ -396,6 +396,30 @@ test.describe('Staff screens — read path (E2E_BACKEND_READY)', () => {
     }
   });
 
+  test('/payroll-returns shows the CA banner and every return card unverified', async ({
+    page,
+  }) => {
+    await page.goto('/payroll-returns', { waitUntil: 'domcontentloaded' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Payroll statutory returns' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('payroll-returns-ca-banner')).toContainText(
+      'Needs CA verification',
+    );
+    for (const kind of [
+      'epf-ecr',
+      'esi-contribution',
+      'tds-quarterly',
+      'form-130-part-b',
+      'gratuity-provision',
+      'bonus-register',
+    ]) {
+      const card = page.getByTestId(`payroll-return-${kind}`);
+      await expect(card).toBeVisible();
+      await expect(card).toContainText('format unverified against official spec');
+    }
+  });
+
   test('/staff/substitutions lists the seeded substitution with both teachers', async ({
     page,
     request,

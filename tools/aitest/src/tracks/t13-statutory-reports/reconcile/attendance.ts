@@ -44,8 +44,9 @@ async function buckets(
   const by = new Map<string, AttendanceBucket>();
   for (const r of rows) {
     if (exclude.has(r.d)) continue;
-    const k = `${r.student_id}|${r.status}`;
-    const b = by.get(k) ?? { studentId: r.student_id, status: r.status, count: 0 };
+    // #852: the rate is day level, so buckets keep their date.
+    const k = `${r.student_id}|${r.status}|${r.d}`;
+    const b = by.get(k) ?? { studentId: r.student_id, status: r.status, count: 0, date: r.d };
     b.count += r.n;
     by.set(k, b);
   }

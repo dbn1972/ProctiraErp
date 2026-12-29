@@ -1,0 +1,6 @@
+bytes=199122999
+lockMode=GOVERNANCE
+key=base/base-20261218T100411Z.tar.gz.age
+startedAt=2026-12-18T10:04:11.508Z
+endedAt=2026-12-18T10:06:42.167Z
+durationMs=150659

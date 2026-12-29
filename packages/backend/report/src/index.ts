@@ -27,6 +27,9 @@ export { REPORT_CATALOGUE, resolveReportKey } from './catalogue.js';
 export type { CatalogueReportKey, CatalogueReportFormat, CatalogueEntry } from './catalogue.js';
 export { registerCatalogueRoutes } from './catalogue-routes.js';
 export { sha256Hex } from './generators.js';
+// PR-B7: the payroll returns (backend-staff) reuse the formula-guarded writers.
+export { csvSafeText, escapeCsv } from './generators.js';
+export { buildXlsx } from './xlsx-writer.js';
 export {
   createReportDownloadToken,
   isReportDownloadSigningKeyMissingError,

@@ -324,6 +324,10 @@ examDocumentWorker:
     EXAM_DOCUMENT_WORKER_PORT: '3025'
     EXAM_DOCUMENT_WORKER_HOST: '0.0.0.0'
     QUEUE_BACKEND: 'rabbitmq'
+    # PRT-T02-2: workers/exam-document/src/main.ts defaults the exchange only
+    # when QUEUE_BACKEND is unset; with rabbitmq set it exits at start without
+    # this. Same exchange as docker-compose.yml (RABBITMQ_EXCHANGE default).
+    RABBITMQ_EXCHANGE: 'proctira.events'
     OTEL_SERVICE_NAME: exam-document-worker
   strategy:
     type: RollingUpdate
@@ -777,6 +781,29 @@ networkPolicy:
   egressCIDRs: []
   extraIngress: []
   extraEgress: []
+
+# -- PRT-T02-4 / W1-SEC-07: Prometheus scrape of the platform workers that
+# serve GET /metrics (etl-worker; the exam-document-worker health server has
+# no /metrics, so it is not announced). The etl-worker pod gets the
+# prometheus.io/scrape|port|path annotations the `kubernetes-pods` job in
+# infra/observability/prometheus.yml keeps, and METRICS_BEARER_TOKEN from the
+# same Secret the thin chart uses (proctira-service metrics.bearerTokenSecret).
+# Without a token a production worker answers remote scrapes 403 (loopback
+# only), so staging/production set bearerTokenSecret.name; never put the
+# token in values or annotations.
+metrics:
+  enabled: true
+  path: /metrics
+  bearerTokenSecret:
+    name: ''
+    key: token
+  # Admit the scraping Prometheus pods to the worker metrics port through the
+  # NetworkPolicy above (same peer as proctira-service metrics.networkPolicy).
+  networkPolicy:
+    enabled: false
+    namespace: monitoring
+    podSelector:
+      matchLabels: {}
 
 # -- Secrets (use external-secrets-operator in production)
 secrets:
