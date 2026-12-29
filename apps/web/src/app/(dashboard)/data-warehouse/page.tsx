@@ -96,8 +96,8 @@ export default async function DataWarehousePage() {
         surface="Data warehouse (demo / Insights surface)"
         detail={
           source === 'scaffold'
-            ? 'Demo mode: the backend/data-warehouse package remains PARKED. This Insights UI lists indicators only when the gateway responds; empty lists mean offline/unseeded — not hidden metrics. Field mapping and import stay client-side demos until live connectors ship.'
-            : 'Indicator values reflect the Insights warehouse gateway when connected. The separate backend/data-warehouse package remains PARKED; do not treat this page as a full live warehouse product.'
+            ? 'Demo mode: the separate backend/data-warehouse package was retired. This Insights UI lists indicators only when the gateway responds; empty lists mean offline/unseeded — not hidden metrics. Field mapping and import stay client-side demos until live connectors ship.'
+            : 'Indicator values reflect the Insights warehouse gateway when connected. The separate backend/data-warehouse package was retired; do not treat this page as a full live warehouse product.'
         }
       />
 

@@ -4,13 +4,14 @@
  * Validates plugin manifests against the platform's manifest schema.
  * Used during development to catch issues before submission.
  */
+import { Value } from '@sinclair/typebox/value';
+
 import {
   BUILT_IN_EXTENSION_POINTS,
   BUILT_IN_UI_SLOTS,
   PluginManifestSchema,
   type PluginManifest,
-} from '@proctira/backend-plugin';
-import { Value } from '@sinclair/typebox/value';
+} from '../platform/index.js';
 
 /**
  * Ids a manifest may list in `requiredExtensionPoints`: the platform's built-in

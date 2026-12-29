@@ -142,6 +142,7 @@ const NAV_GROUPS: Record<string, string> = {
   workflows: 'Insights & system',
   dataWarehouse: 'Insights & system',
   reports: 'Insights & system',
+  statutoryReports: 'Insights & system',
   admin: 'Insights & system',
 };
 

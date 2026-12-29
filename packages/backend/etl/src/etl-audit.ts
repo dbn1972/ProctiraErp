@@ -4,7 +4,7 @@
  * Every successful pipeline mutation (create/update/delete) and every settled execution emits
  * exactly one event carrying tenant, actor, action and resource identifiers. Events never
  * include connector config, credentials, field mappings or row data. Follows the injectable
- * sink precedent in `@proctira/backend-data-warehouse` (`audit.ts`, PRC-L452).
+ * sink precedent in the since-retired `@proctira/backend-data-warehouse` (`audit.ts`, PRC-L452).
  */
 import type { LogSink } from './execution-logger.js';
 

@@ -80,14 +80,8 @@ export const EXPECTED_MOUNTED: readonly string[] = [
  */
 export const EXPECTED_UNMOUNTED: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
-  'data-warehouse',
   'install',
-  'plugin',
-  'policy',
-  'survey',
-  'theme',
 ] as const;
 
 /**
@@ -96,14 +90,8 @@ export const EXPECTED_UNMOUNTED: readonly string[] = [
  */
 export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
-  'data-warehouse',
   'install',
-  'plugin',
-  'policy',
-  'survey',
-  'theme',
 ] as const;
 
 /**
@@ -116,14 +104,8 @@ export const PLUGIN_EXPORT_ALLOWLIST: readonly string[] = [
  */
 export const EXPECTED_PARKED: readonly string[] = [
   'admin-dashboard',
-  'custom-field',
   'dashboards',
-  'data-warehouse',
   'install',
-  'plugin',
-  'policy',
-  'survey',
-  'theme',
 ] as const;
 
 /**
@@ -452,18 +434,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     notes: 'Plugin exists; not registered on gateway.',
   },
   {
-    package: 'custom-field',
-    mounted: false,
-    prefixes: ['/custom-fields'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'P0-01 PARKED — no durable Postgres schema or repository exists. The prior unconditional registrar made every DATABASE_URL-backed gateway fail during startup. Re-enable only with tenant-scoped durable persistence and production-adapter evidence.',
-    notes:
-      'Package remains available for isolated development/tests; it is not composed into the production gateway.',
-  },
-  {
     package: 'dashboards',
     mounted: false,
     prefixes: ['/dashboards'],
@@ -474,17 +444,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
       'P0-01 PARKED — no durable dashboard aggregate repository exists. The prior unconditional registrar made every DATABASE_URL-backed gateway fail during startup. Role dashboards remain available through backend-report.',
     notes:
       'Package remains available for isolated development/tests; it is not composed into the production gateway.',
-  },
-  {
-    package: 'data-warehouse',
-    mounted: false,
-    prefixes: ['/warehouses'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      "G-924 PARKED (superseded) — `/data-warehouse` served by insights UI with PG store (G-209); warehouse package's connector model needs an ETL runtime that is not funded this wave.",
-    notes: 'Unmounted; insights UI owns `/data-warehouse` (G-209).',
   },
   {
     package: 'etl',
@@ -508,28 +467,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
     notes: 'Unmounted; install wizard is portal/demo scoped.',
   },
   {
-    package: 'plugin',
-    mounted: false,
-    prefixes: ['/plugins'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-924 PARKED (superseded) — `/plugins` served by platform-admin UI; marketplace runtime deferred.',
-    notes: 'Unmounted; `/plugins` served by platform-admin UI stub.',
-  },
-  {
-    package: 'policy',
-    mounted: false,
-    prefixes: ['/policies'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      "G-924 PARKED (superseded) — retention is enforced at runtime by the audit RetentionScheduler (G-913); policy package's generic engine has no other consumer.",
-    notes: 'Unmounted (G-106).',
-  },
-  {
     package: 'privacy',
     mounted: true,
     prefixes: ['/privacy'],
@@ -550,28 +487,6 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
       'G-909: reportCataloguePlugin — real CSV/XLSX/PDF artefacts (sha256), cadence schedules + in-process scheduler, role dashboards. PG 037 when DATABASE_URL, else in-memory; local-disk blobs unless S3_* is set. Insights UI still serves GET /reports/board/:boardId/summary and /data-warehouse.',
   },
   {
-    package: 'survey',
-    mounted: false,
-    prefixes: ['/surveys'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-605 PARKED — multi-repo plugin ready but no gateway product surface/E2E; park until survey UX ships.',
-    notes: 'Formally PARKED (G-605).',
-  },
-  {
-    package: 'theme',
-    mounted: false,
-    prefixes: ['/themes'],
-    persistence: 'n/a',
-    rbacWired: false,
-    parked: true,
-    parkedReason:
-      'G-605 PARKED — `/themes` owned by platform-admin UI stub; mounting themePlugin would conflict.',
-    notes: 'Formally PARKED (G-605); platform-admin owns `/themes`.',
-  },
-  {
     package: 'workflow',
     mounted: true,
     prefixes: ['/workflow-engine'],
@@ -583,6 +498,58 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
   },
 ] as const;
 
+/** A parked `packages/backend/*` package that was deleted. */
+export interface RetiredPackageEntry {
+  package: string;
+  /** Prefixes the package used to own; they stay excluded from the service router. */
+  prefixes: readonly string[];
+  decision: string;
+}
+
+/**
+ * Owner decision 2026-11-21 (topic 15): parked packages with no gateway
+ * consumer are deleted, so their findings close by deletion. Their prefixes
+ * stay in PARKED_GATEWAY_PREFIXES so a SERVICE_ROUTES entry cannot proxy them
+ * to a standalone service either.
+ */
+export const RETIRED_PACKAGES: readonly RetiredPackageEntry[] = [
+  {
+    package: 'survey',
+    prefixes: ['/surveys'],
+    decision: 'Topic 15 retire (owner 2026-11-21); was G-605 PARKED with no gateway consumer.',
+  },
+  {
+    package: 'custom-field',
+    prefixes: ['/custom-fields'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was P0-01 PARKED (memory-only, no durable schema).',
+  },
+  {
+    package: 'data-warehouse',
+    prefixes: ['/warehouses'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, superseded by insights `/data-warehouse`.',
+  },
+  {
+    package: 'policy',
+    prefixes: ['/policies'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-924 PARKED, retention runs in the audit RetentionScheduler.',
+  },
+  {
+    package: 'theme',
+    prefixes: ['/themes'],
+    decision:
+      'Topic 15 retire (owner 2026-11-21); was G-605 PARKED. platform-admin UI still owns `/themes`; token contract moved to @proctira/theme-sdk.',
+  },
+  {
+    package: 'plugin',
+    prefixes: ['/plugins'],
+    decision:
+      'Topic 15 + PRC-M604 retire (owner 2026-11-21); was G-924 PARKED. platform-admin UI still owns `/plugins`; manifest and extension-point contract moved to @proctira/plugin-sdk.',
+  },
+];
+
 /**
  * Prefixes intentionally unavailable on the canonical gateway.
  *
@@ -590,9 +557,10 @@ export const MOUNT_MATRIX: readonly MountMatrixEntry[] = [
  * SERVICE_ROUTES entry could silently remount a package whose production
  * persistence and review gates are not ready.
  */
-export const PARKED_GATEWAY_PREFIXES: readonly string[] = MOUNT_MATRIX.filter(
-  (row) => row.parked === true,
-).flatMap((row) => row.prefixes);
+export const PARKED_GATEWAY_PREFIXES: readonly string[] = [
+  ...MOUNT_MATRIX.filter((row) => row.parked === true).flatMap((row) => row.prefixes),
+  ...RETIRED_PACKAGES.flatMap((row) => row.prefixes),
+];
 
 /** Registrar names documented in the matrix (must match DOMAIN_REGISTRAR_NAMES). */
 export const MATRIX_REGISTRAR_NAMES: readonly string[] = MOUNT_MATRIX.filter(

@@ -8,12 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createAttendanceRepository } from '@proctira/backend-attendance';
 import {
-  createCustomFieldRepositories,
-  InMemoryCustomFieldDefinitionRepository,
-  isPgCustomFieldEnabled,
-  resetSharedCustomFieldRepositoriesForTests,
-} from '@proctira/backend-custom-field';
-import {
   createDashboardRepository,
   InMemoryDashboardRepository,
   isPgDashboardEnabled,
@@ -44,7 +38,6 @@ describe('P0-05 kill memory fallback (factories)', () => {
   beforeEach(() => {
     resetPersistenceWarnings();
     resetSharedFeesRepositoryForTests();
-    resetSharedCustomFieldRepositoriesForTests();
     resetSharedDashboardRepositoryForTests();
   });
 
@@ -52,7 +45,6 @@ describe('P0-05 kill memory fallback (factories)', () => {
     if (prevUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = prevUrl;
     resetSharedFeesRepositoryForTests();
-    resetSharedCustomFieldRepositoriesForTests();
     resetSharedDashboardRepositoryForTests();
     resetPersistenceWarnings();
   });
@@ -60,12 +52,8 @@ describe('P0-05 kill memory fallback (factories)', () => {
   it('allows in-memory when DATABASE_URL is unset (unit-test path)', () => {
     delete process.env.DATABASE_URL;
     expect(isPgFeesEnabled()).toBe(false);
-    expect(isPgCustomFieldEnabled()).toBe(false);
     expect(isPgDashboardEnabled()).toBe(false);
     expect(createFeesRepository()).toBeInstanceOf(InMemoryFeesRepository);
-    expect(createCustomFieldRepositories().definitionRepository).toBeInstanceOf(
-      InMemoryCustomFieldDefinitionRepository,
-    );
     expect(createDashboardRepository()).toBeInstanceOf(InMemoryDashboardRepository);
     expect(createRegistrationRepository()).toBeInstanceOf(InMemoryRegistrationRepository);
     expect(createAdmissionsPipelineStore()).toBeInstanceOf(InMemoryAdmissionsPipelineStore);
@@ -88,13 +76,9 @@ describe('P0-05 kill memory fallback (factories)', () => {
     expect(createHealthRepository().constructor.name).toMatch(/Hybrid/);
   });
 
-  it('custom-field + dashboards fail closed when DATABASE_URL set (no durable schema)', () => {
+  it('dashboards fail closed when DATABASE_URL set (no durable schema)', () => {
     process.env.DATABASE_URL = 'postgres://localhost:5432/proctira_p0_05_fail_closed';
-    expect(isPgCustomFieldEnabled()).toBe(true);
     expect(isPgDashboardEnabled()).toBe(true);
-    expect(() => createCustomFieldRepositories()).toThrow(
-      /DATABASE_URL is set but Postgres repository is unavailable/,
-    );
     expect(() => createDashboardRepository()).toThrow(
       /DATABASE_URL is set but Postgres repository is unavailable/,
     );

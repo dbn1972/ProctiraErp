@@ -170,6 +170,14 @@ export const navItems = [
     hideForRoleSubstrings: ['parent', 'guardian'],
   },
   {
+    // Statutory PR-A: shown only to the statutory-reports route roles (navRolesAllowHref).
+    key: 'statutoryReports',
+    href: '/statutory-reports',
+    icon: 'DocumentIcon',
+    requiredPermissions: ['statutory-report.read'],
+    hideForRoleSubstrings: ['parent', 'guardian'],
+  },
+  {
     key: 'admin',
     href: '/admin',
     icon: 'CogIcon',
