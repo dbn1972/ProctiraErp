@@ -105,7 +105,8 @@ export function describeDiff(d: RowDiff, n = 5): string {
 
 // ─── Attendance ─────────────────────────────────────────────────────────────
 
-export type AttendanceBucket = { studentId: string; status: string; count: number };
+/** Marks of one status (`date` `YYYY-MM-DD`; a bucket without a date is one day per mark). */
+export type AttendanceBucket = { studentId: string; status: string; count: number; date?: string };
 
 export interface AttendanceTally {
   totalRecords: number;
@@ -138,9 +139,40 @@ export function tally(buckets: readonly AttendanceBucket[]): AttendanceTally {
     excusedCount: t.e,
     lateCount: t.l,
     earlyDepartureCount: t.ed,
-    attendancePercentage: pct2(t.p + t.l + 0.5 * t.ed, t.total),
+    attendancePercentage: dayLevelPercentage(buckets),
     absencePercentage: pct2(t.a, t.total),
   };
+}
+
+/**
+ * Topic 12 rate (#852, PRC-L275; docs/requirements/ATTENDANCE_CALENDAR_RULES.md
+ * "Attendance rate"): day level, PRESENT/LATE 1, EARLY_DEPARTURE 0.5, other 0,
+ * EXCUSED out of the denominator (an all-EXCUSED day is not counted), a day's
+ * credit is the mean of its non-excused marks; 0 when no day counts (the export's
+ * empty value). Counts stay counts of marks. Re-implemented here so the oracle does
+ * not import product code.
+ */
+export function dayLevelPercentage(buckets: readonly AttendanceBucket[]): number {
+  const days = new Map<string, { sum: number; n: number }>();
+  let undated = 0;
+  for (const b of buckets) {
+    if (b.status === 'EXCUSED' || b.count <= 0) continue;
+    const credit =
+      b.status === 'PRESENT' || b.status === 'LATE' ? 1 : b.status === 'EARLY_DEPARTURE' ? 0.5 : 0;
+    if (b.date === undefined) {
+      for (let i = 0; i < b.count; i += 1)
+        days.set(`${b.studentId}|#${undated++}`, { sum: credit, n: 1 });
+      continue;
+    }
+    const key = `${b.studentId}|${b.date}`;
+    const d = days.get(key) ?? { sum: 0, n: 0 };
+    d.sum += credit * b.count;
+    d.n += b.count;
+    days.set(key, d);
+  }
+  let attended = 0;
+  for (const d of days.values()) attended += d.sum / d.n;
+  return pct2(attended, days.size);
 }
 
 export function tallyByStudent(buckets: readonly AttendanceBucket[]): Map<string, AttendanceTally> {

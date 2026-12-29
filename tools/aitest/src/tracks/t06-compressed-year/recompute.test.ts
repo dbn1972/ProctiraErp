@@ -9,16 +9,14 @@ import {
   tallyAttendance,
 } from './recompute.js';
 
+const day = (studentId: string, date: string, status: string) => ({ studentId, date, status });
 describe('tallyAttendance', () => {
-  it('follows the gateway formula (late counts, early departure counts half)', () => {
-    const t = tallyAttendance([
-      'PRESENT',
-      'PRESENT',
-      'ABSENT',
-      'LATE',
-      'EARLY_DEPARTURE',
-      'EXCUSED',
-    ]);
+  it('follows the topic 12 rule (#852): late counts, early departure counts half, EXCUSED out', () => {
+    const t = tallyAttendance(
+      ['PRESENT', 'PRESENT', 'ABSENT', 'LATE', 'EARLY_DEPARTURE', 'EXCUSED'].map((s, i) =>
+        day(`s${i}`, '2026-06-01', s),
+      ),
+    );
     expect(t).toMatchObject({
       total: 6,
       present: 2,
@@ -27,13 +25,36 @@ describe('tallyAttendance', () => {
       earlyDeparture: 1,
       excused: 1,
     });
-    expect(t.attendancePercentage).toBe(58.33); // (2 + 1 + 0.5) / 6
-    expect(t.absencePercentage).toBe(16.67);
+    expect(t.attendancePercentage).toBe(70); // (2 + 1 + 0.5) / 5 counted days
+    expect(t.absencePercentage).toBe(16.67); // ABSENT marks / all marks
     expect(tallyAttendance([]).attendancePercentage).toBe(0);
+  });
+  it('leaves an EXCUSED day out of the denominator (#852)', () => {
+    const t = tallyAttendance([
+      day('s', '2026-06-01', 'PRESENT'),
+      day('s', '2026-06-02', 'EXCUSED'),
+      day('s', '2026-06-03', 'ABSENT'),
+    ]);
+    expect(t.total).toBe(3);
+    expect(t.attendancePercentage).toBe(50); // 1 of 2 counted days
+    expect(tallyAttendance([day('s', '2026-06-02', 'EXCUSED')]).attendancePercentage).toBe(0);
+  });
+  it('counts a student-day once however many marks it has (#852)', () => {
+    const t = tallyAttendance([
+      day('s', '2026-06-01', 'PRESENT'),
+      day('s', '2026-06-01', 'ABSENT'),
+      day('s', '2026-06-01', 'EXCUSED'),
+      day('s', '2026-06-02', 'PRESENT'),
+    ]);
+    expect(t.total).toBe(4);
+    expect(t.attendancePercentage).toBe(75); // (0.5 + 1) / 2 days
   });
 
   it('diffs a report field by field', () => {
-    const want = tallyAttendance(['PRESENT', 'ABSENT']);
+    const want = tallyAttendance([
+      day('a', '2026-06-01', 'PRESENT'),
+      day('b', '2026-06-01', 'ABSENT'),
+    ]);
     const api = {
       totalRecords: 2,
       presentCount: 1,
