@@ -72,6 +72,30 @@ describe('generateStatutoryReportAction', () => {
     expect(res).toMatchObject({ status: 'success', artifactId: 'a1', sha256: 'abc' });
   });
 
+  it('PR-CBSE: sends the CBSE class level and refuses an unknown one', async () => {
+    const bad = await generateStatutoryReportAction({
+      reportKey: 'cbse_registration_ix_xi',
+      format: 'XLSX',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'VIII' },
+    });
+    expect(bad.fieldErrors).toEqual({ classLevel: 'Choose a class level' });
+    expect(generateStatutoryReport).not.toHaveBeenCalled();
+    generateStatutoryReport.mockResolvedValue({
+      run: { artifactId: 'a2', sha256: 'def' },
+      status: 201,
+    });
+    const ok = await generateStatutoryReportAction({
+      reportKey: 'cbse_loc_x_xii',
+      format: 'CSV',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'XII' },
+    });
+    expect(generateStatutoryReport).toHaveBeenCalledWith({
+      reportKey: 'cbse_loc_x_xii',
+      format: 'CSV',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'XII' },
+    });
+    expect(ok.status).toBe('success');
+  });
   it('passes the gateway refusal message through', async () => {
     generateStatutoryReport.mockResolvedValue({
       run: null,

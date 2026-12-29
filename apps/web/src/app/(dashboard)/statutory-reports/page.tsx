@@ -58,10 +58,11 @@ export default async function StatutoryReportsPage({
           Statutory reports
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Monthly attendance register, tuition fee certificate, UDISE+ DCF workbook and PM POSHAN
-          counts, built from the data already in the system. Each report shows where its layout
-          comes from. None is filed for you: check the output and enter or upload it on the official
-          portal yourself. Money figures need your accountant&apos;s (CA) verification.
+          Monthly attendance register, tuition fee certificate, UDISE+ DCF workbook, PM POSHAN
+          counts and CBSE registration / List of Candidates data, built from the data already in the
+          system. Each report shows where its layout comes from. None is filed for you: check the
+          output and enter or upload it on the official portal yourself. Money figures need your
+          accountant&apos;s (CA) verification.
         </p>
       </div>
       {!ok ? (

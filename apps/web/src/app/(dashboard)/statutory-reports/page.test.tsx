@@ -116,6 +116,48 @@ describe('StatutoryReportsPage', () => {
     expect(within(panel).getByRole('option', { name: '8-A' })).toBeInTheDocument();
   });
 
+  it('PR-CBSE: shows the class-level choices and the custom fields to define', async () => {
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [
+        report('cbse_registration_ix_xi', 'CBSE Class IX/XI registration data', {
+          format: ['XLSX', 'CSV'],
+          filters: [
+            { key: 'institutionId', label: 'School', type: 'select', required: true },
+            { key: 'academicPeriodId', label: 'Academic period', type: 'select', required: true },
+            {
+              key: 'classLevel',
+              label: 'Class level',
+              type: 'select',
+              required: true,
+              options: [
+                { value: 'IX', label: 'Class IX' },
+                { value: 'XI', label: 'Class XI' },
+              ],
+            },
+          ],
+          customFields: {
+            student: ['motherName', 'fatherName', 'category', 'cbseSubjectCodes'],
+            institution: ['cbseAffiliationNo', 'cbseSchoolNo'],
+          },
+        }),
+      ],
+    });
+    render(await StatutoryReportsPage({ searchParams: Promise.resolve({ institutionId: INST }) }));
+    const panel = screen.getByTestId('statutory-report-cbse_registration_ix_xi');
+    const level = within(panel).getByLabelText(/Class level/);
+    expect(
+      within(level)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'Class IX', 'Class XI']);
+    expect(within(panel).getByRole('option', { name: 'AY 2026-27' })).toBeInTheDocument();
+    const note = within(panel).getByTestId('statutory-custom-fields');
+    expect(note).toHaveTextContent('motherName, fatherName, category, cbseSubjectCodes');
+    expect(note).toHaveTextContent('cbseAffiliationNo, cbseSchoolNo');
+    expect(within(panel).getByText('format unverified against official spec')).toBeInTheDocument();
+    expect(within(panel).queryByText('needs CA verification')).toBeNull();
+  });
   it('ignores a malformed school id and says when the catalogue is unavailable', async () => {
     listStatutoryReports.mockResolvedValue({ ok: false, reports: [] });
     render(
