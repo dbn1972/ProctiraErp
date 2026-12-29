@@ -23,16 +23,16 @@ ProctiraERP stores data across multiple systems that must be backed up in coordi
 
 Distinguish **implemented by default executable manifests** from **aspirational / operator-owned** targets:
 
-| Capability                  | Default Helm chart / scripts on tip                                           | Notes                                                                  |
-| --------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Logical `pg_dump` CronJob   | **Implemented** (`dr.backup.schedule`, default daily `0 2 * * *`)             | See `infrastructure/helm/proctira-platform`                            |
-| On-volume retention pruning | **Implemented** (`dr.backup.retentionDays`, default **30**)                   | PVC copy is not offsite by itself                                      |
-| Age/GPG encryption at rest  | **Required in production** (`dr.backup.encrypt.enabled`; sandbox optional)    | Fail-closed via Helm + `check-backup-prod-gate.sh`                     |
-| Second-copy / offsite push  | **Required in production** (`dr.backup.offsite.*` + documented `s3://` URI)   | PVC prune does **not** delete offsite objects                          |
-| Continuous WAL archiving    | **Not in default chart**                                                      | Documented below as a target architecture                              |
-| PITR ≤ 5 minutes RPO        | **Not in default chart**                                                      | Requires managed Postgres or operator WAL+basebackup stack             |
-| Immutable/WORM object-lock  | **Expressed in production values** (`offsite.objectLock.mode` + `retainDays`) | Bucket must be created with Object Lock; live vault **not** tip-proven |
-| Automated HA failover       | **Not in default chart**                                                      | Platform/provider concern                                              |
+| Capability                  | Default Helm chart / scripts on tip                                                                       | Notes                                                                                  |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Logical `pg_dump` CronJob   | **Implemented** (`dr.backup.schedule`, default daily `0 2 * * *`)                                         | See `infrastructure/helm/proctira-platform`                                            |
+| On-volume retention pruning | **Implemented** (`dr.backup.retentionDays`, default **30**)                                               | PVC copy is not offsite by itself                                                      |
+| Age/GPG encryption at rest  | **Required in production** (`dr.backup.encrypt.enabled`; sandbox optional)                                | Fail-closed via Helm + `check-backup-prod-gate.sh`                                     |
+| Second-copy / offsite push  | **Required in production** (`dr.backup.offsite.*` + documented `s3://` URI)                               | PVC prune does **not** delete offsite objects                                          |
+| Continuous WAL archiving    | **Single-node compose: implemented** (production overlay, PRT-T04-1). Helm chart: not included            | `archive_timeout=60s` + `wal-shipper` (§3.3). Kubernetes: managed Postgres PITR (§2.3) |
+| PITR ≤ 5 minutes RPO        | **Single-node compose: implemented** (`pg-basebackup.sh`, `pg-pitr-restore.sh`). Helm chart: not included | Drill figures in §2.1. Kubernetes: provider PITR                                       |
+| Immutable/WORM object-lock  | **Expressed in production values** (`offsite.objectLock.mode` + `retainDays`)                             | Bucket must be created with Object Lock; live vault **not** tip-proven                 |
+| Automated HA failover       | **Not in default chart**                                                                                  | Platform/provider concern                                                              |
 
 Treat §2.2–2.3 aspirational rows as planning targets unless the matching control plane is actually provisioned.
 
@@ -48,6 +48,22 @@ Treat §2.2–2.3 aspirational rows as planning targets unless the matching cont
 | **RTO** (Recovery Time Objective)  | ≤ 4 hours          | Restore from backup + redeploy                 |
 | Backup Frequency                   | Daily at 02:00 UTC | Cron / compose job                             |
 | Retention                          | 30 days            | Local volume; enable offsite for a second copy |
+
+With the production overlay's PITR (PRT-T04-1, §3.2-3.3, runbook
+[`docs/runbooks/restore.md` §7](./runbooks/restore.md#7-point-in-time-recovery-single-node-compose)):
+
+| Metric  | Target                                                     | Measured (T4 drills, prod-readiness 2026-12-17)                                                                                         |
+| ------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **RPO** | ≤ 5 minutes (writes after the last shipped WAL segment)    | 47.4 s with `archive_timeout=60s`, after a host loss that also took the local WAL archive                                               |
+| **RTO** | ≤ 30 minutes (loss → restored, promoted, accepting writes) | 156 s at 1.47 GB (base fetch + decrypt 145 s); extrapolated 12-17 min at 7.38 GB on 0.2 CPU. Restore to a time T exact (220/220, 0/776) |
+
+Those legs ran the same Postgres settings with lane copies of the scripts. The shipped scripts and
+settings (`tools/scripts/pitr-drill.sh`, also run by `restore-drill.yml`) restored 5,000,000 rows to a
+time T in 59.4 s and to latest in 61.9 s (0.5 CPU per container; base backup 185 MB encrypted), with
+no row after T. The shipper moved 9.1 WAL segments a minute (146 MB of WAL a minute) at 0.5 CPU, so
+the 5-minute RPO holds only while writes produce less WAL than that; a bulk import or a large
+migration builds a backlog (the drill's 1.9 GB bulk load took 13 minutes to drain).
+Lane evidence: `docs/testing/prod-readiness/2026-12-17/t04/`.
 
 ### 2.2 Kubernetes (Helm) — what the chart implements today
 
@@ -107,35 +123,29 @@ pg_dump \
   --file="tenant-${TENANT_ID}-$(date +%Y%m%d).dump"
 ```
 
-### 3.2 Physical Backup (pg_basebackup) — aspirational
+### 3.2 Physical Backup (pg_basebackup) — single-node compose (PRT-T04-1)
 
-**Not scheduled by `proctira-platform`.** Example for operators who run their
-own physical backup pipeline. The shipped CronJob uses logical `pg_dump` only
-(§3.4).
+`tools/scripts/pg-basebackup.sh` (dr-tools image) streams `pg_basebackup -Ft -X none -z`
+through `age -e` (recipient only), so the plaintext cluster image never touches disk. It
+uploads `${PITR_OFFSITE_URI}/base/base-<UTC>.tar.gz.age` with one Object Lock `put-object`
+(backup-crypto.sh), reads the size back and deletes the local ciphertext. The WAL is not in
+the tar; it comes from the archive (§3.3). On single-node compose only the database
+container may open a replication connection, so the base backup runs there and pipes into
+the script (host cron, daily and after every deploy; `docs/runbooks/restore.md` §7.1).
+`proctira-platform` (Kubernetes) does not schedule it: there the managed provider's PITR
+applies (§2.3).
 
-```bash
-pg_basebackup \
-  --host="${POSTGRES_HOST}" \
-  --username="${POSTGRES_USER}" \
-  --pgdata=/backups/base-$(date +%Y%m%d) \
-  --format=tar \
-  --gzip \
-  --checkpoint=fast \
-  --wal-method=stream
-```
+### 3.3 Continuous Archiving (WAL) — single-node compose (PRT-T04-1)
 
-### 3.3 Continuous Archiving (WAL) — aspirational
-
-**Not configured by this repo's Helm chart or scripts.** Example only. Claiming
-sub-hour RPO requires operator-owned WAL archive + base backups outside
-`proctira-platform` (see §2.2.1).
-
-```ini
-# postgresql.conf
-archive_mode = on
-archive_command = 'aws s3 cp %p s3://backups/wal/%f'
-wal_level = replica
-```
+`infrastructure/docker/docker-compose.production.yml` runs Postgres with
+`wal_level=replica`, `archive_mode=on`, `archive_timeout=60s` and an `archive_command` that
+copies each closed segment to the `wal-archive` volume (`<name>.part`, fsync, rename, fsync
+the directory, never overwrite). The `wal-shipper` service runs `tools/scripts/pg-wal-ship.sh`:
+gzip + age, one `put-object` with Object Lock under `${PITR_OFFSITE_URI}/wal/`, size read
+back, then the local file is deleted. A failed upload keeps the file (the local archive
+buffers an offsite outage), and the healthcheck turns unhealthy 2 minutes after the last
+clean pass. `check-compose-contract.mjs` fails CI when any of these settings is removed. RPO
+is bounded by `archive_timeout` + the 10 s ship interval + upload time.
 
 ### 3.4 Automated Backup Script
 
@@ -440,32 +450,18 @@ psql \
   < backup.sql
 ```
 
-### 6.2 Point-in-Time Recovery (PITR) — aspirational
+### 6.2 Point-in-Time Recovery (PITR) — single-node compose (PRT-T04-1)
 
-**Requires operator-owned base backups + WAL archive (§3.2–3.3).** The shipped
-path is logical restore from a dated `pg_dump` artifact (§6.1 / `pg-restore.sh`),
-which recovers to the dump timestamp only — not arbitrary points in time.
-
-```bash
-# Stop PostgreSQL
-systemctl stop postgresql
-
-# Restore base backup
-rm -rf /var/lib/postgresql/16/main/*
-tar -xzf /backups/base-20250101/base.tar.gz -C /var/lib/postgresql/16/main/
-
-# Configure recovery target
-cat > /var/lib/postgresql/16/main/recovery.signal << EOF
-EOF
-
-cat >> /var/lib/postgresql/16/main/postgresql.auto.conf << EOF
-restore_command = 'aws s3 cp s3://backups/wal/%f %p'
-recovery_target_time = '2025-01-15 14:30:00 UTC'
-EOF
-
-# Start PostgreSQL (will replay WAL to target time)
-systemctl start postgresql
-```
+`tools/scripts/pg-pitr-restore.sh <latest|'YYYY-MM-DD HH:MM:SS[.ffffff]Z'> [base]` (dr-tools
+image, on the restore host that holds the age identity) picks the newest base backup that
+started before the target and decrypts it into an empty data directory. It fetches the WAL
+from the base's start segment on (plus every `.history` file) into `pitr-wal/`, and writes
+`restore_command`, `recovery_target_time`, `recovery_target_timeline`,
+`recovery_target_action = 'promote'` and `recovery.signal`. Starting Postgres on that
+directory replays to the target and promotes; recovery stops before the first transaction
+that committed after the target. The whole cluster is restored (every database, including
+`keycloak` on compose). Procedure: `docs/runbooks/restore.md` §7. Kubernetes with RDS/Aurora
+uses the provider's restore-to-time (§2.3).
 
 ### 6.3 Object Storage Restore
 
@@ -624,16 +620,17 @@ path unless marked aspirational. They are not automated SLOs.
 
 ### Scenario B: Database Corruption
 
-| Step | Action                                                              | Expected RTO          |
-| ---- | ------------------------------------------------------------------- | --------------------- |
-| 1    | Detect via monitoring alert                                         | < 5 minutes           |
-| 2a   | **Implemented:** restore latest logical dump (`pg-restore.sh`)      | 30–90 minutes         |
-| 2b   | _Aspirational:_ failover to read replica / PITR (if operator-owned) | varies                |
-| 3    | Verify data integrity (counts / smoke)                              | 5–15 minutes          |
-| 4    | Resume normal operations                                            | Total often 1–2 hours |
+| Step | Action                                                                                                       | Expected RTO                              |
+| ---- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| 1    | Detect via monitoring alert                                                                                  | < 5 minutes                               |
+| 2a   | **Implemented:** restore latest logical dump (`pg-restore.sh`)                                               | 30–90 minutes                             |
+| 2b   | **Implemented (single-node compose):** PITR to just before the corruption (`pg-pitr-restore.sh`, runbook §7) | 3-17 minutes measured/extrapolated (§2.1) |
+| 3    | Verify data integrity (counts / smoke)                                                                       | 5–15 minutes                              |
+| 4    | Resume normal operations                                                                                     | Total often 1–2 hours                     |
 
-Data lost on the implemented path is bounded by the last successful daily dump
-(plus any newer offsite copy), i.e. up to ~24 h RPO — not WAL PITR.
+Data lost on the logical-dump path is bounded by the last successful daily dump
+(plus any newer offsite copy), i.e. up to ~24 h RPO. With compose PITR it is the writes after
+the chosen target time (or after the last shipped WAL segment, ≤ 5 minutes, on a host loss).
 
 ### Scenario C: Complete Infrastructure Loss
 
@@ -679,11 +676,11 @@ creation and align lifecycle policies.
 
 ### 9.2 Aspirational (not shipped)
 
-| Backup Type            | Example retention    | Notes                                |
-| ---------------------- | -------------------- | ------------------------------------ |
-| Hourly WAL archives    | 7 days               | Needs §3.3 WAL pipeline              |
-| Weekly / monthly tiers | 90 days / 1 year     | Needs separate schedules + lifecycle |
-| Compliance archives    | multi-year / Glacier | Legal hold — outside this chart      |
+| Backup Type                | Example retention             | Notes                                                                                                    |
+| -------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| WAL archive (compose PITR) | ≥ the oldest kept base backup | Object Lock `BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS` (default 35); bucket lifecycle expires older WAL (owner) |
+| Weekly / monthly tiers     | 90 days / 1 year              | Needs separate schedules + lifecycle                                                                     |
+| Compliance archives        | multi-year / Glacier          | Legal hold — outside this chart                                                                          |
 
 ---
 
@@ -691,23 +688,27 @@ creation and align lifecycle policies.
 
 Variables actually read by `pg-backup.sh` / Helm CronJob (not legacy aliases):
 
-| Variable                            | Description                                                 | Default / Helm                                           |
-| ----------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
-| `DATABASE_URL`                      | BYPASSRLS backup role URL                                   | Secret `BACKUP_DATABASE_URL`                             |
-| `BACKUP_DIR`                        | Dump directory                                              | `/backups` (CronJob)                                     |
-| `BACKUP_RETENTION_DAYS`             | Prune artifacts older than N days                           | `30` (`dr.backup.retentionDays`)                         |
-| `BACKUP_AGE_RECIPIENT`              | age public key — encrypt dumps at rest                      | Secret when `dr.backup.encrypt.enabled`                  |
-| `BACKUP_AGE_IDENTITY_FILE`          | age private key file for restore                            | —                                                        |
-| `BACKUP_AGE_IDENTITY`               | age private key inline (optional)                           | —                                                        |
-| `BACKUP_GPG_RECIPIENT`              | GPG recipient — encrypt dumps at rest                       | —                                                        |
-| `BACKUP_ENCRYPT`                    | Require encryption keys (`1` / `true`)                      | set by CronJob when encrypt enabled                      |
-| `BACKUP_ALLOW_PLAINTEXT`            | `1` keeps an unencrypted dump; otherwise refused (PRC-L383) | CronJob sets it only when encrypt is disabled (non-prod) |
-| `BACKUP_OFFSITE_URI`                | Offsite destination (`s3://bucket/prefix/`)                 | `dr.backup.offsite.uri`                                  |
-| `BACKUP_REQUIRE_OFFSITE`            | Fail if offsite URI missing (`1` / `true`)                  | set when `offsite.enabled`                               |
-| `BACKUP_S3_SSE`                     | S3 server-side encryption (`AES256`, `aws:kms`)             | `dr.backup.offsite.sse`                                  |
-| `BACKUP_S3_SSE_KMS_KEY_ID`          | KMS key when `BACKUP_S3_SSE=aws:kms`                        | `dr.backup.offsite.sseKmsKeyId`                          |
-| `BACKUP_S3_OBJECT_LOCK_MODE`        | `GOVERNANCE` / `COMPLIANCE`                                 | `dr.backup.offsite.objectLock.mode`                      |
-| `BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS` | Object Lock retain-until days                               | `dr.backup.offsite.objectLock.retainDays`                |
+| Variable                                       | Description                                                                   | Default / Helm                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `DATABASE_URL`                                 | BYPASSRLS backup role URL                                                     | Secret `BACKUP_DATABASE_URL`                                               |
+| `BACKUP_DIR`                                   | Dump directory                                                                | `/backups` (CronJob)                                                       |
+| `BACKUP_RETENTION_DAYS`                        | Prune artifacts older than N days                                             | `30` (`dr.backup.retentionDays`)                                           |
+| `BACKUP_AGE_RECIPIENT`                         | age public key — encrypt dumps at rest                                        | Secret when `dr.backup.encrypt.enabled`                                    |
+| `BACKUP_AGE_IDENTITY_FILE`                     | age private key file for restore                                              | —                                                                          |
+| `BACKUP_AGE_IDENTITY`                          | age private key inline (optional)                                             | —                                                                          |
+| `BACKUP_GPG_RECIPIENT`                         | GPG recipient — encrypt dumps at rest                                         | —                                                                          |
+| `BACKUP_ENCRYPT`                               | Require encryption keys (`1` / `true`)                                        | set by CronJob when encrypt enabled                                        |
+| `BACKUP_ALLOW_PLAINTEXT`                       | `1` keeps an unencrypted dump; otherwise refused (PRC-L383)                   | CronJob sets it only when encrypt is disabled (non-prod)                   |
+| `BACKUP_OFFSITE_URI`                           | Offsite destination (`s3://bucket/prefix/`)                                   | `dr.backup.offsite.uri`                                                    |
+| `BACKUP_REQUIRE_OFFSITE`                       | Fail if offsite URI missing (`1` / `true`)                                    | set when `offsite.enabled`                                                 |
+| `BACKUP_S3_SSE`                                | S3 server-side encryption (`AES256`, `aws:kms`)                               | `dr.backup.offsite.sse`                                                    |
+| `BACKUP_S3_SSE_KMS_KEY_ID`                     | KMS key when `BACKUP_S3_SSE=aws:kms`                                          | `dr.backup.offsite.sseKmsKeyId`                                            |
+| `PITR_OFFSITE_URI`                             | PITR prefix (`s3://bucket/prefix/`; `base/` and `wal/` below it)              | compose `wal-shipper` (required); `pg-basebackup.sh`, `pg-pitr-restore.sh` |
+| `WAL_ARCHIVE_DIR` / `WAL_SHIP_INTERVAL`        | `pg-wal-ship.sh` archive directory / seconds between passes                   | `/wal-archive` / `10`                                                      |
+| `BASEBACKUP_DATABASE_URL`                      | Replication-capable URL for `pg-basebackup.sh` (else it reads stdin)          | —                                                                          |
+| `PITR_PGDATA` / `PITR_CHOWN` / `PITR_TIMELINE` | `pg-pitr-restore.sh` target directory / owner uid:gid / `latest` or `current` | — / `70:70` on compose / `latest`                                          |
+| `BACKUP_S3_OBJECT_LOCK_MODE`                   | `GOVERNANCE` / `COMPLIANCE`                                                   | `dr.backup.offsite.objectLock.mode`                                        |
+| `BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS`            | Object Lock retain-until days                                                 | `dr.backup.offsite.objectLock.retainDays`                                  |
 
 Schedule is Helm `dr.backup.schedule` (default `0 2 * * *`), not an env var.
 Enable/disable is `dr.enabled` + `dr.backup.enabled` in values.
