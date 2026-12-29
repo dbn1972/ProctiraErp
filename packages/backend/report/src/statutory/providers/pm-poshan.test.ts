@@ -97,6 +97,28 @@ describe('pm_poshan_meal_counts', () => {
     expect(poshanStage('G9', 'Grade 9')).toBe('Outside scheme coverage');
   });
 
+  it('maps numbered pre-primary years to Bal Vatika, not Primary (B-3)', () => {
+    for (const [code, name] of [
+      ['BV1', 'Balvatika 1'],
+      ['BV2', 'Balvatika 2'],
+      ['BV3', 'Balvatika 3'],
+      ['BV-3', 'Bal Vatika-3'],
+      ['KG1', 'KG1'],
+      ['KG2', 'KG 2'],
+      ['PP1', 'Pre-Primary I'],
+      ['PP2', 'Pre Primary II'],
+      ['N', 'Nursery'],
+      ['UKG', 'Upper KG'],
+      ['3', 'Balvatika 3'],
+      ['NUR1', 'Nursery 1'],
+    ] as const) {
+      expect(poshanStage(code, name), `${code} / ${name}`).toBe('Bal Vatika');
+    }
+    // Words that only contain the letters stay with their number.
+    expect(poshanStage('G1', 'Grade 1 (Background)')).toBe('Primary');
+    expect(poshanStage('BAK5', 'Class V')).toBe('Primary');
+  });
+
   it('refuses when eligible classes are not configured', async () => {
     const err = await precheckPoshan(client({}), T, {
       institutionId: INST,

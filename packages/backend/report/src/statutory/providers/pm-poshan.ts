@@ -26,8 +26,21 @@ export type PoshanStage = 'Bal Vatika' | 'Primary' | 'Upper Primary' | 'Outside 
 
 const ROMAN: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
 
-/** MDCF stage from the grade code or name: 1-5 Primary, 6-8 Upper Primary, unnumbered Bal Vatika. */
+/**
+ * Pre-primary names (Balvatika 1-3 under NEP, KG, LKG/UKG, nursery, pre-primary,
+ * BV codes). Matched as whole words before any number, so "Balvatika 1" or
+ * "KG1" is never read as Class 1.
+ */
+const PRE_PRIMARY =
+  /(?<![a-z])(bal[\s-]*vatika|nursery|pre[\s-]*(?:primary|nursery|school|kg)|play[\s-]*(?:group|school)|[lu]kg|kg|bv)(?![a-z])/i;
+
+/**
+ * MDCF stage from the grade code or name: pre-primary words first (Bal Vatika),
+ * then the first number or roman numeral: 1-5 Primary, 6-8 Upper Primary, any
+ * other number outside scheme coverage. A grade with neither is Bal Vatika.
+ */
 export function poshanStage(gradeCode: string, gradeName: string): PoshanStage {
+  if (PRE_PRIMARY.test(gradeCode) || PRE_PRIMARY.test(gradeName)) return 'Bal Vatika';
   for (const text of [gradeCode, gradeName]) {
     const digits = /(\d+)/.exec(text);
     const roman = /\b(VIII|VII|VI|IV|V|III|II|I)\b/.exec(text.toUpperCase());
