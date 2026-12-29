@@ -177,6 +177,58 @@ export const REPORT_FAMILIES: readonly ReportFamily[] = [
     formats: ['PDF'],
     reconciledBy: 'report:assessment-report-card:',
   },
+  ...(
+    [
+      {
+        id: 'statutory-attendance-register',
+        name: 'Monthly attendance register (class x month, student x day)',
+        file: 'packages/backend/report/src/statutory/providers/attendance-register.ts',
+        marker: 'loadAttendanceRegister',
+        formats: ['PDF', 'XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:attendance-register:',
+      },
+      {
+        id: 'statutory-tuition-fee-certificate',
+        name: 'Tuition fee certificate (tuition component, per student per financial year)',
+        file: 'packages/backend/report/src/statutory/providers/tuition-fee-certificate.ts',
+        marker: 'loadTuitionCertificate',
+        formats: ['PDF', 'CSV', 'XLSX'],
+        reconciledBy: 'report:statutory:tuition-certificate:',
+      },
+      {
+        id: 'statutory-udise-plus-dcf',
+        name: 'UDISE+ DCF workbook with export-gaps sheet',
+        file: 'packages/backend/report/src/statutory/providers/udise-plus-dcf.ts',
+        marker: 'loadUdiseDcf',
+        formats: ['XLSX'],
+        reconciledBy: 'report:statutory:udise:',
+      },
+      {
+        id: 'statutory-pm-poshan',
+        name: 'PM POSHAN daily and monthly counts (students present)',
+        file: 'packages/backend/report/src/statutory/providers/pm-poshan.ts',
+        marker: 'loadPoshanCounts',
+        formats: ['XLSX', 'CSV', 'PDF'],
+        reconciledBy: 'report:statutory:pm-poshan:',
+      },
+    ] as const
+  ).map((f): ReportFamily => ({
+    id: f.id,
+    name: f.name,
+    statutory: true,
+    module: 'report',
+    routes: [
+      '/api/v1/reports/statutory/generate',
+      '/api/v1/reports/statutory/artifacts/{id}/download',
+      '/api/v1/reports/statutory/catalogue',
+    ],
+    code: [
+      { file: f.file, marker: f.marker },
+      { file: 'packages/backend/report/src/statutory/registry.ts', marker: 'STATUTORY_REPORTS' },
+    ],
+    formats: [...f.formats],
+    reconciledBy: f.reconciledBy,
+  })),
   {
     id: 'library-fines',
     name: 'Library fines summary and overdue list',

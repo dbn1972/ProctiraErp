@@ -70,6 +70,7 @@ export interface SeedResult {
   attendance: AttendanceSeed | null;
   payroll: PayrollSeed | null;
   exam: ExamSeed;
+  statutory: StatutorySeed | null;
 }
 
 const SUBJECT_MARK = (i: number, s: number) => 20 + ((i * 37 + s * 11) % 80);
@@ -538,6 +539,214 @@ export async function seedExam(h: T13, today: string): Promise<ExamSeed> {
   return { examinationId: ex.id, candidates: students.length };
 }
 
+// ─── Statutory Group A (S): categories, PM POSHAN config, tuition fees ─────
+
+export interface StatutorySeed {
+  institutionId: string;
+  classId: string;
+  periodId: string;
+  gradeCode: string;
+  /** Register / PM POSHAN month (month of the latest seeded attendance date). */
+  month: string;
+  /** Financial year of `today`, e.g. 2026-27. */
+  financialYear: string;
+  /** A Sunrise school with no PM POSHAN eligible classes. */
+  unconfiguredInstitutionId: string | null;
+  feeStudents: string[];
+}
+
+export function financialYearOf(day: string): string {
+  const y = Number(day.slice(0, 4));
+  const start = Number(day.slice(5, 7)) >= 4 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+
+const CATEGORIES = ['SC', 'ST', 'OBC', 'General', 'general'];
+
+/**
+ * Custom-data keys (decision g) are merged with SQL so other keys on the row
+ * stay intact (the student/institution update APIs replace custom_data whole).
+ * Fee components have no API, so they are inserted as the migrator; the
+ * structure, invoices, payments and refund go through the fees API. One
+ * payment is dated in the previous financial year by SQL (the API stamps now).
+ */
+export async function seedStatutory(
+  h: T13,
+  today: string,
+  attendance: AttendanceSeed | null,
+): Promise<StatutorySeed | null> {
+  if (!attendance) {
+    check(h, 'seed:statutory:class', false, 'no attendance class to build on');
+    return null;
+  }
+  const problems: string[] = [];
+  const [cls] = await q<{ grade_id: string; grade_code: string }>(
+    h,
+    `SELECT g.id::text AS grade_id, g.code AS grade_code FROM classes c JOIN grades g ON g.id = c.grade_id
+      WHERE c.tenant_id = $1 AND c.id = $2`,
+    [S, attendance.classId],
+  );
+  const month = [...attendance.dates].sort().at(-1)!.slice(0, 7);
+  const students = (
+    await q<{ id: string }>(
+      h,
+      `SELECT student_id::text AS id FROM enrollments WHERE tenant_id = $1 AND class_id = $2 AND status = 'ENROLLED'
+        ORDER BY student_id LIMIT 12`,
+      [S, attendance.classId],
+    )
+  ).map((r) => r.id);
+  const [other] = await q<{ id: string }>(
+    h,
+    `SELECT id::text FROM institutions WHERE tenant_id = $1 AND id <> $2 AND deleted_at IS NULL ORDER BY code LIMIT 1`,
+    [S, attendance.institutionId],
+  );
+  await migratorTx(h, S, async (c) => {
+    for (const [i, id] of students.entries()) {
+      if (i === students.length - 1) continue; // one student keeps no category
+      await c.query(
+        `UPDATE students SET custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object('category', $3::text)
+          WHERE tenant_id = $1 AND id = $2`,
+        [S, id, CATEGORIES[i % CATEGORIES.length]],
+      );
+    }
+    await c.query(
+      `UPDATE institutions SET custom_data = COALESCE(custom_data, '{}'::jsonb)
+              || jsonb_build_object('pmPoshanEligibleGradeCodes', jsonb_build_array($3::text))
+        WHERE tenant_id = $1 AND id = $2`,
+      [S, attendance.institutionId, cls?.grade_code ?? ''],
+    );
+    if (other) {
+      await c.query(
+        `UPDATE institutions SET custom_data = COALESCE(custom_data, '{}'::jsonb) - 'pmPoshanEligibleGradeCodes'
+          WHERE tenant_id = $1 AND id = $2`,
+        [S, other.id],
+      );
+    }
+  });
+
+  // Fees: structure 10,000 = tuition 6,000 + transport 4,000 (rupees).
+  const bursar = staff(h, 'bursar');
+  const feeStudents = students.slice(0, 3);
+  const st = await api(h, bursar).post('/api/v1/fees/structures', {
+    name: 'aitest t13 statutory annual',
+    category: 'annual',
+    amountCents: 1_000_000,
+    institutionId: attendance.institutionId,
+    academicPeriodId: attendance.periodId,
+    ...(cls ? { gradeId: cls.grade_id } : {}),
+  });
+  const structureId = (st.json as { id?: string } | undefined)?.id;
+  if (st.status !== 201 || !structureId) problems.push(`structure: ${brief(st)}`);
+  if (structureId) {
+    await migratorTx(h, S, async (c) => {
+      for (const [name, cents] of [
+        ['Tuition fee', 600_000],
+        ['Transport', 400_000],
+      ] as const) {
+        await c.query(
+          `INSERT INTO fee_structure_components (id, tenant_id, structure_id, name, amount_cents)
+           VALUES (uuid_generate_v4(), $1, $2, $3, $4)`,
+          [S, structureId, name, cents],
+        );
+      }
+    });
+    const bulk = await api(h, bursar).post(`/api/v1/fees/structures/${structureId}/bulk-invoice`, {
+      studentIds: feeStudents.slice(0, 2),
+    });
+    if (bulk.status !== 201) problems.push(`bulk-invoice: ${brief(bulk)}`);
+    const invoices = await q<{ id: string; student_id: string }>(
+      h,
+      `SELECT id::text, student_id::text FROM parent_fee_invoices WHERE tenant_id = $1 AND structure_id = $2 ORDER BY student_id`,
+      [S, structureId],
+    );
+    for (const [i, inv] of invoices.entries()) {
+      const pay = await api(h, bursar).post(`/api/v1/fees/invoices/${inv.id}/pay`, {
+        method: 'cash',
+        amountCents: i === 0 ? 400_000 : 250_000,
+        idempotencyKey: `aitest-t13-stat-${inv.id}`,
+        reference: `T13-STAT-${i}`,
+      });
+      if (pay.status >= 300) problems.push(`pay ${i}: ${brief(pay)}`);
+    }
+    const first = invoices[0];
+    if (first) {
+      const [payment] = await q<{ id: string }>(
+        h,
+        `SELECT id::text FROM parent_fee_payments WHERE tenant_id = $1 AND invoice_id = $2 AND status = 'succeeded'
+          ORDER BY created_at LIMIT 1`,
+        [S, first.id],
+      );
+      const refund = await api(h, bursar).post(`/api/v1/fees/invoices/${first.id}/refund`, {
+        ...(payment ? { paymentId: payment.id } : {}),
+        amountCents: 100_000,
+        reason: 'aitest t13 statutory refund',
+      });
+      if (refund.status >= 300) problems.push(`refund: ${brief(refund)}`);
+      // Previous financial year (23:30 IST on 31 March): must not count in this FY. Paid
+      // through the API (ledger journal and receipt stay consistent for the fees cases),
+      // then only its paid_at is moved back by SQL (the API stamps now).
+      const fy = financialYearOf(today);
+      const prevKey = `aitest-t13-stat-prevfy-${first.id}`;
+      const prev = await api(h, bursar).post(`/api/v1/fees/invoices/${first.id}/pay`, {
+        method: 'cash',
+        amountCents: 150_000,
+        idempotencyKey: prevKey,
+        reference: 'T13-STAT-PREVFY',
+      });
+      if (prev.status >= 300) problems.push(`prev-FY pay: ${brief(prev)}`);
+      await migratorTx(h, S, async (c) => {
+        const moved = await c.query(
+          `UPDATE parent_fee_payments
+              SET paid_at = ($3::date + time '23:30') AT TIME ZONE 'Asia/Kolkata'
+            WHERE tenant_id = $1 AND invoice_id = $2 AND idempotency_key = $4`,
+          [S, first.id, `${fy.slice(0, 4)}-03-31`, prevKey],
+        );
+        if (moved.rowCount !== 1) {
+          problems.push(`prev-FY paid_at moved on ${String(moved.rowCount)} rows`);
+        }
+      });
+    }
+  }
+  // Ad-hoc invoice whose title names tuition: counts in full.
+  const adhocStudent = feeStudents[2];
+  if (adhocStudent) {
+    const inv = await api(h, bursar).post('/api/v1/fees/invoices', {
+      studentId: adhocStudent,
+      title: 'aitest t13 Tuition fee arrears',
+      amountCents: 33_333,
+      dueAt: addDays(today, 5),
+    });
+    const id = (inv.json as { id?: string } | undefined)?.id;
+    if (inv.status !== 201 || !id) problems.push(`adhoc: ${brief(inv)}`);
+    else {
+      const pay = await api(h, bursar).post(`/api/v1/fees/invoices/${id}/pay`, {
+        method: 'cash',
+        amountCents: 33_333,
+        idempotencyKey: `aitest-t13-stat-${id}`,
+        reference: 'T13-STAT-ADHOC',
+      });
+      if (pay.status >= 300) problems.push(`adhoc pay: ${brief(pay)}`);
+    }
+  }
+  check(
+    h,
+    'seed:statutory:categories-poshan-fees',
+    problems.length === 0 && Boolean(cls),
+    problems.join(' | ') ||
+      `${students.length} students categorised, eligible ${cls?.grade_code ?? 'none'}, structure ${structureId ?? 'none'}`,
+  );
+  return {
+    institutionId: attendance.institutionId,
+    classId: attendance.classId,
+    periodId: attendance.periodId,
+    gradeCode: cls?.grade_code ?? '',
+    month,
+    financialYear: financialYearOf(today),
+    unconfiguredInstitutionId: other?.id ?? null,
+    feeStudents,
+  };
+}
+
 export async function seedAll(h: T13): Promise<SeedResult> {
   const today = dateInZone(new Date(), TZ);
   /** A seed step that throws is a failed case; the other report families still run. */
@@ -554,7 +763,8 @@ export async function seedAll(h: T13): Promise<SeedResult> {
   const attendance = await safe('attendance', () => seedAttendance(h), null);
   const payroll = await safe('payroll', () => seedPayroll(h, today), null);
   const exam = await safe('exam', () => seedExam(h, today), { examinationId: null, candidates: 0 });
-  const seed = { today, board, fees, attendance, payroll, exam };
+  const statutory = await safe('statutory', () => seedStatutory(h, today, attendance), null);
+  const seed = { today, board, fees, attendance, payroll, exam, statutory };
   h.evidence['seed'] = {
     today,
     board: board.boards.map((b) => ({
@@ -575,6 +785,12 @@ export async function seedAll(h: T13): Promise<SeedResult> {
     },
     payroll: payroll && { month: payroll.month, staff: payroll.staff.length },
     exam,
+    statutory: statutory && {
+      month: statutory.month,
+      financialYear: statutory.financialYear,
+      gradeCode: statutory.gradeCode,
+      feeStudents: statutory.feeStudents.length,
+    },
   };
   return seed;
 }

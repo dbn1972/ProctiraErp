@@ -142,13 +142,7 @@ function colIndex(ref: string): number {
   return n - 1;
 }
 
-/** First worksheet as rows of typed cells (inline strings, shared strings, numbers). */
-export function readXlsx(buf: Buffer): XlsxCell[][] {
-  const zip = readZip(buf);
-  const sheetName = [...zip.keys()]
-    .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
-    .sort()[0];
-  if (!sheetName) throw new Error('xlsx has no worksheet');
+function sharedStrings(zip: Map<string, Buffer>): string[] {
   const shared: string[] = [];
   const sst = zip.get('xl/sharedStrings.xml')?.toString('utf8');
   if (sst) {
@@ -158,7 +152,10 @@ export function readXlsx(buf: Buffer): XlsxCell[][] {
       );
     }
   }
-  const xml = zip.get(sheetName)!.toString('utf8');
+  return shared;
+}
+
+function sheetRows(xml: string, shared: readonly string[]): XlsxCell[][] {
   const rows: XlsxCell[][] = [];
   for (const rm of xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
     const row: XlsxCell[] = [];
@@ -189,6 +186,41 @@ export function readXlsx(buf: Buffer): XlsxCell[][] {
     rows.push(row);
   }
   return rows;
+}
+
+/** First worksheet as rows of typed cells (inline strings, shared strings, numbers). */
+export function readXlsx(buf: Buffer): XlsxCell[][] {
+  const zip = readZip(buf);
+  const sheetName = [...zip.keys()]
+    .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
+    .sort()[0];
+  if (!sheetName) throw new Error('xlsx has no worksheet');
+  return sheetRows(zip.get(sheetName)!.toString('utf8'), sharedStrings(zip));
+}
+
+/**
+ * Every worksheet by its tab name (statutory workbooks). Tab names come from
+ * xl/workbook.xml and parts from xl/_rels/workbook.xml.rels.
+ */
+export function readXlsxSheets(buf: Buffer): Map<string, XlsxCell[][]> {
+  const zip = readZip(buf);
+  const shared = sharedStrings(zip);
+  const workbook = zip.get('xl/workbook.xml')?.toString('utf8') ?? '';
+  const rels = zip.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? '';
+  const target = new Map<string, string>();
+  for (const m of rels.matchAll(/<Relationship\s+([^>]*?)\/>/g)) {
+    const id = /Id="([^"]+)"/.exec(m[1]!)?.[1];
+    const t = /Target="([^"]+)"/.exec(m[1]!)?.[1];
+    if (id && t) target.set(id, `xl/${t.replace(/^\/?xl\//, '')}`);
+  }
+  const out = new Map<string, XlsxCell[][]>();
+  for (const m of workbook.matchAll(/<sheet\s+([^>]*?)\/>/g)) {
+    const name = decodeXml(/name="([^"]+)"/.exec(m[1]!)?.[1] ?? '');
+    const rid = /r:id="([^"]+)"/.exec(m[1]!)?.[1] ?? '';
+    const part = zip.get(target.get(rid) ?? '');
+    if (part) out.set(name, sheetRows(part.toString('utf8'), shared));
+  }
+  return out;
 }
 
 /** Literal strings drawn with `(…) Tj` in uncompressed PDF content streams. */

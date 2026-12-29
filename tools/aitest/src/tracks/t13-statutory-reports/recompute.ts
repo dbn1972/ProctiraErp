@@ -477,3 +477,216 @@ export function boardReady(pack: PackSpec, c: BoardCandidateSource): boolean {
     return Boolean(g && (g.marks != null || (g.grade != null && g.grade !== '')));
   });
 }
+
+// ─── Statutory Group A (PR-A), recomputed independently of @proctira/backend-report ──
+
+/** Decision j register mark letters. */
+const REGISTER_MARK: Record<string, string> = {
+  PRESENT: 'P',
+  ABSENT: 'A',
+  LATE: 'L',
+  EXCUSED: 'E',
+  EARLY_DEPARTURE: 'ED',
+};
+
+export function monthDays(month: string): string[] {
+  return Array.from(
+    { length: daysInMonth(month) },
+    (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+  );
+}
+
+export interface RegisterStudent {
+  id: string;
+  name: string;
+}
+
+export interface RegisterExpectation {
+  /** studentId -> day (YYYY-MM-DD) -> cell text ('P', 'H', '' ...). */
+  cells: Map<string, Map<string, string>>;
+  totals: Map<
+    string,
+    { present: number; absent: number; excused: number; marked: number; pct: number | '' }
+  >;
+}
+
+/**
+ * Decision j: day-level marks only, holidays H (not counted), PRESENT/LATE 1,
+ * EARLY_DEPARTURE 0.5, % = present / marked days (db/sql/042), 1 decimal.
+ */
+export function expectedAttendanceRegister(
+  month: string,
+  students: readonly RegisterStudent[],
+  dayMarks: ReadonlyArray<{ studentId: string; day: string; status: string }>,
+  holidays: ReadonlySet<string>,
+): RegisterExpectation {
+  const mark = new Map<string, string>();
+  for (const m of dayMarks) mark.set(`${m.studentId}|${m.day}`, m.status);
+  const cells: RegisterExpectation['cells'] = new Map();
+  const totals: RegisterExpectation['totals'] = new Map();
+  for (const s of students) {
+    const row = new Map<string, string>();
+    let present = 0;
+    let absent = 0;
+    let excused = 0;
+    let marked = 0;
+    for (const day of monthDays(month)) {
+      if (holidays.has(day)) {
+        row.set(day, 'H');
+        continue;
+      }
+      const status = mark.get(`${s.id}|${day}`);
+      row.set(day, status ? (REGISTER_MARK[status] ?? status) : '');
+      if (!status) continue;
+      marked += 1;
+      if (status === 'PRESENT' || status === 'LATE') present += 1;
+      if (status === 'EARLY_DEPARTURE') present += 0.5;
+      if (status === 'ABSENT') absent += 1;
+      if (status === 'EXCUSED') excused += 1;
+    }
+    cells.set(s.id, row);
+    totals.set(s.id, {
+      present,
+      absent,
+      excused,
+      marked,
+      pct: marked ? Math.round((present * 1000) / marked) / 10 : '',
+    });
+  }
+  return { cells, totals };
+}
+
+export interface TuitionInvoiceSource {
+  studentId: string;
+  title: string;
+  /** null for an ad-hoc invoice. */
+  structureCents: number | null;
+  components: ReadonlyArray<{ name: string; cents: number }>;
+  payments: ReadonlyArray<{ cents: number; status: string; paidAt: Date }>;
+  refunds: ReadonlyArray<{ cents: number; status: string; createdAt: Date }>;
+}
+
+/**
+ * Decision h: tuition share per invoice (components named "...tuition...", or the
+ * whole ad-hoc invoice titled with the word "tuition"), FY by the payment date in
+ * `timeZone`, net of posted refunds, rounded to the rupee per student; students
+ * with at least one counted receipt.
+ */
+export function expectedTuitionPaid(
+  invoices: readonly TuitionInvoiceSource[],
+  fyLabel: string,
+  timeZone: string,
+): Map<string, { rupees: number; receipts: number }> {
+  const start = `${fyLabel.slice(0, 4)}-04-01`;
+  const end = `${Number(fyLabel.slice(0, 4)) + 1}-03-31`;
+  const inFy = (d: Date) => {
+    const day = dateInZone(d, timeZone);
+    return day >= start && day <= end;
+  };
+  const acc = new Map<string, { cents: number; receipts: number }>();
+  for (const inv of invoices) {
+    let share = 0;
+    if (inv.structureCents === null) {
+      share = /\btuition\b/i.test(inv.title) ? 1 : 0;
+    } else if (inv.structureCents > 0) {
+      const tuition = inv.components
+        .filter((c) => c.name.toLowerCase().includes('tuition'))
+        .reduce((n, c) => n + c.cents, 0);
+      share = Math.min(1, tuition / inv.structureCents);
+    }
+    if (share === 0) continue;
+    const paid = inv.payments.filter((p) => p.status === 'succeeded' && inFy(p.paidAt));
+    const refunded = inv.refunds
+      .filter((r) => r.status === 'posted' && inFy(r.createdAt))
+      .reduce((n, r) => n + r.cents, 0);
+    const e = acc.get(inv.studentId) ?? { cents: 0, receipts: 0 };
+    e.cents += (paid.reduce((n, p) => n + p.cents, 0) - refunded) * share;
+    e.receipts += paid.length;
+    acc.set(inv.studentId, e);
+  }
+  const out = new Map<string, { rupees: number; receipts: number }>();
+  for (const [id, e] of acc) {
+    if (e.receipts > 0)
+      out.set(id, { rupees: Math.max(0, Math.round(e.cents / 100)), receipts: e.receipts });
+  }
+  return out;
+}
+
+/** UDISE+ DCF 4.1.2 gender bucket. */
+export function udiseGender(raw: string | null): 'Boys' | 'Girls' | 'Transgender' | 'Not recorded' {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (['m', 'male', 'boy', 'boys'].includes(v)) return 'Boys';
+  if (['f', 'female', 'girl', 'girls'].includes(v)) return 'Girls';
+  if (['t', 'transgender', 'trans', 'third gender'].includes(v)) return 'Transgender';
+  return 'Not recorded';
+}
+
+/** UDISE+ DCF 4.1.13 social category. */
+export function udiseCategory(raw: string | null): string {
+  const v = (raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (['GENERAL', 'GEN', 'GN', '1'].includes(v)) return 'General';
+  if (['SC', 'SCHEDULEDCASTE', '2'].includes(v)) return 'SC';
+  if (['ST', 'SCHEDULEDTRIBE', '3'].includes(v)) return 'ST';
+  if (['OBC', 'OTHERBACKWARDCLASS', 'OTHERBACKWARDCLASSES', '4'].includes(v)) return 'OBC';
+  return 'Not recorded';
+}
+
+/** Enrolment matrix rows keyed `class|category` -> gender counts and total. */
+export function expectedUdiseEnrolment(
+  students: ReadonlyArray<{ grade: string; gender: string | null; category: string | null }>,
+): Map<string, Record<string, number>> {
+  const out = new Map<string, Record<string, number>>();
+  for (const s of students) {
+    const key = `${s.grade}|${udiseCategory(s.category)}`;
+    const row = out.get(key) ?? { Boys: 0, Girls: 0, Transgender: 0, 'Not recorded': 0, Total: 0 };
+    row[udiseGender(s.gender)]! += 1;
+    row['Total']! += 1;
+    out.set(key, row);
+  }
+  return out;
+}
+
+/**
+ * Decision i: school days = non-holiday days with a day-level mark in an
+ * eligible class; present = PRESENT + LATE + EARLY_DEPARTURE.
+ */
+export function expectedPoshanCounts(
+  month: string,
+  classIds: readonly string[],
+  dayMarks: ReadonlyArray<{ classId: string; day: string; status: string }>,
+  holidays: ReadonlySet<string>,
+): {
+  schoolDays: string[];
+  daily: Map<string, { present: number; marked: number }>;
+  monthly: Map<string, { presentDays: number; daysMarked: number }>;
+} {
+  const eligible = new Set(classIds);
+  const daily = new Map<string, { present: number; marked: number }>();
+  const days = new Set<string>();
+  for (const m of dayMarks) {
+    if (!eligible.has(m.classId) || holidays.has(m.day) || !m.day.startsWith(month)) continue;
+    days.add(m.day);
+    const key = `${m.day}|${m.classId}`;
+    const e = daily.get(key) ?? { present: 0, marked: 0 };
+    e.marked += 1;
+    if (['PRESENT', 'LATE', 'EARLY_DEPARTURE'].includes(m.status)) e.present += 1;
+    daily.set(key, e);
+  }
+  const schoolDays = [...days].sort();
+  const monthly = new Map<string, { presentDays: number; daysMarked: number }>();
+  for (const c of classIds) {
+    let presentDays = 0;
+    let daysMarked = 0;
+    for (const d of schoolDays) {
+      const e = daily.get(`${d}|${c}`);
+      if (!e) continue;
+      presentDays += e.present;
+      daysMarked += 1;
+    }
+    monthly.set(c, { presentDays, daysMarked });
+  }
+  return { schoolDays, daily, monthly };
+}
