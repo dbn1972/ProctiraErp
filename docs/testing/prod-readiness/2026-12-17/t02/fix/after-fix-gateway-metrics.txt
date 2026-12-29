@@ -1,0 +1,155 @@
+
+ RUN  v3.2.7 <worktree>/apps/api-gateway
+
+stderr | src/metrics-scrape-auth.test.ts
+[persistence] privacy: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-lifecycle: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] auth-otp: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] scim-tokens: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-roles: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] area-hierarchy-resolver: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] audit: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] billing: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] parent-portal: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.enrollment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.certificates: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.students360: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] fees: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] timetable: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] lms: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] institution: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] area-hierarchy: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] institution-academics: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] staff.assignment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-leave: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-hr: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-appraisals: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-training: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] attendance: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] examination: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] assessment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] assessment-report-cards: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] gradebook: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] curriculum: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] scholarship: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] health: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] report: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] etl: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] platform-admin-console: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] workflow-engine: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-settings: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] notification: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] notification-prefs: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] transport: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] communication: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] communication-circulars: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] hostel: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] library: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] parent-portal.academic-visibility: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-crm: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] registration-pipeline: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] registration: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-session: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-references: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] developer-portal: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+{"level":"info","time":"2026-12-29T06:56:50.564Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"e5e0f6aa-3851-4541-9748-7e814826c381","correlation_id":"38dec267-ee41-427f-b804-08ef4abc1c74","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"info","time":"2026-12-29T06:56:50.577Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"e5e0f6aa-3851-4541-9748-7e814826c381","correlation_id":"38dec267-ee41-427f-b804-08ef4abc1c74","method":"GET","url":"/metrics","statusCode":200,"duration_ms":14,"msg":"request completed"}
+{"level":"info","time":"2026-12-29T06:56:50.580Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"8d02cd4d-90a6-49ba-99c9-3fa6ec034a6d","correlation_id":"c07f2f1f-07bc-4ee2-bea7-13c534351235","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:50.581Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"8d02cd4d-90a6-49ba-99c9-3fa6ec034a6d","correlation_id":"c07f2f1f-07bc-4ee2-bea7-13c534351235","method":"GET","url":"/metrics","statusCode":401,"duration_ms":1.49,"msg":"request completed with client error"}
+{"level":"info","time":"2026-12-29T06:56:50.583Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"cfb1b0b7-59cd-4ffa-b9c8-ea9dcb5b94d9","correlation_id":"5a6d6b01-7700-4a27-b42e-d001ee4ae2f3","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:50.584Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"cfb1b0b7-59cd-4ffa-b9c8-ea9dcb5b94d9","correlation_id":"5a6d6b01-7700-4a27-b42e-d001ee4ae2f3","method":"GET","url":"/metrics","statusCode":401,"duration_ms":0.79,"msg":"request completed with client error"}
+{"level":"info","time":"2026-12-29T06:56:50.592Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"839976e7-a9cb-4ce3-b8dc-454a2a6a7df0","correlation_id":"444ab9da-8cf5-40cc-9887-53460a86c1d0","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:50.594Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"839976e7-a9cb-4ce3-b8dc-454a2a6a7df0","correlation_id":"444ab9da-8cf5-40cc-9887-53460a86c1d0","method":"GET","url":"/metrics","statusCode":401,"duration_ms":2.65,"msg":"request completed with client error"}
+{"level":"info","time":"2026-12-29T06:56:50.595Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"27e171a7-50cb-415e-823e-28342acc72e7","correlation_id":"67868525-e7a2-4fc9-9996-2192e4823edc","method":"GET","url":"/slo","userAgent":"[Redacted]","msg":"request started"}
+{"level":"info","time":"2026-12-29T06:56:50.597Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"27e171a7-50cb-415e-823e-28342acc72e7","correlation_id":"67868525-e7a2-4fc9-9996-2192e4823edc","method":"GET","url":"/slo","statusCode":200,"duration_ms":1.68,"msg":"request completed"}
+{"level":"info","time":"2026-12-29T06:56:50.598Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"64179e27-eac9-48b5-9d76-6e84ce66b251","correlation_id":"407db05d-b20c-4318-873e-af99cc600003","method":"GET","url":"/slo","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:50.599Z","pid":3685885,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"64179e27-eac9-48b5-9d76-6e84ce66b251","correlation_id":"407db05d-b20c-4318-873e-af99cc600003","method":"GET","url":"/slo","statusCode":401,"duration_ms":0.85,"msg":"request completed with client error"}
+ ✓ src/metrics-scrape-auth.test.ts (4 tests) 712ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  06:56:41
+   Duration  9.34s (transform 5.32s, setup 0ms, collect 8.29s, tests 712ms, environment 0ms, prepare 74ms)
+
+rc=0
