@@ -35,8 +35,33 @@ function client(program = true) {
           status: 'submitted',
           submitted_at: '2026-09-01',
           institution_id: INST,
+          applicant_id: 's1',
           application_nsp_id: 'DL202612345678',
+        },
+        {
+          application_id: 'app-2',
+          status: 'approved',
+          submitted_at: '2026-09-02',
+          institution_id: INST,
+          applicant_id: 's2',
+          application_nsp_id: null,
+        },
+        {
+          application_id: 'app-3',
+          status: 'under_review',
+          submitted_at: '2026-09-03',
+          institution_id: INST,
+          applicant_id: 's3',
+          application_nsp_id: null,
+        },
+      ],
+    },
+    {
+      match: /FROM unnest\(/,
+      rows: () => [
+        {
           student_id: 's1',
+          institution_id: INST,
           first_name: 'Asha',
           last_name: 'Verma',
           admission_number: 'A-1',
@@ -46,12 +71,8 @@ function client(program = true) {
           class_name: '9-A',
         },
         {
-          application_id: 'app-2',
-          status: 'approved',
-          submitted_at: '2026-09-02',
-          institution_id: INST,
-          application_nsp_id: null,
           student_id: 's2',
+          institution_id: INST,
           first_name: 'Ravi',
           last_name: 'Kumar',
           admission_number: null,
@@ -61,12 +82,8 @@ function client(program = true) {
           class_name: null,
         },
         {
-          application_id: 'app-3',
-          status: 'under_review',
-          submitted_at: '2026-09-03',
-          institution_id: INST,
-          application_nsp_id: null,
           student_id: 's3',
+          institution_id: INST,
           first_name: 'No',
           last_name: 'Class',
           admission_number: 'A-3',
@@ -156,7 +173,8 @@ describe('nsp_verification_list', () => {
     const apps = c.calls.find((call) => /FROM scholarship_applications a/.test(call.text))!;
     expect(apps.text).toContain("a.financial_info->>'nspApplicationId'");
     expect(apps.text).not.toMatch(/a\.financial_info(?!->>'nspApplicationId')/);
-    expect(apps.values[3]).toEqual([...NSP_LIST_STATUSES]);
-    expect(apps.values[4]).toEqual([INST]);
+    expect(apps.values[2]).toEqual([...NSP_LIST_STATUSES]);
+    expect(apps.values[3]).toEqual([INST]);
+    expect(apps.text).not.toMatch(/\bJOIN\b/);
   });
 });

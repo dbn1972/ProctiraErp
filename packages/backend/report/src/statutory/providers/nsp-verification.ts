@@ -76,6 +76,25 @@ export async function precheckNsp(
   await loadProgram(client, tenantId, requireUuid(filters, 'programId'));
 }
 
+interface ApplicationOnlyRow {
+  application_id: string;
+  status: string;
+  submitted_at: string | null;
+  institution_id: string;
+  applicant_id: string | null;
+  application_nsp_id: string | null;
+}
+interface StudentDbRow {
+  student_id: string;
+  institution_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  admission_number: string | null;
+  custom_data: unknown;
+  grade_order: number | null;
+  grade_name: string | null;
+  class_name: string | null;
+}
 interface ApplicationDbRow {
   application_id: string;
   status: string;
@@ -117,37 +136,72 @@ export async function loadNspVerification(
 ): Promise<StatutoryOutput> {
   const programId = requireUuid(filters, 'programId');
   const program = await loadProgram(client, tenantId, programId);
-  const { rows } = (await client.query(
+  // Charter §5: the scholarship-owned table is read on its own (no SQL JOIN
+  // across service owners); student and enrolment details are composed below.
+  const { rows: apps } = (await client.query(
     `SELECT a.id::text AS application_id, a.status, a.submitted_at::date::text AS submitted_at,
-            a.institution_id::text AS institution_id,
-            nullif(btrim(a.financial_info->>'nspApplicationId'), '') AS application_nsp_id,
-            s.id::text AS student_id, s.first_name, s.last_name, s.admission_number,
-            ${customDataSubset('s.custom_data', [...STUDENT_FIELD_KEYS.admissionNo, ...STUDENT_FIELD_KEYS.nspApplicationId])} AS custom_data,
-            en.grade_order, en.grade_name, en.class_name
+            a.institution_id::text AS institution_id, a.applicant_id::text AS applicant_id,
+            nullif(btrim(a.financial_info->>'nspApplicationId'), '') AS application_nsp_id
        FROM scholarship_applications a
-       LEFT JOIN students s ON s.id = a.applicant_id AND s.tenant_id = a.tenant_id AND s.deleted_at IS NULL
-       LEFT JOIN LATERAL (
-         SELECT g."order" AS grade_order, g.name AS grade_name, c.name AS class_name
-           FROM enrollments e
-           JOIN grades g ON g.id = e.grade_id AND g.tenant_id = e.tenant_id
-           LEFT JOIN classes c ON c.id = e.class_id AND c.tenant_id = e.tenant_id
-          WHERE e.tenant_id = a.tenant_id AND e.student_id = a.applicant_id
-            AND e.institution_id = a.institution_id AND e.status = 'ENROLLED'
-          ORDER BY (e.academic_period_id IS NOT DISTINCT FROM $3::uuid) DESC, e.enrolled_at DESC, e.id
-          LIMIT 1) en ON true
-      WHERE a.tenant_id = $1 AND a.program_id = $2::uuid AND a.status = ANY($4::text[])
-        AND ($5::uuid[] IS NULL OR a.institution_id = ANY($5::uuid[]))
+      WHERE a.tenant_id = $1 AND a.program_id = $2::uuid AND a.status = ANY($3::text[])
+        AND ($4::uuid[] IS NULL OR a.institution_id = ANY($4::uuid[]))
       ORDER BY a.submitted_at, a.id
-      LIMIT $6`,
-    [
-      tenantId,
-      programId,
-      program.academic_period_id,
-      [...NSP_LIST_STATUSES],
-      schoolsParam(schools),
-      CATALOGUE_FETCH_LIMIT,
-    ],
-  )) as { rows: ApplicationDbRow[] };
+      LIMIT $5`,
+    [tenantId, programId, [...NSP_LIST_STATUSES], schoolsParam(schools), CATALOGUE_FETCH_LIMIT],
+  )) as { rows: ApplicationOnlyRow[] };
+  const pairKey = (studentId: string, institutionId: string) => `${studentId}|${institutionId}`;
+  const pairs = [
+    ...new Map(
+      apps
+        .filter((a) => a.applicant_id)
+        .map((a) => [pairKey(a.applicant_id!, a.institution_id), a] as const),
+    ).values(),
+  ];
+  const students = new Map<string, StudentDbRow>();
+  if (pairs.length > 0) {
+    const { rows: studentRows } = (await client.query(
+      `SELECT k.student_id::text AS student_id, k.institution_id::text AS institution_id,
+              s.first_name, s.last_name, s.admission_number,
+              ${customDataSubset('s.custom_data', [...STUDENT_FIELD_KEYS.admissionNo, ...STUDENT_FIELD_KEYS.nspApplicationId])} AS custom_data,
+              en.grade_order, en.grade_name, en.class_name
+         FROM unnest($2::uuid[], $3::uuid[]) AS k(student_id, institution_id)
+         JOIN students s ON s.id = k.student_id AND s.tenant_id = $1 AND s.deleted_at IS NULL
+         LEFT JOIN LATERAL (
+           SELECT g."order" AS grade_order, g.name AS grade_name, c.name AS class_name
+             FROM enrollments e
+             JOIN grades g ON g.id = e.grade_id AND g.tenant_id = e.tenant_id
+             LEFT JOIN classes c ON c.id = e.class_id AND c.tenant_id = e.tenant_id
+            WHERE e.tenant_id = $1 AND e.student_id = k.student_id
+              AND e.institution_id = k.institution_id AND e.status = 'ENROLLED'
+            ORDER BY (e.academic_period_id IS NOT DISTINCT FROM $4::uuid) DESC, e.enrolled_at DESC, e.id
+            LIMIT 1) en ON true`,
+      [
+        tenantId,
+        pairs.map((a) => a.applicant_id),
+        pairs.map((a) => a.institution_id),
+        program.academic_period_id,
+      ],
+    )) as { rows: StudentDbRow[] };
+    for (const s of studentRows) students.set(pairKey(s.student_id, s.institution_id), s);
+  }
+  const rows: ApplicationDbRow[] = apps.map((a) => {
+    const s = a.applicant_id ? students.get(pairKey(a.applicant_id, a.institution_id)) : undefined;
+    return {
+      application_id: a.application_id,
+      status: a.status,
+      submitted_at: a.submitted_at,
+      institution_id: a.institution_id,
+      application_nsp_id: a.application_nsp_id,
+      student_id: s?.student_id ?? null,
+      first_name: s?.first_name ?? null,
+      last_name: s?.last_name ?? null,
+      admission_number: s?.admission_number ?? null,
+      custom_data: s?.custom_data ?? null,
+      grade_order: s?.grade_order ?? null,
+      grade_name: s?.grade_name ?? null,
+      class_name: s?.class_name ?? null,
+    };
+  });
 
   const institutions = await loadInstitutions(client, tenantId, [
     ...new Set(rows.map((r) => r.institution_id)),
