@@ -1,9 +1,4 @@
 {
   "$comment": "Case ids whose correct-behaviour assertion currently fails, mapped to the finding id (P/t13-statutory-reports/findings.csv). A pending case still runs and is reported pending-fix; P/t13-statutory-reports/patches/<finding id>.patch removes its entries so the restore step re-asserts them once the fix merges.",
-  "cases": {
-    "report:fees-dues:asOf+1:overdue-list": "AIT-T13-003",
-    "report:fees-dues:now:by-class": "AIT-T13-003",
-    "report:fees-dues:now:overdue-list": "AIT-T13-003",
-    "report:payroll:replace-via-query": "AIT-T13-005"
-  }
+  "cases": {}
 }
