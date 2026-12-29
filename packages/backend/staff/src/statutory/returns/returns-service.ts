@@ -22,7 +22,13 @@ import { readOffboardMeta } from '../../offboard-meta.js';
 import { calendarDaysInMonth } from '../../payroll-compute.js';
 import { emitStaffAudit, type StaffAuditSink } from '../../staff-audit.js';
 import type { StaffService } from '../../staff-service.js';
-import { NEEDS_CA_LABEL, tdsRuleFor, type TdsRule } from '../rule-registry.js';
+import {
+  bonusRuleFor,
+  gratuityRuleFor,
+  NEEDS_CA_LABEL,
+  tdsRuleFor,
+  type TdsRule,
+} from '../rule-registry.js';
 import type {
   StaffStatutoryProfile,
   StaffTaxDeclaration,
@@ -181,6 +187,20 @@ function tdsRuleOr422(taxYear: string): TdsRule {
   }
 }
 
+/** A date before the first gratuity/bonus rule version is a 422, not a 500 (review R-F1). */
+function datedRuleOr422(rule: 'gratuity' | 'bonus', date: string): void {
+  try {
+    if (rule === 'gratuity') gratuityRuleFor(date);
+    else bonusRuleFor(date);
+  } catch {
+    throw new AppError(
+      `No ${rule} rules for ${date} in this release`,
+      'STATUTORY_RULES_MISSING',
+      422,
+    );
+  }
+}
+
 export class PayrollReturnsService {
   constructor(
     private readonly hrStore: HrReads,
@@ -200,7 +220,8 @@ export class PayrollReturnsService {
       tenantId,
       action: 'payroll.return.generate',
       entityType: 'staff_payroll_return',
-      entityId: built.summary.runIds.join(',') || `${query.kind}:${built.summary.period}`,
+      // One searchable id per return and period (review R-F13); the run ids are metadata.
+      entityId: `${query.kind}:${built.summary.period}`,
       actorId,
       operation: 'CREATE',
       before: null,
@@ -210,6 +231,7 @@ export class PayrollReturnsService {
         period: built.summary.period,
         format: built.file.format,
         rows: built.file.rows,
+        runIds: built.summary.runIds,
         ...(query.kind === 'tds-quarterly' ? { part: query.part } : {}),
         ...(query.kind === 'form-130-part-b' && query.staffId ? { staffId: query.staffId } : {}),
       },
@@ -522,6 +544,7 @@ export class PayrollReturnsService {
     tenantId: string,
     query: Extract<PayrollReturnQuery, { kind: 'gratuity-provision' }>,
   ): Promise<BuiltReturn> {
+    datedRuleOr422('gratuity', query.asOf);
     const staff = await this.staffService.listAll(tenantId);
     const contracts = await this.hrStore.listContracts(tenantId);
     const byStaff = new Map<string, StaffContractRecord[]>();
@@ -629,6 +652,7 @@ export class PayrollReturnsService {
   ): Promise<BuiltReturn> {
     const months = taxYearMonths(query.financialYear);
     const yearEnd = lastDayOf(months[11]!);
+    datedRuleOr422('bonus', yearEnd);
     const settings = await this.settings(tenantId, yearEnd);
     const cfg = bonusConfig(settings?.settings ?? null, yearEnd);
     const year = await this.postedIn(tenantId, months);

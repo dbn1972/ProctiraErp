@@ -188,8 +188,14 @@ describe('PR-B7 payroll return routes', () => {
     expect(audit[0]).toMatchObject({
       action: 'payroll.return.generate',
       entityType: 'staff_payroll_return',
-      entityId: run.runId,
-      metadata: { kind: 'epf-ecr', period: '2026-10', format: 'txt', rows: 2 },
+      entityId: 'epf-ecr:2026-10',
+      metadata: {
+        kind: 'epf-ecr',
+        period: '2026-10',
+        format: 'txt',
+        rows: 2,
+        runIds: [run.runId],
+      },
     });
     expect(JSON.stringify(audit)).not.toContain(UAN);
   });
@@ -358,6 +364,16 @@ describe('PR-B7 payroll return routes', () => {
         })
       ).statusCode,
     ).toBe(400);
+    // R-F1: dates before the first rule version are 422 STATUTORY_RULES_MISSING, not 500.
+    for (const url of [
+      '/staff/payroll-returns/gratuity-provision?asOf=2017-03-31',
+      '/staff/payroll-returns/gratuity-provision/summary?asOf=2017-03-31',
+      '/staff/payroll-returns/bonus-register?financialYear=2012-13',
+    ]) {
+      const r = await as(['accountant']).inject({ method: 'GET', url });
+      expect(r.statusCode, url).toBe(422);
+      expect(r.json(), url).toMatchObject({ code: 'STATUTORY_RULES_MISSING' });
+    }
     await post('2026-10');
     const off = await as(['accountant']).inject({
       method: 'GET',
