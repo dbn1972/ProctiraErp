@@ -206,6 +206,12 @@ class ModelTable {
     return this.withIncludes(row, args.include);
   }
 
+  /** PRT-T10-6: set-based insert used by the rollover enrolment writes. */
+  async createMany(args: { data: Row[] }): Promise<{ count: number }> {
+    for (const data of args.data) await this.create({ data });
+    return { count: args.data.length };
+  }
+
   async update(args: { where: Where; data: Row; include?: Include }): Promise<Row> {
     const current = await this.findFirst({ where: args.where });
     if (!current) throw new NotFoundRecord();

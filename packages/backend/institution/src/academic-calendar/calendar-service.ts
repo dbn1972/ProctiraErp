@@ -164,6 +164,22 @@ function isoDate(value: Date): string {
 /** PRC-M525: retries for a serializable rollover-write race. */
 const SERIALIZATION_RETRIES = 3;
 
+/**
+ * PRT-T10-6: rollover write transactions set their own limits instead of
+ * Prisma's interactive defaults (timeout 5 s, maxWait 2 s). With the set-based
+ * writes below a 25,000-student tenant needs about 50 chunked statements; 120 s
+ * leaves room for a slow or busy database, and 10 s covers a busy pool.
+ */
+const ROLLOVER_TX_OPTIONS = { timeout: 120_000, maxWait: 10_000 } as const;
+/** PRT-T10-6: rows per set-based read / insert (well under Postgres's 65,535 bind limit). */
+const ROLLOVER_WRITE_CHUNK = 1_000;
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 /** Prisma P2034 / Postgres 40001: the transaction must be retried. */
 function isSerializationFailure(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -207,7 +223,7 @@ export class AcademicCalendarService {
     const prisma = this.prisma as unknown as {
       $transaction?<R>(
         cb: (tx: PrismaClient) => Promise<R>,
-        options?: { isolationLevel?: 'Serializable' },
+        options?: { isolationLevel?: 'Serializable'; timeout?: number; maxWait?: number },
       ): Promise<R>;
     };
     if (typeof prisma.$transaction !== 'function') {
@@ -215,7 +231,10 @@ export class AcademicCalendarService {
     }
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await prisma.$transaction<T>((tx) => fn(tx), { isolationLevel: 'Serializable' });
+        return await prisma.$transaction<T>((tx) => fn(tx), {
+          isolationLevel: 'Serializable',
+          ...ROLLOVER_TX_OPTIONS,
+        });
       } catch (error) {
         if (attempt >= SERIALIZATION_RETRIES || !isSerializationFailure(error)) throw error;
       }
@@ -763,39 +782,56 @@ export class AcademicCalendarService {
     // Re-check for an existing target-period enrollment for this student
     // *inside* the transaction, immediately before inserting, so the
     // existence read and the write share one transaction.
+    //
+    // PRT-T10-6: the re-check, the inserts and the graduation update are
+    // set-based (chunked `findMany` / `createMany` / one `updateMany` per
+    // chunk) instead of one findFirst + create per student, so the statement
+    // count no longer grows with the tenant's enrolment count.
     if (!dryRun) {
+      const rows = enrollmentPlan.map(({ e, nextGradeId, nextClassKey, retain }) => {
+        const nextClassId = targetByKey.get(nextClassKey)?.id;
+        if (!nextClassId) {
+          throw new BusinessRuleError(
+            `Cannot roll over: target section for student ${e.studentId} was not created`,
+          );
+        }
+        return { e, nextGradeId, nextClassId, retain };
+      });
       await this.runInTransaction(async (tx) => {
-        for (const { e, nextGradeId, nextClassKey, retain } of enrollmentPlan) {
-          const nextClassId = targetByKey.get(nextClassKey)?.id;
-          if (!nextClassId) {
-            throw new BusinessRuleError(
-              `Cannot roll over: target section for student ${e.studentId} was not created`,
-            );
-          }
-          const alreadyEnrolled = await tx.enrollment.findFirst({
-            where: { tenantId, studentId: e.studentId, academicPeriodId: target.id },
-          });
-          if (alreadyEnrolled) continue;
-          await tx.enrollment.create({
-            data: {
+        for (const chunk of chunks(rows, ROLLOVER_WRITE_CHUNK)) {
+          const enrolled = (await tx.enrollment.findMany({
+            where: {
+              tenantId,
+              academicPeriodId: target.id,
+              studentId: { in: chunk.map((r) => r.e.studentId) },
+            },
+            select: { studentId: true },
+          })) as Array<{ studentId: string }>;
+          const alreadyEnrolled = new Set(enrolled.map((r) => r.studentId));
+          const toCreate = chunk.filter((r) => !alreadyEnrolled.has(r.e.studentId));
+          if (toCreate.length === 0) continue;
+          await tx.enrollment.createMany({
+            data: toCreate.map(({ e, nextGradeId, nextClassId }) => ({
               tenantId,
               studentId: e.studentId,
               institutionId: e.institutionId,
               gradeId: nextGradeId,
               classId: nextClassId,
               academicPeriodId: target.id,
-              status: 'ENROLLED',
+              status: 'ENROLLED' as const,
               enrolledAt: target.startDate,
-            },
+            })),
           });
-          if (retain) summary.enrollments.retained += 1;
-          else summary.enrollments.promoted += 1;
+          for (const r of toCreate) {
+            if (r.retain) summary.enrollments.retained += 1;
+            else summary.enrollments.promoted += 1;
+          }
         }
         // Wave 11 — terminal-grade students are graduated on the source period
         // (not only counted). Idempotent: re-run skips non-ENROLLED rows.
-        for (const e of graduatingEnrollments) {
+        for (const chunk of chunks(graduatingEnrollments, ROLLOVER_WRITE_CHUNK)) {
           await tx.enrollment.updateMany({
-            where: { id: e.id, tenantId, status: 'ENROLLED' },
+            where: { id: { in: chunk.map((e) => e.id) }, tenantId, status: 'ENROLLED' },
             data: { status: 'GRADUATED', exitedAt: source.endDate },
           });
         }
