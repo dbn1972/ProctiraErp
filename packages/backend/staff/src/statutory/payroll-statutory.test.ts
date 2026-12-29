@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { StaffHrService } from '../hr-service.js';
+import type { PayrollProrationPolicy } from '../payroll-compute.js';
 import { InMemoryStaffHrStore } from '../hr-store.js';
 import { InMemoryStaffRepository } from '../in-memory-repository.js';
 import { StaffService } from '../staff-service.js';
@@ -21,13 +22,14 @@ const ZZ: PtSlab[] = [
   { fromCents: 1_500_000, toCents: null, amountCents: 20_000, monthOverrides: { '02': 30_000 } },
 ];
 
-async function setup(withStore = true) {
+async function setup(withStore = true, payrollProration?: PayrollProrationPolicy) {
   const tenantId = randomUUID();
   const staffService = new StaffService(new InMemoryStaffRepository());
   const hrStore = new InMemoryStaffHrStore();
   const statutoryStore = new InMemoryStatutoryStore();
   const hr = new StaffHrService(hrStore, staffService, {
     statutoryStore: withStore ? statutoryStore : null,
+    ...(payrollProration ? { payrollProration } : {}),
   });
   const addStaff = async (o: { gross: number; basicDa?: number; dob?: string }) => {
     const staff = await staffService.create(tenantId, {
@@ -176,6 +178,61 @@ describe('PR-B6 exportPayroll statutory deductions', () => {
     const nov = (await s.run('2026-11')).rows[0]!;
     expect([oct.statutory?.ptCents, oct.statutory?.ruleVersions.settings]).toEqual([20_000, 1]);
     expect([nov.statutory?.ptCents, nov.statutory?.ruleVersions.settings]).toEqual([25_000, 2]);
+  });
+
+  it('B6-SEM-1: a later settings version for the same month wins (a mistake can be corrected)', async () => {
+    const s = await setup();
+    const x = await s.addStaff({ gross: 3_000_000 });
+    await s.profile(x.staffId, { ptStateCode: 'ZZ' });
+    const typo = ZZ.map((slab) =>
+      slab.toCents === null ? { ...slab, amountCents: 2_000_000 } : slab,
+    );
+    await s.settings('2026-10-01', { pt: { byState: { ZZ: { slabs: typo } } } });
+    await s.settings('2026-10-01', { pt: { byState: { ZZ: { slabs: ZZ } } } });
+    const oct = (await s.run('2026-10')).rows[0]!;
+    expect([oct.statutory?.ptCents, oct.statutory?.ruleVersions.settings]).toEqual([20_000, 2]);
+  });
+
+  /**
+   * F1 (finance review, pr-b6/finrev.md): in a leaver's final month the whole remaining
+   * tax is deducted, because no later run exists. Worked case from the finance review,
+   * moved to tax year 2026-27 (same slabs as 2025-26 in rules/tds.json): Rs 1,00,000 a
+   * month Apr-Dec (no TDS: 11,25,000 taxable is under the s.87A limit), Rs 3,00,000 from
+   * January (projection 18,00,000 -> taxable 17,25,000 -> 1,45,000 + 5,800 = 1,50,800;
+   * January TDS 1,50,800 / 3 = 50,267). Leaves 15 Feb 2027: February pays 15/28 x
+   * 3,00,000 = 1,60,714; projection 13,60,714 -> taxable 12,85,710 -> 72,856.50 + cess
+   * = 75,770; balance 75,770 - 50,267 = 25,503, all of it in February.
+   */
+  async function leaverSetup(policy?: PayrollProrationPolicy) {
+    const s = await setup(true, policy);
+    const x = await s.addStaff({ gross: 10_000_000 });
+    await s.profile(x.staffId);
+    for (const m of ['04', '05', '06', '07', '08', '09', '10', '11', '12']) {
+      expect((await s.run(`2026-${m}`)).rows[0]!.statutory?.tdsCents).toBe(0);
+    }
+    const contract = (await s.hr.listContracts(s.tenantId, x.staffId))[0]!;
+    await s.hr.updateContract(s.tenantId, contract.id, { monthlyGrossCents: 30_000_000 });
+    expect((await s.run('2027-01')).rows[0]!.statutory?.tdsCents).toBe(5_026_700);
+    await s.staffService.offboard(s.tenantId, x.staffId, { effectiveDate: '2027-02-15' }, 'hr-1');
+    return s;
+  }
+
+  it('F1: a mid-month leaver has the whole remaining TDS deducted in the final month', async () => {
+    const s = await leaverSetup();
+    const feb = (await s.run('2027-02')).rows[0]!;
+    expect(feb.grossCents).toBe(16_071_428); // 15/28 x 3,00,000 in paise (not rounded)
+    expect(feb.statutory?.tdsCents).toBe(2_550_300);
+    expect(feb.netCents).toBe(16_071_428 - 2_550_300);
+    // No March run includes the leaver, so nothing is left to deduct later.
+    expect((await s.run('2027-03')).rows).toEqual([]);
+  });
+
+  it('F1: under full_month proration the leaver is still detected (no projection after the month)', async () => {
+    const s = await leaverSetup('full_month');
+    const feb = (await s.run('2027-02')).rows[0]!;
+    // Full gross 3,00,000; projection 15,00,000 -> taxable 14,25,000 -> 97,500; 97,500 - 50,267.
+    expect(feb.grossCents).toBe(30_000_000);
+    expect(feb.statutory?.tdsCents).toBe(4_723_300);
   });
 
   it('TDS projects over the posted months of the tax year (raise in June)', async () => {

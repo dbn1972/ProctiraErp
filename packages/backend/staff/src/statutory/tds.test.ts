@@ -169,6 +169,31 @@ describe('computeMonthlyTds golden vectors (needs CA verification)', () => {
     expect(() => computeMonthlyTds({ ...base, taxYear: '2027-28' })).toThrow(/no version/);
   });
 
+  it('T9 new, final pay month (finance review F1): the whole balance is deducted, 25,503', () => {
+    // Worked case from pr-b6/finrev.md (FY 2025-26): Rs 1,00,000 a month Apr-Dec,
+    // Rs 3,00,000 from January (January TDS 50,267), leaves 15 Feb: February earns
+    // 15/28 x 3,00,000 = 1,60,714. Projection 12,00,000 + 1,60,714 = 13,60,714 ->
+    // taxable 12,85,710 -> 20,000 + 40,000 + 12,856.50 = 72,856.50 (above 12 L, so
+    // no rebate; marginal relief does not bind) + 4% cess -> 75,770. Balance 25,503.
+    const leaver = {
+      ...base,
+      monthIndex: 10,
+      postedGrossToDateCents: 120_000_000,
+      tdsToDateCents: 5_026_700,
+      currentGrossCents: 16_071_400,
+      projectedMonthlyGrossCents: 0,
+    };
+    const r = computeMonthlyTds({ ...leaver, finalPayMonth: true });
+    expect([
+      r.projectedGrossCents,
+      r.taxableIncomeCents,
+      r.annualTaxCents,
+      r.monthlyTdsCents,
+    ]).toEqual([136_071_400, 128_571_000, 7_577_000, 2_550_300]);
+    // Without the flag the balance is spread over the months left (Feb and March).
+    expect(computeMonthlyTds(leaver).monthlyTdsCents).toBe(1_275_200);
+  });
+
   it('TDS already deducted above the annual tax never goes negative', () => {
     const r = computeMonthlyTds({
       ...base,

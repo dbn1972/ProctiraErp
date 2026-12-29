@@ -72,7 +72,11 @@ export interface RowStatutoryInput {
   grossCents: number;
   lopCents: number;
   paidDays: number;
-  /** True when pay stops inside the month (offboarding): no projection after it. */
+  /**
+   * True when the staff member is offboarded inside the month, whatever the proration
+   * policy: no projection after it, and TDS deducts the whole remaining balance because
+   * no later run includes them (finance review F1).
+   */
   leavesThisMonth: boolean;
   esiPeriodStartWagesCents: number;
   declaration: StaffTaxDeclaration | null;
@@ -163,6 +167,7 @@ export function computeRowStatutory(input: RowStatutoryInput): PayrollStatutoryB
       ptAnnualCents: input.history.ptCents + ptCents * (input.leavesThisMonth ? 1 : monthsLeft),
       epfEeAnnualCents:
         input.history.epfEmployeeCents + epf.eeCents * (input.leavesThisMonth ? 1 : monthsLeft),
+      finalPayMonth: input.leavesThisMonth,
     });
     tdsCents = tds.monthlyTdsCents;
     tdsVersion = tds.ruleVersion;

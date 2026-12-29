@@ -996,7 +996,10 @@ export class StaffHrService {
           grossCents,
           lopCents,
           paidDays: payable,
-          leavesThisMonth: lopCutoff !== null,
+          // F1: an offboard date inside the month makes this the final pay month under
+          // every proration policy (full_month has no lopCutoff); listPayrollEligibleStaff
+          // leaves the member out of every later run.
+          leavesThisMonth: lastDay !== null && lastDay >= from && lastDay <= to,
           esiPeriodStartWagesCents: resolveMonthlyGrossCents({
             monthlyGrossCents: startContract?.monthlyGrossCents,
             salaryBand: startContract?.salaryBand,

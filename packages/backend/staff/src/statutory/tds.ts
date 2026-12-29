@@ -10,7 +10,9 @@
  * Taxable income is rounded to the nearest Rs 10; slab tax less the s.87A rebate (new
  * regime with marginal relief); plus cess; rounded to the nearest Rs 10.
  * Monthly TDS = (annual tax - TDS already deducted, here and by a previous employer)
- * / months left including this one, nearest rupee, never negative.
+ * / months left including this one, nearest rupee, never negative. In the final pay
+ * month (`finalPayMonth`, e.g. a leaver) no later run exists, so the whole balance is
+ * deducted (finance review F1).
  * Surcharge is not computed: above the threshold the row is flagged and no TDS is
  * deducted automatically.
  */
@@ -39,6 +41,12 @@ export interface TdsInput {
   declarations: TdsDeclarations;
   ptAnnualCents: number;
   epfEeAnnualCents: number;
+  /**
+   * True when this is the employee's last pay month with this employer (offboarded inside
+   * the month): the whole remaining balance is deducted instead of being spread over the
+   * months left in the tax year.
+   */
+  finalPayMonth?: boolean;
 }
 
 export interface TdsResult {
@@ -126,6 +134,7 @@ export function computeMonthlyTds(input: TdsInput): TdsResult {
   }
   const annualTax = annualTaxFor(input.taxYear, input.regime, taxable);
   const due = annualTax - input.tdsToDateCents - d.previousEmployerTdsCents;
-  const monthly = Math.max(0, roundNearest(due / monthsLeft, 100));
+  const divisor = input.finalPayMonth ? 1 : monthsLeft;
+  const monthly = Math.max(0, roundNearest(due / divisor, 100));
   return { ...base, annualTaxCents: annualTax, monthlyTdsCents: monthly, flags: [] };
 }
