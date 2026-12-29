@@ -2176,6 +2176,9 @@ importers:
 
   packages/backend/report:
     dependencies:
+      '@proctira/backend-gradebook':
+        specifier: workspace:*
+        version: link:../gradebook
       '@proctira/common':
         specifier: workspace:*
         version: link:../../shared/common
