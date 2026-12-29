@@ -26,7 +26,7 @@
     "@proctira/events": "workspace:*",
     "@proctira/tenant": "workspace:*",
     "@proctira/testing": "workspace:*",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "fastify-plugin": "^4.5.0"
   },
   "devDependencies": {
