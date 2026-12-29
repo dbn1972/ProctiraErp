@@ -1,0 +1,99 @@
+# =============================================================================
+# T2 thin-chart overlay (proctira-service), applied after values-production.yaml
+# through deploy-service-helm.sh EXTRA_VALUES_FILES. It keeps production's
+# shape: 3 replicas, PDB minAvailable 2, zone + hostname topology spread,
+# RollingUpdate maxUnavailable 0, probes, NetworkPolicy, ExternalSecret,
+# metrics bearer. Differences from production (each one is a recorded gap):
+#   - HPA off: the scheduler sees 8 CPUs per kind node but docker caps each node
+#     at 0.5 CPU, so CPU-based scaling would fan out to maxReplicas and OOM the
+#     2 GiB nodes (plan §3; T1 measures capacity)
+#   - requests 50m / 256Mi (plan §3); limits stay at production's 1 CPU / 1 Gi
+#   - images come from the lane registry (localhost:5000 node proxy, plain HTTP)
+#   - Ingress on with lane-CA TLS Secrets instead of cert-manager + DNS-01
+#   - sandbox providers and local KMS/PHI stubs (no provider keys or KMS)
+#   - object storage is the lane MinIO over TLS (lane CA via NODE_EXTRA_CA_CERTS)
+# =============================================================================
+replicaCount: 3
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    cpu: '1'
+    memory: 1Gi
+image:
+  # Registry pull by digest (lane registry via the node-local proxy).
+  pullPolicy: IfNotPresent
+networkPolicy:
+  enabled: true
+  ingressNamespaces:
+    - prt1217-ingress
+metrics:
+  networkPolicy:
+    enabled: true
+    namespace: prt1217-t02-mon
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus
+ingress:
+  enabled: true
+  className: nginx
+  clusterIssuer: ''
+  hosts:
+    api-gateway: api.prt1217-t02.test
+    web: app.prt1217-t02.test
+  tls:
+    enabled: true
+    secretName: prt1217-t02-tls
+gatewayAuth:
+  keycloakIssuer: http://keycloak:8080/realms/proctira
+  keycloakClientId: proctira-gateway
+  keycloakRealm: proctira
+  keycloakRedirectUri: https://api.prt1217-t02.test/api/v1/auth/callback
+  webUrl: https://app.prt1217-t02.test
+gatewayNetwork:
+  corsOrigins: https://app.prt1217-t02.test
+  trustedProxyCidrs: 10.244.0.0/16
+extraVolumes:
+  - name: lane-ca
+    configMap:
+      name: prt1217-t02-ca
+extraVolumeMounts:
+  - name: lane-ca
+    mountPath: /etc/prt1217-ca
+    readOnly: true
+env:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  QUEUE_BACKEND: rabbitmq
+  RABBITMQ_EXCHANGE: proctira.events
+  REQUIRE_DATABASE: '1'
+  DOCS_PUBLIC: '0'
+  MFA_EXPOSE_OTP: 'false'
+  FEES_STAFF_SANDBOX_PAYMENTS: 'false'
+  # No provider keys (owner input T6); production keeps sandbox off.
+  ALLOW_SANDBOX_PROVIDERS: '1'
+  PROVIDER_MODE: sandbox
+  KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/proctira/protocol/openid-connect/certs
+  S3_ENDPOINT: https://minio:9000
+  S3_REGION: ap-south-1
+  S3_BUCKET: proctira
+  NODE_EXTRA_CA_CERTS: /etc/prt1217-ca/ca.crt
+  TENANT_BASE_DOMAIN: proctira.localhost
+  TENANT_FALLBACK_SLUG: india
+  GATEWAY_URL: http://proctira-api-gateway:80
+  AUTH_SERVICE_URL: http://proctira-api-gateway:80
+  NEXT_PUBLIC_API_URL: https://api.prt1217-t02.test
+  PHI_ENVELOPE_PROVIDER: local-stub
+  ALLOW_PHI_KMS_STUB: '1'
+  PHI_KMS_KEY_ID: alias/prt1217-t02-phi-stub
+  WEBHOOK_SIGNING_KMS_CLIENT: local-stub
+  ALLOW_WEBHOOK_KMS_STUB: '1'
+  TRANSCRIPT_SIGNING_KMS_KEY_REF: env:TRANSCRIPT_SIGNING_SECRET
+  TRANSCRIPT_SIGNING_KEY_ID: prt1217-t02-transcript-1
+  RATE_LIMIT_MAX_REQUESTS: '6000'

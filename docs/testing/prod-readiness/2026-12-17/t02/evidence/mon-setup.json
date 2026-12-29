@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-18T11:05:02.558Z",
+  "namespace": "prt1217-t02-mon",
+  "prometheus": "v2.54.1",
+  "alertmanager": "v0.27.0",
+  "kubeStateMetrics": "v2.13.0",
+  "grafana": false
+}
