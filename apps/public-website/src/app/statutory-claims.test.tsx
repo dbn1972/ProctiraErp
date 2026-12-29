@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,17 @@ const repoRoot = resolve(__dirname, '../../../..');
 
 /** t13 statutory inventory ids with no report on main (named only in this test). */
 const NOT_BUILT = ['cbse-oasis-saras', 'state-portal'];
+/** Government systems, schemes and wording with no code path on main. */
+const UNBUILT =
+  /\boasis\b|\bsaras\b|\bsaral\b|shala[ -]?darpan|digilocker|ekyc|e-kyc|pfms|\bdbt\b|diksha|pre-matric|post-matric|bank-seeding|emis reporting|census-grade|udise\+ ready|mid-day meal counts|first-class connectors/i;
+/** Non-test .ts/.tsx files under dir, recursively. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
 
 function textOf(html: string): string {
   return html
@@ -84,14 +95,27 @@ describe('statutory website claims (AIT-T13-012)', () => {
   });
 
   it('claims nothing unbuilt and no compliance on any page', () => {
-    const unbuilt =
-      /\boasis\b|\bsaras\b|\bsaral\b|shala[ -]?darpan|digilocker|ekyc|e-kyc|pfms|\bdbt\b|diksha|pre-matric|post-matric|bank-seeding|emis reporting|census-grade|udise\+ ready|mid-day meal counts|first-class connectors/i;
     for (const [name, text] of Object.entries(pages)) {
-      expect(text, name).not.toMatch(unbuilt);
+      expect(text, name).not.toMatch(UNBUILT);
     }
     for (const claim of [...STATUTORY_CLAIMS, ...STATUTORY_MENTIONS]) {
       expect(claim.text).not.toMatch(/compliant|certified|official|ready to file|e-?filing/i);
     }
     expect(STATUTORY_CLAIMS_NOTE).not.toMatch(/compliant|certified|official|ready to file/i);
+  });
+  it('names no unbuilt government system in the source of any page or shared component', () => {
+    // Pages such as /status are force-dynamic and load probes, so the source
+    // text is checked instead of a render; this covers every route under
+    // src/app plus the header, footer and other components they render.
+    const files = [
+      ...sourceFiles(resolve(__dirname)),
+      ...sourceFiles(resolve(__dirname, '../components')),
+    ];
+    expect(files.some((f) => f.endsWith(join('status', 'page.tsx')))).toBe(true);
+    const offenders = files.flatMap((file) => {
+      const hit = UNBUILT.exec(readFileSync(file, 'utf8'));
+      return hit ? [`${relative(repoRoot, file)}: ${hit[0]}`] : [];
+    });
+    expect(offenders).toEqual([]);
   });
 });
