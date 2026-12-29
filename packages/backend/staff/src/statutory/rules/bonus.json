@@ -1,0 +1,24 @@
+{
+  "rule": "bonus",
+  "label": "needs CA verification",
+  "units": "money in paise (integer); rates in percent",
+  "versions": [
+    {
+      "version": "bonus-2014-04-01",
+      "effectiveFrom": "2014-04-01",
+      "effectiveTo": null,
+      "eligibilityWageCeilingCents": 2100000,
+      "minWorkingDays": 30,
+      "minRatePercent": 8.33,
+      "maxRatePercent": 20,
+      "rounding": "nearest_rupee",
+      "source": {
+        "title": "Payment of Bonus Act, 1965 as amended by the Payment of Bonus (Amendment) Act, 2015 (effective 01-04-2014): s.2(13) employee drawing salary or wage up to Rs 21,000 a month; s.8 at least 30 working days in the accounting year; s.10 minimum bonus 8.33%; s.11 maximum 20%; s.12 bonus calculated on Rs 7,000 or the scheduled minimum wage, whichever is higher, when salary exceeds it",
+        "url": "https://labour.gov.in/sites/default/files/the_payment_of_bonus_act_1965_0.pdf",
+        "retrievedOn": "2026-12-29",
+        "status": "secondary",
+        "note": "Long-standing statutory values, not re-fetched in this program. The calculation ceiling (Rs 7,000 or the state minimum wage) and the rate are set by the school in statutory settings, because the minimum wage is state-specific. s.32(v)(b) of the 1965 Act excludes employees of universities and other educational institutions (text read via https://indiankanoon.org/doc/1195762/ on 2026-12-29); whether a school is covered (now under the Code on Wages, 2019) is for the school's CA to decide, so bonus is off unless the school switches it on. The minimum bonus of Rs 100 (s.10) and set-on/set-off of allocable surplus are not modelled. Needs CA verification."
+      }
+    }
+  ]
+}
