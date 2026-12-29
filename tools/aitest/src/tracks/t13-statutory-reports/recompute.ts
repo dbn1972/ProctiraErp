@@ -483,6 +483,385 @@ export function boardReady(pack: PackSpec, c: BoardCandidateSource): boolean {
   });
 }
 
+// ─── Statutory Group A (PR-A), recomputed independently of @proctira/backend-report ──
+
+/** Decision j register mark letters. */
+const REGISTER_MARK: Record<string, string> = {
+  PRESENT: 'P',
+  ABSENT: 'A',
+  LATE: 'L',
+  EXCUSED: 'E',
+  EARLY_DEPARTURE: 'ED',
+};
+
+export function monthDays(month: string): string[] {
+  return Array.from(
+    { length: daysInMonth(month) },
+    (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+  );
+}
+
+export interface RegisterStudent {
+  id: string;
+  name: string;
+}
+
+export interface RegisterExpectation {
+  /** studentId -> day (YYYY-MM-DD) -> cell text ('P', 'H', '' ...). */
+  cells: Map<string, Map<string, string>>;
+  totals: Map<
+    string,
+    { present: number; absent: number; excused: number; marked: number; pct: number | '' }
+  >;
+}
+
+/**
+ * Decision j: day-level marks only, holidays H (not counted), PRESENT/LATE 1,
+ * EARLY_DEPARTURE 0.5, % = present / marked days (db/sql/042), 1 decimal.
+ */
+export function expectedAttendanceRegister(
+  month: string,
+  students: readonly RegisterStudent[],
+  dayMarks: ReadonlyArray<{ studentId: string; day: string; status: string }>,
+  holidays: ReadonlySet<string>,
+): RegisterExpectation {
+  const mark = new Map<string, string>();
+  for (const m of dayMarks) mark.set(`${m.studentId}|${m.day}`, m.status);
+  const cells: RegisterExpectation['cells'] = new Map();
+  const totals: RegisterExpectation['totals'] = new Map();
+  for (const s of students) {
+    const row = new Map<string, string>();
+    let present = 0;
+    let absent = 0;
+    let excused = 0;
+    let marked = 0;
+    for (const day of monthDays(month)) {
+      if (holidays.has(day)) {
+        row.set(day, 'H');
+        continue;
+      }
+      const status = mark.get(`${s.id}|${day}`);
+      row.set(day, status ? (REGISTER_MARK[status] ?? status) : '');
+      if (!status) continue;
+      marked += 1;
+      if (status === 'PRESENT' || status === 'LATE') present += 1;
+      if (status === 'EARLY_DEPARTURE') present += 0.5;
+      if (status === 'ABSENT') absent += 1;
+      if (status === 'EXCUSED') excused += 1;
+    }
+    cells.set(s.id, row);
+    totals.set(s.id, {
+      present,
+      absent,
+      excused,
+      marked,
+      pct: marked ? Math.round((present * 1000) / marked) / 10 : '',
+    });
+  }
+  return { cells, totals };
+}
+
+export interface TuitionInvoiceSource {
+  studentId: string;
+  title: string;
+  /** null for an ad-hoc invoice. */
+  structureCents: number | null;
+  components: ReadonlyArray<{ name: string; cents: number }>;
+  payments: ReadonlyArray<{ cents: number; status: string; paidAt: Date }>;
+  refunds: ReadonlyArray<{ cents: number; status: string; createdAt: Date }>;
+}
+
+/**
+ * Decision h: tuition share per invoice (components named "...tuition...", or the
+ * whole ad-hoc invoice titled with the word "tuition"), FY by the payment date in
+ * `timeZone`, net of posted refunds, rounded to the rupee per student; students
+ * with at least one counted receipt.
+ */
+export function expectedTuitionPaid(
+  invoices: readonly TuitionInvoiceSource[],
+  fyLabel: string,
+  timeZone: string,
+): Map<string, { rupees: number; receipts: number }> {
+  const start = `${fyLabel.slice(0, 4)}-04-01`;
+  const end = `${Number(fyLabel.slice(0, 4)) + 1}-03-31`;
+  const inFy = (d: Date) => {
+    const day = dateInZone(d, timeZone);
+    return day >= start && day <= end;
+  };
+  const acc = new Map<string, { cents: number; receipts: number }>();
+  for (const inv of invoices) {
+    let share = 0;
+    if (inv.structureCents === null) {
+      share = /\btuition\b/i.test(inv.title) ? 1 : 0;
+    } else if (inv.structureCents > 0) {
+      const tuition = inv.components
+        .filter((c) => c.name.toLowerCase().includes('tuition'))
+        .reduce((n, c) => n + c.cents, 0);
+      share = Math.min(1, tuition / inv.structureCents);
+    }
+    if (share === 0) continue;
+    const paid = inv.payments.filter((p) => p.status === 'succeeded' && inFy(p.paidAt));
+    const refunded = inv.refunds
+      .filter((r) => r.status === 'posted' && inFy(r.createdAt))
+      .reduce((n, r) => n + r.cents, 0);
+    const e = acc.get(inv.studentId) ?? { cents: 0, receipts: 0 };
+    e.cents += (paid.reduce((n, p) => n + p.cents, 0) - refunded) * share;
+    e.receipts += paid.length;
+    acc.set(inv.studentId, e);
+  }
+  const out = new Map<string, { rupees: number; receipts: number }>();
+  for (const [id, e] of acc) {
+    if (e.receipts > 0)
+      out.set(id, { rupees: Math.max(0, Math.round(e.cents / 100)), receipts: e.receipts });
+  }
+  return out;
+}
+
+/** UDISE+ DCF 4.1.2 gender bucket. */
+export function udiseGender(raw: string | null): 'Boys' | 'Girls' | 'Transgender' | 'Not recorded' {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (['m', 'male', 'boy', 'boys'].includes(v)) return 'Boys';
+  if (['f', 'female', 'girl', 'girls'].includes(v)) return 'Girls';
+  if (['t', 'transgender', 'trans', 'third gender'].includes(v)) return 'Transgender';
+  return 'Not recorded';
+}
+
+/** UDISE+ DCF 4.1.13 social category. */
+export function udiseCategory(raw: string | null): string {
+  const v = (raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (['GENERAL', 'GEN', 'GN', '1'].includes(v)) return 'General';
+  if (['SC', 'SCHEDULEDCASTE', '2'].includes(v)) return 'SC';
+  if (['ST', 'SCHEDULEDTRIBE', '3'].includes(v)) return 'ST';
+  if (['OBC', 'OTHERBACKWARDCLASS', 'OTHERBACKWARDCLASSES', '4'].includes(v)) return 'OBC';
+  return 'Not recorded';
+}
+
+/** UDISE+ DCF 4.1.17: a CWSN value is "yes" unless blank or a no-word. */
+export function udiseCwsn(raw: string | null): boolean {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (!v) return false;
+  return !['no', 'n', 'false', '0', '2', 'none', 'nil', 'na', 'n/a'].includes(v);
+}
+
+/** Enrolment matrix rows keyed `class|category` -> gender counts, CWSN and total. */
+export function expectedUdiseEnrolment(
+  students: ReadonlyArray<{
+    grade: string;
+    gender: string | null;
+    category: string | null;
+    cwsn?: string | null;
+  }>,
+): Map<string, Record<string, number>> {
+  const out = new Map<string, Record<string, number>>();
+  for (const s of students) {
+    const key = `${s.grade}|${udiseCategory(s.category)}`;
+    const row = out.get(key) ?? {
+      Boys: 0,
+      Girls: 0,
+      Transgender: 0,
+      'Not recorded': 0,
+      CWSN: 0,
+      Total: 0,
+    };
+    row[udiseGender(s.gender)]! += 1;
+    if (udiseCwsn(s.cwsn ?? null)) row['CWSN']! += 1;
+    row['Total']! += 1;
+    out.set(key, row);
+  }
+  return out;
+}
+
+/** DCF section 3: teaching when the position is a cadre code or names teaching work. */
+export function udiseTeaching(position: string | null): boolean {
+  const p = (position ?? '').trim();
+  if (!p) return false;
+  if (['PGT', 'TGT', 'PRT', 'NTT'].includes(p.toUpperCase())) return true;
+  return /\b(teacher|teaching|faculty|lecturer|professor|tutor|instructor)\b/i.test(p);
+}
+
+export interface UdiseStaffSource {
+  firstName: string | null;
+  lastName: string | null;
+  dob: string | null;
+  gender: string | null;
+  position: string | null;
+  qualification: string | null;
+}
+
+/**
+ * DCF 3.1 counts (teaching / non-teaching x Male, Female, Transgender, not
+ * recorded) and the 3.3 teacher rows (upper-case name, gender label,
+ * DD/MM/YYYY date of birth, position, qualification).
+ */
+export function expectedUdiseStaff(staff: readonly UdiseStaffSource[]): {
+  counts: Record<'Teaching' | 'Non-teaching', Record<string, number>>;
+  teachers: Array<{
+    name: string;
+    gender: string;
+    dob: string;
+    position: string;
+    qualification: string;
+  }>;
+} {
+  const label = {
+    Boys: 'Male',
+    Girls: 'Female',
+    Transgender: 'Transgender',
+    'Not recorded': 'Not recorded',
+  };
+  const empty = () => ({ Male: 0, Female: 0, Transgender: 0, 'Not recorded': 0, Total: 0 });
+  const counts = { Teaching: empty(), 'Non-teaching': empty() } as Record<
+    'Teaching' | 'Non-teaching',
+    Record<string, number>
+  >;
+  const teachers: ReturnType<typeof expectedUdiseStaff>['teachers'] = [];
+  for (const s of staff) {
+    const gender = label[udiseGender(s.gender)];
+    const position = (s.position ?? '').trim();
+    const teaching = udiseTeaching(position);
+    const c = counts[teaching ? 'Teaching' : 'Non-teaching'];
+    c[gender]! += 1;
+    c['Total']! += 1;
+    if (!teaching) continue;
+    teachers.push({
+      name: [s.firstName, s.lastName]
+        .map((v) => (v ?? '').trim())
+        .filter(Boolean)
+        .join(' ')
+        .toUpperCase(),
+      gender,
+      dob: s.dob ? `${s.dob.slice(8, 10)}/${s.dob.slice(5, 7)}/${s.dob.slice(0, 4)}` : '',
+      position,
+      qualification: s.qualification ?? '',
+    });
+  }
+  return { counts, teachers };
+}
+
+export type PoshanStageName =
+  'Bal Vatika' | 'Primary' | 'Upper Primary' | 'Outside scheme coverage';
+
+/**
+ * MDCF stage: pre-primary names (Balvatika, KG, LKG/UKG, nursery, pre-primary,
+ * BV codes) are Bal Vatika whatever their number; else the first number or
+ * roman numeral: 1-5 Primary, 6-8 Upper Primary, other numbers outside
+ * coverage; no number Bal Vatika.
+ */
+export function poshanStageOf(code: string, name: string): PoshanStageName {
+  const pre =
+    /(?<![a-z])(bal[\s-]*vatika|nursery|pre[\s-]*(?:primary|nursery|school|kg)|play[\s-]*(?:group|school)|[lu]kg|kg|bv)(?![a-z])/i;
+  if (pre.test(code) || pre.test(name)) return 'Bal Vatika';
+  const roman: Record<string, number> = {
+    I: 1,
+    II: 2,
+    III: 3,
+    IV: 4,
+    V: 5,
+    VI: 6,
+    VII: 7,
+    VIII: 8,
+  };
+  for (const text of [code, name]) {
+    const d = /(\d+)/.exec(text);
+    const r = /\b(VIII|VII|VI|IV|V|III|II|I)\b/.exec(text.toUpperCase());
+    const n = d ? Number(d[1]) : r ? roman[r[1]!]! : null;
+    if (n === null) continue;
+    if (n >= 1 && n <= 5) return 'Primary';
+    if (n >= 6 && n <= 8) return 'Upper Primary';
+    return 'Outside scheme coverage';
+  }
+  return 'Bal Vatika';
+}
+
+export interface PoshanEnrolment {
+  classId: string;
+  studentId: string;
+  enrolledAt: string;
+  exitedAt: string | null;
+  status: string;
+}
+
+/**
+ * PM POSHAN roll: on a day, enrolled on or before it and not exited before it
+ * (an exited row counts up to its exit date); in the month, the same over the
+ * month window. Distinct students per class.
+ */
+export function expectedPoshanRoll(
+  month: string,
+  enrolments: readonly PoshanEnrolment[],
+  days: readonly string[],
+): { onDay: Map<string, number>; inMonth: Map<string, number> } {
+  const start = `${month}-01`;
+  const end = monthDays(month).at(-1)!;
+  const live = (e: PoshanEnrolment) => e.status === 'ENROLLED' || e.exitedAt !== null;
+  const sets = new Map<string, Set<string>>();
+  const add = (key: string, id: string) => {
+    const set = sets.get(key) ?? new Set<string>();
+    set.add(id);
+    sets.set(key, set);
+  };
+  for (const e of enrolments) {
+    if (!live(e)) continue;
+    if (e.enrolledAt <= end && (e.exitedAt === null || e.exitedAt >= start))
+      add(`month|${e.classId}`, e.studentId);
+    for (const d of days) {
+      if (e.enrolledAt <= d && (e.exitedAt === null || e.exitedAt >= d))
+        add(`${d}|${e.classId}`, e.studentId);
+    }
+  }
+  const onDay = new Map<string, number>();
+  const inMonth = new Map<string, number>();
+  for (const [key, set] of sets) {
+    if (key.startsWith('month|')) inMonth.set(key.slice('month|'.length), set.size);
+    else onDay.set(key, set.size);
+  }
+  return { onDay, inMonth };
+}
+
+/**
+ * Decision i: school days = non-holiday days with a day-level mark in an
+ * eligible class; present = PRESENT + LATE + EARLY_DEPARTURE.
+ */
+export function expectedPoshanCounts(
+  month: string,
+  classIds: readonly string[],
+  dayMarks: ReadonlyArray<{ classId: string; day: string; status: string }>,
+  holidays: ReadonlySet<string>,
+): {
+  schoolDays: string[];
+  daily: Map<string, { present: number; marked: number }>;
+  monthly: Map<string, { presentDays: number; daysMarked: number }>;
+} {
+  const eligible = new Set(classIds);
+  const daily = new Map<string, { present: number; marked: number }>();
+  const days = new Set<string>();
+  for (const m of dayMarks) {
+    if (!eligible.has(m.classId) || holidays.has(m.day) || !m.day.startsWith(month)) continue;
+    days.add(m.day);
+    const key = `${m.day}|${m.classId}`;
+    const e = daily.get(key) ?? { present: 0, marked: 0 };
+    e.marked += 1;
+    if (['PRESENT', 'LATE', 'EARLY_DEPARTURE'].includes(m.status)) e.present += 1;
+    daily.set(key, e);
+  }
+  const schoolDays = [...days].sort();
+  const monthly = new Map<string, { presentDays: number; daysMarked: number }>();
+  for (const c of classIds) {
+    let presentDays = 0;
+    let daysMarked = 0;
+    for (const d of schoolDays) {
+      const e = daily.get(`${d}|${c}`);
+      if (!e) continue;
+      presentDays += e.present;
+      daysMarked += 1;
+    }
+    monthly.set(c, { presentDays, daysMarked });
+  }
+  return { schoolDays, daily, monthly };
+}
 // ─── Payroll statutory columns (PR-B6) ─────────────────────────────────────
 
 interface RuleVersion {

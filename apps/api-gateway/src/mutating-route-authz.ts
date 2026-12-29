@@ -272,6 +272,18 @@ export const MUTATING_AUTHZ_EXACT_OVERRIDES: readonly MutatingAuthzInventoryRule
     deferredDomainGuard: false,
   },
   {
+    // Statutory program PR-A: POST /api/v1/reports/statutory/generate is a
+    // `statutory-report` create (the segment rule would demand report:create,
+    // which the principal and the accounts roles do not hold). The report
+    // package checks the role per report key and audits the generate.
+    id: 'reports.statutory',
+    pathPrefix: '/api/v1/reports/statutory',
+    resource: 'statutory-report',
+    methods: ['POST'],
+    domainAction: 'report.statutory.generate',
+    deferredDomainGuard: false,
+  },
+  {
     // PRC-M496 (topic 12): the tenant back-dating window is set by attendance managers
     // (admin, principal, attendance_officer hold attendance:manage); teachers get 403.
     id: 'attendance.settings',

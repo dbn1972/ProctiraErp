@@ -16,6 +16,7 @@ import {
   type ReportStore,
   type ScheduleCadence,
   type ReportRunFilter,
+  type StoredReportKey,
 } from './report-store.js';
 
 /** PRC-L144: cap on stale runs reaped per scheduler sweep. */
@@ -48,7 +49,7 @@ function mapArtifact(row: Record<string, unknown>): ReportArtifactRecord {
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
-    reportKey: String(row.report_key) as CatalogueReportKey,
+    reportKey: String(row.report_key) as StoredReportKey,
     format: String(row.format) as CatalogueReportFormat,
     objectKey: String(row.object_key),
     sha256: String(row.sha256),
@@ -99,6 +100,14 @@ function runFilterSql(
     values.push([...filter.reportKeys]);
     clauses.push(`report_key = ANY($${values.length}::text[])`);
   }
+  if (filter?.requestedBy) {
+    values.push(filter.requestedBy);
+    clauses.push(`requested_by = $${values.length}`);
+  }
+  if (filter?.excludeReportKeys && filter.excludeReportKeys.length > 0) {
+    values.push([...filter.excludeReportKeys]);
+    clauses.push(`NOT (report_key = ANY($${values.length}::text[]))`);
+  }
   return { where: clauses.join(' AND '), values };
 }
 
@@ -108,7 +117,7 @@ function mapRun(row: Record<string, unknown>): ReportRunRecord {
     tenantId: String(row.tenant_id),
     scheduleId: row.schedule_id == null ? null : String(row.schedule_id),
     artifactId: row.artifact_id == null ? null : String(row.artifact_id),
-    reportKey: String(row.report_key) as CatalogueReportKey,
+    reportKey: String(row.report_key) as StoredReportKey,
     format: String(row.format) as CatalogueReportFormat,
     source: String(row.source) as ReportRunRecord['source'],
     status: String(row.status) as ReportRunRecord['status'],

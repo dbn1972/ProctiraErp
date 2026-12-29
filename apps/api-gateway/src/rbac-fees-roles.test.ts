@@ -128,9 +128,13 @@ describe('finance role matrix in the gateway registry (F-D3)', () => {
     for (const roleId of FINANCE_STAFF) {
       const role = registry.getRole(roleId);
       expect(role, roleId).toBeDefined();
-      for (const permission of role!.permissions) {
-        expect(permission.resource, `${roleId} ${permission.resource}`).toBe('fees');
-      }
+      // Statutory PR-A (rbac-statutory-report.test.ts): statutory-report read and create are
+      // the only grant besides fees; the report package limits them to the tuition certificate.
+      const other = role!.permissions
+        .filter((p) => p.resource !== 'fees')
+        .map((p) => `${p.resource}:${p.action}`)
+        .sort();
+      expect(other, roleId).toEqual(['statutory-report:create', 'statutory-report:read']);
     }
     expect(registry.roleHasPermission('registrar', 'staff', 'manage')).toBe(true);
     expect(
