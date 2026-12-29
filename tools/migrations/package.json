@@ -30,11 +30,11 @@
     "kafkajs": "^2.2.0"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
+    "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",
     "@types/uuid": "^9.0.0",
     "typescript": "^5.4.0",
     "vitest": "^3.2.7",
-    "fast-check": "^4.11.0"
+    "fast-check": "^4.11.1"
   }
 }
