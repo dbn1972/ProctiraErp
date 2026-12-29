@@ -1,0 +1,8 @@
+# failing-first PRT-T04-3: helm-template-check.sh with the new check, values-production.yaml unchanged (origin/main d5765075a)
+$ ./tools/scripts/helm-template-check.sh
+OK proctira-web
+OK proctira-student
+==> production profile (HPA + ExternalSecret + authenticated metrics)
+production Deployment must tolerate node.kubernetes.io/unreachable (Exists, NoExecute) for exactly 30 s; got null (PRT-T04-3)
+helm-template-check: PRT-T04-3: production node-loss tolerations missing or wrong
+exit=1
