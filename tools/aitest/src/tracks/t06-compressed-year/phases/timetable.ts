@@ -48,10 +48,17 @@ export async function copyBellSchedules(w: World, source: string, target: string
 }
 
 /**
- * Teacher double bookings in a period (SQL), with the clash rule of
- * clash-helper.ts isActive(): every non-deleted meeting counts unless its status
- * is cancelled, inactive or deleted (the Sunrise seed keeps a deliberate clash
- * with an 'archived' row, db/seeds/006 PRC-M396 note).
+ * Meeting statuses that are not live, as in clash-helper.ts isActive() and the
+ * db/sql/369 section_meetings_no_clash trigger (#861, PRC-M396): cancelled,
+ * inactive, deleted and archived (case-insensitive).
+ */
+export const NOT_LIVE_MEETING_STATUSES = ['cancelled', 'inactive', 'deleted', 'archived'] as const;
+const NOT_LIVE_SQL = NOT_LIVE_MEETING_STATUSES.map((x) => `'${x}'`).join(', ');
+
+/**
+ * Teacher double bookings in a period (SQL) among live, non-deleted meetings
+ * (NOT_LIVE_MEETING_STATUSES). The Sunrise seed keeps a deliberate clash with an
+ * 'archived' row (db/seeds/006 PRC-M396 note); that row is not a clash.
  */
 async function teacherClashes(w: World, period: string) {
   return w.q<{ teacher: string; day: number; bell_period_id: string; ids: string[] }>(
@@ -59,8 +66,24 @@ async function teacherClashes(w: World, period: string) {
             m.bell_period_id::text AS bell_period_id, array_agg(m.id::text ORDER BY (m.status = 'active') DESC, m.id) AS ids
        FROM section_meetings m JOIN sections s ON s.id = m.section_id
       WHERE m.tenant_id = $1 AND s.academic_period_id = $2 AND m.deleted_at IS NULL
-        AND lower(m.status) NOT IN ('cancelled', 'inactive', 'deleted') AND m.teacher_staff_id IS NOT NULL
+        AND lower(m.status) NOT IN (${NOT_LIVE_SQL}) AND m.teacher_staff_id IS NOT NULL
       GROUP BY 1, 2, 3 HAVING count(*) > 1`,
+    [S, period],
+  );
+}
+
+/** Archived meetings that share teacher, day and bell period with a live one. */
+async function archivedTeacherOverlaps(w: World, period: string) {
+  return w.q<{ id: string }>(
+    `SELECT DISTINCT a.id::text AS id
+       FROM section_meetings a JOIN sections sa ON sa.id = a.section_id
+       JOIN section_meetings m ON m.tenant_id = a.tenant_id AND m.id <> a.id
+        AND m.teacher_staff_id = a.teacher_staff_id AND m.day_of_week = a.day_of_week
+        AND m.bell_period_id = a.bell_period_id AND m.deleted_at IS NULL
+        AND lower(m.status) NOT IN (${NOT_LIVE_SQL})
+       JOIN sections sm ON sm.id = m.section_id AND sm.academic_period_id = sa.academic_period_id
+      WHERE a.tenant_id = $1 AND sa.academic_period_id = $2 AND a.deleted_at IS NULL
+        AND lower(a.status) = 'archived' AND a.teacher_staff_id IS NOT NULL`,
     [S, period],
   );
 }
@@ -78,6 +101,16 @@ export async function timetableAtBoundary(
   });
   const listed = JSON.stringify(conflicts.json ?? {});
   const unlisted = clashes.filter((c) => !c.ids.every((id) => listed.includes(id)));
+  // #861 / db/sql/369: an archived meeting is not live, so it is never reported as a clash.
+  const archived = await archivedTeacherOverlaps(w, source);
+  const archivedListed = archived.filter((a) => listed.includes(a.id));
+  rec.record(
+    `${prefix}:archived-not-a-conflict`,
+    conflicts.status === 200 && archivedListed.length === 0,
+    {
+      detail: `archived meetings overlapping a live one: ${archived.length}; listed by GET conflicts: ${archivedListed.length}`,
+    },
+  );
   rec.record(
     `${prefix}:source-conflicts-listed`,
     conflicts.status === 200 && unlisted.length === 0,
