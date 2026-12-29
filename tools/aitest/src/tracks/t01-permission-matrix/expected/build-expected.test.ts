@@ -55,6 +55,15 @@ describe('gateway model (expected API layer) for three known roles', () => {
     expect((counts.api['allow'] ?? 0) + (counts.api['deny'] ?? 0)).toBe(rows.length);
     // Platform admins pass the control plane.
     expect(model.decide(['platform_admin'], 'GET', '/api/v1/tenants').verdict).toBe('allow');
+    // D36: platform-tenant principals are refused on /api/v1/privacy before RBAC.
+    expect(
+      model.decide(['platform_admin'], 'GET', '/api/v1/privacy/erasure-requests', {
+        platformTenant: true,
+      }),
+    ).toEqual({ verdict: 'deny', rule: 'platform-privacy-deny' });
+    expect(
+      model.decide(['platform_admin'], 'GET', '/api/v1/privacy/erasure-requests').rule,
+    ).not.toBe('platform-privacy-deny');
   });
 
   it('builds principals for every catalogue role, the non-S UAT users and a reads-only scope pass', () => {

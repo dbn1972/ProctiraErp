@@ -313,6 +313,23 @@
         {
           "n": 7,
           "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Approve",
+            "exact": true,
+            "within": {
+              "role": "dialog"
+            }
+          },
+          "confusing": {
+            "observed": "Approve selected opens a confirmation dialog (\"Approve 1 grade entry?\", #393 ConfirmActionDialog); nothing changes until Approve is selected in it",
+            "suggested": "Select Approve selected, then select Approve in the confirmation dialog."
+          }
+        },
+        {
+          "n": 8,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
           "action": "check",
           "target": {
             "role": "checkbox",
@@ -324,7 +341,7 @@
           }
         },
         {
-          "n": 8,
+          "n": 9,
           "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
           "action": "click",
           "target": {
@@ -333,7 +350,24 @@
           }
         },
         {
-          "n": 9,
+          "n": 10,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Lock",
+            "exact": true,
+            "within": {
+              "role": "dialog"
+            }
+          },
+          "confusing": {
+            "observed": "Lock selected opens a confirmation dialog (\"Lock 1 grade entry?\", #393 ConfirmActionDialog); nothing changes until Lock is selected in it",
+            "suggested": "Select Lock selected, then select Lock in the confirmation dialog."
+          }
+        },
+        {
+          "n": 11,
           "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
           "action": "check",
           "target": {
@@ -346,12 +380,29 @@
           }
         },
         {
-          "n": 10,
+          "n": 12,
           "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
           "action": "click",
           "target": {
             "role": "button",
             "name": "Publish selected"
+          }
+        },
+        {
+          "n": 13,
+          "manualText": "A principal or school administrator then selects Approve selected, Lock selected and Publish selected.",
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Publish",
+            "exact": true,
+            "within": {
+              "role": "dialog"
+            }
+          },
+          "confusing": {
+            "observed": "Publish selected opens a confirmation dialog (\"Publish 1 grade entry?\", #393 ConfirmActionDialog); nothing changes until Publish is selected in it",
+            "suggested": "Select Publish selected, then select Publish in the confirmation dialog."
           }
         }
       ],

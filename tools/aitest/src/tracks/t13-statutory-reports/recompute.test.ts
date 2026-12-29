@@ -65,17 +65,40 @@ describe('row diff', () => {
 });
 
 describe('attendance', () => {
-  it('counts LATE as present and EARLY_DEPARTURE as half, rounding to 2 decimals', () => {
+  it('counts LATE as present and EARLY_DEPARTURE as half, EXCUSED out (#852), 2 decimals', () => {
     const t = tally([
-      { studentId: 's', status: 'PRESENT', count: 1 },
-      { studentId: 's', status: 'LATE', count: 1 },
-      { studentId: 's', status: 'EARLY_DEPARTURE', count: 1 },
-      { studentId: 's', status: 'ABSENT', count: 2 },
-      { studentId: 's', status: 'EXCUSED', count: 1 },
+      { studentId: 's', status: 'PRESENT', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'LATE', count: 1, date: '2026-06-02' },
+      { studentId: 's', status: 'EARLY_DEPARTURE', count: 1, date: '2026-06-03' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-04' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-05' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-06' },
     ]);
     expect(t.totalRecords).toBe(6);
-    expect(t.attendancePercentage).toBe(41.67);
-    expect(t.absencePercentage).toBe(33.33);
+    expect(t.attendancePercentage).toBe(50); // (1 + 1 + 0.5) / 5 counted days
+    expect(t.absencePercentage).toBe(33.33); // ABSENT marks / all marks
+  });
+  it('leaves an EXCUSED day out of the denominator (#852)', () => {
+    const t = tally([
+      { studentId: 's', status: 'PRESENT', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-02' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-03' },
+    ]);
+    expect(t.attendancePercentage).toBe(50);
+    expect(
+      tally([{ studentId: 's', status: 'EXCUSED', count: 2, date: '2026-06-02' }])
+        .attendancePercentage,
+    ).toBe(0);
+  });
+  it('counts a student-day once however many marks it has (#852)', () => {
+    const t = tally([
+      { studentId: 's', status: 'PRESENT', count: 2, date: '2026-06-01' },
+      { studentId: 's', status: 'ABSENT', count: 2, date: '2026-06-01' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'LATE', count: 3, date: '2026-06-02' },
+    ]);
+    expect(t.totalRecords).toBe(8);
+    expect(t.attendancePercentage).toBe(75); // (2/4 + 1) / 2 days
   });
   it('expands holiday ranges inside the window only', () => {
     expect([
