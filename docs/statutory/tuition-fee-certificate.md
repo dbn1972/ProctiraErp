@@ -19,6 +19,8 @@ Admin set, accountant, bursar and finance officer.
 
 The accounts office (accountant, bursar, finance officer) has no school list on the screen and types a class or student ID. The certificate still names the school from the student's enrollment.
 
+An accountant or principal assigned to particular schools gets "not found" for another school, a class of another school, or a student with no enrollment in their schools (see [School scope](README.md#school-scope-multi-school-groups)).
+
 ## Rules (decision h)
 
 - The financial year is decided by the payment's date in the school's time zone (Asia/Kolkata for an Indian school). A payment at 23:30 IST on 31 March belongs to the earlier year.
@@ -46,3 +48,4 @@ The accounts office (accountant, bursar, finance officer) has no school list on 
 - Tuition is recognised by component name. A school that names its tuition component differently (for example "Academic fee") must rename it or the certificate shows nothing.
 - Concessions and scholarships reduce the invoice, so they reduce the certificate only through the payments actually made.
 - The certificate does not check the two-children limit or who claims the deduction; that is the parent's and the CA's responsibility.
+- A student who changed school within the group during the year gets one certificate naming one school, and the amount includes tuition paid to both schools. Splitting the certificate by the school that raised each invoice is a follow-up.

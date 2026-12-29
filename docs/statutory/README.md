@@ -51,6 +51,12 @@ The gateway resource `statutory-report` admits admin, principal, accountant, bur
 
 Teachers, HR roles, the registrar, the examinations officer and portal users (parents, guardians, students) are refused. A non-admin sees only the statutory runs they started. Download links are signed for the tenant, the artifact and the person who generated it. Statutory reports cannot be scheduled.
 
+### School scope (multi-school groups)
+
+A user assigned to particular schools (a school's principal or accountant, whose sign-in lists their schools) can run statutory reports only for those schools. Choosing another school, a class of another school, or a student with no enrollment in the user's schools gives "not found", and no run is recorded. Such a user sees and downloads only the statutory runs they started, and statutory runs do not appear for them in the general report run list. Board and group administrators, and users not tied to particular schools, can run and see the reports for every school of the group.
+
+For a school-bound user the tuition fee certificate lists only students enrolled in that user's schools. The amount still counts every tuition payment the student made in the year, including payments to another school of the same group.
+
 Every generate and download writes an audit event with the report key, format, artifact and run ids, never row values. Statutory reports are never built from demo data.
 
 ## Data the reports read from custom fields
