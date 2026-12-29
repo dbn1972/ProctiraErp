@@ -52,4 +52,40 @@ describe('staff-access', () => {
     expect(staffHrActionFor('GET', '/staff/contracts')).toBe('staff.hr.read');
     expect(staffHrActionFor('PATCH', '/staff/contracts/:id')).toBe('staff.hr.write');
   });
+  it('PR-B7: payroll.returns.read is HR, the finance roles and the admin set only', () => {
+    for (const role of [
+      'hr_officer',
+      'staff_admin',
+      'accountant',
+      'bursar',
+      'finance_officer',
+      'admin',
+      'principal',
+      'school_admin',
+    ]) {
+      expect(hasStaffAccess([role], 'payroll.returns.read'), role).toBe(true);
+    }
+    for (const role of ['registrar', 'admissions_officer', 'teacher', 'staff', 'parent']) {
+      expect(hasStaffAccess([role], 'payroll.returns.read'), role).toBe(false);
+    }
+    // The accountant reads returns but still not the payroll register or HR records.
+    expect(hasStaffAccess(['accountant'], 'payroll.export')).toBe(false);
+    expect(hasStaffAccess(['accountant'], 'staff.hr.read')).toBe(false);
+  });
+  it('PR-B7: payroll-returns paths map to payroll.returns.read on every method', () => {
+    for (const method of ['GET', 'HEAD', 'POST']) {
+      expect(staffHrActionFor(method, '/staff/payroll-returns/epf-ecr')).toBe(
+        'payroll.returns.read',
+      );
+    }
+    expect(
+      staffHrActionFor(
+        'GET',
+        '/api/v1/staff/payroll-returns/tds-quarterly/summary',
+        '/api/v1/staff',
+      ),
+    ).toBe('payroll.returns.read');
+    // /payroll and /payroll-returns stay distinct.
+    expect(staffHrActionFor('GET', '/staff/payroll/export')).toBe('payroll.export');
+  });
 });

@@ -1,0 +1,7 @@
+{
+  "at": "2026-12-28T17:50:38.679Z",
+  "namespace": "prt1217-t02",
+  "subnet": "172.28.17.0/24",
+  "store": "prt1217-fake-store",
+  "keys": ["prt1217/t02/production/shared", "prt1217/t02/production/platform"]
+}

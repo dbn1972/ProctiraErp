@@ -1,0 +1,98 @@
+{
+  "at": "2026-12-29T07:08:22.046Z",
+  "chartWorktree": "/home/ec2-user/ProctiraErp/.agents/worktrees/prt1217-t02-platform-workers",
+  "chartSha": "ede864f15c26ff7d08d288717b0dcf8170992ff9",
+  "rc": 0,
+  "msToReady": 41898,
+  "restarts": [
+    { "pod": "proctira-api-gateway-884b45d95-fmkjk", "ready": true, "restarts": 0 },
+    { "pod": "proctira-api-gateway-884b45d95-kwz2j", "ready": true, "restarts": 0 },
+    { "pod": "proctira-api-gateway-884b45d95-zdzqg", "ready": true, "restarts": 0 },
+    { "pod": "proctira-web-588f94fd7c-cs9k7", "ready": true, "restarts": 0 },
+    { "pod": "proctira-web-588f94fd7c-mwvz9", "ready": true, "restarts": 0 },
+    { "pod": "proctira-web-588f94fd7c-p9ztx", "ready": true, "restarts": 0 },
+    {
+      "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55bpnts",
+      "ready": true,
+      "restarts": 0
+    },
+    {
+      "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55vkzl9",
+      "ready": true,
+      "restarts": 0
+    },
+    {
+      "pod": "prt1217-t02-platform-proctira-platform-exam-document-worke7q6k9",
+      "ready": true,
+      "restarts": 0
+    },
+    {
+      "pod": "prt1217-t02-platform-proctira-platform-exam-document-workethj6h",
+      "ready": true,
+      "restarts": 0
+    }
+  ],
+  "externalSecret": {
+    "keys": [
+      "BACKUP_AGE_RECIPIENT",
+      "BACKUP_DATABASE_URL",
+      "DATABASE_URL",
+      "JWT_SECRET",
+      "JWT_SECRET_PREVIOUS",
+      "KAFKA_BROKERS",
+      "PHI_RETENTION_DATABASE_URL",
+      "RABBITMQ_URL",
+      "REDIS_URL",
+      "S3_ACCESS_KEY",
+      "S3_SECRET_KEY"
+    ],
+    "ready": "True"
+  },
+  "workerEnv": {
+    "api-gateway": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": "secretKeyRef:proctira-metrics/token",
+      "scrape": {
+        "prometheus.io/path": "/metrics",
+        "prometheus.io/port": "3000",
+        "prometheus.io/scrape": "true"
+      }
+    },
+    "web": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": null,
+      "scrape": {}
+    },
+    "etl-worker": {
+      "JWT_SECRET": "secretKeyRef:prt1217-t02-platform/JWT_SECRET",
+      "JWT_SECRET_PREVIOUS": "secretKeyRef:prt1217-t02-platform/JWT_SECRET_PREVIOUS",
+      "RABBITMQ_EXCHANGE": null,
+      "QUEUE_BACKEND": null,
+      "METRICS_BEARER_TOKEN": "secretKeyRef:proctira-metrics/token",
+      "scrape": {
+        "prometheus.io/path": "/metrics",
+        "prometheus.io/port": "3010",
+        "prometheus.io/scrape": "true"
+      }
+    },
+    "exam-document-worker": {
+      "JWT_SECRET": null,
+      "JWT_SECRET_PREVIOUS": null,
+      "RABBITMQ_EXCHANGE": "proctira.events",
+      "QUEUE_BACKEND": "rabbitmq",
+      "METRICS_BEARER_TOKEN": null,
+      "scrape": {}
+    }
+  },
+  "prometheusEtlWorkerUp": [
+    { "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55bpnts", "value": "1" },
+    { "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55vkzl9", "value": "1" }
+  ],
+  "prometheusExamWorkerUp": []
+}

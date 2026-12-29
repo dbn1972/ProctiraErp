@@ -1,7 +1,90 @@
 # Statutory reports and payroll statutory engine
 
-Every statutory output in ProctiraErp needs verification before use: money outputs need CA verification, and formats whose official specification could not be obtained are labelled "format unverified against official spec". Nothing here claims compliance.
+ProctiraERP builds statutory and board reports from data the school already keeps. It generates files only: nothing is uploaded to a government or board portal, and no output is filed for the school. Every output says where its layout comes from. Money outputs also carry `needs CA verification` until the school's accountant confirms them.
 
-| Item                                                                           | Document                                                   | Status                                                                                                                                    |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Payroll statutory engine (EPF, ESI, Professional Tax deduction, TDS on salary) | [payroll-statutory-engine.md](payroll-statutory-engine.md) | Built; needs CA verification. Professional Tax has no built-in rates (per-school, per-state table). The state PT return is an owner item. |
+## Labels
+
+| Label                                     | Meaning                                                                                                                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format unverified against official spec` | The layout was not checked field by field against an official file specification, either because none was obtained or because the official document is a data-entry form rather than an upload file. |
+| `no official format prescribed`           | No authority prescribes a layout (for example the tuition fee certificate).                                                                                                                          |
+| `needs CA verification`                   | A money figure (tuition paid, payroll deductions, returns) that the school's chartered accountant must confirm before use.                                                                           |
+
+ProctiraERP never labels an output "compliant", "official" or "ready to file".
+
+## The 15 statutory candidates
+
+Status as of statutory PR-A (`feat/statutory-attendance-fees-udise-poshan`) merged after PR-B6 (payroll statutory engine, #924), updated by PR-B7 (payroll returns, rows 6, 7, 9 and 10). Later PRs update their rows.
+
+| #   | Candidate                                                           | Status                                                                                                                                                                         | Report / route                                                            | Page                                                       |
+| --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1   | UDISE+ DCF (profile, enrolment, staff, facilities)                  | built, format unverified                                                                                                                                                       | `udise_plus_dcf` (XLSX)                                                   | [udise-plus-dcf.md](udise-plus-dcf.md)                     |
+| 2   | APAAR ID template                                                   | planned (PR-C8)                                                                                                                                                                | —                                                                         | —                                                          |
+| 3   | CBSE LOC / Class IX-XI registration                                 | planned (PR-CBSE)                                                                                                                                                              | —                                                                         | —                                                          |
+| 4   | CBSE OASIS / SARAS                                                  | owner item (entered on CBSE portals with the school's login)                                                                                                                   | —                                                                         | —                                                          |
+| 5   | Monthly attendance register                                         | built, format unverified                                                                                                                                                       | `attendance_register_monthly` (PDF, XLSX, CSV)                            | [attendance-register.md](attendance-register.md)           |
+| 6   | EPF ECR                                                             | built from posted runs (PR-B7), format unverified, needs CA verification                                                                                                       | `GET /api/v1/staff/payroll-returns/epf-ecr` (text)                        | [epf-ecr.md](epf-ecr.md)                                   |
+| 7   | ESI monthly contribution                                            | built from posted runs (PR-B7), format unverified, needs CA verification                                                                                                       | `GET /api/v1/staff/payroll-returns/esi-contribution` (XLSX)               | [esi-contribution.md](esi-contribution.md)                 |
+| 8   | Professional Tax                                                    | deduction built per tenant and state (PR-B6, needs CA verification, no built-in rates); state return is an owner item (no state named)                                         | payroll register deduction columns (`GET /api/v1/staff/payroll/export`)   | [payroll-statutory-engine.md](payroll-statutory-engine.md) |
+| 9   | TDS on salary (24Q / Form 16; Form 138 / 130 from tax year 2026-27) | Form 138 / 24Q quarterly data and Form 130 / 16 Part B built from posted runs (PR-B7; RPU data, not an FVU file; Part A from TRACES), format unverified, needs CA verification | `GET /api/v1/staff/payroll-returns/tds-quarterly`, `/form-130-part-b`     | [tds-form138-form130.md](tds-form138-form130.md)           |
+| 10  | Gratuity and bonus registers                                        | built (PR-B7); gratuity is a liability estimate, not an actuarial valuation; bonus only when the school switches it on; needs CA verification                                  | `GET /api/v1/staff/payroll-returns/gratuity-provision`, `/bonus-register` | [gratuity-bonus.md](gratuity-bonus.md)                     |
+| 11  | Tuition fee certificate                                             | built, no official format, needs CA verification                                                                                                                               | `tuition_fee_certificate` (PDF, CSV, XLSX)                                | [tuition-fee-certificate.md](tuition-fee-certificate.md)   |
+| 12  | RTE reimbursement claim                                             | planned (PR-C8)                                                                                                                                                                | —                                                                         | —                                                          |
+| 13  | PM POSHAN daily/monthly counts                                      | built, format unverified                                                                                                                                                       | `pm_poshan_meal_counts` (XLSX, CSV, PDF)                                  | [pm-poshan.md](pm-poshan.md)                               |
+| 14  | NSP scholarship verification list                                   | planned (PR-C8)                                                                                                                                                                | —                                                                         | —                                                          |
+| 15  | State school portal returns (SARAL, Shala Darpan)                   | owner item (state not named)                                                                                                                                                   | —                                                                         | —                                                          |
+
+## Where the reports live
+
+- Screen: **Statutory reports** in the sidebar (`/statutory-reports`).
+- API: `GET /api/v1/reports/statutory/catalogue`, `POST /api/v1/reports/statutory/generate`, `GET /api/v1/reports/statutory/runs`, `GET /api/v1/reports/statutory/artifacts/{id}`, `GET /api/v1/reports/statutory/artifacts/{id}/download?token=`.
+- Code: `packages/backend/report/src/statutory/` (registry, access, providers, format sources). Runs, artifacts, blobs and signed downloads reuse the report catalogue's tables and code.
+
+## Payroll returns (PR-B7)
+
+The payroll returns (rows 6, 7, 9 and 10) are on the **Payroll statutory returns** page (`/payroll-returns`) for HR officers, staff admins, accountants, bursars, finance officers and school admins, under the gateway resource `payroll-return` (read only). The payroll statutory engine that computes the deductions is described in [payroll-statutory-engine.md](payroll-statutory-engine.md). Upload or file the returns with the school's own EPFO, ESIC and TRACES logins.
+
+## Who may run them
+
+The gateway resource `statutory-report` admits admin, principal, accountant, bursar and finance officer. The report package then decides each report:
+
+| Report                                             | Roles                                          |
+| -------------------------------------------------- | ---------------------------------------------- |
+| Monthly attendance register, UDISE+ DCF, PM POSHAN | admin set (admin, principal, school admin)     |
+| Tuition fee certificate                            | admin set, accountant, bursar, finance officer |
+
+Teachers, HR roles, the registrar, the examinations officer and portal users (parents, guardians, students) are refused. A non-admin sees only the statutory runs they started. Download links are signed for the tenant, the artifact and the person who generated it. Statutory reports cannot be scheduled.
+
+### School scope (multi-school groups)
+
+A user assigned to particular schools (a school's principal or accountant, whose sign-in lists their schools) can run statutory reports only for those schools. Choosing another school, a class of another school, or a student with no enrollment in the user's schools gives "not found", and no run is recorded. Such a user sees and downloads only the statutory runs they started, and statutory runs do not appear for them in the general report run list. Board and group administrators, and users not tied to particular schools, can run and see the reports for every school of the group.
+
+For a school-bound user the tuition fee certificate lists only students enrolled in that user's schools. The amount still counts every tuition payment the student made in the year, including payments to another school of the same group.
+
+Every generate and download writes an audit event with the report key, format, artifact and run ids, never row values. Statutory reports are never built from demo data.
+
+## Data the reports read from custom fields
+
+The schema has no columns for some statutory attributes. The reports read them from these `custom_data` keys, which an admin captures with the custom-field engine. The first name is the documented key; the others are accepted aliases. A missing value is reported (on the UDISE+ export-gaps sheet) rather than guessed.
+
+| Record      | Key (aliases)                                                                                                                                                  | Used by                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Student     | `category` (`socialCategory`): General, SC, ST, OBC                                                                                                            | UDISE+ enrolment                               |
+| Student     | `cwsn` (`disabilityType`)                                                                                                                                      | UDISE+ enrolment (CWSN column)                 |
+| Student     | `admissionNo` (`admissionNumber`); the admission number field wins when set                                                                                    | register, tuition certificate                  |
+| Student     | `rollNumber`                                                                                                                                                   | register (row order)                           |
+| Student     | `religion`, `minority`, `bpl`, `motherTongue`, `fatherName`, `motherName`, `guardianName`, `apaarId`, `pen`, `rteQuota`, `cbseSubjectCodes`, `singleGirlChild` | reserved for later PRs (CBSE, APAAR, RTE, NSP) |
+| Staff       | `gender` (the staff record has no gender column)                                                                                                               | UDISE+ staff                                   |
+| Institution | `udise` (`udiseCode`); otherwise the institution code                                                                                                          | every report header                            |
+| Institution | `district`, `block`, `locationType`, `pinCode`, `schoolType`, `medium`, `established`, `shift`, `headmaster`, `cbseAffiliationNo`                              | UDISE+ section 1A                              |
+| Institution | `udiseFacilities.<key>` (see the UDISE+ page)                                                                                                                  | UDISE+ section 2                               |
+| Institution | `pmPoshanEligibleGradeCodes` (list of grade codes)                                                                                                             | PM POSHAN                                      |
+| Institution | `rteReimbursementPerChildCents`, `cbseSchoolNo`                                                                                                                | reserved for later PRs                         |
+
+Aadhaar numbers are never stored or exported.
+
+## Owner and accountant items
+
+- Confirm the decisions recorded as "confirm at E4" in the owner decisions file (statutory program items g to v).
+- The school's accountant (CA) must verify the tuition fee certificate before it is issued to parents.
+- Uploading to UDISE+, PM POSHAN MIS and other portals needs the school's own credentials.

@@ -92,6 +92,20 @@ export {
   FEES_READ_ONLY_ROLE_IDS,
   FEES_STAFF_ROLE_IDS,
 } from './fees-domain-roles.js';
+// Statutory report grants shared by the gateway and web registries (statutory PR-A)
+export {
+  applyStatutoryReportRoleGrants,
+  STATUTORY_REPORT_RESOURCE,
+  STATUTORY_REPORT_ROLE_GRANTS,
+  STATUTORY_REPORT_ROLE_IDS,
+} from './statutory-report-roles.js';
+// Payroll-return read grants shared by the gateway and web registries (PR-B7)
+export {
+  applyPayrollReturnRoleGrants,
+  PAYROLL_RETURN_RESOURCE,
+  PAYROLL_RETURN_ROLE_GRANTS,
+  PAYROLL_RETURN_ROLE_IDS,
+} from './payroll-return-roles.js';
 // Registrar admissions grants shared by the gateway and web registries (UATENV-D19)
 export {
   ADMISSIONS_DOMAIN_ROLE_GRANTS,

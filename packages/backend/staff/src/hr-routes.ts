@@ -14,6 +14,7 @@
  * GET/POST  /staff/payroll/statutory-settings       (PR-B6, statutory/statutory-routes.ts)
  * GET/PUT   /staff/:id/statutory-profile
  * GET/PUT   /staff/:id/tax-declarations/:taxYear
+ * GET       /staff/payroll-returns/<kind>[/summary]      (PR-B7, statutory/returns/returns-routes.ts)
  */
 import { AppError } from '@proctira/common';
 import { validate, validateQuery } from '@proctira/validation';
@@ -60,6 +61,8 @@ import {
   staffRequestRoles,
 } from './staff-http-guard.js';
 import type { StaffService } from './staff-service.js';
+import { registerPayrollReturnsRoutes } from './statutory/returns/returns-routes.js';
+import type { PayrollReturnsService } from './statutory/returns/returns-service.js';
 import { registerStaffStatutoryRoutes } from './statutory/statutory-routes.js';
 import type { StaffStatutoryService } from './statutory/statutory-service.js';
 
@@ -69,6 +72,8 @@ export interface StaffHrRoutesOptions {
   staffService: StaffService;
   /** PR-B6: statutory settings/profile/declaration routes (same preHandler gate). */
   statutoryService?: StaffStatutoryService;
+  /** PR-B7: payroll returns (ECR, ESI, Form 138/24Q, Form 130/16 Part B, gratuity, bonus). */
+  returnsService?: PayrollReturnsService;
   prefix?: string;
 }
 
@@ -187,7 +192,7 @@ export async function registerStaffHrRoutes(
   fastify: FastifyInstance,
   options: StaffHrRoutesOptions,
 ): Promise<void> {
-  const { hrService, staffService, statutoryService, prefix = '/staff' } = options;
+  const { hrService, staffService, statutoryService, returnsService, prefix = '/staff' } = options;
 
   // PRC-H088: every HR route (reads included) is domain-gated. The old hook returned early for
   // GET, so GET /payroll/export — which persists/reverses payroll runs — never asserted
@@ -676,5 +681,8 @@ export async function registerStaffHrRoutes(
 
   if (statutoryService) {
     await registerStaffStatutoryRoutes(fastify, { statutoryService, staffService, prefix });
+  }
+  if (returnsService) {
+    await registerPayrollReturnsRoutes(fastify, { returnsService, prefix });
   }
 }

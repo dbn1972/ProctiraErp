@@ -43,6 +43,7 @@
     "workflows": "Workflows",
     "dataWarehouse": "Data Warehouse",
     "reports": "Reports",
+    "statutoryReports": "Statutory reports",
     "admin": "Administration",
     "lms": "LMS"
   },
