@@ -12,8 +12,12 @@
 --   payroll_statutory_settings
 --     version         1, 2, 3 ... per tenant (assigned in the insert statement)
 --     effective_from  the settings apply to payroll months starting on or after
---                     this date; the latest version with effective_from <= the
---                     month start wins
+--                     this date; the latest effective_from <= the month start wins,
+--                     and among versions with that date the highest version wins.
+--                     Several versions may share an effective_from, so a mistaken
+--                     version is corrected by appending a later one for the same
+--                     month (review B6-SEM-1); the row a posted month used stays
+--                     on record and the run names it by version number.
 --     settings        JSONB object validated by the API (statutory-schemas.ts)
 --
 -- Append-only: a change is a new version, so a posted payroll month can always
@@ -42,9 +46,11 @@ CREATE TABLE IF NOT EXISTS payroll_statutory_settings (
   CONSTRAINT payroll_statutory_settings_version_positive CHECK (version > 0),
   CONSTRAINT payroll_statutory_settings_settings_object CHECK (jsonb_typeof(settings) = 'object'),
   CONSTRAINT payroll_statutory_settings_note_length CHECK (note IS NULL OR char_length(note) <= 500),
-  CONSTRAINT payroll_statutory_settings_tenant_version_key UNIQUE (tenant_id, version),
-  CONSTRAINT payroll_statutory_settings_tenant_effective_key UNIQUE (tenant_id, effective_from)
+  CONSTRAINT payroll_statutory_settings_tenant_version_key UNIQUE (tenant_id, version)
 );
+-- Lookup for "version in force for a month" (effective_from DESC, version DESC).
+CREATE INDEX IF NOT EXISTS payroll_statutory_settings_tenant_effective_idx
+  ON payroll_statutory_settings (tenant_id, effective_from DESC, version DESC);
 COMMENT ON TABLE payroll_statutory_settings IS
   'PR-B6: per-tenant payroll statutory settings (PT slabs per state, ESI/EPF/TDS/bonus switches); append-only versions, effective-dated. No default rows.';
 

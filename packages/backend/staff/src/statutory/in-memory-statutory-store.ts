@@ -1,11 +1,10 @@
 /** PR-B6 in-memory statutory store (unit tests / no DATABASE_URL). */
-import {
-  StatutorySettingsConflictError,
-  type AppendSettingsInput,
-  type StaffStatutoryProfile,
-  type StaffTaxDeclaration,
-  type StatutorySettingsVersion,
-  type StatutoryStore,
+import type {
+  AppendSettingsInput,
+  StaffStatutoryProfile,
+  StaffTaxDeclaration,
+  StatutorySettingsVersion,
+  StatutoryStore,
 } from './statutory-store.js';
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -24,11 +23,6 @@ export class InMemoryStatutoryStore implements StatutoryStore {
 
   async appendSettingsVersion(input: AppendSettingsInput): Promise<StatutorySettingsVersion> {
     const mine = this.settings.filter((s) => s.tenantId === input.tenantId);
-    if (mine.some((s) => s.effectiveFrom === input.effectiveFrom)) {
-      throw new StatutorySettingsConflictError(
-        `A statutory settings version effective from ${input.effectiveFrom} already exists`,
-      );
-    }
     const row: StatutorySettingsVersion = {
       ...clone(input),
       version: mine.reduce((m, s) => Math.max(m, s.version), 0) + 1,
@@ -41,7 +35,7 @@ export class InMemoryStatutoryStore implements StatutoryStore {
   async settingsFor(tenantId: string, date: string): Promise<StatutorySettingsVersion | null> {
     const hit = this.settings
       .filter((s) => s.tenantId === tenantId && s.effectiveFrom <= date)
-      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || b.version - a.version)[0];
     return hit ? clone(hit) : null;
   }
 

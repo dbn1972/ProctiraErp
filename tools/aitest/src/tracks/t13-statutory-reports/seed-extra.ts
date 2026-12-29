@@ -602,15 +602,10 @@ export async function seedPayrollStatutory(h: T13, month: string): Promise<Payro
       settings,
       note: `aitest t13 ${key}`,
     });
+    // Every post appends a new version (several may share an effective date; the highest
+    // wins), so a re-run on the same stack supersedes the earlier run's versions.
     if (r.status === 201) {
       out.versions[key] = (r.json as { version: number }).version;
-    } else if (r.status === 409) {
-      // A re-run on the same stack: read the version already effective from that date.
-      const list = await api(h, admin).get('/api/v1/staff/payroll/statutory-settings');
-      const hit = (
-        (list.json as { data?: Array<{ version: number; effectiveFrom: string }> }).data ?? []
-      ).find((v) => v.effectiveFrom === effectiveFrom);
-      out.versions[key] = hit?.version ?? null;
     } else {
       problems.push(`settings ${key}: ${brief(r)}`);
     }

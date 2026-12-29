@@ -72,7 +72,7 @@ export interface AppendSettingsInput {
   createdBy: string | null;
 }
 
-/** A settings version with the same effective date, or a concurrent append, exists. HTTP 409. */
+/** A concurrent append took the same version number. HTTP 409. */
 export class StatutorySettingsConflictError extends ConflictError {
   constructor(message: string) {
     super(message);
@@ -84,7 +84,11 @@ export interface StatutoryStore {
   listSettingsVersions(tenantId: string): Promise<StatutorySettingsVersion[]>;
   /** Appends the next version (number assigned in the insert). Never updates. */
   appendSettingsVersion(input: AppendSettingsInput): Promise<StatutorySettingsVersion>;
-  /** Latest version with effective_from <= `date`, or null (no settings: PT not configured). */
+  /**
+   * The version in force on `date`: latest effective_from <= `date`, then the highest
+   * version among those with that date (a correction for the same month wins), or null
+   * (no settings: PT not configured).
+   */
   settingsFor(tenantId: string, date: string): Promise<StatutorySettingsVersion | null>;
   getProfile(tenantId: string, staffId: string): Promise<StaffStatutoryProfile | null>;
   listProfiles(tenantId: string): Promise<StaffStatutoryProfile[]>;

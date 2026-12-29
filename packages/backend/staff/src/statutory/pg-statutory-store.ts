@@ -93,10 +93,7 @@ function mapDeclaration(row: Record<string, unknown>): StaffTaxDeclaration {
   };
 }
 
-const SETTINGS_UNIQUE = new Set([
-  'payroll_statutory_settings_tenant_version_key',
-  'payroll_statutory_settings_tenant_effective_key',
-]);
+const SETTINGS_UNIQUE = new Set(['payroll_statutory_settings_tenant_version_key']);
 
 export class PgStatutoryStore implements StatutoryStore {
   constructor(private readonly pool: PgStatutoryPool) {}
@@ -141,9 +138,7 @@ export class PgStatutoryStore implements StatutoryStore {
       const pg = err as { code?: string; constraint?: string } | null;
       if (pg?.code === '23505' && pg.constraint && SETTINGS_UNIQUE.has(pg.constraint)) {
         throw new StatutorySettingsConflictError(
-          pg.constraint.endsWith('effective_key')
-            ? `A statutory settings version effective from ${input.effectiveFrom} already exists`
-            : 'A concurrent statutory settings change was saved first; retry',
+          'A concurrent statutory settings change was saved first; retry',
         );
       }
       throw err;
@@ -155,7 +150,7 @@ export class PgStatutoryStore implements StatutoryStore {
       const { rows } = await client.query(
         `SELECT ${SETTINGS_COLUMNS} FROM payroll_statutory_settings
           WHERE tenant_id = $1::uuid AND effective_from <= $2::date
-          ORDER BY effective_from DESC LIMIT 1`,
+          ORDER BY effective_from DESC, version DESC LIMIT 1`,
         [tenantId, date],
       );
       return rows[0] ? mapSettings(rows[0] as Record<string, unknown>) : null;

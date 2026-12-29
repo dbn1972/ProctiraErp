@@ -362,7 +362,8 @@ async function expectedStatutory(
   const [settings] = await q<{ version: number; settings: StatutorySource['settings'] }>(
     h,
     `SELECT version, settings FROM payroll_statutory_settings
-      WHERE tenant_id = $1 AND effective_from <= $2::date ORDER BY effective_from DESC LIMIT 1`,
+      WHERE tenant_id = $1 AND effective_from <= $2::date
+      ORDER BY effective_from DESC, version DESC LIMIT 1`,
     [S, from],
   );
   const { taxYear, index } = taxYearOf(month);

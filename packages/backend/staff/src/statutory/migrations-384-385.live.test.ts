@@ -3,7 +3,9 @@
  * - tenant B cannot read tenant A's statutory profile, declaration or settings (RLS);
  * - payroll_statutory_settings is append-only (runtime role has no UPDATE/DELETE, and the
  *   trigger refuses both for the table owner too);
- * - version numbers are assigned per tenant on insert; a repeated effective date is a 409;
+ * - version numbers are assigned per tenant on insert; a later version for the same
+ *   effective date supersedes the earlier one (B6-SEM-1), and concurrent appends that race
+ *   for one version number map to the typed 409 through UNIQUE (tenant_id, version);
  * - CHECK constraints reject malformed PAN/UAN, and basic_da_cents above the gross.
  * Skipped without DATABASE_URL.
  */
@@ -131,16 +133,19 @@ describe.skipIf(!live)('PR-B6 migrations 384-385 (live Postgres)', () => {
     expect((await store.settingsFor(a, '2026-11-01'))?.version).toBe(1);
     expect((await store.settingsFor(a, '2026-12-01'))?.version).toBe(2);
     expect(await store.settingsFor(a, '2026-09-01')).toBeNull();
-    await expect(
-      store.appendSettingsVersion({
-        id: randomUUID(),
-        tenantId: a,
-        effectiveFrom: '2026-12-01',
-        settings: {},
-        note: null,
-        createdBy: 'live',
-      }),
-    ).rejects.toBeInstanceOf(StatutorySettingsConflictError);
+    // B6-SEM-1: a correction for the same month is a new version and wins.
+    const v3 = await store.appendSettingsVersion({
+      id: randomUUID(),
+      tenantId: a,
+      effectiveFrom: '2026-12-01',
+      settings: {},
+      note: 'correction',
+      createdBy: 'live',
+    });
+    expect(v3.version).toBe(3);
+    expect((await store.settingsFor(a, '2026-12-01'))?.version).toBe(3);
+    expect((await store.settingsFor(a, '2027-01-01'))?.version).toBe(3);
+    expect((await store.settingsFor(a, '2026-11-01'))?.version).toBe(1);
     // Runtime role: no UPDATE / DELETE privilege.
     await expect(
       withPgTenant(pool!, a, (c) =>
@@ -152,6 +157,31 @@ describe.skipIf(!live)('PR-B6 migrations 384-385 (live Postgres)', () => {
         c.query(`DELETE FROM payroll_statutory_settings WHERE tenant_id = $1`, [a]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('concurrent appends never share a version number (losers get the typed 409)', async () => {
+    const a = await tenant();
+    const results = await Promise.allSettled(
+      Array.from({ length: 6 }, () =>
+        store.appendSettingsVersion({
+          id: randomUUID(),
+          tenantId: a,
+          effectiveFrom: '2026-10-01',
+          settings: {},
+          note: null,
+          createdBy: 'live',
+        }),
+      ),
+    );
+    const won = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.version] : []));
+    expect(won.length).toBeGreaterThan(0);
+    expect(new Set(won).size).toBe(won.length);
+    for (const r of results) {
+      if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(StatutorySettingsConflictError);
+    }
+    const listed = (await store.listSettingsVersions(a)).map((v) => v.version);
+    expect(listed.sort((x, y) => x - y)).toEqual([...won].sort((x, y) => x - y));
+    expect((await store.settingsFor(a, '2026-10-01'))?.version).toBe(Math.max(...won));
   });
 
   it.skipIf(!MIGRATOR_URL)(

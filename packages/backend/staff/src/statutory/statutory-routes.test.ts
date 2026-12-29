@@ -32,6 +32,7 @@ async function mount() {
     tenantId: TENANT_A,
     user: { roles: ['hr_officer'] },
   };
+  const statutoryStore = new InMemoryStatutoryStore();
   app = Fastify();
   app.decorateRequest('tenantId', '');
   app.decorateRequest('user', undefined);
@@ -43,7 +44,7 @@ async function mount() {
   await app.register(staffPlugin, {
     repository: new InMemoryStaffRepository(),
     hrStore: new InMemoryStaffHrStore(),
-    statutoryStore: new InMemoryStatutoryStore(),
+    statutoryStore,
     auditSink: async (e) => {
       audit.push(e);
     },
@@ -67,7 +68,7 @@ async function mount() {
     },
   });
   expect(staff.statusCode).toBe(201);
-  return { as, staffId: (staff.json() as { id: string }).id };
+  return { as, statutoryStore, staffId: (staff.json() as { id: string }).id };
 }
 
 afterEach(async () => {
@@ -186,8 +187,8 @@ describe('PR-B6 statutory profile routes', () => {
 describe('PR-B6 payroll statutory settings routes', () => {
   const url = '/staff/payroll/statutory-settings';
 
-  it('appends versions (append-only); a repeated effective date is a 409', async () => {
-    const { as } = await mount();
+  it('appends versions (append-only); a later version for the same month wins', async () => {
+    const { as, statutoryStore } = await mount();
     const empty = await as(['hr_officer']).inject({ method: 'GET', url });
     expect(empty.json()).toEqual({ data: [], statutoryNotice: 'needs CA verification' });
     const v1 = await as(['hr_officer']).inject({
@@ -206,16 +207,20 @@ describe('PR-B6 payroll statutory settings routes', () => {
       payload: { effectiveFrom: '2026-11-01', settings: { esi: { applicable: true } } },
     });
     expect(v2.json()).toMatchObject({ version: 2 });
-    const dup = await as(['hr_officer']).inject({
+    // B6-SEM-1: a mistaken version is corrected by a later version for the same month.
+    const fix = await as(['hr_officer']).inject({
       method: 'POST',
       url,
-      payload: { effectiveFrom: '2026-11-01', settings: {} },
+      payload: { effectiveFrom: '2026-11-01', settings: {}, note: 'ESI switched on in error' },
     });
-    expect(dup.statusCode).toBe(409);
+    expect(fix.statusCode).toBe(201);
+    expect(fix.json()).toMatchObject({ version: 3, effectiveFrom: '2026-11-01' });
+    expect((await statutoryStore.settingsFor(TENANT_A, '2026-11-01'))?.version).toBe(3);
+    expect((await statutoryStore.settingsFor(TENANT_A, '2026-10-01'))?.version).toBe(1);
     const list = await as(['finance_officer']).inject({ method: 'GET', url });
     expect(
       (list.json() as { data: Array<{ version: number }> }).data.map((d) => d.version),
-    ).toEqual([2, 1]);
+    ).toEqual([3, 2, 1]);
     // No update or delete route exists.
     expect((await as(['admin']).inject({ method: 'PUT', url, payload: {} })).statusCode).toBe(404);
     expect((await as(['admin']).inject({ method: 'DELETE', url })).statusCode).toBe(404);
