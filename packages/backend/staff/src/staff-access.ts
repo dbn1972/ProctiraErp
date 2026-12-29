@@ -18,7 +18,10 @@ export type StaffAction =
   // PRC-L362: staff directory reads (GET /staff, /staff/:id, offboard status).
   | 'staff.read'
   // PRC-M376: approve/reject appraisals (HR + school admins; not registrar/admissions).
-  | 'staff.appraisal.decide';
+  | 'staff.appraisal.decide'
+  // PR-B6: write payroll statutory settings, staff statutory profiles and tax declarations
+  // (HR + school admins; not registrar/admissions, not the finance roles).
+  | 'payroll.config.write';
 
 const ADMIN_ROLES = [
   'admin',
@@ -55,6 +58,7 @@ const ACTION_ROLES: Record<StaffAction, readonly string[]> = {
   // Finance roles reconcile payroll against the staff list, but see masked identity numbers.
   'staff.read': [...new Set<string>([...HR_OFFICER_ROLES, 'bursar', 'finance_officer'])],
   'staff.appraisal.decide': ['hr_officer', 'staff_admin', ...ADMIN_ROLES],
+  'payroll.config.write': ['hr_officer', 'staff_admin', ...ADMIN_ROLES],
 };
 
 /** PRC-L364: the role ids allowed to perform `action` (each listed once). */
@@ -73,6 +77,14 @@ export function staffHrActionFor(method: string, path: string, prefix = '/staff'
   const pathOnly = (path.split('?')[0] ?? path).toLowerCase();
   // Routes may be mounted under a version prefix (e.g. /api/v1), so match on path segments.
   const base = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').toLowerCase();
+  // PR-B6: statutory settings, profiles (PAN/UAN/ESI IP) and tax declarations. Writes need
+  // payroll.config.write; reads need the payroll roles (payroll.export).
+  if (
+    new RegExp(`${base}/payroll/statutory-settings(?:/|$)`).test(pathOnly) ||
+    new RegExp(`${base}/[^/]+/(?:statutory-profile|tax-declarations)(?:/|$)`).test(pathOnly)
+  ) {
+    return isRead ? 'payroll.export' : 'payroll.config.write';
+  }
   if (new RegExp(`${base}/payroll(?:/|$)`).test(pathOnly)) return 'payroll.export';
   if (isRead) return 'staff.hr.read';
   if (new RegExp(`${base}/import(?:/|$)`).test(pathOnly)) return 'staff.import';
@@ -102,6 +114,10 @@ export function canViewStaffLeaveReason(roles: unknown): boolean {
 }
 export function canViewAppraisalComments(roles: unknown): boolean {
   return hasStaffAccess(roles, 'staff.appraisal.decide');
+}
+/** PR-B6: full PAN / UAN / ESI IP number only for the roles that may edit them. */
+export function canViewStatutoryIdentifiers(roles: unknown): boolean {
+  return hasStaffAccess(roles, 'payroll.config.write');
 }
 /** Mask all but the last 4 characters of an identity number. */
 export function maskIdentityNumber(value: string): string {

@@ -20,7 +20,7 @@ import { EntitySearchSelect } from '@/components/shared/entity-search-select';
 import type { EntityLabelOption } from '@/lib/entity-label';
 import { contractFormSchema } from '@/lib/validation/staff-schema';
 import { createContractAction } from '../hr-actions';
-type ContractField = 'staffId' | 'startDate' | 'endDate' | 'salaryBand' | 'notes';
+type ContractField = 'staffId' | 'startDate' | 'endDate' | 'salaryBand' | 'basicDa' | 'notes';
 
 export function NewContractForm({ staffOptions = [] }: { staffOptions?: EntityLabelOption[] }) {
   const router = useRouter();
@@ -42,6 +42,7 @@ export function NewContractForm({ staffOptions = [] }: { staffOptions?: EntityLa
       startDate: String(fd.get('startDate') ?? ''),
       endDate: String(fd.get('endDate') ?? ''),
       salaryBand: String(fd.get('salaryBand') ?? '').trim(),
+      basicDa: String(fd.get('basicDa') ?? '').trim(),
       notes: String(fd.get('notes') ?? '').trim(),
     });
     if (!parsed.success) {
@@ -68,6 +69,8 @@ export function NewContractForm({ staffOptions = [] }: { staffOptions?: EntityLa
         startDate: values.startDate,
         endDate: values.endDate || undefined,
         salaryBand: values.salaryBand || undefined,
+        // PR-B6: rupees -> paise (EPF wage base).
+        ...(values.basicDa ? { basicDaCents: Math.round(Number(values.basicDa) * 100) } : {}),
         notes: values.notes || undefined,
       });
       if (result.status === 'error') {
@@ -85,8 +88,8 @@ export function NewContractForm({ staffOptions = [] }: { staffOptions?: EntityLa
       <CardHeader>
         <CardTitle className="text-base">New contract</CardTitle>
         <CardDescription>
-          Type, dates, salary band, and notes. New contracts start active; a renewal alert shows
-          when the end date is within 60 days.
+          Type, dates, salary band, Basic + DA and notes. New contracts start active; a renewal
+          alert shows when the end date is within 60 days.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -127,6 +130,20 @@ export function NewContractForm({ staffOptions = [] }: { staffOptions?: EntityLa
           </FormField>
           <FormField id="contract-band" label="Salary band" error={fieldErrors.salaryBand}>
             <Input id="contract-band" name="salaryBand" disabled={!hydrated || pending} />
+          </FormField>
+          <FormField
+            id="contract-basic-da"
+            label="Basic + DA (monthly, ₹)"
+            hint="Used for EPF. Leave blank to use the monthly gross. Needs CA verification."
+            error={fieldErrors.basicDa}
+          >
+            <Input
+              id="contract-basic-da"
+              name="basicDa"
+              inputMode="decimal"
+              autoComplete="off"
+              disabled={!hydrated || pending}
+            />
           </FormField>
           <FormField id="contract-start" label="Start" required error={fieldErrors.startDate}>
             <Input

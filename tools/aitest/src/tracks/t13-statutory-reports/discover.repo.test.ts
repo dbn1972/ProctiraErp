@@ -17,6 +17,9 @@ const BUILT = [
   'attendance-register-daywise',
   'tuition-fee-certificate',
   'pm-poshan',
+  // PR-B6: deduction only (per-tenant, per-state slab table); the state PT return is an
+  // owner item because the owner named no state.
+  'professional-tax',
 ];
 const FAMILIES = [
   'statutory-attendance-register',
