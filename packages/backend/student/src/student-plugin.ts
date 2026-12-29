@@ -152,13 +152,17 @@ export const studentPlugin = fp(
       options.lifecycleCertificateRepository ?? createLifecycleCertificateRepository(),
       {
         // AIT-T04-008: transfer / leaving certificates need the enrolment to have ended.
+        // PRT-T10-5: judge by the student's latest enrolment (listEnrollments orders by
+        // enrolled_at DESC, created_at DESC; rollover enrols on the target period's start).
+        // Rollover leaves the source-year row ENROLLED, so "any ENROLLED row" refused
+        // students who graduated after an earlier promotion.
         async hasActiveEnrollment(tenantId, studentId) {
-          const active = await enrollmentRepository.listEnrollments(
+          const latest = await enrollmentRepository.listEnrollments(
             tenantId,
-            { studentId, status: 'ENROLLED' },
+            { studentId },
             { page: 1, pageSize: 1 },
           );
-          return active.data.length > 0;
+          return latest.data[0]?.status === 'ENROLLED';
         },
       },
     );
