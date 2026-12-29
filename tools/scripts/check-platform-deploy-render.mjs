@@ -10,7 +10,10 @@
  *   - no Ingress (or other public entry point) and no LoadBalancer/NodePort;
  *   - every container image is the CI-built repository:tag
  *     (<registry>/<namespace>/proctira/<service>:<tag>) — no `proctira/` Docker
- *     Hub default and no registry-less reference.
+ *     Hub default and no registry-less reference;
+ *   - PRT-T02-1/2/4 (workerRuntimeViolations): the workers can start and be
+ *     scraped (etl-worker JWT_SECRET secretKeyRef, RABBITMQ_EXCHANGE beside
+ *     QUEUE_BACKEND=rabbitmq, etl-worker scrape annotations + metrics bearer).
  *
  * Usage (repo root):
  *   node tools/scripts/check-platform-deploy-render.mjs
@@ -118,6 +121,7 @@ export function renderPlatformDeploy({
   tag,
   secret,
   digests = {},
+  extraEnv = {},
 }) {
   return execFileSync('bash', [join(ROOT, 'tools/scripts/deploy-platform-helm.sh'), 'template'], {
     cwd: ROOT,
@@ -133,6 +137,8 @@ export function renderPlatformDeploy({
       IMAGE_NAMESPACE: namespace,
       // PRC-M255: optional ETL_WORKER_DIGEST / EXAM_WORKER_DIGEST / DR_TOOLS_DIGEST.
       ...digests,
+      // e.g. PLATFORM_EXTRA_VALUES_FILES for the ExternalSecret render test.
+      ...extraEnv,
     },
   });
 }
@@ -258,6 +264,79 @@ export function platformRenderViolations(docs, { registry, namespace, tag }) {
   return out;
 }
 
+const envEntry = (container, name) => (container?.env ?? []).find((e) => e?.name === name);
+const workerContainer = (docs, worker) => {
+  const d = docs.find((x) => x.kind === 'Deployment' && label(x) === worker);
+  return { d, c: (podSpecOf(d)?.containers ?? []).find((x) => x.name === worker) };
+};
+
+/**
+ * PRT-T02-1/2/4: runtime contract of the worker Deployments, so a chart that
+ * renders but cannot start (or cannot be scraped) fails before deploy:
+ *   - etl-worker reads JWT_SECRET from the platform Secret (it refuses to start
+ *     in production without it, PRC-M030), never from a plaintext value;
+ *   - every worker container with QUEUE_BACKEND=rabbitmq has RABBITMQ_EXCHANGE
+ *     (the worker exits at start without it);
+ *   - etl-worker serves GET /metrics: its pod carries the prometheus.io scrape
+ *     annotations on its http port and, in staging/production, the W1-SEC-07
+ *     METRICS_BEARER_TOKEN from a Secret; the exam-document-worker health
+ *     server has no /metrics, so it must not be announced as a scrape target.
+ *
+ * @param {object[]} docs parsed manifests
+ * @param {{ secret?: string, requireMetricsBearer?: boolean }} opts
+ * @returns {string[]} violations
+ */
+export function workerRuntimeViolations(docs, { secret, requireMetricsBearer = false } = {}) {
+  const out = [];
+  const etl = workerContainer(docs, 'etl-worker');
+  if (etl.c) {
+    const jwt = envEntry(etl.c, 'JWT_SECRET');
+    const refd = jwt?.valueFrom?.secretKeyRef;
+    if (!refd || refd.key !== 'JWT_SECRET' || refd.optional === true) {
+      out.push('etl-worker: JWT_SECRET must be a required secretKeyRef (PRC-M030 boot check)');
+    } else if (secret && refd.name !== secret) {
+      out.push(`etl-worker: JWT_SECRET must come from the platform Secret ${secret}`);
+    }
+    if (jwt && 'value' in jwt) out.push('etl-worker: JWT_SECRET must not be a plaintext value');
+    const prev = envEntry(etl.c, 'JWT_SECRET_PREVIOUS')?.valueFrom?.secretKeyRef;
+    if (!prev || prev.key !== 'JWT_SECRET_PREVIOUS') {
+      out.push('etl-worker: JWT_SECRET_PREVIOUS (rotation) must be a secretKeyRef');
+    }
+    const ann = etl.d?.spec?.template?.metadata?.annotations ?? {};
+    const httpPort = (etl.c.ports ?? []).find((p) => p.name === 'http')?.containerPort;
+    if (ann['prometheus.io/scrape'] !== 'true') {
+      out.push('etl-worker: pod lacks prometheus.io/scrape="true" (serves /metrics)');
+    }
+    if (String(ann['prometheus.io/port']) !== String(httpPort)) {
+      out.push(`etl-worker: prometheus.io/port must be the http port ${httpPort}`);
+    }
+    if (ann['prometheus.io/path'] !== '/metrics') {
+      out.push('etl-worker: prometheus.io/path must be /metrics');
+    }
+    const bearer = envEntry(etl.c, 'METRICS_BEARER_TOKEN');
+    if (bearer && 'value' in bearer) {
+      out.push('etl-worker: METRICS_BEARER_TOKEN must not be a plaintext value');
+    }
+    if (requireMetricsBearer && !bearer?.valueFrom?.secretKeyRef?.name) {
+      out.push('etl-worker: METRICS_BEARER_TOKEN must come from a Secret (W1-SEC-07)');
+    }
+  }
+  const exam = workerContainer(docs, 'exam-document-worker');
+  if (exam.d?.spec?.template?.metadata?.annotations?.['prometheus.io/scrape'] === 'true') {
+    out.push('exam-document-worker: serves no /metrics; must not carry prometheus.io/scrape');
+  }
+  for (const w of PLATFORM_WORKERS) {
+    const { c } = workerContainer(docs, w);
+    if (
+      envEntry(c, 'QUEUE_BACKEND')?.value === 'rabbitmq' &&
+      !envEntry(c, 'RABBITMQ_EXCHANGE')?.value
+    ) {
+      out.push(`${w}: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE (exits at start)`);
+    }
+  }
+  return out;
+}
+
 function argValue(argv, name) {
   const i = argv.indexOf(`--${name}`);
   return i === -1 ? undefined : argv[i + 1];
@@ -281,7 +360,14 @@ if (isMain) {
       }));
   let failed = false;
   for (const { name, text } of targets) {
-    const violations = platformRenderViolations(parseManifests(text), coords);
+    const docs = parseManifests(text);
+    const violations = [
+      ...platformRenderViolations(docs, coords),
+      ...workerRuntimeViolations(docs, {
+        secret: renderedFile ? undefined : coords.secret,
+        requireMetricsBearer: !renderedFile,
+      }),
+    ];
     if (violations.length > 0) {
       failed = true;
       for (const v of violations) console.error(`check-platform-deploy-render [${name}]: ${v}`);

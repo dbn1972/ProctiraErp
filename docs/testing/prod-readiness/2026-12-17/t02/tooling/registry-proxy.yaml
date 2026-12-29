@@ -1,0 +1,60 @@
+# T2: node-local entry point to the lane registry. containerd in the kind nodes
+# has no registry config_path (certs.d is ignored) and refuses plain HTTP except
+# for localhost, so each worker gets a hostNetwork TCP proxy on 127.0.0.1:5000
+# -> prt1217-t02-registry:5000 (prt1217-net). Pods then pull
+# localhost:5000/prt1217/...@sha256:<digest>. Lane-only stand-in for a real
+# registry (GHCR/ECR); no TLS, no auth.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prt1217-t02-registry-proxy
+  namespace: prt1217-t02
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+    events { worker_connections 256; }
+    stream {
+      server {
+        listen 127.0.0.1:5000;
+        proxy_pass prt1217-t02-registry:5000;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: prt1217-t02-registry-proxy
+  namespace: prt1217-t02
+  labels: { app.kubernetes.io/name: prt1217-t02-registry-proxy }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: prt1217-t02-registry-proxy }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: prt1217-t02-registry-proxy }
+    spec:
+      hostNetwork: true
+      dnsPolicy: Default
+      automountServiceAccountToken: false
+      containers:
+        - name: proxy
+          image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+          command: ['nginx', '-g', 'daemon off;', '-c', '/etc/prt1217/nginx.conf']
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: conf, mountPath: /etc/prt1217 }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: conf
+          configMap: { name: prt1217-t02-registry-proxy }
+        - name: tmp
+          emptyDir: {}

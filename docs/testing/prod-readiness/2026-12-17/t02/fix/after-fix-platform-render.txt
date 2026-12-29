@@ -1,0 +1,95 @@
+TAP version 13
+# Subtest: workers-only CI-built render passes
+ok 1 - workers-only CI-built render passes
+  ---
+  duration_ms: 158.083129
+  ...
+# Subtest: pre-fix shaped render (edge apps from Docker Hub + Ingress) is rejected
+ok 2 - pre-fix shaped render (edge apps from Docker Hub + Ingress) is rejected
+  ---
+  duration_ms: 123.097294
+  ...
+# Subtest: DR CronJob on the chart default image is rejected
+ok 3 - DR CronJob on the chart default image is rejected
+  ---
+  duration_ms: 454.142789
+  ...
+# Subtest: worker on the wrong tag is rejected
+ok 4 - worker on the wrong tag is rejected
+  ---
+  duration_ms: 220.343228
+  ...
+# Subtest: worker envFrom of the platform Secret is rejected (BYPASSRLS backup URL)
+ok 5 - worker envFrom of the platform Secret is rejected (BYPASSRLS backup URL)
+  ---
+  duration_ms: 160.564791
+  ...
+# Subtest: kinds outside the workers-only allowlist are rejected
+ok 6 - kinds outside the workers-only allowlist are rejected
+  ---
+  duration_ms: 137.363174
+  ...
+# Subtest: a missing phi-retention CronJob is rejected
+ok 7 - a missing phi-retention CronJob is rejected
+  ---
+  duration_ms: 157.841188
+  ...
+# Subtest: real deploy-platform render [staging] is workers + DR only
+ok 8 - real deploy-platform render [staging] is workers + DR only
+  ---
+  duration_ms: 268.24119
+  ...
+# Subtest: real deploy-platform render [staging] workers can start and be scraped (PRT-T02-1/2/4)
+ok 9 - real deploy-platform render [staging] workers can start and be scraped (PRT-T02-1/2/4)
+  ---
+  duration_ms: 175.187976
+  ...
+# Subtest: real deploy-platform render [production] is workers + DR only
+ok 10 - real deploy-platform render [production] is workers + DR only
+  ---
+  duration_ms: 244.491
+  ...
+# Subtest: real deploy-platform render [production] workers can start and be scraped (PRT-T02-1/2/4)
+ok 11 - real deploy-platform render [production] workers can start and be scraped (PRT-T02-1/2/4)
+  ---
+  duration_ms: 138.468782
+  ...
+# Subtest: workerRuntimeViolations rejects the pre-fix worker env (PRT-T02-1/2/4)
+ok 12 - workerRuntimeViolations rejects the pre-fix worker env (PRT-T02-1/2/4)
+  ---
+  duration_ms: 59.139023
+  ...
+# Subtest: ExternalSecret copies the etl-worker JWT keys from the secrets manager (PRT-T02-1)
+ok 13 - ExternalSecret copies the etl-worker JWT keys from the secrets manager (PRT-T02-1)
+  ---
+  duration_ms: 168.73918
+  ...
+# Subtest: real deploy-platform render with digests runs every worker / DR image by digest (PRC-M255)
+ok 14 - real deploy-platform render with digests runs every worker / DR image by digest (PRC-M255)
+  ---
+  duration_ms: 211.101676
+  ...
+# Subtest: a malformed digest fails the render (PRC-M255)
+ok 15 - a malformed digest fails the render (PRC-M255)
+  ---
+  duration_ms: 44.972343
+  ...
+# Subtest: deploy-platform-helm.sh upgrade refuses to run without the verified digests (PRC-M255)
+ok 16 - deploy-platform-helm.sh upgrade refuses to run without the verified digests (PRC-M255)
+  ---
+  duration_ms: 74.542605
+  ...
+# Subtest: ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)
+ok 17 - ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)
+  ---
+  duration_ms: 0.392431
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3019.841684

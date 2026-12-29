@@ -10,6 +10,9 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -18,6 +21,7 @@ import {
   parseManifests,
   platformRenderViolations,
   renderPlatformDeploy,
+  workerRuntimeViolations,
 } from './check-platform-deploy-render.mjs';
 
 const coords = CI_COORDS;
@@ -134,7 +138,90 @@ for (const environment of ['staging', 'production']) {
       assert.ok(kinds.has('CronJob'), 'DR CronJobs still render');
     },
   );
+
+  // PRT-T02-1/2/4: the T2 prod-like install (kind, values-<env> + workers-only)
+  // failed `helm upgrade --atomic` because etl-worker had no JWT_SECRET and the
+  // exam-document-worker no RABBITMQ_EXCHANGE; etl-worker was never scraped.
+  test(
+    `real deploy-platform render [${environment}] workers can start and be scraped (PRT-T02-1/2/4)`,
+    { skip: !haveHelm },
+    () => {
+      const docs = parseManifests(renderPlatformDeploy({ environment, ...coords }));
+      assert.deepEqual(
+        workerRuntimeViolations(docs, { secret: coords.secret, requireMetricsBearer: true }),
+        [],
+      );
+      const np = docs.find((d) => d.kind === 'NetworkPolicy');
+      const scrape = (np?.spec?.ingress ?? []).find((rule) =>
+        (rule.from ?? []).some(
+          (p) =>
+            p?.namespaceSelector?.matchLabels?.['kubernetes.io/metadata.name'] === 'monitoring',
+        ),
+      );
+      assert.ok(scrape, 'NetworkPolicy admits the monitoring namespace Prometheus');
+      assert.deepEqual(scrape.ports, [{ protocol: 'TCP', port: 3010 }]);
+      assert.deepEqual(scrape.from[0].podSelector, {
+        matchLabels: { 'app.kubernetes.io/name': 'prometheus' },
+      });
+    },
+  );
 }
+
+test('workerRuntimeViolations rejects the pre-fix worker env (PRT-T02-1/2/4)', () => {
+  const docs = workersOnly();
+  docs[0].spec.template.spec.containers[0].env = [
+    { name: 'JWT_SECRET', value: 'plaintext' },
+    { name: 'METRICS_BEARER_TOKEN', value: 'plaintext' },
+  ];
+  docs[1].spec.template.spec.containers[0].env = [{ name: 'QUEUE_BACKEND', value: 'rabbitmq' }];
+  docs[1].spec.template.metadata.annotations = { 'prometheus.io/scrape': 'true' };
+  const v = workerRuntimeViolations(docs, { requireMetricsBearer: true }).join('\n');
+  assert.match(v, /etl-worker: JWT_SECRET must be a required secretKeyRef/);
+  assert.match(v, /etl-worker: JWT_SECRET must not be a plaintext value/);
+  assert.match(v, /etl-worker: JWT_SECRET_PREVIOUS \(rotation\) must be a secretKeyRef/);
+  assert.match(v, /etl-worker: pod lacks prometheus.io\/scrape/);
+  assert.match(v, /etl-worker: METRICS_BEARER_TOKEN must not be a plaintext value/);
+  assert.match(v, /etl-worker: METRICS_BEARER_TOKEN must come from a Secret/);
+  assert.match(v, /exam-document-worker: serves no \/metrics/);
+  assert.match(v, /exam-document-worker: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE/);
+});
+
+test(
+  'ExternalSecret copies the etl-worker JWT keys from the secrets manager (PRT-T02-1)',
+  { skip: !haveHelm },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prt-t02-1-'));
+    try {
+      const file = join(dir, 'eso.yaml');
+      writeFileSync(
+        file,
+        [
+          'secrets:',
+          '  externalSecret:',
+          '    enabled: true',
+          '    remoteKey: proctira/production/platform',
+          '    secretStoreRef:',
+          '      name: proctira-production',
+          '',
+        ].join('\n'),
+      );
+      const docs = parseManifests(
+        renderPlatformDeploy({
+          environment: 'production',
+          ...coords,
+          extraEnv: { PLATFORM_EXTRA_VALUES_FILES: file },
+        }),
+      );
+      const es = docs.find((d) => d.kind === 'ExternalSecret');
+      const keys = (es?.spec?.data ?? []).map((x) => x.secretKey);
+      for (const k of ['JWT_SECRET', 'JWT_SECRET_PREVIOUS']) {
+        assert.ok(keys.includes(k), `ExternalSecret copies ${k}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 // PRC-M255: deploy.yml passes the cosign-verified digests; every worker and DR
 // container then runs repository@digest. An upgrade without them is refused.

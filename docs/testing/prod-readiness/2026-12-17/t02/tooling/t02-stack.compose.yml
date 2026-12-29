@@ -1,0 +1,106 @@
+# =============================================================================
+# T2 lane overlay (4th file, after root + production + prod-rehearsal overlays).
+# Project prt1217-t02 only (tooling/lib.sh pr_compose). Datastores only:
+#   - loopback host ports 36350-36356 (plan §4)
+#   - hard CPU/memory caps (plan §3 wave 1: 2.75 GiB / 0.9 CPU in total)
+#   - sits on the external kind network prt1217-net only (no project network),
+#     so pods reach the containers through selector-less Services + Endpoints
+#     (cluster-setup.sh)
+#   - Postgres with a managed-style parameter set (fixed values, like an RDS
+#     parameter group) instead of the image defaults
+#   - MinIO serves TLS only (lane CA in secrets/minio-certs), because the
+#     gateway refuses a plaintext object store in production (PRC-M542)
+# =============================================================================
+x-t02: &t02
+  restart: 'no'
+  labels:
+    com.prt1217.lane: t02
+services:
+  postgres:
+    <<: *t02
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=640MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=1s
+      - -c
+      - log_min_duration_statement=5000
+    ports: !override
+      - '127.0.0.1:36350:5432'
+    deploy:
+      resources:
+        limits: { cpus: '0.4', memory: 1024M }
+    networks: !override [prt1217-net]
+  redis:
+    <<: *t02
+    ports: !override
+      - '127.0.0.1:36351:6379'
+    deploy:
+      resources:
+        limits: { cpus: '0.05', memory: 64M }
+    networks: !override [prt1217-net]
+  rabbitmq:
+    <<: *t02
+    ports: !override
+      - '127.0.0.1:36352:5672'
+      - '127.0.0.1:36353:15672'
+    deploy:
+      resources:
+        limits: { cpus: '0.15', memory: 384M } # 0.1 left rabbitmq-diagnostics ping over its 10 s timeout (unhealthy)
+    networks: !override [prt1217-net]
+  minio:
+    <<: *t02
+    command: server /data --console-address ":9001" --certs-dir /certs
+    ports: !override
+      - '127.0.0.1:36354:9000'
+      - '127.0.0.1:36355:9001'
+    volumes:
+      - ${MINIO_CERTS_DIR:?set MINIO_CERTS_DIR}:/certs:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -q --no-check-certificate -O /dev/null https://127.0.0.1:9000/minio/health/live',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: '0.05', memory: 512M } # OOM-killed (exit 137) at 256M (~28 h idle) and at 384M (~2 d idle)
+    networks: !override [prt1217-net]
+  # Docker 25 cannot attach a second network at create time ("cannot program
+  # address ... conflicts with existing route"), so every datastore sits on
+  # prt1217-net only. Other lanes' compose projects share that network and its
+  # service-name aliases (postgres, redis, ...), so the containers reach each
+  # other by their unique container names instead.
+  keycloak-db-init:
+    <<: *t02
+    environment:
+      PGHOST: prt1217-t02-postgres-1
+    networks: !override [prt1217-net]
+  keycloak:
+    <<: *t02
+    ports: !override
+      - '127.0.0.1:36356:8080'
+    environment:
+      KC_DB_URL_HOST: prt1217-t02-postgres-1
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 832M }
+    networks: !override [prt1217-net]
+networks:
+  prt1217-net:
+    external: true
+    name: prt1217-net
