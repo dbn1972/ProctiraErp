@@ -6,8 +6,11 @@
  * every layout is "format unverified against official spec".
  *
  * Writes on the throwaway stack only: UANs and an ESI IP number on seeded profiles (after
- * the refusal cases), the other months of the month's TDS quarter are posted, one older
- * contract for the gratuity eligibility case, and a settings version with bonus on.
+ * the refusal cases), the other months of the month's TDS quarter are posted, the
+ * old-regime staff member's profile regime is switched to new and back (review R-B1: the
+ * returns must keep the regime recorded on the posted runs), one older contract for the
+ * gratuity eligibility case, and settings versions with bonus on (one below the s.12
+ * Rs 7,000 ceiling floor, refused, then a valid one).
  */
 import { brief, check, CERT, principalFor, q, raw, S, type T13 } from '../harness.js';
 import { pdfLiteralStrings, readXlsx, type XlsxCell } from '../parse.js';
@@ -72,6 +75,11 @@ async function profiles(h: T13): Promise<Map<string, Profile>> {
 }
 
 const byStaff = (a: Line, b: Line) => a.staffId.localeCompare(b.staffId);
+/** The regime recorded on a posted block (PR-B7 R-B1); absent on blocks posted before it. */
+function postedRegime(l: Line): 'new' | 'old' | undefined {
+  const r = (l.statutory as { taxRegime?: unknown } | undefined)?.taxRegime;
+  return r === 'old' || r === 'new' ? r : undefined;
+}
 const cellValues = (rows: XlsxCell[][]) => rows.map((r) => r.map((c) => c.value));
 const rupees = (paise: number) => String(Math.round(paise / 100));
 const lastDay = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
@@ -258,6 +266,19 @@ export async function reconcilePayrollReturns(h: T13, seed: SeedResult): Promise
     }
   }
   const quarter = await posted(h, S, qtr.months);
+  // R-B1: switch the old-regime member's profile to the new regime after posting (as for
+  // next year's choice). The returns for this year must keep the posted (old) regime.
+  const tdsStaff = idOf('tds-old-regime');
+  const switchRegime = async (taxRegime: 'new' | 'old') => {
+    const r = await h.ctx
+      .api()
+      .as(admin)
+      .put(`/api/v1/staff/${tdsStaff}/statutory-profile`, { taxRegime });
+    if (r.status !== 200)
+      check(h, `report:statutory:tds-quarterly:switch-regime:${taxRegime}`, false, brief(r));
+  };
+  await switchRegime('new');
+  prof = await profiles(h);
   const tdsFile = await raw(h, accountant, `${BASE}/tds-quarterly`, { query: tdsQuery });
   downloaded.add('tds-quarterly');
   const wantTds = quarter
@@ -273,7 +294,7 @@ export async function reconcilePayrollReturns(h: T13, seed: SeedResult): Promise
           rupees(Number(l.statutory!['taxableGrossCents'])),
           rupees(Number(l.statutory!['tdsCents'])),
           lastDay(p.month),
-          prof.get(l.staffId)?.tax_regime ?? 'new',
+          postedRegime(l) ?? prof.get(l.staffId)?.tax_regime ?? 'new',
         ]),
     );
   const gotTds = tdsFile.status === 200 ? cellValues(readXlsx(tdsFile.buf).slice(1)) : [];
@@ -292,10 +313,25 @@ export async function reconcilePayrollReturns(h: T13, seed: SeedResult): Promise
       headersOk(tdsFile, 'xlsx'),
     `${tdsFile.status}; ${gotTds.length} rows vs ${wantTds.length}; file TDS Rs ${sumTds(gotTds)} vs posted ${postedTds / 100}`,
   );
+  const mineQ = quarter.flatMap((p) =>
+    p.lines.filter((l) => l.staffId === tdsStaff && l.statutory),
+  );
+  const tdsName = mineQ[0]?.name.replace(/\s+/g, ' ').trim() ?? '';
+  const fileRegimes = gotTds.filter((r) => r[1] === tdsName).map((r) => r[6]);
+  check(
+    h,
+    `report:statutory:tds-quarterly:${qtr.taxYear}:${qtr.quarter}:regime-from-posted-run`,
+    tdsFile.status === 200 &&
+      prof.get(tdsStaff)?.tax_regime === 'new' &&
+      mineQ.length === 3 &&
+      mineQ.every((l) => postedRegime(l) === 'old') &&
+      fileRegimes.length === 3 &&
+      fileRegimes.every((r) => r === 'old'),
+    `profile now ${prof.get(tdsStaff)?.tax_regime ?? ''}; posted blocks ${mineQ.map((l) => postedRegime(l) ?? 'none').join(',')}; file ${fileRegimes.join(',')}`,
+  );
   evidence['tdsQuarter'] = { ...qtr, rows: gotTds.length, tdsRupees: sumTds(gotTds) };
 
   // ── Form 130 / 16 Part B ─────────────────────────────────────────────────
-  const tdsStaff = idOf('tds-old-regime');
   const year = await posted(h, S, taxYearMonths(qtr.taxYear));
   const mine = year.flatMap((p) => p.lines.filter((l) => l.staffId === tdsStaff && l.statutory));
   const gross = mine.reduce((a, l) => a + Number(l.statutory!['taxableGrossCents']), 0);
@@ -318,6 +354,21 @@ export async function reconcilePayrollReturns(h: T13, seed: SeedResult): Promise
       text.includes(LABEL),
     `${f130.status}; ${mine.length} posted months; gross Rs ${formatInr(gross)} ${text.includes(`Rs ${formatInr(gross)}`)}; TDS Rs ${formatInr(tdsSum)} ${text.includes(`Rs ${formatInr(tdsSum)}`)}`,
   );
+  // R-B1: the profile says new; every posted month of the year says old.
+  check(
+    h,
+    `report:statutory:form130:${tdsStaff}:regime-from-posted-run`,
+    f130.status === 200 &&
+      prof.get(tdsStaff)?.tax_regime === 'new' &&
+      mine.length > 0 &&
+      mine.every((l) => postedRegime(l) === 'old') &&
+      text.includes('old regime') &&
+      !text.includes('new regime') &&
+      !text.includes('tax regime not recorded'),
+    `profile ${prof.get(tdsStaff)?.tax_regime ?? ''}; ${mine.length} posted months recorded ${[...new Set(mine.map((l) => postedRegime(l) ?? 'none'))].join(',')}; PDF old ${text.includes('old regime')} new ${text.includes('new regime')}`,
+  );
+  await switchRegime('old');
+  prof = await profiles(h);
 
   // ── Gratuity provision ───────────────────────────────────────────────────
   const asOf = seed.today;
@@ -418,6 +469,30 @@ export async function reconcilePayrollReturns(h: T13, seed: SeedResult): Promise
   const fyEnd = `${Number(fy.slice(0, 4)) + 1}-03-31`;
   const next = new Date(Date.UTC(y, Number(month.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const cfg = { ratePercent: 8.33, calculationCeilingCents: 700_000 };
+  // R-B2: a ceiling below the s.12 floor of Rs 7,000 is refused, not used.
+  const low = await h.ctx
+    .api()
+    .as(admin)
+    .post('/api/v1/staff/payroll/statutory-settings', {
+      effectiveFrom: next <= fyEnd ? next : `${month}-01`,
+      settings: {
+        esi: { applicable: true },
+        pt: { byState: { ZZ: { slabs: T13_PT_ZZ } } },
+        bonus: { applicable: true, ratePercent: 8.33, calculationCeilingCents: 500_000 },
+      },
+      note: 'aitest t13 bonus ceiling below the s.12 floor',
+    });
+  const lowR = await raw(h, accountant, `${BASE}/bonus-register`, {
+    query: { financialYear: fy },
+  });
+  check(
+    h,
+    'report:statutory:bonus:ceiling-below-floor-refused',
+    low.status === 201 &&
+      lowR.status === 422 &&
+      lowR.text.includes('the calculation ceiling must be at least Rs 7,000'),
+    `settings ${low.status}; register ${brief(lowR)}`,
+  );
   const set = await h.ctx
     .api()
     .as(admin)
