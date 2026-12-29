@@ -155,7 +155,11 @@ function ReturnCard({
             {pending ? 'Checking…' : 'Check'}
           </Button>
           {query === null ? (
-            <Button type="button" disabled>
+            <Button
+              type="button"
+              disabled
+              title="Enter every required field in the shown format to download"
+            >
               Download
             </Button>
           ) : (
