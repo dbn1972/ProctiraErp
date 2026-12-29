@@ -1,0 +1,10 @@
+# origin-main-compose (override: /home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-prod-readiness-tests-2026-12-17/t04-disaster-recovery/tooling/hc-race-cpu.yml): 7642c9533 healthcheck: pg_isready -U postgres -d proctira
+round 1 14:19:22.166: healthy -> TCP connect FAILED: 	before or while processing the request.
+round 2 14:19:45.067: healthy -> TCP connect FAILED: 	before or while processing the request.
+round 3 14:20:08.062: healthy -> TCP connect FAILED: 	before or while processing the request.
+origin-main-compose: 3 of 3 rounds refused TCP right after compose reported healthy
+# branch-compose (override: /home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-prod-readiness-tests-2026-12-17/t04-disaster-recovery/tooling/hc-race-cpu.yml): d5765075a healthcheck: pg_isready -h 127.0.0.1 -p 5432 -U postgres -d proctira
+round 1 14:20:41.760: healthy -> TCP connect OK
+round 2 14:21:04.852: healthy -> TCP connect OK
+round 3 14:21:27.861: healthy -> TCP connect OK
+branch-compose: 0 of 3 rounds refused TCP right after compose reported healthy

@@ -1,0 +1,6 @@
+baseFetchedAt=2026-12-19T16:13:27.327Z
+walFiles=11
+walFetchedAt=2026-12-19T16:14:31.225Z
+stagedMs=145434
+promotedMs=150291
+promotedAt=2026-12-19T16:14:36.749Z

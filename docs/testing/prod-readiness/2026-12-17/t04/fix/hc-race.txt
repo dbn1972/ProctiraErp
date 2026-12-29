@@ -1,0 +1,14 @@
+# origin-main-compose: 7642c9533 healthcheck: pg_isready -U postgres -d proctira
+round 1 14:16:00.314: healthy -> TCP connect OK
+round 2 14:16:15.301: healthy -> TCP connect OK
+round 3 14:16:29.945: healthy -> TCP connect OK
+round 4 14:16:44.489: healthy -> TCP connect OK
+round 5 14:16:58.733: healthy -> TCP connect OK
+origin-main-compose: 0 of 5 rounds refused TCP right after compose reported healthy
+# branch-compose: d5765075a healthcheck: pg_isready -h 127.0.0.1 -p 5432 -U postgres -d proctira
+round 1 14:17:14.253: healthy -> TCP connect OK
+round 2 14:17:28.602: healthy -> TCP connect OK
+round 3 14:17:41.445: healthy -> TCP connect OK
+round 4 14:17:54.340: healthy -> TCP connect OK
+round 5 14:18:07.147: healthy -> TCP connect OK
+branch-compose: 0 of 5 rounds refused TCP right after compose reported healthy
