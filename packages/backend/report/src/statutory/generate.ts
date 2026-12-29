@@ -1,6 +1,8 @@
 /**
  * Statutory bytes on top of the catalogue writers (no parallel writer):
- * - CSV: the first data sheet only, through `generateCsv` (same formula guard).
+ * - CSV: the first data sheet through `generateCsv` (same formula guard), then
+ *   one row per label after the data (`# <label>`, padded to the header width),
+ *   so the header stays on line 1 and the labels travel with the file.
  * - XLSX: every data sheet, then "Export gaps" when present, then "About" with
  *   the format source, the status label and (money reports) NEEDS_CA_LABEL.
  * - PDF: preamble, one table per sheet (planPdfTable sizing, landscape when
@@ -10,7 +12,13 @@
 import { PdfDocument, PdfFlow } from '@proctira/pdf-lite';
 
 import type { CatalogueReportFormat } from '../catalogue.js';
-import { csvSafeText, generateCsv, planPdfTable, type ReportTable } from '../generators.js';
+import {
+  csvSafeText,
+  escapeCsv,
+  generateCsv,
+  planPdfTable,
+  type ReportTable,
+} from '../generators.js';
 import { buildXlsxWorkbook, type XlsxSheet } from '../xlsx-writer.js';
 
 import { formatStatusLabel, NEEDS_CA_LABEL } from './format-source.js';
@@ -41,6 +49,14 @@ function toXlsxSheet(name: string, table: ReportTable): XlsxSheet {
 /** Label lines every statutory output carries (About sheet, PDF end). */
 export function statutoryLabels(def: StatutoryDefinition): string[] {
   return [formatStatusLabel(def.formatSource), ...(def.money ? [NEEDS_CA_LABEL] : [])];
+}
+
+/** CSV rows after the data: `# <label>` in the first cell, the other cells empty. */
+function csvLabelRows(def: StatutoryDefinition, width: number): string {
+  const pad = ','.repeat(Math.max(0, width - 1));
+  return statutoryLabels(def)
+    .map((label) => `${escapeCsv(`# ${label}`)}${pad}`)
+    .join('\n');
 }
 
 function aboutSheet(def: StatutoryDefinition, output: StatutoryOutput): XlsxSheet {
@@ -136,7 +152,8 @@ export async function generateStatutoryBytes(
   if (format === 'csv') {
     const first = output.sheets[0];
     if (!first) throw new RangeError(`Statutory report '${def.key}' produced no sheet`);
-    return generateCsv(first.table);
+    const data = generateCsv(first.table).toString('utf8');
+    return Buffer.from(`${data}\n${csvLabelRows(def, first.table.columns.length)}`, 'utf8');
   }
   if (format === 'xlsx') return generateStatutoryXlsx(def, output);
   return generateStatutoryPdf(def, output);

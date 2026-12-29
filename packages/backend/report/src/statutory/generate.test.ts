@@ -142,13 +142,36 @@ describe('statutory writers', () => {
     expect(names[2]).toBe('bad name');
   });
 
-  it('CSV holds the first sheet only', async () => {
+  it('CSV holds the first sheet, then one label row per label after the data', async () => {
     const csv = (
       await generateStatutoryBytes(STATUTORY_REPORTS.pm_poshan_meal_counts, 'csv', output)
     ).toString('utf8');
-    expect(csv.split('\n')[0]).toBe('Date,Note,Present');
+    const lines = csv.split('\n');
+    expect(lines[0]).toBe('Date,Note,Present');
     expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
     expect(csv).not.toContain('Grade 8 / 8-A');
+    // Header + 2 data rows, then the label row padded to the header's 3 columns.
+    expect(lines.slice(3)).toEqual([`# ${UNVERIFIED_FORMAT_LABEL},,`]);
+  });
+
+  it('CSV of every statutory report with a CSV format ends with its labels', async () => {
+    for (const def of Object.values(STATUTORY_REPORTS)) {
+      if (!def.formats.includes('csv')) continue;
+      const lines = (await generateStatutoryBytes(def, 'csv', output)).toString('utf8').split('\n');
+      const labels = lines.slice(3).map((l) => l.replace(/,+$/, ''));
+      const status =
+        def.formatSource.status === 'no-official-format'
+          ? 'no official format prescribed'
+          : UNVERIFIED_FORMAT_LABEL;
+      expect(labels, def.key).toEqual([
+        `# ${status}`,
+        ...(def.money ? [`# ${NEEDS_CA_LABEL}`] : []),
+      ]);
+    }
+    const tuition = (
+      await generateStatutoryBytes(STATUTORY_REPORTS.tuition_fee_certificate, 'csv', output)
+    ).toString('utf8');
+    expect(tuition.trimEnd().endsWith(`# ${NEEDS_CA_LABEL},,`)).toBe(true);
   });
 
   it('PDF draws the preamble, every table and the label last', async () => {

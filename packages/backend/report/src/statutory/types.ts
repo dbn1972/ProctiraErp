@@ -30,7 +30,7 @@ export interface StatutoryPdfPage {
 }
 
 export interface StatutoryOutput {
-  /** Data sheets. CSV writes the first sheet only. */
+  /** Data sheets. CSV writes the first sheet only, then the label rows. */
   sheets: StatutorySheet[];
   /** Lines printed before the data in the PDF and on the XLSX About sheet. */
   preamble: string[];
