@@ -88,4 +88,15 @@ describe('bonus register', () => {
       bonusConfig({ bonus: { applicable: true, ratePercent: 10 } }, '2027-03-31'),
     ).toThrow(/Bonus not configured/);
   });
+
+  it('B6 (finance review F1): a ceiling below the s.12 floor of Rs 7,000 is refused (422)', () => {
+    // At Rs 5,000 the B1 employee would get Rs 4,998 instead of the statutory Rs 6,997.
+    expect(() => cfg(8.33, 500_000)).toThrow(
+      'Bonus not configured: the calculation ceiling must be at least Rs 7,000 (or the state minimum wage if higher)',
+    );
+    expect(() => cfg(8.33, 699_999)).toThrow(/at least Rs 7,000/);
+    expect(cfg(8.33, 700_000).calculationCeilingCents).toBe(700_000);
+    expect(cfg(8.33, 1_200_000).calculationCeilingCents).toBe(1_200_000);
+    expect(cfg().rule.minCalculationCeilingCents).toBe(700_000);
+  });
 });

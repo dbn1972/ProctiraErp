@@ -217,6 +217,8 @@ export interface BonusRule extends DatedVersion {
   minWorkingDays: number;
   minRatePercent: number;
   maxRatePercent: number;
+  /** s.12: bonus is calculated on at least this monthly salary (Rs 7,000). */
+  minCalculationCeilingCents: number;
   rounding: 'nearest_rupee';
 }
 

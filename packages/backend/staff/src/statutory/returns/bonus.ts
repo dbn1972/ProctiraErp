@@ -6,13 +6,15 @@
  * Per staff member, from the posted runs of the year:
  * - salary for a month = contract Basic + DA x paid days / days in the month;
  * - a month counts only when the full-month Basic + DA is within the eligibility ceiling
- *   (Rs 21,000), and its salary is capped at the school's calculation ceiling;
+ *   (Rs 21,000), and its salary is capped at the school's calculation ceiling, which may
+ *   not be below the s.12 floor of Rs 7,000 (minCalculationCeilingCents);
  * - eligible with at least 30 days worked (paid days over all posted months);
  * - bonus = rate x the capped salaries, nearest rupee.
  */
 import { bonusRuleFor, type BonusRule } from '../rule-registry.js';
 import type { PayrollStatutorySettings } from '../statutory-store.js';
 
+import { formatRupees } from './form130-part-b.js';
 import { StatutoryNotConfiguredError } from './types.js';
 
 export interface BonusConfig {
@@ -38,9 +40,10 @@ export function bonusConfig(
       `Bonus not configured: the rate must be between ${rule.minRatePercent} and ${rule.maxRatePercent} percent`,
     );
   }
-  if (b.calculationCeilingCents <= 0) {
+  // s.12 floor (finance review F1): a lower ceiling would pay below the statutory minimum.
+  if (b.calculationCeilingCents < rule.minCalculationCeilingCents) {
     throw new StatutoryNotConfiguredError(
-      'Bonus not configured: the calculation ceiling must be above zero',
+      `Bonus not configured: the calculation ceiling must be at least Rs ${formatRupees(rule.minCalculationCeilingCents)} (or the state minimum wage if higher)`,
     );
   }
   return { ratePercent: b.ratePercent, calculationCeilingCents: b.calculationCeilingCents, rule };
