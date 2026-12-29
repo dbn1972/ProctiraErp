@@ -743,20 +743,27 @@ else:
     if spec["secretStoreRef"] != {"name": "proctira-production", "kind": "ClusterSecretStore"}:
         errs.append("ExternalSecret must read the rendered store")
     keys = sorted(d["secretKey"] for d in spec["data"])
-    want = sorted(["BACKUP_AGE_RECIPIENT", "BACKUP_DATABASE_URL", "DATABASE_URL", "KAFKA_BROKERS",
-                   "PHI_RETENTION_DATABASE_URL", "RABBITMQ_URL", "REDIS_URL", "S3_ACCESS_KEY", "S3_SECRET_KEY"])
+    # PRT-T02-1: etl-worker verifies platform tokens (PRC-M030), so JWT_SECRET and
+    # its rotation key are worker keys, not gateway-only keys.
+    want = sorted(["BACKUP_AGE_RECIPIENT", "BACKUP_DATABASE_URL", "DATABASE_URL", "JWT_SECRET",
+                   "JWT_SECRET_PREVIOUS", "KAFKA_BROKERS", "PHI_RETENTION_DATABASE_URL",
+                   "RABBITMQ_URL", "REDIS_URL", "S3_ACCESS_KEY", "S3_SECRET_KEY"])
     if keys != want:
         errs.append(f"ExternalSecret keys must be the workers + DR allowlist {want}, got {keys}")
     if any(d["remoteRef"] != {"key": "proctira/production/platform", "property": d["secretKey"]} for d in spec["data"]):
         errs.append("each key must map to the same-named property of remoteKey")
     if "dataFrom" in spec:
         errs.append("ExternalSecret must not extract the whole provider object (dataFrom)")
-# Workloads must read the ESO target Secret.
-refs = {e["valueFrom"]["secretKeyRef"]["name"] for d in docs if d["kind"] in ("Deployment", "CronJob")
+# Workloads must read the ESO target Secret. The only other Secret is the
+# W1-SEC-07 metrics bearer (PRT-T02-4), read only as METRICS_BEARER_TOKEN.
+refs = {(e["name"], e["valueFrom"]["secretKeyRef"]["name"]) for d in docs if d["kind"] in ("Deployment", "CronJob")
         for c in (d["spec"].get("template") or d["spec"]["jobTemplate"]["spec"]["template"])["spec"]["containers"]
         for e in c.get("env", []) if "secretKeyRef" in (e.get("valueFrom") or {})}
-if refs != {"proctira-prod-secrets"}:
-    errs.append(f"workloads must read proctira-prod-secrets, got {sorted(refs)}")
+names = {n for env, n in refs if env != "METRICS_BEARER_TOKEN"}
+if names != {"proctira-prod-secrets"}:
+    errs.append(f"workloads must read proctira-prod-secrets, got {sorted(names)}")
+if {n for env, n in refs if env == "METRICS_BEARER_TOKEN"} != {"proctira-metrics"}:
+    errs.append("etl-worker METRICS_BEARER_TOKEN must come from the proctira-metrics Secret")
 for e in errs:
     print(f"helm-template-check: {e}", file=sys.stderr)
 sys.exit(1 if errs else 0)
@@ -767,11 +774,12 @@ grep -q 'server: "https://vault.ci.example:8200"' "$eso_out" || die "vault Clust
 grep -q 'role: "proctira-ci"' "$eso_out" || die "vault Kubernetes auth must render the role"
 grep -q 'version: "v2"' "$eso_out" || die "vault KV must default to v2"
 grep -q 'eks.amazonaws.com/role-arn' "$eso_out" && die "vault provider must not render an IRSA annotation"
-grep -q 'key: JWT_SECRET' "$eso_out" && die "full-platform ExternalSecret must not copy gateway keys unless listed in extraKeys"
+# PRT-T02-1: JWT_SECRET is now an etl-worker key; COOKIE_SECRET stays gateway-only.
+grep -q 'secretKey: COOKIE_SECRET' "$eso_out" && die "full-platform ExternalSecret must not copy gateway keys unless listed in extraKeys"
 helm template proctira "${PLATFORM_CHART}" --namespace proctira-production \
   -f "${PLATFORM_CHART}/values-production.yaml" "${ESO_VAULT[@]}" "${ESO_ES[@]}" \
-  --set 'secrets.externalSecret.extraKeys={JWT_SECRET}' >"$eso_out"
-grep -q 'secretKey: JWT_SECRET' "$eso_out" || die "secrets.externalSecret.extraKeys must be copied"
+  --set 'secrets.externalSecret.extraKeys={COOKIE_SECRET}' >"$eso_out"
+grep -q 'secretKey: COOKIE_SECRET' "$eso_out" || die "secrets.externalSecret.extraKeys must be copied"
 expect_eso_fail() {
   local label="$1" pattern="$2"
   shift 2

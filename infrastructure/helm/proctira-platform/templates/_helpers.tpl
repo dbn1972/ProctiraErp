@@ -146,7 +146,9 @@ Keep in sync with templates/dr/*.yaml and the worker Deployments.
 {{- define "proctira.platformSecretKeys" -}}
 {{- $keys := list -}}
 {{- if .Values.etlWorker.enabled -}}
-{{- $keys = concat $keys (list "DATABASE_URL" "RABBITMQ_URL" "KAFKA_BROKERS" "REDIS_URL") -}}
+{{- /* PRT-T02-1: JWT_SECRET_PREVIOUS is a required SM property that may be empty
+outside a rotation, the same contract as the gateway's shared bundle. */ -}}
+{{- $keys = concat $keys (list "DATABASE_URL" "RABBITMQ_URL" "KAFKA_BROKERS" "REDIS_URL" "JWT_SECRET" "JWT_SECRET_PREVIOUS") -}}
 {{- end -}}
 {{- if .Values.examDocumentWorker.enabled -}}
 {{- $keys = concat $keys (list "DATABASE_URL" "RABBITMQ_URL") -}}

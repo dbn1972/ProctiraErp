@@ -112,6 +112,8 @@ The workers and DR CronJobs read single keys (`secretKeyRef`) from
 | `RABBITMQ_URL`               | etl-worker, exam-document-worker                      | required                                   | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)               |
 | `KAFKA_BROKERS`              | etl-worker                                            | optional key ref                           | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)               |
 | `REDIS_URL`                  | etl-worker                                            | optional key ref                           | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)               |
+| `JWT_SECRET`                 | etl-worker (verifies gateway tokens, PRC-M030)        | required (same value as the gateway's)     | R1    | [jwt-dual-key](../runbooks/secret-rotation.md#jwt-dual-key)                       |
+| `JWT_SECRET_PREVIOUS`        | etl-worker (rotation window)                          | SM property (may be empty); optional ref   | R1    | [jwt-dual-key](../runbooks/secret-rotation.md#jwt-dual-key)                       |
 | `BACKUP_DATABASE_URL`        | pg-backup CronJob (BYPASSRLS role `proctira_backup`)  | required when DR backup is on              | R2    | [database-role-passwords](../runbooks/secret-rotation.md#database-role-passwords) |
 | `PHI_RETENTION_DATABASE_URL` | phi-retention CronJob (role `proctira_phi_retention`) | required when retention is on              | R2    | [database-role-passwords](../runbooks/secret-rotation.md#database-role-passwords) |
 | `BACKUP_AGE_RECIPIENT`       | pg-backup CronJob (age public key)                    | required in production                     | R4    | [backup-age-keys](../runbooks/secret-rotation.md#backup-age-keys)                 |
@@ -119,9 +121,14 @@ The workers and DR CronJobs read single keys (`secretKeyRef`) from
 | `S3_SECRET_KEY`              | pg-backup offsite copy                                | required in production (`optional: false`) | R2    | [restart-rotation](../runbooks/secret-rotation.md#restart-rotation)               |
 
 A full-platform install (not the CI path) also envFroms the platform Secret
-into its api-gateway; the chart-managed Secret then carries `JWT_SECRET`,
-`COOKIE_SECRET` and `KEYCLOAK_CLIENT_SECRET` as well (list them in
-`secrets.externalSecret.extraKeys`).
+into its api-gateway; the chart-managed Secret then carries `COOKIE_SECRET`
+and `KEYCLOAK_CLIENT_SECRET` as well (list them in
+`secrets.externalSecret.extraKeys`; `JWT_SECRET` is already copied for the
+etl-worker).
+
+The etl-worker also reads `METRICS_BEARER_TOKEN` from the `proctira-metrics`
+Secret (`metrics.bearerTokenSecret` in the platform chart), the same Secret
+as the thin chart (PRT-T02-4).
 
 `BACKUP_AGE_IDENTITY` (the age private key that decrypts backups) is
 **Operator** only: it is used by `tools/scripts/backup-crypto.sh` during a
