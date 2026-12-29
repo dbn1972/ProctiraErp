@@ -6,7 +6,7 @@ import { createTestHarness } from './test-harness.js';
 import { definePlugin } from '../core/define-plugin.js';
 import { defineHook } from '../core/define-hook.js';
 import { defineEventHandler } from '../core/define-event-handler.js';
-import type { PluginManifest } from '@proctira/backend-plugin';
+import type { PluginManifest } from '../platform/index.js';
 import { ManifestValidationError } from '../manifest/index.js';
 
 const testManifest: PluginManifest = {

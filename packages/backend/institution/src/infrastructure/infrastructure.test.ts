@@ -9,7 +9,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
+import { validate } from '@proctira/validation';
 
+import { CreateLandSchema } from './schemas.js';
 import { InfrastructureService } from './service.js';
 import { InMemoryInfrastructureStore, InMemoryConditionOptionStore } from './in-memory-store.js';
 import { registerInfrastructureRoutes } from './routes.js';
@@ -90,6 +92,34 @@ describe('InfrastructureService', () => {
           summary: 'Ceiling leak',
         }),
       ).rejects.toThrow('Facility not found');
+    });
+
+    it('PRC-L120: accepts a tenant-configured option outside the default list', async () => {
+      await service.addConditionOption('Excellent');
+      await service.addConditionOption('Condemned');
+      const land = await service.createLand({
+        name: 'Test Land',
+        institutionId,
+        capacity: 100,
+        condition: 'Excellent',
+      });
+      expect(land.condition).toBe('Excellent');
+      const updated = await service.update(land.id, { condition: 'Condemned' });
+      expect(updated.condition).toBe('Condemned');
+    });
+
+    it('PRC-L120: rejects a default value the tenant list does not include', async () => {
+      await service.addConditionOption('Excellent');
+      await expect(
+        service.createLand({ name: 'Test Land', institutionId, capacity: 100, condition: 'Good' }),
+      ).rejects.toThrow("Invalid condition 'Good'. Valid options are: Excellent");
+    });
+
+    it('PRC-L120: the create schema accepts any non-blank condition (the service checks the list)', () => {
+      const base = { name: 'Land', institutionId, capacity: 10 };
+      expect(validate(CreateLandSchema, { ...base, condition: 'Excellent' }).success).toBe(true);
+      expect(validate(CreateLandSchema, { ...base, condition: '   ' }).success).toBe(false);
+      expect(validate(CreateLandSchema, { ...base, condition: '' }).success).toBe(false);
     });
 
     it('should reject conditions outside the facility enum even when no options are configured', async () => {

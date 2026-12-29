@@ -4,7 +4,11 @@
  * Provides a type-safe way to define hook handlers that respond
  * to platform extension points (before-create, after-create, validation, etc.).
  */
-import type { HookContext, HookResult, HookHandler } from '@proctira/backend-plugin';
+import { BUILT_IN_EXTENSION_POINTS, type HookHandler } from '../platform/index.js';
+
+const KNOWN_EXTENSION_POINT_IDS: ReadonlySet<string> = new Set(
+  BUILT_IN_EXTENSION_POINTS.map((ep) => ep.id),
+);
 
 /**
  * A hook definition linking an extension point to a handler function.
@@ -50,6 +54,13 @@ export function defineHook<TPayload = unknown, TResult = unknown>(
   }
   if (typeof handler !== 'function') {
     throw new Error('handler must be a function');
+  }
+  // PRC-L483: warn, not throw, so a plugin built against a newer catalogue
+  // still loads. validateManifest and the test harness reject unknown ids.
+  if (!KNOWN_EXTENSION_POINT_IDS.has(extensionPointId)) {
+    console.warn(
+      `[plugin-sdk] defineHook: extension point '${extensionPointId}' is not in the platform catalogue (BUILT_IN_EXTENSION_POINTS).`,
+    );
   }
 
   return {

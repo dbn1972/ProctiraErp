@@ -5,7 +5,7 @@
  * Provides type-safe plugin configuration with manifest, hooks,
  * event handlers, and UI slot registrations.
  */
-import type { PluginManifest } from '@proctira/backend-plugin';
+import type { PluginManifest } from '../platform/index.js';
 
 import type { EventHandlerDefinition } from './define-event-handler.js';
 import type { HookDefinition } from './define-hook.js';

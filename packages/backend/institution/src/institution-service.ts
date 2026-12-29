@@ -9,8 +9,14 @@
  * - 5.3: Validate required fields, unique code, unique name within area
  * - 5.4: Return structured error response on validation failure
  */
-import { ConflictError, NotFoundError, BusinessRuleError, EntityStatus } from '@proctira/common';
-import type { PaginationOptions, PaginatedResult } from '@proctira/common';
+import {
+  ConflictError,
+  NotFoundError,
+  BusinessRuleError,
+  EntityStatus,
+  ValidationError,
+} from '@proctira/common';
+import type { FieldError, PaginationOptions, PaginatedResult } from '@proctira/common';
 import { v4 as uuidv4 } from 'uuid';
 
 import type {
@@ -19,7 +25,22 @@ import type {
   InstitutionRepository,
   InstitutionStatusAuditFactory,
 } from './institution-repository.js';
+import {
+  groupInstitutionLookups,
+  type InstitutionLookupKind,
+  type InstitutionLookups,
+} from './lookup-catalogue.js';
 import type { CreateInstitutionInput, UpdateInstitutionInput } from './schemas.js';
+
+const LOOKUP_FIELDS: ReadonlyArray<{
+  field: 'typeId' | 'sectorId' | 'ownershipId';
+  kind: InstitutionLookupKind;
+  label: string;
+}> = [
+  { field: 'typeId', kind: 'type', label: 'institution type' },
+  { field: 'sectorId', kind: 'sector', label: 'sector' },
+  { field: 'ownershipId', kind: 'ownership', label: 'ownership' },
+];
 
 /**
  * Service handling institution business logic.
@@ -58,8 +79,35 @@ function statusAuditFactory(
   });
 }
 
+/**
+ * PRC-L323: active staff assignments at an institution. `staff_assignments` is
+ * owned by the staff service (Charter §32), so the gateway injects its count.
+ */
+export type ActiveStaffAssignmentCount = (
+  tenantId: string,
+  institutionId: string,
+) => Promise<number>;
+
+export interface InstitutionServiceOptions {
+  /**
+   * PRC-L323: staff-owned count of active assignments. When omitted, the
+   * repository's `countActiveStaffAssignments` is used (in-memory tests).
+   */
+  countActiveStaffAssignments?: ActiveStaffAssignmentCount;
+}
+
 export class InstitutionService {
-  constructor(private readonly repository: InstitutionRepository) {}
+  private readonly countActiveStaffAssignments: ActiveStaffAssignmentCount;
+
+  constructor(
+    private readonly repository: InstitutionRepository,
+    options: InstitutionServiceOptions = {},
+  ) {
+    this.countActiveStaffAssignments =
+      options.countActiveStaffAssignments ??
+      ((tenantId, institutionId) =>
+        this.repository.countActiveStaffAssignments(institutionId, tenantId));
+  }
 
   /**
    * PRC-L326: true when deactivate/reactivate write their audit row in the
@@ -80,6 +128,33 @@ export class InstitutionService {
   }
 
   /**
+   * PRC-M290: type/sector/ownership must be active catalogue ids of their kind
+   * (db/sql/381). Only fields present in `input` are checked; update passes
+   * only the fields it changes, so a row holding a legacy code stays editable.
+   */
+  private async assertLookupsInCatalogue(
+    tenantId: string,
+    input: Partial<Pick<CreateInstitutionInput, 'typeId' | 'sectorId' | 'ownershipId'>>,
+  ): Promise<void> {
+    const errors: FieldError[] = [];
+    for (const { field, kind, label } of LOOKUP_FIELDS) {
+      const id = input[field];
+      if (id === undefined) continue;
+      if (!(await this.repository.lookupExists(kind, id, tenantId))) {
+        errors.push({ field, rule: 'catalogue', message: `Unknown ${label}` });
+      }
+    }
+    if (errors.length > 0) {
+      throw new ValidationError('Institution lookup values are not in the catalogue', errors);
+    }
+  }
+
+  /** PRC-M290 / PRC-M155: type, sector and ownership options for the institution form. */
+  async listLookups(tenantId: string): Promise<InstitutionLookups> {
+    return groupInstitutionLookups(await this.repository.listLookups(tenantId));
+  }
+
+  /**
    * Create a new institution.
    *
    * Validates:
@@ -92,6 +167,7 @@ export class InstitutionService {
    */
   async create(tenantId: string, input: CreateInstitutionInput): Promise<InstitutionEntity> {
     await this.assertAreaInTenant(input.areaId, tenantId);
+    await this.assertLookupsInCatalogue(tenantId, input);
 
     // Check per-tenant uniqueness of institution code
     const existingByCode = await this.repository.findByCode(input.code, tenantId);
@@ -157,6 +233,12 @@ export class InstitutionService {
     if (input.areaId !== undefined) {
       await this.assertAreaInTenant(input.areaId, tenantId);
     }
+    // PRC-M290: re-sending the stored value is not a change, so it is not re-checked.
+    await this.assertLookupsInCatalogue(tenantId, {
+      typeId: input.typeId !== existing.typeId ? input.typeId : undefined,
+      sectorId: input.sectorId !== existing.sectorId ? input.sectorId : undefined,
+      ownershipId: input.ownershipId !== existing.ownershipId ? input.ownershipId : undefined,
+    });
 
     // Check code uniqueness (per-tenant) if code is being changed
     if (input.code && input.code !== existing.code) {
@@ -210,20 +292,19 @@ export class InstitutionService {
    * Per Requirement 5.1: deactivation sets status to inactive and prevents
    * new enrollments and staff assignments.
    *
-   * PRC-L323: blocks deactivation while active (ENROLLED) enrollments exist,
-   * so students are never left silently enrolled at an inactive institution.
-   * Staff-assignment blocking is NOT implemented — the schema has no
-   * staff-assignment table yet (`countActiveStaffAssignments` always returns
-   * 0), so this half is tracked as a pending owner decision, not a bug.
+   * PRC-L323 (owner decision 2026-11-21): refuses deactivation with a 409
+   * that carries both counts while active (ENROLLED) enrollments or active
+   * staff assignments (ACTIVE, not ended before today) exist, so students and
+   * staff are never left attached to an inactive institution.
    *
    * PRC-L322: writes a compare-and-swap on the entity's `version` so two
    * concurrent read-check-write races produce a `ConflictError` instead of a
    * silent lost update.
    *
    * @throws NotFoundError if institution not found
-   * @throws BusinessRuleError if institution is already inactive, or has
-   *   active enrollments
-   * @throws ConflictError if the institution was modified concurrently
+   * @throws BusinessRuleError if institution is already inactive
+   * @throws ConflictError if the institution has active enrollments or staff
+   *   assignments, or was modified concurrently
    */
   async deactivate(
     tenantId: string,
@@ -240,10 +321,14 @@ export class InstitutionService {
       throw new BusinessRuleError('Institution is already inactive');
     }
 
-    const activeEnrollments = await this.repository.countActiveEnrollments(id, tenantId);
-    if (activeEnrollments > 0) {
-      throw new BusinessRuleError(
-        `Cannot deactivate institution with ${activeEnrollments} active enrollment(s)`,
+    const [activeEnrollments, activeStaffAssignments] = await Promise.all([
+      this.repository.countActiveEnrollments(id, tenantId),
+      this.countActiveStaffAssignments(tenantId, id),
+    ]);
+    if (activeEnrollments > 0 || activeStaffAssignments > 0) {
+      throw new ConflictError(
+        `Cannot deactivate institution: ${activeEnrollments} active enrollment(s) and ` +
+          `${activeStaffAssignments} active staff assignment(s)`,
       );
     }
 

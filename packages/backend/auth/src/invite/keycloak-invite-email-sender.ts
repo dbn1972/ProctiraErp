@@ -14,6 +14,13 @@
  * address already has an account in another tenant. The outcome is recorded server-side as a
  * code with the tenant id only (`onOutcome`), never the address or a Keycloak body.
  * The invite's role is not granted in Keycloak (the admin assigns it afterwards).
+ *
+ * E3R3-N3 (single-use link): Keycloak marks an execute-actions link as used only when every
+ * required action of that login has finished. Its default user profile requires a first and a
+ * last name, so a user without them is sent to "Update Account Information" after setting the
+ * password, and until that form is submitted the mailed link keeps opening the password form.
+ * The invitee therefore always gets both names (`inviteeNames`): on create, and on an existing
+ * same-tenant user that lacks one. The link expires after USER_ACTION_LINK_LIFESPAN_SECONDS.
  */
 import {
   isBoundToTenant,
@@ -45,9 +52,26 @@ export type InviteEmailOutcomeLog = (entry: {
   status: number | null;
 }) => void;
 
-type Actions = Pick<KeycloakUserActions, 'findUsersByEmail' | 'createUser' | 'sendActionsEmail'>;
+type Actions = Pick<
+  KeycloakUserActions,
+  'findUsersByEmail' | 'createUser' | 'updateUserNames' | 'sendActionsEmail'
+>;
 
 class InviteRefused extends Error {}
+
+/**
+ * First and last name for the invitee's realm user: the first word of the display name, then
+ * the rest of it. A one-word name is used for both; no name falls back to the email's local part.
+ */
+export function inviteeNames(
+  displayName: string | null,
+  email: string,
+): { firstName: string; lastName: string } {
+  const words = (displayName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) words.push(email.split('@')[0] || email);
+  const firstName = words[0]!;
+  return { firstName, lastName: words.length > 1 ? words.slice(1).join(' ') : firstName };
+}
 
 export class KeycloakInviteEmailSender implements InviteEmailSender {
   private readonly actions: Actions;
@@ -96,19 +120,23 @@ export class KeycloakInviteEmailSender implements InviteEmailSender {
     try {
       const email = input.to.trim().toLowerCase();
       const users = await this.actions.findUsersByEmail(email);
+      const names = inviteeNames(input.displayName, email);
       let userId: string;
       if (users.length === 0) {
-        userId = await this.actions.createUser({
-          email,
-          firstName: input.displayName?.trim() || undefined,
-          tenantId: input.tenantId,
-        });
+        userId = await this.actions.createUser({ email, ...names, tenantId: input.tenantId });
       } else if (
         users.length === 1 &&
         users[0]!.enabled === true &&
         isBoundToTenant(users[0]!, input.tenantId)
       ) {
-        userId = users[0]!.id;
+        const user = users[0]!;
+        if (!user.firstName?.trim() || !user.lastName?.trim()) {
+          await this.actions.updateUserNames(user, {
+            firstName: user.firstName?.trim() || names.firstName,
+            lastName: user.lastName?.trim() || names.lastName,
+          });
+        }
+        userId = user.id;
       } else {
         throw new InviteRefused();
       }

@@ -33,7 +33,7 @@ import { SubjectService } from './education/subject-service.js';
 import { registerInfrastructureRoutes } from './infrastructure/routes.js';
 import { InfrastructureService } from './infrastructure/service.js';
 import type { InstitutionRepository } from './institution-repository.js';
-import { InstitutionService } from './institution-service.js';
+import { InstitutionService, type ActiveStaffAssignmentCount } from './institution-service.js';
 import { registerInstitutionRoutes } from './routes.js';
 import { tenantContext } from './tenant-context.js';
 
@@ -45,6 +45,11 @@ export interface InstitutionPluginOptions {
   rolloverExtras?: RolloverExtras;
   /** Institution repository implementation */
   repository: InstitutionRepository;
+  /**
+   * PRC-L323: staff-owned count of active staff assignments at an institution,
+   * used by the deactivation guard (wired by the gateway from the staff domain).
+   */
+  countActiveStaffAssignments?: ActiveStaffAssignmentCount;
   /** Database client for area hierarchy operations (optional - if not provided, area routes are not registered) */
   areaHierarchyDb?: AreaHierarchyDbClient;
   /** Route prefix for institutions (default: '/institutions') */
@@ -118,7 +123,9 @@ export const institutionPlugin = fp(
       );
     });
     // Create institution service instance
-    const institutionService = new InstitutionService(repository);
+    const institutionService = new InstitutionService(repository, {
+      countActiveStaffAssignments: options.countActiveStaffAssignments,
+    });
 
     // Decorate fastify with the institution service
     fastify.decorate('institutionService', institutionService);

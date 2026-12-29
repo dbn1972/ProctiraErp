@@ -19,7 +19,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@proctira/backend-theme": "workspace:*",
     "@sinclair/typebox": "^0.34.52"
   },
   "devDependencies": {

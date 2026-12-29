@@ -128,4 +128,32 @@ describe('PgRegistrationRepository institution filters (PRC-L140)', () => {
     expect(sql.text).toMatch(/strpos\(lower\(COALESCE\(a\.name, ''\)\), lower\(\$3\)\) > 0/);
     expect(sql.values).toEqual([TENANT, null, 'nor']);
   });
+
+  it('PRC-M290: type names come from the catalogue without a cross-owner JOIN', async () => {
+    const SENIOR = '00000000-0000-4000-8000-000000000014';
+    const queries: string[] = [];
+    const pool = {
+      query: vi.fn(async (text: string) => {
+        queries.push(text);
+        if (/FROM institution_lookup_catalogue/.test(text)) {
+          return { rows: [{ id: SENIOR, name: 'Senior Secondary' }] };
+        }
+        return {
+          rows: [
+            row('i1', 'Alpha', { type_id: SENIOR, type_name: undefined }),
+            row('i2', 'Beta', { type_id: 'legacy_code', type_name: undefined }),
+          ],
+        };
+      }),
+      end: vi.fn(),
+    };
+    const repo = new PgRegistrationRepository(pool as never);
+    const page = await repo.searchSchools(TENANT, {}, { page: 1, pageSize: 20 });
+    expect(page.data.map((r) => [r.typeId, r.typeName])).toEqual([
+      [SENIOR, 'Senior Secondary'],
+      ['legacy_code', 'legacy_code'],
+    ]);
+    const main = queries.find((q) => /FROM institutions i/.test(q))!;
+    expect(main).not.toMatch(/institution_lookup_catalogue/);
+  });
 });

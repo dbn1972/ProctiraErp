@@ -5,6 +5,7 @@
  * db/sql/025_workflow_engine_schema.sql. Every statement runs inside
  * `withPgTenant` so the FORCEd RLS policies apply to the app role.
  */
+import { ConflictError, NotFoundError } from '@proctira/common';
 import type { PaginatedResult, PaginationOptions } from '@proctira/common';
 import {
   createDatabaseSchemaReadinessCheck,
@@ -28,6 +29,7 @@ import type {
 } from './schemas.js';
 import type {
   ApprovalRecord,
+  DeleteDefinitionResult,
   TransitionAuditEntity,
   WorkflowDefinitionEntity,
   WorkflowDefinitionFilter,
@@ -111,6 +113,7 @@ function mapDefinition(row: Row): WorkflowDefinitionEntity {
       row.escalation_rules == null
         ? null
         : parseJson<EscalationRuleInput[]>(row.escalation_rules, []),
+    version: Number(row.version ?? 1),
     createdAt: toDate(row.created_at),
     updatedAt: toDate(row.updated_at),
   };
@@ -121,6 +124,7 @@ function mapInstance(row: Row): WorkflowInstanceEntity {
     id: String(row.id),
     tenantId: String(row.tenant_id),
     workflowDefinitionId: String(row.workflow_definition_id),
+    definitionVersion: Number(row.definition_version ?? 1),
     entityType: String(row.entity_type),
     entityId: String(row.entity_id),
     currentStateId: String(row.current_state_id),
@@ -207,6 +211,28 @@ export function caseScopeClause(
   };
 }
 
+/**
+ * PRC-M462: store a definition row's structure as its `version` (db/sql/382).
+ * The 382 trigger already stores it for every writer (including N-1), so this
+ * insert is a no-op on conflict.
+ */
+async function insertVersion(c: PgQueryable, row: Row): Promise<void> {
+  await c.query(
+    `INSERT INTO workflow_definition_versions
+       (tenant_id, definition_id, version, states, transitions, escalation_rules)
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)
+     ON CONFLICT (tenant_id, definition_id, version) DO NOTHING`,
+    [
+      row.tenant_id,
+      row.id,
+      Number(row.version ?? 1),
+      JSON.stringify(row.states ?? []),
+      JSON.stringify(row.transitions ?? []),
+      row.escalation_rules == null ? null : JSON.stringify(row.escalation_rules),
+    ],
+  );
+}
+
 abstract class PgWorkflowBase {
   constructor(protected readonly pool: WorkflowPgPool) {}
 
@@ -239,16 +265,36 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
           jsonOrNull(entity.escalationRules),
         ],
       );
-      return mapDefinition(res.rows[0] as Row);
+      const created = res.rows[0] as Row;
+      await insertVersion(c, created);
+      return mapDefinition(created);
     });
   }
 
-  async findDefinitionById(id: string, tenantId: string): Promise<WorkflowDefinitionEntity | null> {
+  async findDefinitionById(
+    id: string,
+    tenantId: string,
+    version?: number,
+  ): Promise<WorkflowDefinitionEntity | null> {
     return this.run(tenantId, async (c) => {
-      const res = await c.query(
-        `SELECT * FROM workflow_definitions WHERE id = $1 AND tenant_id = $2`,
-        [id, tenantId],
-      );
+      const res =
+        version === undefined
+          ? await c.query(
+              `SELECT * FROM workflow_definitions
+                WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+              [id, tenantId],
+            )
+          : // PRC-M462: a pinned version stays readable after later edits or a delete.
+            await c.query(
+              `SELECT d.id, d.tenant_id, d.name, d.entity_type, d.description,
+                      v.states, v.transitions, v.escalation_rules, v.version,
+                      d.created_at, d.updated_at
+                 FROM workflow_definitions d
+                 JOIN workflow_definition_versions v
+                   ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = $3
+                WHERE d.id = $1 AND d.tenant_id = $2`,
+              [id, tenantId, version],
+            );
       const row = res.rows[0] as Row | undefined;
       return row ? mapDefinition(row) : null;
     });
@@ -258,6 +304,7 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
     id: string,
     tenantId: string,
     data: Partial<WorkflowDefinitionEntity>,
+    expectedVersion?: number,
   ): Promise<WorkflowDefinitionEntity | null> {
     return this.run(tenantId, async (c) => {
       const res = await c.query(
@@ -267,8 +314,10 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
                 description = CASE WHEN $5::boolean THEN $6 ELSE description END,
                 states = COALESCE($7::jsonb, states),
                 transitions = COALESCE($8::jsonb, transitions),
-                escalation_rules = CASE WHEN $9::boolean THEN $10::jsonb ELSE escalation_rules END
-          WHERE id = $1 AND tenant_id = $2
+                escalation_rules = CASE WHEN $9::boolean THEN $10::jsonb ELSE escalation_rules END,
+                version = COALESCE($11::int, version)
+          WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+            AND ($12::int IS NULL OR version = $12)
           RETURNING *`,
         [
           id,
@@ -281,20 +330,45 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
           data.transitions ? JSON.stringify(data.transitions) : null,
           data.escalationRules !== undefined,
           jsonOrNull(data.escalationRules),
+          data.version ?? null,
+          expectedVersion ?? null,
         ],
       );
       const row = res.rows[0] as Row | undefined;
-      return row ? mapDefinition(row) : null;
+      if (!row) return null;
+      // PRC-M462: a structural edit stores the new version's content (same transaction).
+      if (data.version !== undefined) await insertVersion(c, row);
+      return mapDefinition(row);
     });
   }
 
-  async deleteDefinition(id: string, tenantId: string): Promise<boolean> {
+  /**
+   * PRC-M462: soft delete, refused while ACTIVE instances exist. The row lock
+   * (FOR UPDATE) conflicts with createInstance's FOR SHARE, so an instance
+   * cannot start on a definition that is being deleted, and the count below
+   * (a new statement) sees every instance committed before the lock was taken.
+   */
+  async deleteDefinition(id: string, tenantId: string): Promise<DeleteDefinitionResult> {
     return this.run(tenantId, async (c) => {
-      const res = await c.query(
-        `DELETE FROM workflow_definitions WHERE id = $1 AND tenant_id = $2`,
+      const locked = await c.query(
+        `SELECT id FROM workflow_definitions
+          WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+          FOR UPDATE`,
         [id, tenantId],
       );
-      return Number(res.rowCount ?? 0) > 0;
+      if (locked.rows.length === 0) return { deleted: false, reason: 'not_found' };
+      const live = await c.query(
+        `SELECT COUNT(*)::int AS n FROM workflow_instances
+          WHERE tenant_id = $2 AND workflow_definition_id = $1 AND status = 'ACTIVE'`,
+        [id, tenantId],
+      );
+      const liveInstances = Number((live.rows[0] as Row).n);
+      if (liveInstances > 0) return { deleted: false, reason: 'live_instances', liveInstances };
+      await c.query(
+        `UPDATE workflow_definitions SET deleted_at = now() WHERE id = $1 AND tenant_id = $2`,
+        [id, tenantId],
+      );
+      return { deleted: true };
     });
   }
 
@@ -306,12 +380,13 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
     return this.run(tenantId, async (c) => {
       const where = equalityClauses([['entity_type', filter.entityType]], 2);
       const total = await c.query(
-        `SELECT COUNT(*)::int AS n FROM workflow_definitions WHERE tenant_id = $1 ${where.sql}`,
+        `SELECT COUNT(*)::int AS n FROM workflow_definitions
+          WHERE tenant_id = $1 AND deleted_at IS NULL ${where.sql}`,
         [tenantId, ...where.values],
       );
       const offsetIdx = 2 + where.values.length;
       const rows = await c.query(
-        `SELECT * FROM workflow_definitions WHERE tenant_id = $1 ${where.sql}
+        `SELECT * FROM workflow_definitions WHERE tenant_id = $1 AND deleted_at IS NULL ${where.sql}
           ORDER BY created_at ASC, id LIMIT $${offsetIdx} OFFSET $${offsetIdx + 1}`,
         [
           tenantId,
@@ -334,25 +409,52 @@ export class PgWorkflowRepository extends PgWorkflowBase implements WorkflowRepo
     entity: Omit<WorkflowInstanceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<WorkflowInstanceEntity> {
     return this.run(entity.tenantId, async (c) => {
-      const res = await c.query(
-        `INSERT INTO workflow_instances
-           (id, tenant_id, workflow_definition_id, entity_type, entity_id,
-            current_state_id, status, metadata, approvals)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
-         RETURNING *`,
-        [
-          entity.id,
-          entity.tenantId,
-          entity.workflowDefinitionId,
-          entity.entityType,
-          entity.entityId,
-          entity.currentStateId,
-          entity.status,
-          jsonOrNull(entity.metadata),
-          JSON.stringify(entity.approvals ?? []),
-        ],
+      // PRC-M462: FOR SHARE blocks a concurrent deleteDefinition (FOR UPDATE) until
+      // this insert commits, and sees its delete if that committed first.
+      const definition = await c.query(
+        `SELECT version FROM workflow_definitions
+          WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+          FOR SHARE`,
+        [entity.workflowDefinitionId, entity.tenantId],
       );
-      return mapInstance(res.rows[0] as Row);
+      if (definition.rows.length === 0) {
+        throw new NotFoundError(
+          `Workflow definition with id '${entity.workflowDefinitionId}' not found`,
+        );
+      }
+      try {
+        const res = await c.query(
+          `INSERT INTO workflow_instances
+             (id, tenant_id, workflow_definition_id, definition_version, entity_type, entity_id,
+              current_state_id, status, metadata, approvals)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb)
+           RETURNING *`,
+          [
+            entity.id,
+            entity.tenantId,
+            entity.workflowDefinitionId,
+            // A caller that read no definition pins the current version.
+            entity.definitionVersion ?? Number((definition.rows[0] as Row).version),
+            entity.entityType,
+            entity.entityId,
+            entity.currentStateId,
+            entity.status,
+            jsonOrNull(entity.metadata),
+            JSON.stringify(entity.approvals ?? []),
+          ],
+        );
+        return mapInstance(res.rows[0] as Row);
+      } catch (error) {
+        // PRC-M462: workflow_instances_one_active_uidx (383) lost a concurrent create.
+        const pgError = error as { code?: string; constraint?: string };
+        if (
+          pgError.code === '23505' &&
+          pgError.constraint === 'workflow_instances_one_active_uidx'
+        ) {
+          throw new ConflictError('This entity already has an active instance of this workflow');
+        }
+        throw error;
+      }
     });
   }
 

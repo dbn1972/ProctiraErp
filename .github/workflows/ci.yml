@@ -2037,7 +2037,7 @@ jobs:
       # `flutter analyze` then fails on 73 infos in unchanged apps/mobile code.
       # Unpin together with the material_ui migration.
       - name: Set up Flutter (stable)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           flutter-version: 3.47.9

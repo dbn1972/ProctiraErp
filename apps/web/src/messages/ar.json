@@ -605,6 +605,8 @@
     "gradeSubmission": "تصحيح التسليم",
     "fieldFeedback": "ملاحظات",
     "saveGrade": "حفظ الدرجة",
+    "releaseGrade": "إصدار للطالب",
+    "gradeReleased": "تم الإصدار للطالب",
     "palSubtitle": "يعيد Spiral PAL زيارة كل مهارة على فترات متزايدة — 1 و3 و7 و14 و30 ثم 60 يوماً — ويعيدها إلى الخطة كلما تراجع المتعلّم.",
     "kpiSkills": "المهارات",
     "kpiSkillsFoot": "عبر تصنيفات المجلس والمدرسة",

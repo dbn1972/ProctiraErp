@@ -20,6 +20,7 @@ import {
   inviteTenantUser,
   listTenantUsers,
   saveTenantSettings,
+  sendTenantUserInviteEmail,
   setTenantUserRoles,
   setTenantUserStatus,
   updateTenantRole,
@@ -99,6 +100,20 @@ describe('admin.server — writes (PRC-M489)', () => {
     gatewayFetch.mockResolvedValueOnce(ok({ id: 'u-1' }));
     await inviteTenantUser(input);
     expect(gatewayFetch).toHaveBeenCalledWith('/tenant/users', { method: 'POST', json: input });
+  });
+  it('E4R3-N1: asks the emailing invite route and is true only when it accepted the email', async () => {
+    const input = { email: 'a@example.test', displayName: 'A' };
+    gatewayFetch.mockResolvedValueOnce({ ok: true, status: 201, data: { emailSent: true } });
+    await expect(sendTenantUserInviteEmail(input)).resolves.toBe(true);
+    expect(gatewayFetch).toHaveBeenCalledWith('/tenant/users/invite', {
+      method: 'POST',
+      json: input,
+      throwOnError: false,
+    });
+    gatewayFetch.mockResolvedValueOnce({ ok: true, status: 201, data: { emailSent: false } });
+    await expect(sendTenantUserInviteEmail(input)).resolves.toBe(false);
+    gatewayFetch.mockResolvedValueOnce(fail(403));
+    await expect(sendTenantUserInviteEmail(input)).resolves.toBe(false);
   });
 
   it('sets roles and status with PATCH on the encoded user path', async () => {

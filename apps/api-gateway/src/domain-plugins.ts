@@ -1225,6 +1225,10 @@ const DOMAIN_REGISTRARS: DomainRegistrar[] = [
       const institutionTxnAuditPort = institutionStatusTxnAuditPort();
       await scope.register(institutionPlugin, {
         repository: createInstitutionRepository({ txnAuditPort: institutionTxnAuditPort }),
+        // PRC-L323: deactivation is refused (409) while staff hold active assignments
+        // at the school; staff_assignments is owned by the staff domain (Charter §32).
+        countActiveStaffAssignments: (tenantId, institutionId) =>
+          sharedAssignmentRepository().countActiveAtInstitution(tenantId, institutionId),
         areaHierarchyDb: createAreaHierarchyDb(),
         prefix: '/institutions',
         academics: true,

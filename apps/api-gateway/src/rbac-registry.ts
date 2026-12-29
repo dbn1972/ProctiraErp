@@ -117,8 +117,8 @@ export const PATH_RESOURCE_MAP: Record<string, string> = {
   'custom-fields': 'institution',
   dashboards: 'report',
   privacy: 'platform',
-  // PRC-M387: parked survey package (G-605) is pre-mapped so that, once mounted,
-  // /surveys is gated by the `survey` resource instead of the unmapped default.
+  // PRC-M387: the survey package was retired (topic 15, 2026-11-21). The mapping
+  // stays so /surveys keeps its `survey` resource gate if a surface ever returns.
   surveys: 'survey',
 };
 

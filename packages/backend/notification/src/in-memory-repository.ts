@@ -108,10 +108,14 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     readAt: Date,
   ): Promise<NotificationEntity | null> {
     const index = this.notifications.findIndex((n) => n.id === id && n.tenantId === tenantId);
-    if (index === -1 || this.notifications[index]!.status === 'read') return null;
+    if (index === -1) return null;
+    const current = this.notifications[index]!;
+    if (current.status === 'read') return null;
+    // PRC-L576 option (c): a failed row gets readAt but keeps status 'failed'.
+    if (current.status === 'failed' && current.readAt != null) return null;
     const updated: NotificationEntity = {
-      ...this.notifications[index]!,
-      status: 'read',
+      ...current,
+      status: current.status === 'failed' ? 'failed' : 'read',
       readAt,
       updatedAt: new Date(),
     };
@@ -158,7 +162,8 @@ export class InMemoryNotificationRepository implements NotificationRepository {
   async getRetryableNotifications(tenantId: string): Promise<NotificationEntity[]> {
     return this.notifications
       .filter(
-        (n) => n.tenantId === tenantId && n.status === 'failed' && n.retryCount < n.maxRetries,
+        // PRC-L333: maxRetries counts retries after the first attempt.
+        (n) => n.tenantId === tenantId && n.status === 'failed' && n.retryCount <= n.maxRetries,
       )
       .map((n) => ({ ...n }));
   }

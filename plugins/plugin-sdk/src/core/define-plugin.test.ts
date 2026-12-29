@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { definePlugin } from './define-plugin.js';
-import type { PluginManifest } from '@proctira/backend-plugin';
+import type { PluginManifest } from '../platform/index.js';
 
 const validManifest: PluginManifest = {
   name: 'test-plugin',

@@ -111,6 +111,7 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<AdminActionState | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
 
@@ -122,7 +123,11 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
         roleIds: selected,
       });
       setState(res);
-      if (res.status === 'success') {
+      if (res.status === 'success' || res.status === 'warning') {
+        // D-ULG-01: a warning means the user was added but the invite email was not sent;
+        // the dialog closes and the notice stays on the page until dismissed.
+        setNotice(res.status === 'warning' ? (res.message ?? null) : null);
+        if (res.status === 'warning') setState(null);
         setOpen(false);
         setSelected([]);
         router.refresh();
@@ -131,7 +136,7 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
   };
 
   return (
-    <>
+    <div className="flex flex-col items-stretch gap-2 sm:items-end">
       <Button
         size="sm"
         onClick={() => setOpen(true)}
@@ -141,6 +146,24 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
         <UserPlus className="me-1.5 h-4 w-4" aria-hidden="true" />
         Invite user
       </Button>
+      {notice ? (
+        <div
+          role="status"
+          data-testid="invite-user-notice"
+          className="flex max-w-md items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <p className="flex-1">{notice}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="Dismiss invite notice"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -182,7 +205,7 @@ export function InviteUserDialog({ roles }: { roles: TenantRole[] }) {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 

@@ -25,7 +25,12 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from '@playwright/test';
 
-import { loadPendingFixes, loadStackContext, ResultsRecorder } from '../../foundation/index.js';
+import {
+  loadPendingFixes,
+  loadStackContext,
+  ResultsRecorder,
+  TENANTS,
+} from '../../foundation/index.js';
 
 import { recordAs } from './classify.js';
 import { writeReports, type TaskRecord } from './drift-report.js';
@@ -35,9 +40,11 @@ import { MESSAGE_LOG_JS, runTask, type RunEnv } from './runner.js';
 import {
   bindNurseToStaff,
   bindTeacherToStaff,
+  gatewaySession,
   linkPortalUsers,
   passwordFor,
   registerSsoCallback,
+  releasePersonaBeds,
   usernameFor,
 } from './setup.js';
 
@@ -80,6 +87,25 @@ async function main(): Promise<void> {
     }
   } catch (err) {
     setupError = `portal link setup failed: ${(err as Error).message}`;
+  }
+
+  const warden = personas.find((p) => p.persona === 'warden');
+  if (warden) {
+    // E4R3-N2: a reused stack still holds the bed an earlier run's assign-bed gave the student.
+    try {
+      const gateway = ctx.state.urls.gateways[0];
+      if (!gateway) throw new Error('the stack has no gateway');
+      const session = await gatewaySession(
+        gateway,
+        TENANTS.S.id,
+        usernameFor(warden.user),
+        passwordFor(ctx, warden.user),
+      );
+      const vacated = await releasePersonaBeds(session);
+      process.stdout.write(`[t12] warden: vacated ${vacated.length} earlier persona bed(s)\n`);
+    } catch (err) {
+      process.stdout.write(`[t12] warden bed release failed: ${(err as Error).message}\n`);
+    }
   }
 
   const browser = await chromium.launch();

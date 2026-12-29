@@ -4,7 +4,7 @@
  * Provides a type-safe way to define event handlers that respond
  * to approved domain events (student.created, workflow.transitioned, etc.).
  */
-import type { ApprovedEvent, DomainEventPayload, HookContext } from '@proctira/backend-plugin';
+import type { ApprovedEvent, DomainEventPayload, HookContext } from '../platform/index.js';
 
 /**
  * Event handler function type.
