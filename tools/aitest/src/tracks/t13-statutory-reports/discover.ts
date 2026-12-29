@@ -231,6 +231,22 @@ export const REPORT_FAMILIES: readonly ReportFamily[] = [
         formats: ['XLSX', 'CSV', 'PDF'],
         reconciledBy: 'report:statutory:pm-poshan:',
       },
+      {
+        id: 'statutory-cbse-registration',
+        name: 'CBSE Class IX/XI registration data (candidates + gaps)',
+        file: 'packages/backend/report/src/statutory/providers/cbse-candidates.ts',
+        marker: 'loadCbseCandidates',
+        formats: ['XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:cbse-registration:',
+      },
+      {
+        id: 'statutory-cbse-loc',
+        name: 'CBSE Class X/XII List of Candidates (candidates + gaps)',
+        file: 'packages/backend/report/src/statutory/providers/cbse-candidates.ts',
+        marker: 'loadCbseCandidates',
+        formats: ['XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:cbse-loc:',
+      },
     ] as const
   ).map((f): ReportFamily => ({
     id: f.id,
