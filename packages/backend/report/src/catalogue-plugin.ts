@@ -18,6 +18,7 @@ import {
 import { readAllowedRecipientDomains } from './schedule-recipients.js';
 import { createReportScheduler, type ReportScheduler } from './scheduler.js';
 import { prepareReportDownloadSigningAtStartup } from './signed-download.js';
+import { registerStatutoryRoutes } from './statutory/routes.js';
 
 export interface ReportCataloguePluginOptions {
   store?: ReportStore;
@@ -119,6 +120,15 @@ export const reportCataloguePlugin = fp(
     fastify.decorate('reportCatalogueService', service);
 
     registerCatalogueRoutes(fastify, {
+      service,
+      prefix: options.prefix ?? '/reports',
+      publicApiBaseUrl: options.publicApiBaseUrl,
+      audit: options.audit,
+      denialAudit: options.denialAudit,
+    });
+    // Statutory program PR-A: statutory reports under `${prefix}/statutory`, same
+    // service, audit sink and signed-download rules.
+    registerStatutoryRoutes(fastify, {
       service,
       prefix: options.prefix ?? '/reports',
       publicApiBaseUrl: options.publicApiBaseUrl,

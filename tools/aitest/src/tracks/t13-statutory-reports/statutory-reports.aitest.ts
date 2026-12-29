@@ -30,6 +30,7 @@ import {
 import { reconcileCatalogue } from './reconcile/catalogue.js';
 import { reconcileFees } from './reconcile/fees.js';
 import { reconcilePayroll } from './reconcile/payroll.js';
+import { reconcileStatutoryGroupA } from './reconcile/statutory-group-a.js';
 import { reconcilePayrollReturns } from './reconcile/statutory-payroll-returns.js';
 import { seedAll, type SeedResult } from './seed-extra.js';
 
@@ -106,6 +107,14 @@ describe('t13 statutory and report accuracy', () => {
     'catalogue reports (CSV, XLSX, PDF) equal source rows',
     async () => {
       await reconcileCatalogue(h, seed!);
+    },
+    LONG,
+  );
+
+  it(
+    'statutory Group A reports (register, tuition certificate, UDISE+ DCF, PM POSHAN) equal source rows',
+    async () => {
+      await reconcileStatutoryGroupA(h, seed!);
     },
     LONG,
   );
