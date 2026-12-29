@@ -17,7 +17,7 @@ export const dynamic = 'force-static';
 export const metadata: Metadata = {
   title: 'Product overview',
   description:
-    'Explore the ProctiraERP modules: students, attendance, assessments, scholarships, analytics, and integrations across schools, districts, and ministries.',
+    'Explore the ProctiraERP modules: students, attendance, assessments, scholarships, analytics, and statutory files across schools, districts, and ministries.',
   alternates: { canonical: '/product' },
   openGraph: {
     title: 'ProctiraERP Product Overview',
@@ -71,7 +71,7 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     description:
       'Plan exams across boards and terms, capture marks in bulk, moderate grades with full audit history, and publish report cards parents can actually read.',
     points: [
-      'CBSE, ICSE, and state-board grading schemes built in',
+      'CBSE, ICSE, and Maharashtra State Board grading schemes built in',
       'Continuous assessment (FA/SA) with weighted aggregation',
       'Result analytics by subject, section, and teacher',
       STATUTORY_CBSE_POINT,
@@ -142,7 +142,7 @@ export default function ProductPage() {
       <PageHero
         eyebrow="Product tour"
         title="One platform, every education workflow"
-        description="ProctiraERP combines proven modules for students, staff, institutions, finance, and reporting — with the integrations and governance you need to run education at scale."
+        description="ProctiraERP combines proven modules for students, staff, institutions, finance, and reporting — with SMS alerts, statutory files, and the governance you need to run education at scale."
       />
 
       <section className="border-b border-border bg-background">
