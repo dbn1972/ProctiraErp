@@ -120,29 +120,44 @@ describe('pm_poshan_meal_counts', () => {
   });
 
   it('refuses when eligible classes are not configured', async () => {
-    const err = await precheckPoshan(client({}), T, {
-      institutionId: INST,
-      month: '2026-11',
-    }).catch((e: unknown) => e);
+    const err = await precheckPoshan(
+      client({}),
+      T,
+      {
+        institutionId: INST,
+        month: '2026-11',
+      },
+      null,
+    ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ValidationError);
     expect((err as Error).message).toBe(PM_POSHAN_NOT_CONFIGURED);
     await expect(
-      precheckPoshan(client({ pmPoshanEligibleGradeCodes: [] }), T, {
-        institutionId: INST,
-        month: '2026-11',
-      }),
+      precheckPoshan(
+        client({ pmPoshanEligibleGradeCodes: [] }),
+        T,
+        {
+          institutionId: INST,
+          month: '2026-11',
+        },
+        null,
+      ),
     ).rejects.toThrow(PM_POSHAN_NOT_CONFIGURED);
     await expect(
-      precheckPoshan(client({ pmPoshanEligibleGradeCodes: 'G8' }), T, {
-        institutionId: INST,
-        month: '2026-11',
-      }),
+      precheckPoshan(
+        client({ pmPoshanEligibleGradeCodes: 'G8' }),
+        T,
+        {
+          institutionId: INST,
+          month: '2026-11',
+        },
+        null,
+      ),
     ).resolves.toBeUndefined();
   });
 
   it('counts students present per school day and month, skipping holidays', async () => {
     const c = client({ pmPoshanEligibleGradeCodes: ['G8'] });
-    const out = await loadPoshanCounts(c, T, { institutionId: INST, month: '2026-11' });
+    const out = await loadPoshanCounts(c, T, { institutionId: INST, month: '2026-11' }, null);
     const [daily, monthly, mdcf] = out.sheets;
     expect(daily!.table.rows).toEqual([
       {

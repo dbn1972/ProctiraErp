@@ -7,6 +7,29 @@ import { NotFoundError } from '@proctira/common';
 import type { PgQueryable } from '@proctira/database';
 
 import { INSTITUTION_FIELD_KEYS, readCustomText } from '../field-keys.js';
+import type { StatutorySchoolScope } from '../types.js';
+
+/**
+ * PR-A review S-1: 404 when a school-bound caller addresses a record of a school
+ * outside `schools` (the same 404 as a missing record, as assertInstitutionInScope
+ * does). Takes the resolved list instead of the principal so that an empty list
+ * denies every school.
+ */
+export function assertSchoolInScope(
+  schools: StatutorySchoolScope,
+  institutionId: string | null | undefined,
+  notFoundMessage: string,
+): void {
+  if (schools === null) return;
+  if (!institutionId || !schools.includes(institutionId.toLowerCase())) {
+    throw new NotFoundError(notFoundMessage);
+  }
+}
+
+/** `schools` as a `$n::uuid[]` parameter: null means no school restriction. */
+export function schoolsParam(schools: StatutorySchoolScope): string[] | null {
+  return schools === null ? null : [...schools];
+}
 
 export interface InstitutionRow {
   id: string;
@@ -64,6 +87,17 @@ export async function loadInstitution(
   const row = rows[0] as InstitutionDbRow | undefined;
   if (!row) throw new NotFoundError(`Institution '${institutionId}' not found`);
   return toInstitution(row);
+}
+
+/** {@link loadInstitution}, with a 404 first when the school is outside `schools` (S-1). */
+export async function loadInstitutionInScope(
+  client: PgQueryable,
+  tenantId: string,
+  institutionId: string,
+  schools: StatutorySchoolScope,
+): Promise<InstitutionRow> {
+  assertSchoolInScope(schools, institutionId, `Institution '${institutionId}' not found`);
+  return loadInstitution(client, tenantId, institutionId);
 }
 
 /** The tenant's live institutions among `ids`, by id (missing or deleted ids are absent). */

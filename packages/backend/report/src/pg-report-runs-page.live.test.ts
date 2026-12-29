@@ -82,4 +82,17 @@ describe.skipIf(!live)('PgReportStore.listRunsPage (PRC-L143)', () => {
     expect(all.data).toHaveLength(2);
     expect((await store().listRuns(tenantId, { reportKeys: ['fee_dues'] })).length).toBe(2);
   });
+
+  it('excluded report keys are left out before COUNT and LIMIT (PR-A review S-1)', async () => {
+    const page = await store().listRunsPage(
+      tenantId,
+      { excludeReportKeys: ['exam_results'] },
+      { page: 1, pageSize: 10 },
+    );
+    expect(page.totalItems).toBe(2);
+    expect(page.data.map((r) => r.id)).toEqual([...entitled].reverse());
+    expect((await store().listRuns(tenantId, { excludeReportKeys: ['exam_results'] })).length).toBe(
+      2,
+    );
+  });
 });

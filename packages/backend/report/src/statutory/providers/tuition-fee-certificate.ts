@@ -14,6 +14,9 @@
  * - School and class: the student's enrollment that overlaps the FY (the one in
  *   the filtered school first, then the latest). Without a school filter each
  *   certificate names the school of that enrollment (PR-A review B-4, F-6).
+ * - A school-bound caller (PR-A review S-1) gets only students with an
+ *   enrollment in its schools, and the school named is one of those. The amount
+ *   still sums the student's tuition invoices across the tenant (follow-up S2-1).
  * Needs CA verification; no official certificate format is prescribed.
  */
 import type { PgQueryable } from '@proctira/database';
@@ -23,12 +26,19 @@ import { CATALOGUE_FETCH_LIMIT } from '../../providers.js';
 import { readCustomText, STUDENT_FIELD_KEYS } from '../field-keys.js';
 import { optionalUuid, requireFinancialYear, requireOneOf } from '../filters.js';
 import { NEEDS_CA_LABEL } from '../format-source.js';
-import type { StatutoryContext, StatutoryOutput, StatutoryPdfPage } from '../types.js';
+import type {
+  StatutoryContext,
+  StatutoryOutput,
+  StatutoryPdfPage,
+  StatutorySchoolScope,
+} from '../types.js';
 
 import {
+  assertSchoolInScope,
   fullName,
-  loadInstitution,
+  loadInstitutionInScope,
   loadInstitutions,
+  schoolsParam,
   udiseCodeOf,
   type InstitutionRow,
 } from './common.js';
@@ -51,13 +61,44 @@ export function validateTuitionFilters(filters: Record<string, unknown>): void {
   for (const f of SCOPE_FIELDS) optionalUuid(filters, f);
 }
 
+/**
+ * The institution must exist. For a school-bound caller (PR-A review S-1) the
+ * school, the class's school and at least one of the student's enrollment
+ * schools must be in `schools`, else 404 before a run row is written.
+ */
 export async function precheckTuition(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<void> {
   const institutionId = optionalUuid(filters, 'institutionId');
-  if (institutionId) await loadInstitution(client, tenantId, institutionId);
+  if (institutionId) await loadInstitutionInScope(client, tenantId, institutionId, schools);
+  if (schools === null) return;
+  const classId = optionalUuid(filters, 'classId');
+  if (classId) {
+    const { rows } = await client.query(
+      `SELECT c.institution_id::text AS institution_id
+         FROM classes c
+        WHERE c.tenant_id = $1 AND c.id = $2::uuid AND c.deleted_at IS NULL`,
+      [tenantId, classId],
+    );
+    const cls = rows[0] as { institution_id: string } | undefined;
+    assertSchoolInScope(schools, cls?.institution_id, `Class '${classId}' not found`);
+  }
+  const studentId = optionalUuid(filters, 'studentId');
+  if (studentId) {
+    const { rows } = await client.query(
+      `SELECT DISTINCT e.institution_id::text AS institution_id
+         FROM enrollments e
+        WHERE e.tenant_id = $1 AND e.student_id = $2::uuid`,
+      [tenantId, studentId],
+    );
+    const own = (rows as Array<{ institution_id: string }>).find((r) =>
+      schools.includes(r.institution_id),
+    );
+    assertSchoolInScope(schools, own?.institution_id, `Student '${studentId}' not found`);
+  }
 }
 
 interface StudentRow {
@@ -96,8 +137,12 @@ export async function loadTuitionCertificate(
   const studentId = optionalUuid(filters, 'studentId');
   const classId = optionalUuid(filters, 'classId');
   const institutionId = optionalUuid(filters, 'institutionId');
-  const institution = institutionId ? await loadInstitution(client, tenantId, institutionId) : null;
+  const institution = institutionId
+    ? await loadInstitutionInScope(client, tenantId, institutionId, ctx.schools)
+    : null;
 
+  // $8 (S-1): a school-bound caller sees only students with an enrollment in
+  // its schools, and the certificate names one of those enrollments.
   const { rows: students } = (await client.query(
     `SELECT s.id::text AS id, s.first_name, s.last_name, s.admission_number, s.custom_data,
             cur.grade_name, cur.class_name, cur.institution_id
@@ -108,6 +153,7 @@ export async function loadTuitionCertificate(
            JOIN grades g ON g.id = e.grade_id AND g.tenant_id = e.tenant_id
            LEFT JOIN classes c ON c.id = e.class_id AND c.tenant_id = e.tenant_id
           WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
+            AND ($8::uuid[] IS NULL OR e.institution_id = ANY($8::uuid[]))
           ORDER BY (e.institution_id = $4::uuid) IS TRUE DESC,
                    (e.enrolled_at <= $7::date AND (e.exited_at IS NULL OR e.exited_at >= $6::date)) DESC,
                    e.enrolled_at DESC, e.created_at DESC
@@ -116,12 +162,25 @@ export async function loadTuitionCertificate(
         AND ($2::uuid IS NULL OR s.id = $2::uuid)
         AND ($3::uuid IS NULL OR EXISTS (
               SELECT 1 FROM enrollments e WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
-                 AND e.class_id = $3::uuid))
+                 AND e.class_id = $3::uuid
+                 AND ($8::uuid[] IS NULL OR e.institution_id = ANY($8::uuid[]))))
         AND ($4::uuid IS NULL OR EXISTS (
               SELECT 1 FROM enrollments e WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
                  AND e.institution_id = $4::uuid))
+        AND ($8::uuid[] IS NULL OR EXISTS (
+              SELECT 1 FROM enrollments e WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
+                 AND e.institution_id = ANY($8::uuid[])))
       LIMIT $5`,
-    [tenantId, studentId, classId, institutionId, CATALOGUE_FETCH_LIMIT, fy.start, fy.end],
+    [
+      tenantId,
+      studentId,
+      classId,
+      institutionId,
+      CATALOGUE_FETCH_LIMIT,
+      fy.start,
+      fy.end,
+      schoolsParam(ctx.schools),
+    ],
   )) as { rows: StudentRow[] };
   const studentIds = students.map((s) => s.id);
 

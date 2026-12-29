@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import { withStatutoryClient } from '../fetch.js';
 import { STATUTORY_REPORTS } from '../registry.js';
-import type { StatutoryReportKey } from '../types.js';
+import type { StatutoryReportKey, StatutorySchoolScope } from '../types.js';
 
 const DATABASE_URL = requireLiveDatabaseUrl({ suite: 'statutory-group-a.live.test' });
 const pool = DATABASE_URL ? getSharedPgPool(DATABASE_URL) : null;
@@ -197,15 +197,70 @@ async function seedSchool(label: string): Promise<School> {
   return { tenantId, institutionId, periodId, classId, students, staffId };
 }
 
-async function load(key: StatutoryReportKey, school: School, filters: Record<string, unknown>) {
+/** The provider load alone (no precheck): proves the SQL stays inside `schools`. */
+async function loadOnly(
+  key: StatutoryReportKey,
+  school: School,
+  filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
+) {
+  return withStatutoryClient(school.tenantId, key, (c) =>
+    STATUTORY_REPORTS[key].load(c, school.tenantId, filters, {
+      timeZone: 'Asia/Kolkata',
+      schools,
+    }),
+  );
+}
+
+async function load(
+  key: StatutoryReportKey,
+  school: School,
+  filters: Record<string, unknown>,
+  schools: StatutorySchoolScope = null,
+) {
   const def = STATUTORY_REPORTS[key];
   def.validate(filters);
   await withStatutoryClient(school.tenantId, key, (c) =>
-    def.precheck!(c, school.tenantId, filters),
+    def.precheck(c, school.tenantId, filters, schools),
   );
-  return withStatutoryClient(school.tenantId, key, (c) =>
-    def.load(c, school.tenantId, filters, { timeZone: 'Asia/Kolkata' }),
-  );
+  return loadOnly(key, school, filters, schools);
+}
+
+/** A second school in `a`'s tenant with its own class and one student enrolled only there. */
+async function seedSecondSchool(a: School) {
+  const institutionId = randomUUID();
+  const gradeId = randomUUID();
+  const classId = randomUUID();
+  const studentId = randomUUID();
+  const suffix = institutionId.slice(0, 8);
+  await withPgTenant(pool!, a.tenantId, async (c) => {
+    await c.query(
+      `INSERT INTO institutions (id, tenant_id, name, code, area_id, type, sector, ownership, status, custom_data)
+       SELECT $1, tenant_id, 'Second School', $3, area_id, 'SCHOOL', 'PRIVATE', 'PRIVATE', 'active', custom_data
+         FROM institutions WHERE tenant_id = $2 AND id = $4`,
+      [institutionId, a.tenantId, `SS-${suffix}`, a.institutionId],
+    );
+    await c.query(
+      `INSERT INTO grades (id, tenant_id, name, code, "order") VALUES ($1, $2, 'Grade 7', $3, 7)`,
+      [gradeId, a.tenantId, `G7-${suffix}`],
+    );
+    await c.query(
+      `INSERT INTO classes (id, tenant_id, institution_id, grade_id, academic_period_id, name, capacity)
+       VALUES ($1, $2, $3, $4, $5, '7-A', 40)`,
+      [classId, a.tenantId, institutionId, gradeId, a.periodId],
+    );
+    await c.query(
+      `INSERT INTO students (id, tenant_id, first_name, last_name, date_of_birth, gender, custom_data)
+       VALUES ($1, $2, 'Second', 'Student', '2013-01-01', 'female', '{}'::jsonb)`,
+      [studentId, a.tenantId],
+    );
+    await c.query(
+      `INSERT INTO enrollments (id, tenant_id, student_id, institution_id, grade_id, class_id, academic_period_id, status, enrolled_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'ENROLLED', '2026-04-06')`,
+      [randomUUID(), a.tenantId, studentId, institutionId, gradeId, classId, a.periodId],
+    );
+  });
+  return { institutionId, classId, studentId };
 }
 
 describe('statutory Group A providers (live Postgres, RLS)', () => {
@@ -398,4 +453,79 @@ describe('statutory Group A providers (live Postgres, RLS)', () => {
       load('pm_poshan_meal_counts', a, { institutionId: b.institutionId, month: '2026-11' }),
     ).rejects.toThrow(/not found/);
   });
+  it.skipIf(!live)(
+    'school scope (PR-A review S-1): a school-bound caller cannot reach another school of the tenant',
+    async () => {
+      const a = await seedSchool('Alpha');
+      const second = await seedSecondSchool(a);
+      const onlyA = [a.institutionId];
+      const notFound = /not found/;
+      await expect(
+        load(
+          'attendance_register_monthly',
+          a,
+          { classId: second.classId, month: '2026-11' },
+          onlyA,
+        ),
+      ).rejects.toThrow(notFound);
+      await expect(
+        load(
+          'udise_plus_dcf',
+          a,
+          { institutionId: second.institutionId, academicPeriodId: a.periodId },
+          onlyA,
+        ),
+      ).rejects.toThrow(notFound);
+      await expect(
+        load(
+          'pm_poshan_meal_counts',
+          a,
+          { institutionId: second.institutionId, month: '2026-11' },
+          onlyA,
+        ),
+      ).rejects.toThrow(notFound);
+      for (const scope of [
+        { institutionId: second.institutionId },
+        { classId: second.classId },
+        { studentId: second.studentId },
+      ]) {
+        await expect(
+          load('tuition_fee_certificate', a, { financialYear: '2026-27', ...scope }, onlyA),
+        ).rejects.toThrow(notFound);
+      }
+      // The caller's own school still works on the same path.
+      const own = await load(
+        'tuition_fee_certificate',
+        a,
+        { financialYear: '2026-27', studentId: a.students[0] },
+        onlyA,
+      );
+      expect(own.sheets[0]!.table.rows).toHaveLength(1);
+      // Without the precheck the provider SQL still stays inside the scope.
+      const onlySecond = [second.institutionId];
+      for (const scope of [{ classId: a.classId }, { studentId: a.students[0] }]) {
+        const out = await loadOnly(
+          'tuition_fee_certificate',
+          a,
+          { financialYear: '2026-27', ...scope },
+          onlySecond,
+        );
+        expect(out.sheets[0]!.table.rows).toEqual([]);
+      }
+      await expect(
+        loadOnly(
+          'attendance_register_monthly',
+          a,
+          { classId: a.classId, month: '2026-11' },
+          onlySecond,
+        ),
+      ).rejects.toThrow(notFound);
+      // An unrestricted caller (board or tenant admin) reaches the second school.
+      const udise = await load('udise_plus_dcf', a, {
+        institutionId: second.institutionId,
+        academicPeriodId: a.periodId,
+      });
+      expect(udise.sheets.length).toBeGreaterThan(0);
+    },
+  );
 });

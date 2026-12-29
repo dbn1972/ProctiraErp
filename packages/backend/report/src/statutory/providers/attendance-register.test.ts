@@ -88,7 +88,7 @@ describe('attendance_register_monthly', () => {
 
   it('builds the grid with H for holidays, ED as 0.5 and % over days marked', async () => {
     const c = client();
-    const out = await loadAttendanceRegister(c, T, { classId: CLASS, month: '2026-11' });
+    const out = await loadAttendanceRegister(c, T, { classId: CLASS, month: '2026-11' }, null);
     const [sheet] = out.sheets;
     const labels = sheet!.table.columns.map((col) => col.label);
     expect(labels.slice(0, 4)).toEqual(['S.No', 'Admission no', 'Roll no', 'Student name']);
@@ -133,7 +133,7 @@ describe('attendance_register_monthly', () => {
 
   it('binds the tenant id as $1 on every statement and reads day-level marks only', async () => {
     const c = client();
-    await loadAttendanceRegister(c, T, { classId: CLASS, month: '2026-11' });
+    await loadAttendanceRegister(c, T, { classId: CLASS, month: '2026-11' }, null);
     for (const call of c.calls) {
       expect(call.text).toMatch(/tenant_id = \$1/);
       expect(call.values[0]).toBe(T);

@@ -169,6 +169,8 @@ export interface ReportRunFilter {
   reportKeys?: readonly string[];
   /** Statutory program PR-A: only runs started by this actor (non-managers see their own). */
   requestedBy?: string;
+  /** PR-A review S-1: never runs of these report keys. */
+  excludeReportKeys?: readonly string[];
 }
 
 export class InMemoryReportStore implements ReportStore {
@@ -363,6 +365,7 @@ export class InMemoryReportStore implements ReportStore {
         if (r.tenantId !== tenantId) return false;
         if (filter?.reportKeys && !filter.reportKeys.includes(r.reportKey)) return false;
         if (filter?.requestedBy && r.requestedBy !== filter.requestedBy) return false;
+        if (filter?.excludeReportKeys?.includes(r.reportKey)) return false;
         if (filter?.scheduleId && r.scheduleId !== filter.scheduleId) return false;
         if (filter?.reportKey && r.reportKey !== filter.reportKey) return false;
         if (

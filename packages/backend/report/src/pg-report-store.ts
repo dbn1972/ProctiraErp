@@ -104,6 +104,10 @@ function runFilterSql(
     values.push(filter.requestedBy);
     clauses.push(`requested_by = $${values.length}`);
   }
+  if (filter?.excludeReportKeys && filter.excludeReportKeys.length > 0) {
+    values.push([...filter.excludeReportKeys]);
+    clauses.push(`NOT (report_key = ANY($${values.length}::text[]))`);
+  }
   return { where: clauses.join(' AND '), values };
 }
 

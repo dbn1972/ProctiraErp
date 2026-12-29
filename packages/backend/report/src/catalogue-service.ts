@@ -47,6 +47,7 @@ import { canAccessStatutoryReport } from './statutory/access.js';
 import { withStatutoryClient } from './statutory/fetch.js';
 import { generateStatutoryBytes } from './statutory/generate.js';
 import { getStatutoryDefinition, isStatutoryReportKey } from './statutory/registry.js';
+import type { StatutorySchoolScope } from './statutory/types.js';
 
 export const REPORT_SCHEDULE_LEASE_MS = 15 * 60_000;
 export const REPORT_SCHEDULE_RETRY_MS = 5 * 60_000;
@@ -226,11 +227,15 @@ export class CatalogueService {
    * Key, format, role and filters are validated, then the definition's
    * tenant-scoped precheck runs, all before a run row is written. Statutory
    * reports are never built from demo data and cannot be scheduled.
+   * `schools` (PR-A review S-1) is the caller's school scope: the precheck
+   * refuses another school's ids with 404 and every provider query stays inside
+   * it. Required, so a caller cannot omit it and widen the scope by default.
    */
   async generateStatutory(
     tenantId: string,
     actorId: string,
     roles: Parameters<typeof canAccessStatutoryReport>[0],
+    schools: StatutorySchoolScope,
     input: { reportKey?: string; format: string; filters?: Record<string, unknown> },
     options: { idempotencyKey?: string } = {},
   ): Promise<GenerateResult> {
@@ -263,17 +268,15 @@ export class CatalogueService {
         scheduleId: null,
         idempotencyKey: options.idempotencyKey,
         downloadPath: statutoryDownloadPath,
-        beforeInsert: def.precheck
-          ? () =>
-              withStatutoryClient(tenantId, reportKey, (client) =>
-                def.precheck!(client, tenantId, filters),
-              )
-          : undefined,
+        beforeInsert: () =>
+          withStatutoryClient(tenantId, reportKey, (client) =>
+            def.precheck(client, tenantId, filters, schools),
+          ),
       },
       async () => {
         const timeZone = await this.timeZone(tenantId);
         const output = await withStatutoryClient(tenantId, reportKey, (client) =>
-          def.load(client, tenantId, filters, { timeZone }),
+          def.load(client, tenantId, filters, { timeZone, schools }),
         );
         for (const sheet of output.sheets) assertRowCap(sheet.table.rows.length);
         return generateStatutoryBytes(def, format, output);
@@ -517,6 +520,7 @@ export class CatalogueService {
       scheduleId: filter?.scheduleId,
       ...(filter?.reportKeys ? { reportKeys: filter.reportKeys } : {}),
       ...(filter?.requestedBy ? { requestedBy: filter.requestedBy } : {}),
+      ...(filter?.excludeReportKeys ? { excludeReportKeys: filter.excludeReportKeys } : {}),
     };
   }
 

@@ -29,9 +29,9 @@ import {
   type DcfSocialCategory,
 } from '../field-keys.js';
 import { requireUuid } from '../filters.js';
-import type { StatutoryOutput } from '../types.js';
+import type { StatutoryOutput, StatutorySchoolScope } from '../types.js';
 
-import { fullName, loadInstitution, udiseCodeOf, type InstitutionRow } from './common.js';
+import { fullName, loadInstitutionInScope, udiseCodeOf, type InstitutionRow } from './common.js';
 
 /** Same rule as packages/backend/staff/src/staff-type.ts isTeachingPosition (no cross-package import). */
 const TEACHING_CADRES = new Set(['PGT', 'TGT', 'PRT', 'NTT']);
@@ -93,8 +93,9 @@ export async function precheckUdise(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<void> {
-  await loadInstitution(client, tenantId, requireUuid(filters, 'institutionId'));
+  await loadInstitutionInScope(client, tenantId, requireUuid(filters, 'institutionId'), schools);
   await loadPeriod(client, tenantId, requireUuid(filters, 'academicPeriodId'));
 }
 
@@ -380,10 +381,11 @@ export async function loadUdiseDcf(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<StatutoryOutput> {
   const institutionId = requireUuid(filters, 'institutionId');
   const periodId = requireUuid(filters, 'academicPeriodId');
-  const inst = await loadInstitution(client, tenantId, institutionId);
+  const inst = await loadInstitutionInScope(client, tenantId, institutionId, schools);
   const period = await loadPeriod(client, tenantId, periodId);
 
   const { rows: enrolled } = (await client.query(

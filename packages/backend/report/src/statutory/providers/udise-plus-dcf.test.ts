@@ -109,10 +109,15 @@ const FULL_PROFILE = {
 
 describe('udise_plus_dcf', () => {
   it('fills the enrolment summary by class and social category with gender columns', async () => {
-    const out = await loadUdiseDcf(client(FULL_PROFILE), T, {
-      institutionId: INST,
-      academicPeriodId: AP,
-    });
+    const out = await loadUdiseDcf(
+      client(FULL_PROFILE),
+      T,
+      {
+        institutionId: INST,
+        academicPeriodId: AP,
+      },
+      null,
+    );
     const enrolment = out.sheets.find((s) => s.name === '4 Enrolment summary')!.table.rows;
     expect(enrolment).toEqual([
       {
@@ -149,10 +154,15 @@ describe('udise_plus_dcf', () => {
   });
 
   it('counts staff by teaching type and lists teachers without identity numbers', async () => {
-    const out = await loadUdiseDcf(client(FULL_PROFILE), T, {
-      institutionId: INST,
-      academicPeriodId: AP,
-    });
+    const out = await loadUdiseDcf(
+      client(FULL_PROFILE),
+      T,
+      {
+        institutionId: INST,
+        academicPeriodId: AP,
+      },
+      null,
+    );
     const counts = out.sheets.find((s) => s.name === '3.1 Staff in position')!.table.rows;
     expect(counts).toEqual([
       { type: 'Teaching', male: 0, female: 1, transgender: 0, notRecorded: 0, total: 1 },
@@ -175,10 +185,15 @@ describe('udise_plus_dcf', () => {
   });
 
   it('fills held profile fields and lists every unheld field on the gaps sheet', async () => {
-    const out = await loadUdiseDcf(client(FULL_PROFILE), T, {
-      institutionId: INST,
-      academicPeriodId: AP,
-    });
+    const out = await loadUdiseDcf(
+      client(FULL_PROFILE),
+      T,
+      {
+        institutionId: INST,
+        academicPeriodId: AP,
+      },
+      null,
+    );
     const profile = out.sheets.find((s) => s.name === '1A School profile')!.table.rows;
     const byRef = Object.fromEntries(profile.map((r) => [r['ref'], r['value']]));
     expect(byRef['UDISE Code']).toBe('07040100417');
@@ -212,7 +227,7 @@ describe('udise_plus_dcf', () => {
 
   it('reads the tenant id as $1 on every statement', async () => {
     const c = client({});
-    await loadUdiseDcf(c, T, { institutionId: INST, academicPeriodId: AP });
+    await loadUdiseDcf(c, T, { institutionId: INST, academicPeriodId: AP }, null);
     for (const call of c.calls) {
       expect(call.text).toMatch(/tenant_id = \$1/);
       expect(call.values[0]).toBe(T);

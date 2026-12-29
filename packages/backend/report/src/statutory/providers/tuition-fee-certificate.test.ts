@@ -178,7 +178,7 @@ describe('tuition_fee_certificate', () => {
       c,
       T,
       { financialYear: '2026-27', classId: CLASS },
-      { timeZone: 'Asia/Kolkata' },
+      { timeZone: 'Asia/Kolkata', schools: null },
     );
     const rows = out.sheets[0]!.table.rows;
     expect(rows).toEqual([
@@ -220,7 +220,7 @@ describe('tuition_fee_certificate', () => {
       c,
       T,
       { financialYear: '2026-27', classId: CLASS },
-      { timeZone: 'Asia/Kolkata' },
+      { timeZone: 'Asia/Kolkata', schools: null },
     );
     const school = (i: number) => out.pdfPages![i]!.facts.find(([label]) => label === 'School')![1];
     expect(school(0)).toBe('Sunrise Public School (UDISE code 07040100417)');
@@ -234,7 +234,8 @@ describe('tuition_fee_certificate', () => {
     );
     // The enrollment that names the class and school is the one overlapping the FY.
     const studentCall = c.calls.find((x) => /FROM students s/.test(x.text))!;
-    expect(studentCall.values.slice(5)).toEqual(['2026-04-01', '2027-03-31']);
+    // $6/$7 the FY window; $8 the school scope (null: an unrestricted caller).
+    expect(studentCall.values.slice(5)).toEqual(['2026-04-01', '2027-03-31', null]);
     expect(studentCall.text).toMatch(
       /e\.enrolled_at <= \$7::date AND \(e\.exited_at IS NULL OR e\.exited_at >= \$6::date\)/,
     );
@@ -245,7 +246,7 @@ describe('tuition_fee_certificate', () => {
       client(),
       T,
       { financialYear: '2026-27', institutionId: INST_A },
-      { timeZone: 'Asia/Kolkata' },
+      { timeZone: 'Asia/Kolkata', schools: null },
     );
     expect(out.sheets[0]!.table.rows.map((r) => r['school'])).toEqual([
       'Sunrise Public School (UDISE code 07040100417)',
@@ -259,7 +260,7 @@ describe('tuition_fee_certificate', () => {
       client(),
       T,
       { financialYear: '2025-26', studentId: S1 },
-      { timeZone: 'Asia/Kolkata' },
+      { timeZone: 'Asia/Kolkata', schools: null },
     );
     expect(out.preamble.join(' ')).toContain('s.80C of the Income-tax Act, 1961');
   });

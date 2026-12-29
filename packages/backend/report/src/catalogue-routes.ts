@@ -33,6 +33,10 @@ import {
   tenantMissing,
 } from './route-context.js';
 import { createReportDownloadToken } from './signed-download.js';
+import { mayManageStatutoryRuns } from './statutory/access.js';
+import { isStatutoryReportKey } from './statutory/registry.js';
+import { resolveRequestSchoolScope } from './statutory/routes.js';
+import { STATUTORY_REPORT_KEYS } from './statutory/types.js';
 
 export interface CatalogueRoutesOptions {
   service: CatalogueService;
@@ -88,6 +92,11 @@ function mayAccessArtifact(
   artifact: { reportKey: string; requestedBy: string },
 ): boolean {
   const roles = resolveRoles(request);
+  // PR-A review S-1: a statutory artifact opens here only for a report manager
+  // who is not school-bound; everyone else uses the statutory routes.
+  if (isStatutoryReportKey(artifact.reportKey)) {
+    return mayManageStatutoryRuns(roles, resolveRequestSchoolScope(request));
+  }
   if (isReportManager(roles)) return true;
   if (!canAccessReport(roles, artifact.reportKey)) return false;
   return artifact.requestedBy === resolveUserId(request);
@@ -257,7 +266,14 @@ export function registerCatalogueRoutes(
       // and totalItems never counts a hidden run.
       const roles = resolveRoles(request);
       const entitled = entitledReportKeys(roles);
-      const filter = entitled === 'all' ? query.data : { ...query.data, reportKeys: entitled };
+      const entitledFilter =
+        entitled === 'all' ? query.data : { ...query.data, reportKeys: entitled };
+      // PR-A review S-1: a school-bound caller does not list statutory runs here
+      // (other schools' runs; its own are on /statutory/runs).
+      const filter =
+        resolveRequestSchoolScope(request) === null
+          ? entitledFilter
+          : { ...entitledFilter, excludeReportKeys: STATUTORY_REPORT_KEYS };
       const pageResult = paging.paged ? await service.listRunsPage(tenantId, filter, paging) : null;
       const runs = pageResult ? pageResult.data : await service.listRuns(tenantId, filter);
       const manager = isReportManager(roles);

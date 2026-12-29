@@ -15,9 +15,14 @@ import type { PgQueryable } from '@proctira/database';
 import type { ReportTable } from '../../generators.js';
 import { INSTITUTION_FIELD_KEYS, readCustomList } from '../field-keys.js';
 import { requireMonth, requireUuid, type MonthWindow } from '../filters.js';
-import type { StatutoryOutput } from '../types.js';
+import type { StatutoryOutput, StatutorySchoolScope } from '../types.js';
 
-import { loadHolidayDates, loadInstitution, udiseCodeOf, type InstitutionRow } from './common.js';
+import {
+  loadHolidayDates,
+  loadInstitutionInScope,
+  udiseCodeOf,
+  type InstitutionRow,
+} from './common.js';
 
 export const PM_POSHAN_NOT_CONFIGURED =
   'PM POSHAN eligible classes not configured for this institution';
@@ -66,8 +71,14 @@ export async function precheckPoshan(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<void> {
-  const inst = await loadInstitution(client, tenantId, requireUuid(filters, 'institutionId'));
+  const inst = await loadInstitutionInScope(
+    client,
+    tenantId,
+    requireUuid(filters, 'institutionId'),
+    schools,
+  );
   if (eligibleCodes(inst).length === 0) {
     throw new ValidationError(PM_POSHAN_NOT_CONFIGURED, [
       {
@@ -115,10 +126,11 @@ export async function loadPoshanCounts(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<StatutoryOutput> {
   const institutionId = requireUuid(filters, 'institutionId');
   const month = requireMonth(filters);
-  const inst = await loadInstitution(client, tenantId, institutionId);
+  const inst = await loadInstitutionInScope(client, tenantId, institutionId, schools);
   const codes = eligibleCodes(inst);
   if (codes.length === 0) throw new ValidationError(PM_POSHAN_NOT_CONFIGURED, []);
 

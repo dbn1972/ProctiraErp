@@ -48,7 +48,8 @@ export const STATUTORY_REPORTS: Readonly<Record<StatutoryReportKey, StatutoryDef
     formatSource: ATTENDANCE_REGISTER_FORMAT,
     validate: validateAttendanceRegisterFilters,
     precheck: precheckAttendanceRegister,
-    load: (client, tenantId, filters) => loadAttendanceRegister(client, tenantId, filters),
+    load: (client, tenantId, filters, ctx) =>
+      loadAttendanceRegister(client, tenantId, filters, ctx.schools),
   },
   tuition_fee_certificate: {
     key: 'tuition_fee_certificate',
@@ -86,7 +87,7 @@ export const STATUTORY_REPORTS: Readonly<Record<StatutoryReportKey, StatutoryDef
     formatSource: UDISE_PLUS_DCF_FORMAT,
     validate: validateUdiseFilters,
     precheck: precheckUdise,
-    load: (client, tenantId, filters) => loadUdiseDcf(client, tenantId, filters),
+    load: (client, tenantId, filters, ctx) => loadUdiseDcf(client, tenantId, filters, ctx.schools),
   },
   pm_poshan_meal_counts: {
     key: 'pm_poshan_meal_counts',
@@ -104,7 +105,8 @@ export const STATUTORY_REPORTS: Readonly<Record<StatutoryReportKey, StatutoryDef
     formatSource: PM_POSHAN_FORMAT,
     validate: validatePoshanFilters,
     precheck: precheckPoshan,
-    load: (client, tenantId, filters) => loadPoshanCounts(client, tenantId, filters),
+    load: (client, tenantId, filters, ctx) =>
+      loadPoshanCounts(client, tenantId, filters, ctx.schools),
   },
 };
 

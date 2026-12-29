@@ -18,9 +18,17 @@ import type { ReportColumn } from '../../generators.js';
 import { CATALOGUE_FETCH_LIMIT } from '../../providers.js';
 import { readCustomText, STUDENT_FIELD_KEYS } from '../field-keys.js';
 import { requireMonth, requireUuid } from '../filters.js';
-import type { StatutoryOutput } from '../types.js';
+import type { StatutoryOutput, StatutorySchoolScope } from '../types.js';
 
-import { compareRoll, fullName, loadHolidayDates, loadInstitution, udiseCodeOf } from './common.js';
+import {
+  assertSchoolInScope,
+  compareRoll,
+  fullName,
+  loadHolidayDates,
+  loadInstitution,
+  schoolsParam,
+  udiseCodeOf,
+} from './common.js';
 
 export const ATTENDANCE_MARK: Readonly<Record<string, string>> = {
   PRESENT: 'P',
@@ -61,22 +69,36 @@ async function loadClass(
   return row;
 }
 
+/** The class, 404 when it is missing or (S-1) of a school outside `schools`. */
+async function loadClassInScope(
+  client: PgQueryable,
+  tenantId: string,
+  classId: string,
+  schools: StatutorySchoolScope,
+): Promise<ClassRow> {
+  const cls = await loadClass(client, tenantId, classId);
+  assertSchoolInScope(schools, cls.institution_id, `Class '${classId}' not found`);
+  return cls;
+}
+
 export async function precheckAttendanceRegister(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<void> {
-  await loadClass(client, tenantId, requireUuid(filters, 'classId'));
+  await loadClassInScope(client, tenantId, requireUuid(filters, 'classId'), schools);
 }
 
 export async function loadAttendanceRegister(
   client: PgQueryable,
   tenantId: string,
   filters: Record<string, unknown>,
+  schools: StatutorySchoolScope,
 ): Promise<StatutoryOutput> {
   const classId = requireUuid(filters, 'classId');
   const month = requireMonth(filters);
-  const cls = await loadClass(client, tenantId, classId);
+  const cls = await loadClassInScope(client, tenantId, classId, schools);
   const institution = await loadInstitution(client, tenantId, cls.institution_id);
   const holidays = await loadHolidayDates(
     client,
@@ -96,14 +118,16 @@ export async function loadAttendanceRegister(
              WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id AND e.class_id = $2::uuid
                AND e.enrolled_at <= $4::date
                AND (e.exited_at IS NULL OR e.exited_at >= $3::date)
-               AND (e.status = 'ENROLLED' OR e.exited_at IS NOT NULL))
+               AND (e.status = 'ENROLLED' OR e.exited_at IS NOT NULL)
+               AND ($6::uuid[] IS NULL OR e.institution_id = ANY($6::uuid[])))
           OR EXISTS (
             SELECT 1 FROM student_attendance a
              WHERE a.tenant_id = s.tenant_id AND a.student_id = s.id AND a.class_id = $2::uuid
                AND a.date BETWEEN $3::date AND $4::date
-               AND a.period_id IS NULL AND a.subject_id IS NULL))
+               AND a.period_id IS NULL AND a.subject_id IS NULL
+               AND ($6::uuid[] IS NULL OR a.institution_id = ANY($6::uuid[]))))
       LIMIT $5`,
-    [tenantId, classId, month.start, month.end, CATALOGUE_FETCH_LIMIT],
+    [tenantId, classId, month.start, month.end, CATALOGUE_FETCH_LIMIT, schoolsParam(schools)],
   )) as {
     rows: Array<{
       id: string;

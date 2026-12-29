@@ -10,6 +10,7 @@
  * package decides each report key (statutory/access.ts). Audit events carry
  * ids, the report key and the format only, never row values.
  */
+import type { InstitutionScopePrincipal } from '@proctira/common';
 import { resolveOptInPagination, validate } from '@proctira/validation';
 import { Type } from '@sinclair/typebox';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -22,7 +23,6 @@ import {
   DenialAuditCoalescer,
   type DenialAuditCoalescingOptions,
 } from '../denial-audit-coalescer.js';
-import { isReportManager } from '../report-access.js';
 import { NoopReportAuditPort, type ReportAuditPort } from '../report-audit.js';
 import type { ReportArtifactRecord } from '../report-store.js';
 import {
@@ -39,9 +39,16 @@ import {
 } from '../route-context.js';
 import { createReportDownloadToken } from '../signed-download.js';
 
-import { canAccessStatutoryReport, entitledStatutoryKeys } from './access.js';
+import {
+  canAccessStatutoryReport,
+  entitledStatutoryKeys,
+  mayAccessStatutoryArtifact,
+  mayManageStatutoryRuns,
+  resolveStatutorySchoolScope,
+} from './access.js';
 import { formatStatusLabel, NEEDS_CA_LABEL } from './format-source.js';
 import { getStatutoryDefinition, isStatutoryReportKey } from './registry.js';
+import type { StatutorySchoolScope } from './types.js';
 
 export const GenerateStatutoryReportSchema = Type.Object({
   reportKey: Type.String({ minLength: 1, maxLength: 100 }),
@@ -61,16 +68,27 @@ export interface StatutoryRoutesOptions {
   publicApiBaseUrl?: string;
 }
 
-/** A statutory artifact: a report manager, or an entitled caller who requested it. */
-function mayAccessStatutoryArtifact(
+/** PR-A review S-1: the verified principal's school scope (null = every school). */
+export function resolveRequestSchoolScope(request: FastifyRequest): StatutorySchoolScope {
+  return resolveStatutorySchoolScope(
+    (request as FastifyRequest & { user?: InstitutionScopePrincipal }).user,
+  );
+}
+
+/**
+ * A statutory artifact: an entitled caller who requested it, or a report
+ * manager who is not school-bound (S-1). Shared with the catalogue routes.
+ */
+export function mayAccessStatutoryArtifactRequest(
   request: FastifyRequest,
   artifact: { reportKey: string; requestedBy: string },
 ): boolean {
-  if (!isStatutoryReportKey(artifact.reportKey)) return false;
-  const roles = resolveRoles(request);
-  if (isReportManager(roles)) return true;
-  if (!canAccessStatutoryReport(roles, artifact.reportKey)) return false;
-  return artifact.requestedBy === resolveUserId(request);
+  return mayAccessStatutoryArtifact(
+    resolveRoles(request),
+    resolveRequestSchoolScope(request),
+    resolveUserId(request),
+    artifact,
+  );
 }
 
 function forbidden(message: string) {
@@ -144,6 +162,7 @@ export function registerStatutoryRoutes(
         tenantId,
         actorId,
         resolveRoles(request),
+        resolveRequestSchoolScope(request),
         parsed.data,
         idempotencyKey ? { idempotencyKey } : {},
       );
@@ -186,7 +205,12 @@ export function registerStatutoryRoutes(
       const keys = entitledStatutoryKeys(roles);
       const result = await service.listRunsPage(
         tenantId,
-        { reportKeys: keys, ...(isReportManager(roles) ? {} : { requestedBy: actorId }) },
+        {
+          reportKeys: keys,
+          ...(mayManageStatutoryRuns(roles, resolveRequestSchoolScope(request))
+            ? {}
+            : { requestedBy: actorId }),
+        },
         paging,
       );
       const artifactIds = result.data
@@ -235,7 +259,7 @@ export function registerStatutoryRoutes(
     if (!requireReportStaff(request, reply)) return;
     try {
       const artifact = await service.getArtifact(tenantId, params.data.id);
-      if (!mayAccessStatutoryArtifact(request, artifact)) {
+      if (!mayAccessStatutoryArtifactRequest(request, artifact)) {
         // 404 (not 403) so a non-owner cannot probe which artifact ids exist.
         return reply.status(404).send({
           code: 'NOT_FOUND',
@@ -269,6 +293,6 @@ export function registerStatutoryRoutes(
     service,
     denialCoalescer,
     emitAudit,
-    mayAccess: mayAccessStatutoryArtifact,
+    mayAccess: mayAccessStatutoryArtifactRequest,
   });
 }

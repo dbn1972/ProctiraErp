@@ -42,9 +42,19 @@ export interface StatutoryOutput {
   pdfPages?: StatutoryPdfPage[];
 }
 
+/**
+ * PR-A review S-1: the schools (institution ids) a school-bound caller may read,
+ * by the PRC-H004 rule (`isSchoolBoundPrincipal`), or null when the caller may
+ * read every school of the tenant (board/tenant admin, or no institution list).
+ * An empty list allows no school (fail closed).
+ */
+export type StatutorySchoolScope = readonly string[] | null;
+
 export interface StatutoryContext {
   /** Tenant IANA time zone (date windows such as the financial year). */
   timeZone: string;
+  /** Schools the caller may read; every provider query stays inside them. */
+  schools: StatutorySchoolScope;
 }
 
 export type StatutoryFilterSpec = CatalogueEntry['filters'][number];
@@ -69,10 +79,16 @@ export interface StatutoryDefinition {
   validate(filters: Record<string, unknown>): void;
   /**
    * Tenant-scoped checks that must pass before a run row is written (the entity
-   * exists in the tenant, required configuration is present). Throws
-   * ValidationError / NotFoundError.
+   * exists in the tenant and, for a school-bound caller, belongs to one of
+   * `schools`; required configuration is present). Throws ValidationError /
+   * NotFoundError (404 for another school, so its ownership is not disclosed).
    */
-  precheck?(client: PgQueryable, tenantId: string, filters: Record<string, unknown>): Promise<void>;
+  precheck(
+    client: PgQueryable,
+    tenantId: string,
+    filters: Record<string, unknown>,
+    schools: StatutorySchoolScope,
+  ): Promise<void>;
   load(
     client: PgQueryable,
     tenantId: string,
