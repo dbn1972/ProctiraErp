@@ -24,9 +24,14 @@ export {
 
 export {
   BOARD_PACKS,
+  CBSE_CANDIDATE_SPECS,
   getBoardPack,
   isBoardPackCode,
   listBoardPacks,
+  type BoardCandidateClassLevel,
+  type BoardCandidateField,
+  type BoardCandidateSpec,
+  type BoardFormatSource,
   type BoardPackCode,
   type BoardPackDefinition,
   type BoardPackField,

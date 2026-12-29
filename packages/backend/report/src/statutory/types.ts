@@ -5,12 +5,14 @@ import type { ReportTable } from '../generators.js';
 
 import type { FormatSource } from './format-source.js';
 
-/** Group A statutory report keys (statutory program PR-A). */
+/** Statutory report keys: Group A (PR-A) and the CBSE candidate exports (PR-CBSE). */
 export const STATUTORY_REPORT_KEYS = [
   'attendance_register_monthly',
   'tuition_fee_certificate',
   'udise_plus_dcf',
   'pm_poshan_meal_counts',
+  'cbse_registration_ix_xi',
+  'cbse_loc_x_xii',
 ] as const;
 
 export type StatutoryReportKey = (typeof STATUTORY_REPORT_KEYS)[number];
@@ -74,6 +76,8 @@ export interface StatutoryDefinition {
   roles: ReadonlySet<string>;
   /** Money output: carries the `needs CA verification` label. */
   money: boolean;
+  /** PR-CBSE: custom_data keys the school must define for the report (shown on screen). */
+  customFields?: { student: readonly string[]; institution: readonly string[] };
   formatSource: FormatSource;
   /** Synchronous filter validation; throws ValidationError. Runs before any read. */
   validate(filters: Record<string, unknown>): void;

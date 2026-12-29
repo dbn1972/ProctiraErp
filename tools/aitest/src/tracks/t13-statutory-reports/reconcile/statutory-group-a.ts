@@ -80,7 +80,7 @@ const FACILITY_KEYS = [
   'computers',
 ];
 
-interface Generated {
+export interface Generated {
   status: number;
   text: string;
   artifactId: string | null;
@@ -88,7 +88,8 @@ interface Generated {
   downloadPath: string | null;
 }
 
-async function generate(
+/** POST /reports/statutory/generate then the signed download (shared with statutory-cbse.ts). */
+export async function generate(
   h: T13,
   p: Principal,
   reportKey: string,
@@ -125,7 +126,7 @@ const sameMultiset = (a: string[], b: string[]) =>
   a.length === b.length && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const num = (v: string) => (v === '' ? '' : String(Number(v)));
 
-function sheetObjects(rows: XlsxCell[][] | undefined): Array<Record<string, string>> {
+export function sheetObjects(rows: XlsxCell[][] | undefined): Array<Record<string, string>> {
   if (!rows || rows.length === 0) return [];
   const [head, ...body] = rows;
   const labels = head!.map((c) => c.value);

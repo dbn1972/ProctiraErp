@@ -4,6 +4,7 @@
  * format labels, and cannot be scheduled.
  */
 import { ATTENDANCE_REGISTER_FORMAT } from './formats/attendance-register.js';
+import { CBSE_LOC_FORMAT, CBSE_REGISTRATION_FORMAT } from './formats/cbse-candidates.js';
 import { PM_POSHAN_FORMAT } from './formats/pm-poshan.js';
 import { TUITION_FEE_CERTIFICATE_FORMAT } from './formats/tuition-fee-certificate.js';
 import { UDISE_PLUS_DCF_FORMAT } from './formats/udise-plus-dcf.js';
@@ -12,6 +13,12 @@ import {
   precheckAttendanceRegister,
   validateAttendanceRegisterFilters,
 } from './providers/attendance-register.js';
+import {
+  cbseCustomFields,
+  loadCbseCandidates,
+  precheckCbse,
+  validateCbseFilters,
+} from './providers/cbse-candidates.js';
 import { loadPoshanCounts, precheckPoshan, validatePoshanFilters } from './providers/pm-poshan.js';
 import {
   loadTuitionCertificate,
@@ -30,6 +37,18 @@ const ADMIN_ONLY: ReadonlySet<string> = new Set();
 
 /** Plan 0.6: the tuition certificate is also for the accounts office. */
 const ACCOUNTS_ROLES: ReadonlySet<string> = new Set(['accountant', 'bursar', 'finance_officer']);
+/** PR-CBSE: school, period and the class levels the export covers (a fixed list). */
+const CBSE_FILTERS = (levels: Array<{ value: string; label: string }>) => [
+  { key: 'institutionId', label: 'School', type: 'select' as const, required: true },
+  { key: 'academicPeriodId', label: 'Academic period', type: 'select' as const, required: true },
+  {
+    key: 'classLevel',
+    label: 'Class level',
+    type: 'select' as const,
+    required: true,
+    options: levels,
+  },
+];
 
 export const STATUTORY_REPORTS: Readonly<Record<StatutoryReportKey, StatutoryDefinition>> = {
   attendance_register_monthly: {
@@ -107,6 +126,46 @@ export const STATUTORY_REPORTS: Readonly<Record<StatutoryReportKey, StatutoryDef
     precheck: precheckPoshan,
     load: (client, tenantId, filters, ctx) =>
       loadPoshanCounts(client, tenantId, filters, ctx.schools),
+  },
+  cbse_registration_ix_xi: {
+    key: 'cbse_registration_ix_xi',
+    name: 'CBSE Class IX/XI registration data',
+    authority: 'Central Board of Secondary Education (CBSE)',
+    description:
+      'Candidate data for Class IX or XI registration (names, date of birth, gender, category, subject codes), with a gaps sheet.',
+    formats: ['xlsx', 'csv'],
+    filters: CBSE_FILTERS([
+      { value: 'IX', label: 'Class IX' },
+      { value: 'XI', label: 'Class XI' },
+    ]),
+    roles: ADMIN_ONLY,
+    money: false,
+    formatSource: CBSE_REGISTRATION_FORMAT,
+    customFields: cbseCustomFields('registration'),
+    validate: validateCbseFilters('registration'),
+    precheck: precheckCbse('registration'),
+    load: (client, tenantId, filters, ctx) =>
+      loadCbseCandidates('registration')(client, tenantId, filters, ctx.schools),
+  },
+  cbse_loc_x_xii: {
+    key: 'cbse_loc_x_xii',
+    name: 'CBSE List of Candidates (LOC) for Class X/XII',
+    authority: 'Central Board of Secondary Education (CBSE)',
+    description:
+      'Candidate data for the Class X or XII List of Candidates (registration no, names, date of birth, category, subject codes), with a gaps sheet.',
+    formats: ['xlsx', 'csv'],
+    filters: CBSE_FILTERS([
+      { value: 'X', label: 'Class X' },
+      { value: 'XII', label: 'Class XII' },
+    ]),
+    roles: ADMIN_ONLY,
+    money: false,
+    formatSource: CBSE_LOC_FORMAT,
+    customFields: cbseCustomFields('loc'),
+    validate: validateCbseFilters('loc'),
+    precheck: precheckCbse('loc'),
+    load: (client, tenantId, filters, ctx) =>
+      loadCbseCandidates('loc')(client, tenantId, filters, ctx.schools),
   },
 };
 

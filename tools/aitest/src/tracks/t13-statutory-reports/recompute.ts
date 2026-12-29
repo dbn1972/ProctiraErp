@@ -1160,6 +1160,167 @@ export function expectedPayrollStatutory(
   };
 }
 
+// ─── CBSE registration / LOC (PR-CBSE), recomputed independently of @proctira/backend-report ──
+
+export type CbseLevel = 'IX' | 'X' | 'XI' | 'XII';
+
+const CBSE_ROMAN: Record<string, CbseLevel> = { IX: 'IX', X: 'X', XI: 'XI', XII: 'XII' };
+const CBSE_NUMBER: Record<number, CbseLevel> = { 9: 'IX', 10: 'X', 11: 'XI', 12: 'XII' };
+
+/** Decision v on one text: letter and digit runs; one distinct level or none. */
+export function cbseLevelOfText(text: string | null | undefined): CbseLevel | null {
+  const found = new Set<CbseLevel>();
+  for (const token of (text ?? '').toUpperCase().match(/[A-Z]+|\d+/g) ?? []) {
+    if (/^\d+$/.test(token)) {
+      const level = token.length <= 2 ? CBSE_NUMBER[Number(token)] : undefined;
+      if (level) found.add(level);
+    } else {
+      const level = CBSE_ROMAN[token];
+      if (level) found.add(level);
+    }
+  }
+  return found.size === 1 ? [...found][0]! : null;
+}
+
+/** Decision v: the grade code decides; the name when the code reads as no level. */
+export function cbseLevelOf(code: string, name: string): CbseLevel | null {
+  return cbseLevelOfText(code) ?? cbseLevelOfText(name);
+}
+
+/** Column labels the CBSE export must carry (the circulars' data items, PR-CBSE C1). */
+export function cbseHeader(kind: 'registration' | 'loc'): string[] {
+  return [
+    'S.No',
+    'Admission no',
+    'Class / section',
+    ...(kind === 'loc' ? ['CBSE registration no (Class IX/XI)'] : []),
+    "Candidate's name (as per admission register)",
+    "Mother's name",
+    "Father's name",
+    "Guardian's name",
+    'Date of birth (DD/MM/YYYY)',
+    'Gender',
+    'Category (General/SC/ST/OBC)',
+    'CWSN / PwD type',
+    'Minority',
+    'Single girl child',
+    'APAAR ID',
+    'Subject codes (in order)',
+  ];
+}
+
+export interface CbseStudentSource {
+  studentId: string;
+  firstName: string | null;
+  lastName: string | null;
+  dob: string | null;
+  gender: string | null;
+  admissionNumber: string | null;
+  className: string | null;
+  gradeCode: string;
+  gradeName: string;
+  customData: Record<string, unknown> | null;
+}
+
+function cbseText(v: unknown): string | null {
+  if (typeof v === 'string') return v.trim() || null;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  return null;
+}
+
+function cbseFirst(cd: Record<string, unknown>, keys: string[]): string | null {
+  for (const k of keys) {
+    const t = cbseText(cd[k]);
+    if (t !== null) return t;
+  }
+  return null;
+}
+
+export interface CbseExpectation {
+  /** Rows without S.No, as cell text in header order (from column 2). */
+  rows: string[][];
+  /** [studentId, field label, 'Missing' | 'Invalid'] */
+  gaps: Array<[string, string, string]>;
+}
+
+/** Expected candidate rows and gaps for `level` from the school's ENROLLED students. */
+export function expectedCbseCandidates(
+  students: readonly CbseStudentSource[],
+  kind: 'registration' | 'loc',
+  level: CbseLevel,
+): CbseExpectation {
+  const rows: string[][] = [];
+  const gaps: CbseExpectation['gaps'] = [];
+  for (const s of students) {
+    if (cbseLevelOf(s.gradeCode, s.gradeName) !== level) continue;
+    const cd = s.customData ?? {};
+    const name = [s.firstName, s.lastName]
+      .map((v) => (v ?? '').trim())
+      .filter(Boolean)
+      .join(' ');
+    const mother = cbseFirst(cd, ['motherName']);
+    const father = cbseFirst(cd, ['fatherName']);
+    const guardian = cbseFirst(cd, ['guardianName']);
+    const dob = s.dob ? `${s.dob.slice(8, 10)}/${s.dob.slice(5, 7)}/${s.dob.slice(0, 4)}` : null;
+    const g = (s.gender ?? '').trim();
+    const gl = g.toLowerCase();
+    const gender = !g
+      ? null
+      : ['m', 'male', 'boy', 'boys'].includes(gl)
+        ? 'Male'
+        : ['f', 'female', 'girl', 'girls'].includes(gl)
+          ? 'Female'
+          : ['t', 'transgender', 'trans', 'third gender'].includes(gl)
+            ? 'Transgender'
+            : null;
+    const catRaw = cbseFirst(cd, ['category', 'socialCategory']);
+    const cat = catRaw ? udiseCategory(catRaw) : null;
+    const catOk = cat !== null && cat !== 'Not recorded';
+    const apaar = cbseFirst(cd, ['apaarId']);
+    const rawSubjects = cd['cbseSubjectCodes'];
+    const subjects = (
+      Array.isArray(rawSubjects)
+        ? rawSubjects.map((v) => cbseText(v))
+        : typeof rawSubjects === 'string'
+          ? rawSubjects.split(',').map((v) => v.trim())
+          : []
+    ).filter((v): v is string => Boolean(v));
+    const admission =
+      (s.admissionNumber ?? '').trim() || cbseFirst(cd, ['admissionNo', 'admissionNumber']) || '';
+    rows.push([
+      admission,
+      s.className ?? '',
+      ...(kind === 'loc' ? [cbseFirst(cd, ['cbseRegistrationNo']) ?? ''] : []),
+      name,
+      mother ?? '',
+      father ?? '',
+      guardian ?? '',
+      dob ?? '',
+      gender ?? g,
+      catOk ? cat : (catRaw ?? ''),
+      cbseFirst(cd, ['cwsn', 'disabilityType']) ?? '',
+      cbseFirst(cd, ['minority']) ?? '',
+      cbseFirst(cd, ['singleGirlChild']) ?? '',
+      apaar ?? '',
+      subjects.join(', '),
+    ]);
+    const gap = (label: string, problem: string) => gaps.push([s.studentId, label, problem]);
+    if (!name) gap("Candidate's name (as per admission register)", 'Missing');
+    if (!mother) gap("Mother's name", 'Missing');
+    if (!father && !guardian) gap("Father's name", 'Missing');
+    if (!dob) gap('Date of birth (DD/MM/YYYY)', 'Missing');
+    if (!g) gap('Gender', 'Missing');
+    else if (!gender) gap('Gender', 'Invalid');
+    if (!catRaw) gap('Category (General/SC/ST/OBC)', 'Missing');
+    else if (!catOk) gap('Category (General/SC/ST/OBC)', 'Invalid');
+    if (apaar && !/^\d{12}$/.test(apaar)) gap('APAAR ID', 'Invalid');
+    if (subjects.length === 0) gap('Subject codes (in order)', 'Missing');
+    else if (subjects.some((c) => !/^\d{3}$/.test(c))) gap('Subject codes (in order)', 'Invalid');
+  }
+  return { rows, gaps };
+}
+
 // ─── PR-B7 payroll returns ──────────────────────────────────────────────────
 
 /** ECR member name rule: letters, digits, space, dot, apostrophe, hyphen; the rest is a space. */

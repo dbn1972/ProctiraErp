@@ -30,6 +30,7 @@ import {
 import { reconcileCatalogue } from './reconcile/catalogue.js';
 import { reconcileFees } from './reconcile/fees.js';
 import { reconcilePayroll } from './reconcile/payroll.js';
+import { reconcileStatutoryCbse } from './reconcile/statutory-cbse.js';
 import { reconcileStatutoryGroupA } from './reconcile/statutory-group-a.js';
 import { reconcilePayrollReturns } from './reconcile/statutory-payroll-returns.js';
 import { seedAll, type SeedResult } from './seed-extra.js';
@@ -119,6 +120,13 @@ describe('t13 statutory and report accuracy', () => {
     LONG,
   );
 
+  it(
+    'statutory CBSE Class IX/XI registration and X/XII LOC exports equal source rows',
+    async () => {
+      await reconcileStatutoryCbse(h, seed!);
+    },
+    LONG,
+  );
   it(
     'attendance export equals source rows',
     async () => {

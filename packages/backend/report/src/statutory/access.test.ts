@@ -47,7 +47,11 @@ describe('statutory report access', () => {
 
   it('refuses unknown keys, including catalogue keys', () => {
     expect(canAccessStatutoryReport(r('admin'), 'students_roster')).toBe(false);
-    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii')).toBe(false);
+    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii_v2')).toBe(false);
+    // PR-CBSE: the two CBSE keys are known and admin-set only.
+    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii')).toBe(true);
+    expect(canAccessStatutoryReport(r('accountant'), 'cbse_registration_ix_xi')).toBe(false);
+    expect(canAccessStatutoryReport(r('teacher'), 'cbse_loc_x_xii')).toBe(false);
     expect(canAccessStatutoryReport(r('admin'), '__proto__')).toBe(false);
   });
 });

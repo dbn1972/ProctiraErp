@@ -196,10 +196,25 @@ describe('statutory routes', () => {
     ).json() as {
       data: Array<Record<string, unknown>>;
     };
-    expect(all.data).toHaveLength(4);
+    expect(all.data).toHaveLength(6);
     expect(all.data.find((d) => d['reportKey'] === 'udise_plus_dcf')).toMatchObject({
       formatLabel: 'format unverified against official spec',
       format: ['XLSX'],
+    });
+    // PR-CBSE: the class-level options travel to the screen with the filter.
+    expect(all.data.find((d) => d['reportKey'] === 'cbse_loc_x_xii')).toMatchObject({
+      formatLabel: 'format unverified against official spec',
+      verificationLabel: null,
+      format: ['XLSX', 'CSV'],
+      filters: expect.arrayContaining([
+        expect.objectContaining({
+          key: 'classLevel',
+          options: [
+            { value: 'X', label: 'Class X' },
+            { value: 'XII', label: 'Class XII' },
+          ],
+        }),
+      ]),
     });
     as({ sub: 'parent-1', roles: ['parent'] });
     expect(

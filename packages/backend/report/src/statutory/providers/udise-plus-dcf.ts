@@ -74,7 +74,7 @@ export function validateUdiseFilters(filters: Record<string, unknown>): void {
   requireUuid(filters, 'academicPeriodId');
 }
 
-async function loadPeriod(
+export async function loadPeriod(
   client: PgQueryable,
   tenantId: string,
   periodId: string,

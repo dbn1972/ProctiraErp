@@ -22,6 +22,8 @@ export const STUDENT_FIELD_KEYS = {
   pen: ['pen'],
   rteQuota: ['rteQuota'],
   cbseSubjectCodes: ['cbseSubjectCodes'],
+  /** PR-CBSE: registration number CBSE allotted in Class IX/XI (LOC only). */
+  cbseRegistrationNo: ['cbseRegistrationNo'],
   singleGirlChild: ['singleGirlChild'],
 } as const;
 

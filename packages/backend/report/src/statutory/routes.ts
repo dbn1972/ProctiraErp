@@ -121,6 +121,14 @@ export function registerStatutoryRoutes(
         formatLabel: formatStatusLabel(def.formatSource),
         verificationLabel: def.money ? NEEDS_CA_LABEL : null,
         formatSource: { ...def.formatSource },
+        ...(def.customFields
+          ? {
+              customFields: {
+                student: [...def.customFields.student],
+                institution: [...def.customFields.institution],
+              },
+            }
+          : {}),
       };
     });
     return reply.send({ data });
