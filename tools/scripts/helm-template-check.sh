@@ -168,6 +168,23 @@ grep -q "name: proctira-metrics" "$out" || die "missing metrics Secret reference
 grep -q "optional: false" "$out" || die "metrics Secret must fail closed when absent"
 grep -q 'prometheus.io/path: "/metrics"' "$out" || die "scrape path must match application /metrics"
 grep -q "app.kubernetes.io/name: prometheus" "$out" || die "missing Prometheus pod selector"
+# PRT-T04-3: a lost node must not keep a replica away for the Kubernetes default
+# 300 s unreachable/not-ready toleration (T4 drill: replacement Ready 363 s after
+# the node stop). Production pods tolerate both taints for 30 s only.
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { parseAllDocuments } from "yaml";
+const docs = parseAllDocuments(readFileSync(process.argv[1], "utf8")).map((d) => d.toJS());
+const dep = docs.find((d) => d?.kind === "Deployment");
+const tol = dep?.spec?.template?.spec?.tolerations ?? [];
+for (const key of ["node.kubernetes.io/unreachable", "node.kubernetes.io/not-ready"]) {
+  const t = tol.find((x) => x.key === key);
+  if (!t || t.operator !== "Exists" || t.effect !== "NoExecute" || t.tolerationSeconds !== 30) {
+    console.error(`production Deployment must tolerate ${key} (Exists, NoExecute) for exactly 30 s; got ${JSON.stringify(t ?? null)} (PRT-T04-3)`);
+    process.exit(1);
+  }
+}
+' "$out" || die "PRT-T04-3: production node-loss tolerations missing or wrong"
 rm -f "$out"
 
 echo "==> W1-SEC-07 production metrics fail-closed render gates"
