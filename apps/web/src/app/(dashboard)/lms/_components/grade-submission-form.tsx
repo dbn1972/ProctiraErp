@@ -31,8 +31,9 @@ export function GradeSubmissionForm({
   const [feedback, setFeedback] = useState(initialFeedback ?? '');
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  // PRC-L244 (owner decision 2026-11-21): saving keeps the grade as a draft
+  // (status 'graded'); only the explicit Release action returns it to the student.
+  function save(release: boolean) {
     const numeric = Number(score);
     if (!Number.isFinite(numeric) || numeric < 0 || numeric > maxScore) {
       setMessage({ kind: 'err', text: t('errScoreRange', { max: maxScore }) });
@@ -43,15 +44,19 @@ export function GradeSubmissionForm({
       const result = await gradeSubmissionAction(assignmentId, submissionId, {
         score: numeric,
         feedback: feedback.trim() || undefined,
-        returnToStudent: true,
+        returnToStudent: release,
       });
       if (result.status === 'success') {
-        setMessage({ kind: 'ok', text: t('graded') });
+        setMessage({ kind: 'ok', text: t(release ? 'gradeReleased' : 'graded') });
         router.refresh();
       } else {
         setMessage({ kind: 'err', text: result.message ?? t('actionFailed') });
       }
     });
+  }
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save(false);
   }
 
   return (
@@ -90,6 +95,15 @@ export function GradeSubmissionForm({
       />
       <Button type="submit" size="sm" variant="outline" disabled={pending} aria-busy={pending}>
         {t('saveGrade')}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={() => save(true)}
+      >
+        {t('releaseGrade')}
       </Button>
       {message ? (
         <span

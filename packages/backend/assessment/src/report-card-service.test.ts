@@ -10,10 +10,10 @@
  *
  * Requirements: 8.7
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 
-import { ReportCardService } from './report-card-service.js';
+import { INLINE_BULK_REPORT_CARD_LIMIT, ReportCardService } from './report-card-service.js';
 import type { TaskQueuePublisher, PdfGenerator } from './report-card-service.js';
 import {
   InMemoryReportCardTemplateRepository,
@@ -719,6 +719,78 @@ describe('ReportCardService', () => {
 
       expect(job.status).toBe('queued');
       expect(publishedTasks).toHaveLength(0);
+    });
+  });
+
+  // ─── PRC-M166: inline bulk cap (owner decision 2026-11-21) ────────────────
+
+  describe('inline bulk generation cap (PRC-M166)', () => {
+    const academicPeriodId = uuidv4();
+    const institutionId = uuidv4();
+    let pdfCalls: number;
+    let inlineService: ReportCardService;
+
+    beforeEach(() => {
+      pdfCalls = 0;
+      inlineService = new ReportCardService(
+        templateRepo,
+        commentRepo,
+        brandingRepo,
+        jobRepo,
+        resultService,
+        new InMemoryAssessmentItemRepository(),
+        null, // no task queue: inline processing
+        {
+          async generateReportCardPdf() {
+            pdfCalls += 1;
+            return Buffer.from('%PDF-1.4 mock');
+          },
+        },
+        { directory: anyIdReportCardDirectory, processInline: true },
+      );
+    });
+
+    async function bulk(count: number) {
+      const template = await inlineService.createTemplate(tenantId, {
+        name: `Cap ${count}`,
+        templateContent: '<html></html>',
+      });
+      const studentIds = Array.from({ length: count }, () => uuidv4());
+      return inlineService.queueBulkReportCardGeneration(tenantId, {
+        studentIds,
+        academicPeriodId,
+        templateId: template.id,
+        institutionId,
+      });
+    }
+
+    // Owner cap value: 50 cards inline.
+    const CAP = 50;
+
+    it('generates up to 50 cards inside the request', async () => {
+      expect(INLINE_BULK_REPORT_CARD_LIMIT).toBe(CAP);
+      const result = await bulk(CAP);
+      expect(result.jobsCreated).toBe(CAP);
+      expect(pdfCalls).toBe(CAP);
+      expect(result.jobs.every((job) => job.status === 'completed')).toBe(true);
+    });
+
+    it('above the limit returns queued jobs at once and processes them after the response', async () => {
+      const count = CAP + 1;
+      const result = await bulk(count);
+      expect(result.totalStudents).toBe(count);
+      expect(result.jobsCreated).toBe(count);
+      expect(pdfCalls).toBe(0);
+      expect(result.jobs.every((job) => job.status === 'queued')).toBe(true);
+
+      await vi.waitFor(
+        async () => {
+          const last = await inlineService.getJobStatus(tenantId, result.jobs[count - 1]!.id);
+          expect(last.status).toBe('completed');
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+      expect(pdfCalls).toBe(count);
     });
   });
 });

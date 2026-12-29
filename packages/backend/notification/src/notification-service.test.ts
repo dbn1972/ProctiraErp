@@ -315,7 +315,8 @@ describe('NotificationService', () => {
         variables: { name: 'Test' },
         status: 'failed',
         priority: 'normal',
-        retryCount: 2, // Already retried twice
+        // PRC-L333: three failed attempts (first + 2 retries); this is the 3rd retry.
+        retryCount: 3,
         maxRetries: 3,
         sentAt: new Date(),
         deliveredAt: null,
@@ -335,8 +336,63 @@ describe('NotificationService', () => {
       // Should be permanently failed
       const updated = await repository.getNotificationById(tenantId, notificationId);
       expect(updated!.status).toBe('failed');
-      expect(updated!.retryCount).toBe(3);
+      expect(updated!.retryCount).toBe(4);
       expect(updated!.failureReason).toContain('max retries exhausted');
+    });
+
+    it('PRC-L333: maxRetries counts retries after the first attempt (maxRetries + 1 attempts)', async () => {
+      let sends = 0;
+      emailSender.send = async () => {
+        sends += 1;
+        return { success: false, error: 'SMTP connection failed' };
+      };
+      const [first] = await service.send(tenantId, {
+        channel: 'email',
+        templateId,
+        recipients: { userIds: [userId1] },
+        variables: { name: 'Test' },
+      });
+      expect(first!.maxRetries).toBe(3);
+      const template = await repository.getTemplateById(tenantId, templateId);
+      // Drive every queued retry until the notification stops being re-queued.
+      let guard = 0;
+      while (queuedNotifications.length > 0 && guard < 10) {
+        guard += 1;
+        const next = queuedNotifications.shift()!;
+        const current = await repository.getNotificationById(tenantId, next.notification.id);
+        await service.attemptDelivery(current!, template!);
+      }
+      expect(sends).toBe(4);
+      const final = await repository.getNotificationById(tenantId, first!.id);
+      expect(final!.retryCount).toBe(4);
+      expect(final!.failureReason).toContain('max retries exhausted');
+      expect(await repository.getRetryableNotifications(tenantId)).toHaveLength(0);
+    });
+
+    it('PRC-L333: a failed notification with retries left stays retryable', async () => {
+      const notificationId = '99999999-9999-4999-8999-999999999999';
+      await repository.createNotification({
+        id: notificationId,
+        tenantId,
+        channel: 'email',
+        templateId,
+        recipientUserId: userId1,
+        variables: { name: 'Test' },
+        status: 'failed',
+        priority: 'normal',
+        retryCount: 3,
+        maxRetries: 3,
+        sentAt: new Date(),
+        deliveredAt: null,
+        readAt: null,
+        failedAt: new Date(),
+        failureReason: 'Previous failure',
+        webhookUrl: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const retryable = await repository.getRetryableNotifications(tenantId);
+      expect(retryable.map((n) => n.id)).toContain(notificationId);
     });
   });
 
@@ -402,6 +458,43 @@ describe('NotificationService', () => {
 
       expect(again.status).toBe('read');
       expect(again.readAt?.getTime()).toBe(first.readAt?.getTime());
+    });
+
+    it('PRC-L576 (option c): marking a failed notification read sets readAt and keeps status failed', async () => {
+      const failedId = '66666666-6666-4666-8666-666666666666';
+      await repository.createNotification({
+        id: failedId,
+        tenantId,
+        channel: 'in_app',
+        templateId: '77777777-7777-4777-8777-777777777777',
+        recipientUserId: userId1,
+        variables: {},
+        status: 'failed',
+        priority: 'normal',
+        retryCount: 1,
+        maxRetries: 0,
+        sentAt: null,
+        deliveredAt: null,
+        readAt: null,
+        failedAt: new Date(),
+        failureReason: 'Delivery failed (max retries exhausted)',
+        webhookUrl: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const first = await service.markAsRead(tenantId, failedId);
+      expect(first.status).toBe('failed');
+      expect(first.readAt).toBeInstanceOf(Date);
+      expect(first.failureReason).toContain('max retries exhausted');
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const again = await service.markAsRead(tenantId, failedId);
+      expect(again.status).toBe('failed');
+      expect(again.readAt?.getTime()).toBe(first.readAt?.getTime());
+
+      const unread = await service.getUserNotifications(tenantId, userId1, { unread: 'true' });
+      expect(unread.data.map((n) => n.id)).not.toContain(failedId);
     });
 
     it('PRC-L576: a delivery claimed by another attempt is not sent again', async () => {

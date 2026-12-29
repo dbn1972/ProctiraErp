@@ -143,6 +143,8 @@ export interface NotificationRepository {
   /**
    * PRC-L576: conditional mark-read. Writes status 'read' + read_at only from an unread
    * status; returns null when the row is missing or already read (callers re-read it).
+   * A failed row gets read_at but keeps status 'failed' (owner decision 2026-11-21,
+   * option c); a failed row that already has read_at counts as already read.
    */
   markNotificationRead(
     tenantId: string,
@@ -157,7 +159,10 @@ export interface NotificationRepository {
     options: NotificationQueryOptions,
   ): Promise<PaginatedNotifications>;
 
-  /** Get notifications pending retry (failed with retryCount < maxRetries) */
+  /**
+   * Get notifications pending retry (failed with retryCount <= maxRetries). PRC-L333:
+   * maxRetries counts retries after the first attempt; retryCount counts failed attempts.
+   */
   getRetryableNotifications(tenantId: string): Promise<NotificationEntity[]>;
 
   // ─── Rules ─────────────────────────────────────────────────────────────
