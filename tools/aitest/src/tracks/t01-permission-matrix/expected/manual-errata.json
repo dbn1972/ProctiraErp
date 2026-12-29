@@ -407,30 +407,6 @@
       "module": "Audit logs, Billing, Tenant lifecycle",
       "path": "/api/v1/audit-logs",
       "source": "PRC-L280: GET /api/v1/audit-logs is the tenant admin read of its own audit log (audit-read); billing and tenant lifecycle stay platform-only"
-    },
-    {
-      "kind": "api-read",
-      "findings": ["AIT-T01-029"],
-      "source": "AIT-T12-007 (#865): apps/api-gateway/src/rbac-registry.ts nurse role, gateway-only institution read/list for the health forms' school pickers (school structure, not module access), as the registrar's admissions lookups (AIT-T01-002, AIT-T01-006)",
-      "role": "nurse",
-      "module": "Institutions, classes, curriculum and timetable",
-      "path": "/api/v1/institutions"
-    },
-    {
-      "kind": "api-read",
-      "findings": ["AIT-T01-029"],
-      "source": "AIT-T12-007 (#865): apps/api-gateway/src/rbac-registry.ts nurse role, gateway-only institution read/list for the health forms' school pickers (school structure, not module access), as the registrar's admissions lookups (AIT-T01-002, AIT-T01-006)",
-      "role": "nurse",
-      "module": "Institutions, classes, curriculum and timetable",
-      "path": "/api/v1/classes"
-    },
-    {
-      "kind": "api-read",
-      "findings": ["AIT-T01-029"],
-      "source": "AIT-T12-007 (#865): apps/api-gateway/src/rbac-registry.ts nurse role, gateway-only institution read/list for the health forms' school pickers (school structure, not module access), as the registrar's admissions lookups (AIT-T01-002, AIT-T01-006)",
-      "role": "nurse",
-      "module": "Academic periods, calendar and bell schedules",
-      "path": "/api/v1/academic-periods"
     }
   ]
 }
