@@ -5,6 +5,7 @@
  * decides each report key, so the catalogue lists only entitled reports.
  */
 import { gatewayFetch } from './gateway';
+import { fetchList } from './list-result';
 
 export type StatutoryReportFormat = 'PDF' | 'XLSX' | 'CSV';
 
@@ -51,11 +52,10 @@ export async function listStatutoryReports(): Promise<{
   reports: StatutoryReportDefinition[];
   ok: boolean;
 }> {
-  const result = await gatewayFetch<{ data: StatutoryReportDefinition[] }>(
-    '/reports/statutory/catalogue',
-    { throwOnError: false, next: { revalidate: 0 } },
-  );
-  return { reports: result.ok ? (result.data?.data ?? []) : [], ok: result.ok };
+  const result = await fetchList<StatutoryReportDefinition>('/reports/statutory/catalogue', {
+    next: { revalidate: 0 },
+  });
+  return { reports: result.ok ? result.items : [], ok: result.ok };
 }
 
 export async function generateStatutoryReport(input: {

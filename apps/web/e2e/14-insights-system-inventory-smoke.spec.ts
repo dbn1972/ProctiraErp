@@ -23,6 +23,7 @@ const INVENTORY_ROUTES: ReadonlyArray<{ path: string; heading: RegExp }> = [
   { path: '/reports', heading: /^reports$/i },
   { path: '/reports/new', heading: /new report/i },
   { path: `/reports/${REPORT_SMOKE_ID}/results`, heading: /report results/i },
+  { path: '/statutory-reports', heading: /^statutory reports$/i },
   { path: '/data-warehouse', heading: /data warehouse/i },
   { path: '/data-warehouse/import', heading: /import data/i },
   { path: '/data-warehouse/field-mapping', heading: /field mapping/i },
