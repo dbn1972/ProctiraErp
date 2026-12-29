@@ -1,0 +1,10 @@
+# failing-first (source unchanged, HEAD 6663bcb24 + new tests only), 2026-12-28T17:49:11Z
+$ node --test tools/scripts/check-migration-timeouts.test.mjs
+# SyntaxError: The requested module './check-migration-timeouts.mjs' does not provide an export named 'FORCE_LIFT_SCAN_BASELINE'
+# tests 1
+# pass 0
+# fail 1
+
+$ behavioural probe: current gate on 369 text and on a post-cutoff copy of it
+findDdlHazards(369) = []
+evaluateDdlHazards(post-cutoff copy of 369): ok = true findings = []

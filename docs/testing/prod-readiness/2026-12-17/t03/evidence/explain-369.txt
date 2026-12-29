@@ -1,0 +1,279 @@
+Running scope as unit: prt1217-t03-explain.scope
+section_meetings rows|66400
+### full volume (2 tenants x 33,200 meetings)
+                                                                                                                  QUERY PLAN                                                                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=1252909.97..1252909.98 rows=1 width=8) (actual rows=1 loops=1)
+   Buffers: shared hit=3144
+   ->  Gather  (cost=1252909.86..1252909.97 rows=1 width=8) (actual rows=2 loops=1)
+         Workers Planned: 1
+         Workers Launched: 1
+         Buffers: shared hit=3144
+         ->  Partial Aggregate  (cost=1251909.86..1251909.87 rows=1 width=8) (actual rows=1 loops=2)
+               Buffers: shared hit=3144
+               ->  Hash Join  (cost=14567.79..1251903.25 rows=2644 width=0) (actual rows=0 loops=2)
+                     Hash Cond: (b.bell_period_id = pb.id)
+                     Join Filter: ((a.bell_period_id = b.bell_period_id) OR ((pa.deleted_at IS NULL) AND (pb.deleted_at IS NULL) AND (pa.start_time < pb.end_time) AND (pb.start_time < pa.end_time)))
+                     Rows Removed by Join Filter: 165240
+                     Buffers: shared hit=3144
+                     ->  Hash Join  (cost=14566.07..1251850.01 rows=19036 width=56) (actual rows=165240 loops=2)
+                           Hash Cond: (a.bell_period_id = pa.id)
+                           Buffers: shared hit=3111
+                           ->  Merge Join  (cost=14564.35..1251791.70 rows=19036 width=32) (actual rows=165240 loops=2)
+                                 Merge Cond: ((a.tenant_id = b.tenant_id) AND (a.day_of_week = b.day_of_week) AND (sa.institution_id = sb.institution_id) AND (sa.academic_period_id = sb.academic_period_id))
+                                 Join Filter: ((b.id > a.id) AND (((a.teacher_staff_id IS NOT NULL) AND (a.teacher_staff_id = b.teacher_staff_id)) OR (a.section_id = b.section_id) OR ((a.room_id IS NOT NULL) AND (a.room_id = b.room_id))))
+                                 Rows Removed by Join Filter: 110058760
+                                 Buffers: shared hit=3109
+                                 ->  Sort  (cost=5703.00..5808.78 rows=42315 width=130) (actual rows=33200 loops=2)
+                                       Sort Key: a.tenant_id, a.day_of_week, sa.institution_id, sa.academic_period_id
+                                       Sort Method: quicksort  Memory: 12513kB
+                                       Buffers: shared hit=1562
+                                       Worker 0:  Sort Method: quicksort  Memory: 25kB
+                                       ->  Hash Join  (cost=84.35..2451.32 rows=42315 width=130) (actual rows=33200 loops=2)
+                                             Hash Cond: (a.section_id = sa.id)
+                                             Buffers: shared hit=1547
+                                             ->  Parallel Seq Scan on section_meetings a  (cost=0.00..2255.62 rows=42315 width=98) (actual rows=33200 loops=2)
+                                                   Filter: ((deleted_at IS NULL) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                                   Buffers: shared hit=1500
+                                             ->  Hash  (cost=63.60..63.60 rows=1660 width=48) (actual rows=1660 loops=1)
+                                                   Buckets: 2048  Batches: 1  Memory Usage: 146kB
+                                                   Buffers: shared hit=47
+                                                   ->  Seq Scan on sections sa  (cost=0.00..63.60 rows=1660 width=48) (actual rows=1660 loops=1)
+                                                         Buffers: shared hit=47
+                                 ->  Sort  (cost=8861.35..9041.19 rows=71935 width=130) (actual rows=220444681 loops=1)
+                                       Sort Key: b.tenant_id, b.day_of_week, sb.institution_id, sb.academic_period_id
+                                       Sort Method: quicksort  Memory: 12513kB
+                                       Buffers: shared hit=1547
+                                       ->  Hash Join  (cost=84.35..3058.21 rows=71935 width=130) (actual rows=66400 loops=1)
+                                             Hash Cond: (b.section_id = sb.id)
+                                             Buffers: shared hit=1547
+                                             ->  Seq Scan on section_meetings b  (cost=0.00..2784.55 rows=71935 width=98) (actual rows=66400 loops=1)
+                                                   Filter: ((deleted_at IS NULL) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                                   Buffers: shared hit=1500
+                                             ->  Hash  (cost=63.60..63.60 rows=1660 width=48) (actual rows=1660 loops=1)
+                                                   Buckets: 2048  Batches: 1  Memory Usage: 146kB
+                                                   Buffers: shared hit=47
+                                                   ->  Seq Scan on sections sb  (cost=0.00..63.60 rows=1660 width=48) (actual rows=1660 loops=1)
+                                                         Buffers: shared hit=47
+                           ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                 Buffers: shared hit=2
+                                 ->  Seq Scan on bell_periods pa  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                       Buffers: shared hit=2
+                     ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           Buffers: shared hit=2
+                           ->  Seq Scan on bell_periods pb  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                 Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=796 dirtied=1
+ Planning Time: 13.954 ms
+ JIT:
+   Functions: 136
+   Options: Inlining true, Optimization true, Expressions true, Deforming true
+ Execution Time: 43593.652 ms
+(69 rows)
+
+wall_s=43.700108869
+### one tenant (33,200 meetings)
+                                                                                                                                                                                                    QUERY PLAN                                                                                                                                                                                                    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=161424.17..161424.18 rows=1 width=8) (actual rows=1 loops=1)
+   Buffers: shared hit=1572085
+   ->  Gather  (cost=161424.05..161424.16 rows=1 width=8) (actual rows=2 loops=1)
+         Workers Planned: 1
+         Workers Launched: 1
+         Buffers: shared hit=1572085
+         ->  Partial Aggregate  (cost=160424.05..160424.06 rows=1 width=8) (actual rows=1 loops=2)
+               Buffers: shared hit=1572085
+               ->  Hash Join  (cost=182.05..160420.74 rows=1325 width=0) (actual rows=0 loops=2)
+                     Hash Cond: ((b.section_id = sb.id) AND (sa.institution_id = sb.institution_id) AND (sa.academic_period_id = sb.academic_period_id))
+                     Buffers: shared hit=1572085
+                     ->  Hash Join  (cost=89.40..160244.62 rows=10598 width=48) (actual rows=0 loops=2)
+                           Hash Cond: (a.section_id = sa.id)
+                           Buffers: shared hit=1571960
+                           ->  Hash Join  (cost=5.05..160132.38 rows=10598 width=32) (actual rows=0 loops=2)
+                                 Hash Cond: (b.bell_period_id = pb.id)
+                                 Join Filter: ((a.bell_period_id = b.bell_period_id) OR ((pa.deleted_at IS NULL) AND (pb.deleted_at IS NULL) AND (pa.start_time < pb.end_time) AND (pb.start_time < pa.end_time)))
+                                 Rows Removed by Join Filter: 82620
+                                 Buffers: shared hit=1571960
+                                 ->  Nested Loop  (cost=3.33..159924.23 rows=76294 width=88) (actual rows=82620 loops=2)
+                                       Buffers: shared hit=1571958
+                                       ->  Hash Join  (cost=1.72..2428.24 rows=21178 width=122) (actual rows=16600 loops=2)
+                                             Hash Cond: (a.bell_period_id = pa.id)
+                                             Buffers: shared hit=1505
+                                             ->  Parallel Seq Scan on section_meetings a  (cost=0.00..2363.56 rows=21178 width=98) (actual rows=16600 loops=2)
+                                                   Filter: ((deleted_at IS NULL) AND (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                                   Rows Removed by Filter: 16600
+                                                   Buffers: shared hit=1503
+                                             ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                                   Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                                   Buffers: shared hit=2
+                                                   ->  Seq Scan on bell_periods pa  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                                         Buffers: shared hit=2
+                                       ->  Bitmap Heap Scan on section_meetings b  (cost=1.61..7.40 rows=4 width=98) (actual rows=5 loops=33200)
+                                             Recheck Cond: (((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (a.teacher_staff_id = teacher_staff_id) AND (deleted_at IS NULL)) OR ((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (a.section_id = section_id)) OR ((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (a.room_id = room_id) AND (deleted_at IS NULL)))
+                                             Filter: ((deleted_at IS NULL) AND (id > a.id) AND (day_of_week = a.day_of_week) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                             Rows Removed by Filter: 50
+                                             Heap Blocks: exact=692322
+                                             Buffers: shared hit=1570453
+                                             ->  BitmapOr  (cost=1.61..1.61 rows=55 width=0) (actual rows=0 loops=33200)
+                                                   Buffers: shared hit=232403
+                                                   ->  Bitmap Index Scan on section_meetings_teacher_day_idx  (cost=0.00..0.56 rows=11 width=0) (actual rows=20 loops=33200)
+                                                         Index Cond: ((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (teacher_staff_id = a.teacher_staff_id))
+                                                         Buffers: shared hit=99601
+                                                   ->  Bitmap Index Scan on section_meetings_tenant_section_idx  (cost=0.00..0.52 rows=22 width=0) (actual rows=40 loops=33200)
+                                                         Index Cond: ((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (section_id = a.section_id))
+                                                         Buffers: shared hit=66401
+                                                   ->  Bitmap Index Scan on section_meetings_room_day_idx  (cost=0.00..0.53 rows=22 width=0) (actual rows=40 loops=33200)
+                                                         Index Cond: ((tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (room_id = a.room_id))
+                                                         Buffers: shared hit=66401
+                                 ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                       Buffers: shared hit=2
+                                       ->  Seq Scan on bell_periods pb  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                             Buffers: shared hit=2
+                           ->  Hash  (cost=63.60..63.60 rows=1660 width=48) (never executed)
+                                 ->  Seq Scan on sections sa  (cost=0.00..63.60 rows=1660 width=48) (never executed)
+                     ->  Hash  (cost=63.60..63.60 rows=1660 width=48) (actual rows=1660 loops=2)
+                           Buckets: 2048  Batches: 1  Memory Usage: 146kB
+                           Buffers: shared hit=94
+                           ->  Seq Scan on sections sb  (cost=0.00..63.60 rows=1660 width=48) (actual rows=1660 loops=2)
+                                 Buffers: shared hit=94
+ Planning:
+   Buffers: shared hit=796
+ Planning Time: 14.453 ms
+ JIT:
+   Functions: 106
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+ Execution Time: 1796.356 ms
+(69 rows)
+
+wall_s=1.881438832
+### one institution of one tenant (16,600 meetings)
+                                                                                                                  QUERY PLAN                                                                                                                   
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=11912.98..11912.99 rows=1 width=8) (actual rows=1 loops=1)
+   Buffers: shared hit=3468
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=1.06..1.06 rows=1 width=25) (actual rows=1 loops=1)
+           Buffers: shared hit=4
+           ->  Sort  (cost=1.06..1.06 rows=2 width=25) (actual rows=1 loops=1)
+                 Sort Key: institutions.code
+                 Sort Method: quicksort  Memory: 25kB
+                 Buffers: shared hit=4
+                 ->  Seq Scan on institutions  (cost=0.00..1.05 rows=2 width=25) (actual rows=2 loops=1)
+                       Filter: (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid)
+                       Rows Removed by Filter: 2
+                       Buffers: shared hit=1
+   InitPlan 2 (returns $1)
+     ->  Limit  (cost=1.06..1.06 rows=1 width=25) (actual rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Sort  (cost=1.06..1.06 rows=2 width=25) (actual rows=1 loops=1)
+                 Sort Key: institutions_1.code
+                 Sort Method: quicksort  Memory: 25kB
+                 Buffers: shared hit=1
+                 ->  Seq Scan on institutions institutions_1  (cost=0.00..1.05 rows=2 width=25) (actual rows=2 loops=1)
+                       Filter: (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid)
+                       Rows Removed by Filter: 2
+                       Buffers: shared hit=1
+   InitPlan 3 (returns $2)
+     ->  Limit  (cost=1.06..1.06 rows=1 width=25) (actual rows=1 loops=1)
+           Buffers: shared hit=1
+           ->  Sort  (cost=1.06..1.06 rows=2 width=25) (actual rows=1 loops=1)
+                 Sort Key: institutions_2.code
+                 Sort Method: quicksort  Memory: 25kB
+                 Buffers: shared hit=1
+                 ->  Seq Scan on institutions institutions_2  (cost=0.00..1.05 rows=2 width=25) (actual rows=2 loops=1)
+                       Filter: (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid)
+                       Rows Removed by Filter: 2
+                       Buffers: shared hit=1
+   ->  Gather  (cost=11909.68..11909.79 rows=1 width=8) (actual rows=2 loops=1)
+         Workers Planned: 1
+         Params Evaluated: $0, $1, $2
+         Workers Launched: 1
+         Buffers: shared hit=3468
+         ->  Partial Aggregate  (cost=10909.68..10909.69 rows=1 width=8) (actual rows=1 loops=2)
+               Buffers: shared hit=3462
+               ->  Hash Join  (cost=2748.28..10909.63 rows=21 width=0) (actual rows=0 loops=2)
+                     Hash Cond: (b.bell_period_id = pb.id)
+                     Join Filter: ((a.bell_period_id = b.bell_period_id) OR ((pa.deleted_at IS NULL) AND (pb.deleted_at IS NULL) AND (pa.start_time < pb.end_time) AND (pb.start_time < pa.end_time)))
+                     Rows Removed by Join Filter: 41310
+                     Buffers: shared hit=3462
+                     ->  Hash Join  (cost=2746.56..10907.50 rows=149 width=56) (actual rows=41310 loops=2)
+                           Hash Cond: (a.bell_period_id = pa.id)
+                           Buffers: shared hit=3396
+                           ->  Parallel Hash Join  (cost=2744.84..10905.33 rows=149 width=32) (actual rows=41310 loops=2)
+                                 Hash Cond: ((a.day_of_week = b.day_of_week) AND (sa.academic_period_id = sb.academic_period_id))
+                                 Join Filter: ((b.id > a.id) AND (((a.teacher_staff_id IS NOT NULL) AND (a.teacher_staff_id = b.teacher_staff_id)) OR (a.section_id = b.section_id) OR ((a.room_id IS NOT NULL) AND (a.room_id = b.room_id))))
+                                 Rows Removed by Join Filter: 27514690
+                                 Buffers: shared hit=3394
+                                 ->  Hash Join  (cost=145.88..2579.11 rows=1324 width=130) (actual rows=8300 loops=2)
+                                       Hash Cond: (sa.id = sections.id)
+                                       Buffers: shared hit=1688
+                                       ->  Hash Join  (cost=72.94..2492.24 rows=5295 width=146) (actual rows=8300 loops=2)
+                                             Hash Cond: (a.section_id = sa.id)
+                                             Buffers: shared hit=1594
+                                             ->  Parallel Seq Scan on section_meetings a  (cost=0.00..2363.56 rows=21178 width=98) (actual rows=16600 loops=2)
+                                                   Filter: ((deleted_at IS NULL) AND (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                                   Rows Removed by Filter: 16600
+                                                   Buffers: shared hit=1500
+                                             ->  Hash  (cost=67.75..67.75 rows=415 width=48) (actual rows=415 loops=2)
+                                                   Buckets: 1024  Batches: 1  Memory Usage: 41kB
+                                                   Buffers: shared hit=94
+                                                   ->  Seq Scan on sections sa  (cost=0.00..67.75 rows=415 width=48) (actual rows=415 loops=2)
+                                                         Filter: (institution_id = $0)
+                                                         Rows Removed by Filter: 1245
+                                                         Buffers: shared hit=94
+                                       ->  Hash  (cost=67.75..67.75 rows=415 width=16) (actual rows=415 loops=2)
+                                             Buckets: 1024  Batches: 1  Memory Usage: 28kB
+                                             Buffers: shared hit=94
+                                             ->  Seq Scan on sections  (cost=0.00..67.75 rows=415 width=16) (actual rows=415 loops=2)
+                                                   Filter: (institution_id = $1)
+                                                   Rows Removed by Filter: 1245
+                                                   Buffers: shared hit=94
+                                 ->  Parallel Hash  (cost=2579.11..2579.11 rows=1324 width=130) (actual rows=8300 loops=2)
+                                       Buckets: 16384 (originally 4096)  Batches: 1 (originally 1)  Memory Usage: 2976kB
+                                       Buffers: shared hit=1691
+                                       ->  Hash Join  (cost=145.88..2579.11 rows=1324 width=130) (actual rows=8300 loops=2)
+                                             Hash Cond: (sb.id = sections_1.id)
+                                             Buffers: shared hit=1691
+                                             ->  Hash Join  (cost=72.94..2492.24 rows=5295 width=146) (actual rows=8300 loops=2)
+                                                   Hash Cond: (b.section_id = sb.id)
+                                                   Buffers: shared hit=1597
+                                                   ->  Parallel Seq Scan on section_meetings b  (cost=0.00..2363.56 rows=21178 width=98) (actual rows=16600 loops=2)
+                                                         Filter: ((deleted_at IS NULL) AND (tenant_id = '58ef294a-22c1-4b2b-82cd-7468e4ca7b8c'::uuid) AND (lower((status)::text) <> ALL ('{cancelled,inactive,deleted,archived}'::text[])))
+                                                         Rows Removed by Filter: 16600
+                                                         Buffers: shared hit=1503
+                                                   ->  Hash  (cost=67.75..67.75 rows=415 width=48) (actual rows=415 loops=2)
+                                                         Buckets: 1024  Batches: 1  Memory Usage: 41kB
+                                                         Buffers: shared hit=94
+                                                         ->  Seq Scan on sections sb  (cost=0.00..67.75 rows=415 width=48) (actual rows=415 loops=2)
+                                                               Filter: (institution_id = $0)
+                                                               Rows Removed by Filter: 1245
+                                                               Buffers: shared hit=94
+                                             ->  Hash  (cost=67.75..67.75 rows=415 width=16) (actual rows=415 loops=2)
+                                                   Buckets: 1024  Batches: 1  Memory Usage: 28kB
+                                                   Buffers: shared hit=94
+                                                   ->  Seq Scan on sections sections_1  (cost=0.00..67.75 rows=415 width=16) (actual rows=415 loops=2)
+                                                         Filter: (institution_id = $2)
+                                                         Rows Removed by Filter: 1245
+                                                         Buffers: shared hit=94
+                           ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                 Buffers: shared hit=2
+                                 ->  Seq Scan on bell_periods pa  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                       Buffers: shared hit=2
+                     ->  Hash  (cost=1.32..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           Buffers: shared hit=2
+                           ->  Seq Scan on bell_periods pb  (cost=0.00..1.32 rows=32 width=40) (actual rows=32 loops=2)
+                                 Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=990
+ Planning Time: 42.318 ms
+ Execution Time: 8442.475 ms
+(120 rows)
+
+wall_s=8.590258460
+EXPLAIN-DONE
