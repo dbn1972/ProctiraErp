@@ -1,5 +1,5 @@
 /**
- * Local compose contract (PRC-L335, PRC-L460, UAT-ENV-008, UAT-ENV-009).
+ * Local compose contract (PRC-L335, PRC-L460, UAT-ENV-008, UAT-ENV-009, PRT-T04-1, PRT-T04-2).
  * Run with: node --test tools/scripts/check-compose-contract.test.mjs
  */
 import assert from 'node:assert/strict';
@@ -18,6 +18,8 @@ import {
   checkDockerInitPasswords,
   checkMinioImagePin,
   checkPostgresBootstrap,
+  checkPostgresHealthcheckTcp,
+  checkProductionPitr,
   checkPublishedPortBindAddress,
   composeDefault,
   isLoopbackHostIp,
@@ -306,5 +308,74 @@ test('PRC-M311/M530: the CLI fails when the overlay is missing (base tree before
     assert.match(r.stderr, /docker-compose\.production\.yml: missing/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// PRT-T04-2 (T4 drill P2 attempt 1): a socket-only probe passed while the
+// fresh volume's init-only server refused TCP, so pg-restore.sh failed.
+test('PRT-T04-2: a Unix-socket pg_isready healthcheck fails, a TCP probe passes', () => {
+  const svc = (cmd) => ({ services: { postgres: { healthcheck: { test: ['CMD-SHELL', cmd] } } } });
+  assert.match(
+    checkPostgresHealthcheckTcp(svc('pg_isready -U postgres -d proctira')).join('\n'),
+    /must probe TCP .*PRT-T04-2/,
+  );
+  assert.deepEqual(
+    checkPostgresHealthcheckTcp(svc('pg_isready -h 127.0.0.1 -p 5432 -U postgres -d proctira')),
+    [],
+  );
+  assert.equal(
+    baseCompose.services.postgres.healthcheck.test.join(' ').includes('-h 127.0.0.1'),
+    true,
+  );
+});
+
+// PRT-T04-1: the production overlay had no WAL archiving, so no recovery to a time.
+test('PRT-T04-1: the on-disk overlay archives WAL and ships it encrypted', () => {
+  const { compose: overlay } = overlayFresh();
+  assert.deepEqual(checkProductionPitr(overlay), []);
+});
+
+test('PRT-T04-1: each PITR rule fails when its setting is removed', () => {
+  const setArg = (o, name, value) => {
+    const cmd = o.services.postgres.command;
+    const i = cmd.findIndex((a) => String(a).startsWith(`${name}=`));
+    if (value === undefined) cmd.splice(i - 1, 2);
+    else cmd[i] = `${name}=${value}`;
+  };
+  const cases = [
+    [(o) => delete o.services.postgres.command, /wal_level=replica/],
+    [(o) => setArg(o, 'wal_level', 'minimal'), /wal_level=replica/],
+    [(o) => setArg(o, 'archive_mode', 'off'), /archive_mode=on/],
+    [(o) => setArg(o, 'archive_timeout', undefined), /archive_timeout must be set/],
+    [(o) => setArg(o, 'archive_timeout', '600s'), /at most 300s/],
+    [(o) => setArg(o, 'archive_command', 'cp %p /wal-archive/%f'), /never overwrite/],
+    [
+      (o) => setArg(o, 'archive_command', 'test ! -f /wal-archive/%f && cp %p /wal-archive/%f'),
+      /\.part/,
+    ],
+    [(o) => (o.services.postgres.volumes = []), /postgres must mount wal-archive/],
+    [(o) => delete o.services['wal-shipper'], /missing wal-shipper/],
+    [(o) => (o.services['wal-shipper'].command = ['sleep', 'infinity']), /pg-wal-ship\.sh/],
+    [(o) => (o.services['wal-shipper'].volumes = []), /wal-shipper must mount wal-archive/],
+    [
+      (o) => (o.services['wal-shipper'].environment.PITR_OFFSITE_URI = '${PITR_OFFSITE_URI:-}'),
+      /PITR_OFFSITE_URI must be required/,
+    ],
+    [
+      (o) => delete o.services['wal-shipper'].environment.BACKUP_AGE_RECIPIENT,
+      /BACKUP_AGE_RECIPIENT must be required/,
+    ],
+    [
+      (o) =>
+        (o.services['wal-shipper'].environment.BACKUP_AGE_IDENTITY = '${BACKUP_AGE_IDENTITY:?x}'),
+      /must not receive BACKUP_AGE_IDENTITY/,
+    ],
+    [(o) => delete o.services['wal-shipper'].healthcheck, /wal-shipper must declare a healthcheck/],
+    [(o) => delete o.volumes['wal-archive'], /top-level volume wal-archive/],
+  ];
+  for (const [mutate, re] of cases) {
+    const { compose: overlay } = overlayFresh();
+    mutate(overlay);
+    assert.match(checkProductionPitr(overlay).join('\n'), re, String(mutate));
   }
 });
