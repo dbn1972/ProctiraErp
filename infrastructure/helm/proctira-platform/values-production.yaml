@@ -69,6 +69,20 @@ networkPolicy:
         - protocol: TCP
           port: 443
 
+# PRT-T02-4 / W1-SEC-07: etl-worker /metrics bearer and scrape peer, same as
+# infrastructure/helm/proctira-service/values-production.yaml. A missing
+# proctira-metrics Secret fails pod start (optional: false).
+metrics:
+  bearerTokenSecret:
+    name: proctira-metrics
+    key: token
+  networkPolicy:
+    enabled: true
+    namespace: monitoring
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus
+
 # PRC-M599: every enabled service below pins a real image.tag instead of
 # silently falling back to the mutable Chart appVersion (1.0.0). This file's
 # own header documents direct `helm install -f values-production.yaml`
