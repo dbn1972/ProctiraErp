@@ -134,7 +134,7 @@ export const STATUTORY_CLAIMS: readonly StatutoryClaim[] = [
 
 /** Printed with every rendering of the list. */
 export const STATUTORY_CLAIMS_NOTE =
-  "Files are generated from your records for you to check and upload with your own portal login; ProctiraERP does not file them or connect to the portals. Layouts are still to be checked against each portal's current format, and payroll and fee figures need your CA's verification.";
+  "Files are generated from your records for you to check and upload with your own portal login; we do not file them or connect to the portals. Layouts are still to be checked against each portal's current format, and payroll and fee figures need your CA's verification.";
 
 /** Product page module points (attendance, assessments, scholarships). */
 export const STATUTORY_ATTENDANCE_POINT =
