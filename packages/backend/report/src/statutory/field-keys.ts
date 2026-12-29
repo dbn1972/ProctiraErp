@@ -25,6 +25,11 @@ export const STUDENT_FIELD_KEYS = {
   /** PR-CBSE: registration number CBSE allotted in Class IX/XI (LOC only). */
   cbseRegistrationNo: ['cbseRegistrationNo'],
   singleGirlChild: ['singleGirlChild'],
+  /**
+   * PR-C8: the student's National Scholarship Portal application id, used when
+   * the scholarship application's `financial_info.nspApplicationId` is not set.
+   */
+  nspApplicationId: ['nspApplicationId'],
 } as const;
 
 export const STAFF_FIELD_KEYS = {
