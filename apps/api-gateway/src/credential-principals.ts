@@ -101,6 +101,8 @@ export const CREDENTIAL_HARD_DENY_RESOURCES: ReadonlySet<string> = new Set([
   'billing-self',
   // Statutory program PR-A: statutory exports hold child PII and fee amounts.
   'statutory-report',
+  // PR-B7: payroll return files carry full UAN, ESI IP and PAN.
+  'payroll-return',
 ]);
 
 const SCIM_PATH_PREFIX = '/api/v1/scim/v2/';

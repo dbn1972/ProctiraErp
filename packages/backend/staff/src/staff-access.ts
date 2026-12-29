@@ -21,7 +21,11 @@ export type StaffAction =
   | 'staff.appraisal.decide'
   // PR-B6: write payroll statutory settings, staff statutory profiles and tax declarations
   // (HR + school admins; not registrar/admissions, not the finance roles).
-  | 'payroll.config.write';
+  | 'payroll.config.write'
+  // PR-B7: read the payroll returns (ECR, ESI, Form 138/24Q, Form 130/16 Part B, gratuity,
+  // bonus). Files carry full UAN / ESI IP / PAN, so the set is HR, the finance roles that
+  // remit and file, and school admins; not registrar/admissions or teachers.
+  | 'payroll.returns.read';
 
 const ADMIN_ROLES = [
   'admin',
@@ -59,6 +63,14 @@ const ACTION_ROLES: Record<StaffAction, readonly string[]> = {
   'staff.read': [...new Set<string>([...HR_OFFICER_ROLES, 'bursar', 'finance_officer'])],
   'staff.appraisal.decide': ['hr_officer', 'staff_admin', ...ADMIN_ROLES],
   'payroll.config.write': ['hr_officer', 'staff_admin', ...ADMIN_ROLES],
+  'payroll.returns.read': [
+    'hr_officer',
+    'staff_admin',
+    'accountant',
+    'bursar',
+    'finance_officer',
+    ...ADMIN_ROLES,
+  ],
 };
 
 /** PRC-L364: the role ids allowed to perform `action` (each listed once). */
@@ -77,6 +89,8 @@ export function staffHrActionFor(method: string, path: string, prefix = '/staff'
   const pathOnly = (path.split('?')[0] ?? path).toLowerCase();
   // Routes may be mounted under a version prefix (e.g. /api/v1), so match on path segments.
   const base = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').toLowerCase();
+  // PR-B7: payroll returns (every method; the routes are GET only).
+  if (new RegExp(`${base}/payroll-returns(?:/|$)`).test(pathOnly)) return 'payroll.returns.read';
   // PR-B6: statutory settings, profiles (PAN/UAN/ESI IP) and tax declarations. Writes need
   // payroll.config.write; reads need the payroll roles (payroll.export).
   if (

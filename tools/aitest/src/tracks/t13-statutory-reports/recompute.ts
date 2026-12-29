@@ -13,6 +13,11 @@
  * - payroll statutory columns (PR-B6, needs CA verification): EPF/ESI/TDS values read
  *   from the staff package's rule JSON files (so a rule change moves both sides), PT
  *   from the tenant's slab table, recomputed here independently of the engine.
+ * - payroll returns (PR-B7, needs CA verification; format unverified against official
+ *   spec): ECR lines and ESI rows from the posted run's statutory blocks in whole rupees,
+ *   gratuity (15/26 x years, part year over six months, five years or 240 days, ceiling)
+ *   and bonus (rate x salary capped at the school ceiling, eligibility ceiling, 30 days)
+ *   from the rule files gratuity.json / bonus.json and the school's settings.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -875,6 +880,8 @@ export interface StatutoryRuleFiles {
   epf: RuleVersion[];
   esi: RuleVersion[];
   tds: RuleVersion[];
+  gratuity: RuleVersion[];
+  bonus: RuleVersion[];
 }
 
 /** The engine's versioned rule files (packages/backend/staff/src/statutory/rules). */
@@ -882,7 +889,13 @@ export function loadStatutoryRules(repoRoot: string): StatutoryRuleFiles {
   const dir = join(repoRoot, 'packages/backend/staff/src/statutory/rules');
   const read = (f: string) =>
     (JSON.parse(readFileSync(join(dir, f), 'utf8')) as { versions: RuleVersion[] }).versions;
-  return { epf: read('epf.json'), esi: read('esi.json'), tds: read('tds.json') };
+  return {
+    epf: read('epf.json'),
+    esi: read('esi.json'),
+    tds: read('tds.json'),
+    gratuity: read('gratuity.json'),
+    bonus: read('bonus.json'),
+  };
 }
 
 const inForce = (vs: RuleVersion[], d: string): RuleVersion => {
@@ -1112,5 +1125,155 @@ export function expectedPayrollStatutory(
     tdsCents: takeTds,
     ptNotConfigured,
     employeeTotalCents: takeEpf + takeEsi + takePt + takeTds,
+  };
+}
+
+// ─── PR-B7 payroll returns ──────────────────────────────────────────────────
+
+/** ECR member name rule: letters, digits, space, dot, apostrophe, hyphen; the rest is a space. */
+export function ecrName(name: string): string {
+  return name
+    .replace(/[^\p{L}\p{N} .'-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const rupeesOf = (paise: number) => Math.round(paise / 100);
+
+/** One ECR line (11 fields, `#~#`) from a posted line's statutory block. */
+export function expectedEcrLine(
+  uan: string,
+  name: string,
+  st: Readonly<Record<string, number>>,
+): string {
+  return [
+    uan,
+    ecrName(name),
+    rupeesOf(st['taxableGrossCents'] ?? 0),
+    rupeesOf(st['epfWagesCents'] ?? 0),
+    rupeesOf(st['epsWagesCents'] ?? 0),
+    rupeesOf(st['edliWagesCents'] ?? 0),
+    rupeesOf(st['epfEmployeeCents'] ?? 0),
+    rupeesOf(st['epsCents'] ?? 0),
+    rupeesOf(st['epfEmployerCents'] ?? 0),
+    st['ncpDays'] ?? 0,
+    0,
+  ].join('#~#');
+}
+
+/** Indian grouping of whole rupees (12345678 paise -> "1,23,457"). */
+export function formatInr(paise: number): string {
+  const n = Math.abs(Math.round(paise / 100));
+  const s = String(n);
+  const tail = s.slice(-3);
+  const head = s.slice(0, -3);
+  const grouped = head ? `${head.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${tail}` : tail;
+  return `${paise < 0 ? '-' : ''}${grouped}`;
+}
+
+export interface GratuityExpectation {
+  years: number;
+  months: number;
+  days: number;
+  yearsCounted: number;
+  eligible: boolean;
+  accruedCents: number | null;
+  payableCents: number | null;
+}
+
+/** Gratuity on `asOf` (inclusive) from the earliest contract start (rules/gratuity.json). */
+export function expectedGratuity(
+  rules: StatutoryRuleFiles,
+  src: { asOf: string; start: string; contractType: string; wagesCents: number | null },
+): GratuityExpectation {
+  const r = inForce(rules.gratuity, src.asOf);
+  const end = new Date(Date.parse(`${src.asOf}T00:00:00Z`) + 864e5);
+  const [sy, sm, sd] = src.start.split('-').map(Number) as [number, number, number];
+  let y = end.getUTCFullYear() - sy;
+  let m = end.getUTCMonth() + 1 - sm;
+  let d = end.getUTCDate() - sd;
+  if (d < 0) {
+    m -= 1;
+    d += new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)).getUTCDate();
+  }
+  if (m < 0) {
+    y -= 1;
+    m += 12;
+  }
+  const anniversary = Date.UTC(sy + y, sm - 1, sd);
+  const sinceAnniversary = Math.round((end.getTime() - anniversary) / 864e5);
+  const over = Number(r['roundUpPartYearOverMonths']);
+  const counted = y + (m > over || (m === over && d > 0) ? 1 : 0);
+  const min = Number(r['minServiceYears']);
+  const fixed = r['fixedTermMinServiceYears'];
+  const eligible =
+    y >= min ||
+    (y === min - 1 && sinceAnniversary >= Number(r['minServicePartYearDays'])) ||
+    (src.contractType === 'fixed_term' && fixed !== null && y >= Number(fixed));
+  if (src.wagesCents === null) {
+    return {
+      years: y,
+      months: m,
+      days: d,
+      yearsCounted: counted,
+      eligible,
+      accruedCents: null,
+      payableCents: null,
+    };
+  }
+  const amount = Math.min(
+    Number(r['ceilingCents']),
+    Math.round(
+      (src.wagesCents * Number(r['daysWagesPerYear']) * counted) /
+        Number(r['monthDivisorDays']) /
+        100,
+    ) * 100,
+  );
+  return {
+    years: y,
+    months: m,
+    days: d,
+    yearsCounted: counted,
+    eligible,
+    accruedCents: amount,
+    payableCents: eligible ? amount : 0,
+  };
+}
+
+export interface BonusExpectation {
+  daysWorked: number;
+  monthsCounted: number;
+  salaryCents: number;
+  bonusCents: number;
+  eligible: boolean;
+}
+
+/** Bonus for one staff member over the posted months of an accounting year. */
+export function expectedBonus(
+  rules: StatutoryRuleFiles,
+  onDate: string,
+  cfg: { ratePercent: number; calculationCeilingCents: number },
+  months: ReadonlyArray<{ month: string; payableDays: number; basicDaCents: number | null }>,
+): BonusExpectation {
+  const r = inForce(rules.bonus, onDate);
+  let salary = 0;
+  let counted = 0;
+  for (const m of months) {
+    if (m.basicDaCents === null || m.basicDaCents > Number(r['eligibilityWageCeilingCents']))
+      continue;
+    salary += Math.min(
+      (m.basicDaCents * m.payableDays) / daysInMonth(m.month),
+      cfg.calculationCeilingCents,
+    );
+    counted += 1;
+  }
+  const days = months.reduce((a, m) => a + m.payableDays, 0);
+  const eligible = days >= Number(r['minWorkingDays']) && counted > 0;
+  return {
+    daysWorked: days,
+    monthsCounted: counted,
+    salaryCents: Math.round(salary),
+    bonusCents: eligible ? Math.round((salary * cfg.ratePercent) / 100 / 100) * 100 : 0,
+    eligible,
   };
 }

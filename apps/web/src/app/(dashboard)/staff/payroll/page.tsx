@@ -51,6 +51,9 @@ export default async function StaffPayrollPage() {
             <Link href="/staff/payroll/statutory-settings">Statutory settings</Link>
           </Button>
           <Button asChild variant="outline">
+            <Link href="/payroll-returns">Statutory returns</Link>
+          </Button>
+          <Button asChild variant="outline">
             <Link href="/staff">Back to staff</Link>
           </Button>
         </div>

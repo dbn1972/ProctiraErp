@@ -81,6 +81,20 @@ async function setup(withStore = true, payrollProration?: PayrollProrationPolicy
 }
 
 describe('PR-B6 exportPayroll statutory deductions', () => {
+  it('PR-B7 R-B1: the posted block keeps the regime of its month after the profile changes', async () => {
+    const s = await setup();
+    const x = await s.addStaff({ gross: 3_000_000 });
+    await s.profile(x.staffId, { taxRegime: 'old' });
+    const oct = await s.run('2026-10');
+    expect(oct.rows.find((r) => r.staffId === x.staffId)?.statutory?.taxRegime).toBe('old');
+    await s.profile(x.staffId, { taxRegime: 'new' });
+    const nov = await s.run('2026-11');
+    expect(nov.rows.find((r) => r.staffId === x.staffId)?.statutory?.taxRegime).toBe('new');
+    // Re-reading the posted October run returns the stored block, not today's profile.
+    const again = await s.run('2026-10');
+    expect(again.rows.find((r) => r.staffId === x.staffId)?.statutory?.taxRegime).toBe('old');
+  });
+
   it('rows of staff without a profile are unchanged, and the CSV is byte-identical when nobody has one', async () => {
     const a = await setup(true);
     const b = await setup(false);
@@ -117,6 +131,8 @@ describe('PR-B6 exportPayroll statutory deductions', () => {
       esiEmployeeCents: 0,
       ruleVersions: { epf: ['epf-2026-09-17'], esi: null, tds: 'tds-2026-27', settings: 1 },
     });
+    // PR-B7 review R-B1: the block records the regime TDS was computed under.
+    expect(rx.statutory?.taxRegime).toBe('new');
     expect(rx.deductionsCents).toBe(260_000);
     expect(rx.deductionsPlaceholder).toBe(260_000);
     expect(rx.netCents).toBe(3_000_000 - 260_000);

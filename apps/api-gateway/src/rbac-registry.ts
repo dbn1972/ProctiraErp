@@ -9,6 +9,8 @@ import {
   applyFeesDomainRoleGrants,
   applyStatutoryReportRoleGrants,
   STATUTORY_REPORT_RESOURCE,
+  applyPayrollReturnRoleGrants,
+  PAYROLL_RETURN_RESOURCE,
 } from '@proctira/auth';
 import type { Permission, PermissionAction, RoleDefinition } from '@proctira/backend-auth';
 import { DEFAULT_ROLES, RbacPermissionRegistry } from '@proctira/backend-auth';
@@ -168,6 +170,10 @@ export const SUBPATH_RESOURCE_MAP: Readonly<Record<string, Readonly<Record<strin
   // principal and the accounts roles can generate there without gaining
   // report:create on the catalogue. The report package decides each key.
   reports: { statutory: STATUTORY_REPORT_RESOURCE },
+  // PR-B7: the payroll returns (EPF ECR, ESI, Form 138/24Q, Form 130/16 Part B, gratuity,
+  // bonus) are their own read-only resource, so the finance roles reach them without any
+  // `staff` grant (@proctira/auth payroll-return-roles.ts; staff-access payroll.returns.read).
+  staff: { 'payroll-returns': PAYROLL_RETURN_RESOURCE },
 };
 
 /**
@@ -444,6 +450,9 @@ export function createGatewayRbacRegistry(): RbacPermissionRegistry {
   // finance_officer read/create on `statutory-report`. One matrix with the web registry;
   // @proctira/backend-report statutory/access.ts still decides each report key.
   applyStatutoryReportRoleGrants(roles);
+  // PR-B7: payroll-return read/list for HR, finance and school admins (one matrix with the
+  // web registry). Applied after the HR roles are rebuilt above so the grant is kept.
+  applyPayrollReturnRoleGrants(roles);
   // UATENV-D19: the registrar reads and processes admissions (registration read/list/create/
   // update; the registration package guard still decides each action), plus gateway-only
   // institution read/list for the school-structure lookups the admissions screens show. No fees,
