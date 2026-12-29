@@ -20,33 +20,24 @@ export interface InstitutionRow {
   boardName: string | null;
 }
 
-export async function loadInstitution(
-  client: PgQueryable,
-  tenantId: string,
-  institutionId: string,
-): Promise<InstitutionRow> {
-  const { rows } = await client.query(
-    `SELECT i.id::text AS id, i.name, i.code, i.type, i.sector, i.ownership, i.custom_data,
+const INSTITUTION_SELECT = `SELECT i.id::text AS id, i.name, i.code, i.type, i.sector, i.ownership, i.custom_data,
             b.code AS board_code, b.name AS board_name
        FROM institutions i
-       LEFT JOIN boards b ON b.id = i.board_id AND b.tenant_id = i.tenant_id
-      WHERE i.tenant_id = $1 AND i.id = $2::uuid AND i.deleted_at IS NULL`,
-    [tenantId, institutionId],
-  );
-  const row = rows[0] as
-    | {
-        id: string;
-        name: string;
-        code: string;
-        type: string;
-        sector: string;
-        ownership: string;
-        custom_data: unknown;
-        board_code: string | null;
-        board_name: string | null;
-      }
-    | undefined;
-  if (!row) throw new NotFoundError(`Institution '${institutionId}' not found`);
+       LEFT JOIN boards b ON b.id = i.board_id AND b.tenant_id = i.tenant_id`;
+
+interface InstitutionDbRow {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  sector: string;
+  ownership: string;
+  custom_data: unknown;
+  board_code: string | null;
+  board_name: string | null;
+}
+
+function toInstitution(row: InstitutionDbRow): InstitutionRow {
   return {
     id: row.id,
     name: row.name,
@@ -58,6 +49,36 @@ export async function loadInstitution(
     boardCode: row.board_code,
     boardName: row.board_name,
   };
+}
+
+export async function loadInstitution(
+  client: PgQueryable,
+  tenantId: string,
+  institutionId: string,
+): Promise<InstitutionRow> {
+  const { rows } = await client.query(
+    `${INSTITUTION_SELECT}
+      WHERE i.tenant_id = $1 AND i.id = $2::uuid AND i.deleted_at IS NULL`,
+    [tenantId, institutionId],
+  );
+  const row = rows[0] as InstitutionDbRow | undefined;
+  if (!row) throw new NotFoundError(`Institution '${institutionId}' not found`);
+  return toInstitution(row);
+}
+
+/** The tenant's live institutions among `ids`, by id (missing or deleted ids are absent). */
+export async function loadInstitutions(
+  client: PgQueryable,
+  tenantId: string,
+  ids: readonly string[],
+): Promise<Map<string, InstitutionRow>> {
+  if (ids.length === 0) return new Map();
+  const { rows } = await client.query(
+    `${INSTITUTION_SELECT}
+      WHERE i.tenant_id = $1 AND i.id = ANY($2::uuid[]) AND i.deleted_at IS NULL`,
+    [tenantId, [...ids]],
+  );
+  return new Map((rows as InstitutionDbRow[]).map((r) => [r.id, toInstitution(r)]));
 }
 
 /** UDISE code: the documented custom_data key when set, else `institutions.code` (the form's UDISE field). */

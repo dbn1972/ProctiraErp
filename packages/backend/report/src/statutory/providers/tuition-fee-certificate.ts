@@ -11,6 +11,9 @@
  *   total is rounded to the rupee once; a negative total prints 0.
  * - Rows: students with at least one succeeded payment in the FY on an invoice
  *   that carries tuition.
+ * - School and class: the student's enrollment that overlaps the FY (the one in
+ *   the filtered school first, then the latest). Without a school filter each
+ *   certificate names the school of that enrollment (PR-A review B-4, F-6).
  * Needs CA verification; no official certificate format is prescribed.
  */
 import type { PgQueryable } from '@proctira/database';
@@ -22,7 +25,13 @@ import { optionalUuid, requireFinancialYear, requireOneOf } from '../filters.js'
 import { NEEDS_CA_LABEL } from '../format-source.js';
 import type { StatutoryContext, StatutoryOutput, StatutoryPdfPage } from '../types.js';
 
-import { fullName, loadInstitution, udiseCodeOf } from './common.js';
+import {
+  fullName,
+  loadInstitution,
+  loadInstitutions,
+  udiseCodeOf,
+  type InstitutionRow,
+} from './common.js';
 
 const SCOPE_FIELDS = ['studentId', 'classId', 'institutionId'] as const;
 
@@ -59,6 +68,11 @@ interface StudentRow {
   custom_data: unknown;
   grade_name: string | null;
   class_name: string | null;
+  institution_id: string | null;
+}
+
+function schoolLabel(institution: InstitutionRow): string {
+  return `${institution.name} (UDISE code ${udiseCodeOf(institution)})`;
 }
 
 interface InvoiceRow {
@@ -86,15 +100,17 @@ export async function loadTuitionCertificate(
 
   const { rows: students } = (await client.query(
     `SELECT s.id::text AS id, s.first_name, s.last_name, s.admission_number, s.custom_data,
-            cur.grade_name, cur.class_name
+            cur.grade_name, cur.class_name, cur.institution_id
        FROM students s
        LEFT JOIN LATERAL (
-         SELECT g.name AS grade_name, c.name AS class_name
+         SELECT g.name AS grade_name, c.name AS class_name, e.institution_id::text AS institution_id
            FROM enrollments e
            JOIN grades g ON g.id = e.grade_id AND g.tenant_id = e.tenant_id
            LEFT JOIN classes c ON c.id = e.class_id AND c.tenant_id = e.tenant_id
           WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
-          ORDER BY e.enrolled_at DESC, e.created_at DESC
+          ORDER BY (e.institution_id = $4::uuid) IS TRUE DESC,
+                   (e.enrolled_at <= $7::date AND (e.exited_at IS NULL OR e.exited_at >= $6::date)) DESC,
+                   e.enrolled_at DESC, e.created_at DESC
           LIMIT 1) cur ON true
       WHERE s.tenant_id = $1 AND s.deleted_at IS NULL
         AND ($2::uuid IS NULL OR s.id = $2::uuid)
@@ -105,7 +121,7 @@ export async function loadTuitionCertificate(
               SELECT 1 FROM enrollments e WHERE e.tenant_id = s.tenant_id AND e.student_id = s.id
                  AND e.institution_id = $4::uuid))
       LIMIT $5`,
-    [tenantId, studentId, classId, institutionId, CATALOGUE_FETCH_LIMIT],
+    [tenantId, studentId, classId, institutionId, CATALOGUE_FETCH_LIMIT, fy.start, fy.end],
   )) as { rows: StudentRow[] };
   const studentIds = students.map((s) => s.id);
 
@@ -187,15 +203,24 @@ export async function loadTuitionCertificate(
     { name: 'studentName', label: 'Student name' },
     { name: 'admissionNo', label: 'Admission no' },
     { name: 'class', label: 'Class' },
+    { name: 'school', label: 'School' },
     { name: 'financialYear', label: 'Financial year' },
     { name: 'tuitionPaidRupees', label: 'Tuition paid (Rs)', numeric: true },
     { name: 'receiptsCounted', label: 'Receipts counted', numeric: true },
     { name: 'componentsCounted', label: 'Components counted' },
   ];
-  const rows = students
-    .filter((s) => (perStudent.get(s.id)?.receipts ?? 0) > 0)
+  const paying = students.filter((s) => (perStudent.get(s.id)?.receipts ?? 0) > 0);
+  const schools = institution
+    ? new Map([[institution.id, institution]])
+    : await loadInstitutions(client, tenantId, [
+        ...new Set(paying.map((s) => s.institution_id).filter((v): v is string => Boolean(v))),
+      ]);
+  const schoolOf = (s: StudentRow): InstitutionRow | null =>
+    institution ?? (s.institution_id ? (schools.get(s.institution_id) ?? null) : null);
+  const rows = paying
     .map((s) => {
       const entry = perStudent.get(s.id)!;
+      const school = schoolOf(s);
       return {
         studentId: s.id,
         studentName: fullName(s.first_name, s.last_name),
@@ -204,6 +229,7 @@ export async function loadTuitionCertificate(
           readCustomText(s.custom_data, STUDENT_FIELD_KEYS.admissionNo) ||
           '',
         class: [s.grade_name, s.class_name].filter(Boolean).join(' / '),
+        school: school ? schoolLabel(school) : '',
         financialYear: fy.label,
         tuitionPaidRupees: Math.max(0, Math.round(entry.cents / 100)),
         receiptsCounted: entry.receipts,
@@ -215,9 +241,14 @@ export async function loadTuitionCertificate(
         a.studentName.localeCompare(b.studentName) || a.studentId.localeCompare(b.studentId),
     );
 
-  const school = institution
-    ? `${institution.name} (UDISE code ${udiseCodeOf(institution)})`
-    : 'the school';
+  const named = [...new Set(rows.map((r) => r.school).filter(Boolean))].sort();
+  const schoolLine = institution
+    ? `School: ${schoolLabel(institution)}`
+    : named.length === 1
+      ? `School: ${named[0]!}`
+      : named.length > 1
+        ? `Schools: ${named.join('; ')} (each certificate names the school of the student's enrollment in the financial year)`
+        : 'School: not recorded (no enrollment found for the students)';
   const fyStartYear = Number(fy.label.slice(0, 4));
   const provision =
     fyStartYear >= 2026
@@ -226,7 +257,7 @@ export async function loadTuitionCertificate(
   const pdfPages: StatutoryPdfPage[] = rows.map((r) => ({
     heading: 'Tuition fee certificate',
     facts: [
-      ['School', school],
+      ['School', r.school || 'not recorded'],
       ['Student', r.studentName],
       ['Admission no', r.admissionNo || 'not recorded'],
       ['Class', r.class || 'not recorded'],
@@ -236,7 +267,7 @@ export async function loadTuitionCertificate(
       ['Components counted', r.componentsCounted],
     ],
     paragraphs: [
-      `This is to certify that the amount above was paid to ${school} towards tuition fees for the student named, during the financial year shown.`,
+      `This is to certify that the amount above was paid to ${r.school || 'the school'} towards tuition fees for the student named, during the financial year shown.`,
       `Only the tuition component is counted (${provision}). Development, transport, hostel, examination and other fees are excluded. Refunds posted in the year are deducted.`,
       `No official certificate format is prescribed. ${NEEDS_CA_LABEL}.`,
       'Authorised signatory (Principal / Accountant): ____________________   Date: ____________',
@@ -246,7 +277,7 @@ export async function loadTuitionCertificate(
   return {
     sheets: [{ name: 'Tuition fee register', table: { columns, rows } }],
     preamble: [
-      `School: ${school}`,
+      schoolLine,
       `Financial year: ${fy.label} (${fy.start} to ${fy.end}, dates in ${ctx.timeZone})`,
       `Provision: ${provision}`,
     ],

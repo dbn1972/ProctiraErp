@@ -21,6 +21,33 @@ const S2 = '00000000-0000-4000-8000-000000000002';
 const S3 = '00000000-0000-4000-8000-000000000003';
 const FS = '00000000-0000-4000-8000-0000000000f1';
 const CLASS = '00000000-0000-4000-8000-0000000000c1';
+const INST_A = '00000000-0000-4000-8000-0000000000e1';
+const INST_B = '00000000-0000-4000-8000-0000000000e2';
+
+const SCHOOLS: Record<string, Record<string, unknown>> = {
+  [INST_A]: {
+    id: INST_A,
+    name: 'Sunrise Public School',
+    code: 'SPS',
+    type: 'SCHOOL',
+    sector: 'PRIVATE',
+    ownership: 'PRIVATE',
+    custom_data: { udise: '07040100417' },
+    board_code: 'CBSE',
+    board_name: null,
+  },
+  [INST_B]: {
+    id: INST_B,
+    name: 'Moonrise School',
+    code: 'MR-1',
+    type: 'SCHOOL',
+    sector: 'PRIVATE',
+    ownership: 'PRIVATE',
+    custom_data: {},
+    board_code: null,
+    board_name: null,
+  },
+};
 
 function client() {
   return fakePg([
@@ -35,6 +62,7 @@ function client() {
           custom_data: {},
           grade_name: 'Grade 8',
           class_name: '8-A',
+          institution_id: INST_A,
         },
         {
           id: S2,
@@ -44,6 +72,7 @@ function client() {
           custom_data: { admissionNo: 'A2' },
           grade_name: 'Grade 8',
           class_name: '8-A',
+          institution_id: INST_B,
         },
         {
           id: S3,
@@ -53,6 +82,7 @@ function client() {
           custom_data: {},
           grade_name: 'Grade 8',
           class_name: '8-A',
+          institution_id: INST_A,
         },
       ],
     },
@@ -105,6 +135,13 @@ function client() {
       ],
     },
     {
+      match: /FROM institutions i/,
+      rows: (values) => {
+        const wanted = Array.isArray(values[1]) ? (values[1] as string[]) : [values[1] as string];
+        return wanted.map((id) => SCHOOLS[id]).filter(Boolean);
+      },
+    },
+    {
       match: /FROM fee_structure_components fc/,
       rows: () => [
         { structure_id: FS, name: 'Tuition Fee', amount_cents: 600_000 },
@@ -150,6 +187,7 @@ describe('tuition_fee_certificate', () => {
         studentName: 'Asha Rao',
         admissionNo: 'A1',
         class: 'Grade 8 / 8-A',
+        school: 'Sunrise Public School (UDISE code 07040100417)',
         financialYear: '2026-27',
         tuitionPaidRupees: 2400, // (5,000 - 1,000) x 0.6
         receiptsCounted: 2,
@@ -160,6 +198,7 @@ describe('tuition_fee_certificate', () => {
         studentName: 'Ravi Kumar',
         admissionNo: 'A2',
         class: 'Grade 8 / 8-A',
+        school: 'Moonrise School (UDISE code MR-1)',
         financialYear: '2026-27',
         tuitionPaidRupees: 333, // 333.33 rounded
         receiptsCounted: 1,
@@ -173,6 +212,46 @@ describe('tuition_fee_certificate', () => {
     expect(invoiceCall.values.slice(2)).toEqual(['Asia/Kolkata', '2026-04-01', '2027-03-31']);
     expect(invoiceCall.text).toMatch(/p\.status = 'succeeded'/);
     expect(invoiceCall.text).toMatch(/r\.status = 'posted'/);
+  });
+
+  it("names each certificate after the school of the student's FY enrollment without a school filter (B-4)", async () => {
+    const c = client();
+    const out = await loadTuitionCertificate(
+      c,
+      T,
+      { financialYear: '2026-27', classId: CLASS },
+      { timeZone: 'Asia/Kolkata' },
+    );
+    const school = (i: number) => out.pdfPages![i]!.facts.find(([label]) => label === 'School')![1];
+    expect(school(0)).toBe('Sunrise Public School (UDISE code 07040100417)');
+    expect(school(1)).toBe('Moonrise School (UDISE code MR-1)');
+    expect(out.pdfPages![0]!.paragraphs[0]).toContain(
+      'paid to Sunrise Public School (UDISE code 07040100417) towards tuition fees',
+    );
+    expect(out.pdfPages!.map((p) => p.paragraphs[0]).join(' ')).not.toContain('the school');
+    expect(out.preamble[0]).toBe(
+      "Schools: Moonrise School (UDISE code MR-1); Sunrise Public School (UDISE code 07040100417) (each certificate names the school of the student's enrollment in the financial year)",
+    );
+    // The enrollment that names the class and school is the one overlapping the FY.
+    const studentCall = c.calls.find((x) => /FROM students s/.test(x.text))!;
+    expect(studentCall.values.slice(5)).toEqual(['2026-04-01', '2027-03-31']);
+    expect(studentCall.text).toMatch(
+      /e\.enrolled_at <= \$7::date AND \(e\.exited_at IS NULL OR e\.exited_at >= \$6::date\)/,
+    );
+  });
+
+  it('a school filter names that school on every certificate', async () => {
+    const out = await loadTuitionCertificate(
+      client(),
+      T,
+      { financialYear: '2026-27', institutionId: INST_A },
+      { timeZone: 'Asia/Kolkata' },
+    );
+    expect(out.sheets[0]!.table.rows.map((r) => r['school'])).toEqual([
+      'Sunrise Public School (UDISE code 07040100417)',
+      'Sunrise Public School (UDISE code 07040100417)',
+    ]);
+    expect(out.preamble[0]).toBe('School: Sunrise Public School (UDISE code 07040100417)');
   });
 
   it('cites s.80C of the 1961 Act for FY 2025-26', async () => {

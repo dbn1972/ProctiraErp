@@ -263,6 +263,75 @@ describe('statutory Group A providers (live Postgres, RLS)', () => {
     },
   );
 
+  it.skipIf(!live)(
+    'tuition certificate by student: school and class from the FY enrollment; other tenant ids give nothing',
+    async () => {
+      const a = await seedSchool('Alpha');
+      const b = await seedSchool('Beta');
+      // The student moves to a second school of the same tenant for 2027-28.
+      const annexId = randomUUID();
+      await withPgTenant(pool!, a.tenantId, async (c) => {
+        const suffix = annexId.slice(0, 8);
+        const periodId = randomUUID();
+        const gradeId = randomUUID();
+        const classId = randomUUID();
+        await c.query(
+          `INSERT INTO institutions (id, tenant_id, name, code, area_id, type, sector, ownership, status, custom_data)
+           SELECT $1, tenant_id, 'Alpha Annex', $3, area_id, 'SCHOOL', 'PRIVATE', 'PRIVATE', 'active', '{"udise":"07049999999"}'::jsonb
+             FROM institutions WHERE tenant_id = $2 AND id = $4`,
+          [annexId, a.tenantId, `AN-${suffix}`, a.institutionId],
+        );
+        await c.query(
+          `INSERT INTO academic_periods (id, tenant_id, name, code, start_date, end_date, status)
+           VALUES ($1, $2, 'AY 2027-28', $3, '2027-04-01', '2028-03-31', 'active')`,
+          [periodId, a.tenantId, `AY-${suffix}`],
+        );
+        await c.query(
+          `INSERT INTO grades (id, tenant_id, name, code, "order") VALUES ($1, $2, 'Grade 9', $3, 9)`,
+          [gradeId, a.tenantId, `G9-${suffix}`],
+        );
+        await c.query(
+          `INSERT INTO classes (id, tenant_id, institution_id, grade_id, academic_period_id, name, capacity)
+           VALUES ($1, $2, $3, $4, $5, '9-A', 40)`,
+          [classId, a.tenantId, annexId, gradeId, periodId],
+        );
+        await c.query(
+          `INSERT INTO enrollments (id, tenant_id, student_id, institution_id, grade_id, class_id, academic_period_id, status, enrolled_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'ENROLLED', '2027-04-05')`,
+          [randomUUID(), a.tenantId, a.students[0], annexId, gradeId, classId, periodId],
+        );
+      });
+      const fy2627 = await load('tuition_fee_certificate', a, {
+        financialYear: '2026-27',
+        studentId: a.students[0],
+      });
+      const expectedSchool = expect.stringMatching(/^Alpha School \(UDISE code UD-[0-9a-f]{8}\)$/);
+      expect(fy2627.sheets[0]!.table.rows).toEqual([
+        expect.objectContaining({ class: 'Grade 8 / 8-A', school: expectedSchool }),
+      ]);
+      expect(fy2627.pdfPages![0]!.facts).toContainEqual(['School', expectedSchool]);
+      expect(fy2627.pdfPages![0]!.paragraphs[0]).toMatch(/paid to Alpha School \(UDISE code /);
+      const fy2728 = await load('tuition_fee_certificate', a, {
+        financialYear: '2027-28',
+        studentId: a.students[0],
+      });
+      expect(fy2728.sheets[0]!.table.rows).toEqual([
+        expect.objectContaining({
+          class: 'Grade 9 / 9-A',
+          school: 'Alpha Annex (UDISE code 07049999999)',
+          tuitionPaidRupees: 300, // 500 paid on 2027-04-01 IST x 0.6
+        }),
+      ]);
+      // Tenant B's student id from tenant A: no row, no other-tenant school.
+      const other = await load('tuition_fee_certificate', a, {
+        financialYear: '2026-27',
+        studentId: b.students[0],
+      });
+      expect(other.sheets[0]!.table.rows).toEqual([]);
+      expect(other.pdfPages).toEqual([]);
+    },
+  );
+
   it.skipIf(!live)('UDISE+ workbook: enrolment and staff of the tenant only', async () => {
     const a = await seedSchool('Alpha');
     const b = await seedSchool('Beta');
