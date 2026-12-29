@@ -129,6 +129,12 @@ describe('finance role matrix in the gateway registry (F-D3)', () => {
       const role = registry.getRole(roleId);
       expect(role, roleId).toBeDefined();
       for (const permission of role!.permissions) {
+        // PR-B7: payroll-return read/list is the one other grant (pinned exactly in
+        // rbac-payroll-return.test.ts).
+        if (permission.resource === 'payroll-return') {
+          expect(['read', 'list'], `${roleId} payroll-return`).toContain(permission.action);
+          continue;
+        }
         expect(permission.resource, `${roleId} ${permission.resource}`).toBe('fees');
       }
     }

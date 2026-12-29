@@ -99,6 +99,8 @@ export const CREDENTIAL_HARD_DENY_RESOURCES: ReadonlySet<string> = new Set([
   'fees',
   'staff',
   'billing-self',
+  // PR-B7: payroll return files carry full UAN, ESI IP and PAN.
+  'payroll-return',
 ]);
 
 const SCIM_PATH_PREFIX = '/api/v1/scim/v2/';
