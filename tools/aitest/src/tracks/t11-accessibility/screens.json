@@ -1,7 +1,7 @@
 {
   "source": {
-    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/inventory/assignment.csv",
-    "sha256": "c88e3e8aeb92cf6d43a7ae866b79934a3585544b91775249eec529420dad851a"
+    "path": "/home/ec2-user/ProctiraErp/.agents/tasks/ProctiraErp-user-manual-2026-11-26/inventory/assignment.r2.csv",
+    "sha256": "7d10a4059887f9680aa0d7126a02d0e50c0d1c99f12a535013a8b6816d937845"
   },
   "screens": [
     {
@@ -1281,14 +1281,6 @@
       "module": "scholarships",
       "chapter": "13-scholarships",
       "role": "principal",
-      "verification": "live",
-      "status": "included"
-    },
-    {
-      "screen": "/signup",
-      "module": "signup",
-      "chapter": "01-getting-started",
-      "role": "anonymous (signed out)",
       "verification": "live",
       "status": "included"
     },
