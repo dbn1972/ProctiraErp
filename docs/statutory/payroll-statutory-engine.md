@@ -41,7 +41,7 @@ A rule change is a new version in the JSON file with its source, followed by the
 
 **Professional Tax.** No state's rates are built in, because the owner named no state. The slab table is per school and per state code, entered on **Staff > Payroll > Statutory settings**. Without a table the deduction is 0 and the row says `PT not configured`. A table must start at Rs 0, be contiguous and end with an open-ended row; a gender-specific table, if entered, applies to staff of that gender. A February amount can differ from the monthly amount.
 
-**TDS.** Projected income = previous-employer income + taxable salary posted earlier in the tax year + this month's gross less loss of pay + this month's full gross × the months left after it (0 when the staff member leaves this month). Deductions: the regime's standard deduction; in the old regime also Professional Tax, 80C (declared + employee EPF, capped at Rs 1.5 lakh), 80D, HRA exemption and other declared amounts. Monthly TDS = (annual tax − TDS already deducted here and by a previous employer) ÷ months left including this one, nearest rupee, never negative. Months of the tax year with no posted run in the system count as nil income, so a member paid outside the system for part of the year needs the previous-employer fields.
+**TDS.** Projected income = previous-employer income + taxable salary posted earlier in the tax year + this month's gross less loss of pay + this month's full gross × the months left after it (0 when the staff member leaves this month). Deductions: the regime's standard deduction; in the old regime also Professional Tax, 80C (declared + employee EPF, capped at Rs 1.5 lakh), 80D, HRA exemption and other declared amounts. Monthly TDS = (annual tax − TDS already deducted here and by a previous employer) ÷ months left including this one, nearest rupee, never negative. In a leaver's final month (an offboard date inside the month, under every `PAYROLL_PRORATION` policy, including `full_month`) the whole remaining balance is deducted, because no later payroll run includes them. Months of the tax year with no posted run in the system count as nil income, so a member paid outside the system for part of the year needs the previous-employer fields.
 
 **Not computed (stated on the row or here):**
 
@@ -60,7 +60,7 @@ A rule change is a new version in the JSON file with its source, followed by the
 
 Finance roles: the staff package lets bursar and finance officer read (masked), as it does for the payroll register, but the API gateway grants those roles no staff access today, so through the gateway they are refused, exactly as for the payroll register. The returns change (PR-B7) adds a dedicated gateway resource for them.
 
-Settings are append-only versions effective from the first day of a month; a payroll month uses the version in force on its first day. Settings are tenant-wide, so a school-scoped HR officer is refused. Every write is audit-logged with field names, booleans, state codes and versions only; PAN, UAN, ESI IP numbers and amounts are never written to the audit log. All tables are tenant-scoped under row-level security (db/sql/384, 385).
+Settings are append-only versions effective from the first day of a month; a payroll month uses the version in force on its first day: the latest effective date on or before it, and among versions with that date the highest version number. To correct a mistake (a PT slab typo, ESI switched on in error), save a new version with the same effective date; it replaces the mistaken one for that month and later months, including a re-run with replace. The mistaken version stays on record, and each posted row names the settings version it used. Settings are tenant-wide, so a school-scoped HR officer is refused. Every write is audit-logged with field names, booleans, state codes and versions only; PAN, UAN, ESI IP numbers and amounts are never written to the audit log. All tables are tenant-scoped under row-level security (db/sql/384, 385).
 
 ## How to enter Professional Tax for your state
 
@@ -94,6 +94,7 @@ The calculator tests (`packages/backend/staff/src/statutory/{epf,esi,tds,pt}.tes
 | T6      | new, raise in October        | Oct–Mar TDS 12,025                                 | derived                                          |
 | T7      | taxable above 50L            | no TDS, flagged                                    | derived                                          |
 | T8      | old, EPF counts toward 80C   | capped at 1.5L                                     | derived                                          |
+| T9      | new, leaver's final month    | whole balance 25,503 (not 12,752)                  | derived (finance review worked case)             |
 | PT      | test-only state `ZZ`         | 0 / 150 / 200, Feb 300; none → `PT not configured` | test fixture, not a real state                   |
 
 The t13 nightly harness (`tools/aitest/src/tracks/t13-statutory-reports`) recomputes the statutory columns independently from the same rule files and reconciles every profiled row (`report:payroll:statutory:*`).
