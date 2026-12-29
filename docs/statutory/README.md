@@ -14,13 +14,13 @@ ProctiraERP never labels an output "compliant", "official" or "ready to file".
 
 ## The 15 statutory candidates
 
-Status as of statutory PR-A (`feat/statutory-attendance-fees-udise-poshan`) merged after PR-B6 (payroll statutory engine, #924). Later PRs update their rows.
+Status as of statutory PR-A (`feat/statutory-attendance-fees-udise-poshan`) merged after PR-B6 (payroll statutory engine, #924), plus PR-CBSE (`feat/statutory-cbse-loc-registration`, row 3). Later PRs update their rows.
 
 | #   | Candidate                                                           | Status                                                                                                                                 | Report / route                                                          | Page                                                       |
 | --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
 | 1   | UDISE+ DCF (profile, enrolment, staff, facilities)                  | built, format unverified                                                                                                               | `udise_plus_dcf` (XLSX)                                                 | [udise-plus-dcf.md](udise-plus-dcf.md)                     |
 | 2   | APAAR ID template                                                   | planned (PR-C8)                                                                                                                        | —                                                                       | —                                                          |
-| 3   | CBSE LOC / Class IX-XI registration                                 | planned (PR-CBSE)                                                                                                                      | —                                                                       | —                                                          |
+| 3   | CBSE LOC / Class IX-XI registration                                 | built, format unverified (upload template only inside the school's CBSE login)                                                         | `cbse_registration_ix_xi`, `cbse_loc_x_xii` (XLSX, CSV)                 | [cbse-registration-loc.md](cbse-registration-loc.md)       |
 | 4   | CBSE OASIS / SARAS                                                  | owner item (entered on CBSE portals with the school's login)                                                                           | —                                                                       | —                                                          |
 | 5   | Monthly attendance register                                         | built, format unverified                                                                                                               | `attendance_register_monthly` (PDF, XLSX, CSV)                          | [attendance-register.md](attendance-register.md)           |
 | 6   | EPF ECR                                                             | deductions built (PR-B6, needs CA verification); ECR file planned (PR-B7)                                                              | payroll register deduction columns (`GET /api/v1/staff/payroll/export`) | [payroll-statutory-engine.md](payroll-statutory-engine.md) |
@@ -44,10 +44,10 @@ Status as of statutory PR-A (`feat/statutory-attendance-fees-udise-poshan`) merg
 
 The gateway resource `statutory-report` admits admin, principal, accountant, bursar and finance officer. The report package then decides each report:
 
-| Report                                             | Roles                                          |
-| -------------------------------------------------- | ---------------------------------------------- |
-| Monthly attendance register, UDISE+ DCF, PM POSHAN | admin set (admin, principal, school admin)     |
-| Tuition fee certificate                            | admin set, accountant, bursar, finance officer |
+| Report                                                                        | Roles                                          |
+| ----------------------------------------------------------------------------- | ---------------------------------------------- |
+| Monthly attendance register, UDISE+ DCF, PM POSHAN, CBSE registration and LOC | admin set (admin, principal, school admin)     |
+| Tuition fee certificate                                                       | admin set, accountant, bursar, finance officer |
 
 Teachers, HR roles, the registrar, the examinations officer and portal users (parents, guardians, students) are refused. A non-admin sees only the statutory runs they started. Download links are signed for the tenant, the artifact and the person who generated it. Statutory reports cannot be scheduled.
 
@@ -61,21 +61,23 @@ Every generate and download writes an audit event with the report key, format, a
 
 ## Data the reports read from custom fields
 
-The schema has no columns for some statutory attributes. The reports read them from these `custom_data` keys, which an admin captures with the custom-field engine. The first name is the documented key; the others are accepted aliases. A missing value is reported (on the UDISE+ export-gaps sheet) rather than guessed.
+The schema has no columns for some statutory attributes. The reports read them from these `custom_data` keys, which an admin captures with the custom-field engine. The first name is the documented key; the others are accepted aliases. A missing value is reported (on the UDISE+ and CBSE export-gaps sheets) rather than guessed.
 
-| Record      | Key (aliases)                                                                                                                                                  | Used by                                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Student     | `category` (`socialCategory`): General, SC, ST, OBC                                                                                                            | UDISE+ enrolment                               |
-| Student     | `cwsn` (`disabilityType`)                                                                                                                                      | UDISE+ enrolment (CWSN column)                 |
-| Student     | `admissionNo` (`admissionNumber`); the admission number field wins when set                                                                                    | register, tuition certificate                  |
-| Student     | `rollNumber`                                                                                                                                                   | register (row order)                           |
-| Student     | `religion`, `minority`, `bpl`, `motherTongue`, `fatherName`, `motherName`, `guardianName`, `apaarId`, `pen`, `rteQuota`, `cbseSubjectCodes`, `singleGirlChild` | reserved for later PRs (CBSE, APAAR, RTE, NSP) |
-| Staff       | `gender` (the staff record has no gender column)                                                                                                               | UDISE+ staff                                   |
-| Institution | `udise` (`udiseCode`); otherwise the institution code                                                                                                          | every report header                            |
-| Institution | `district`, `block`, `locationType`, `pinCode`, `schoolType`, `medium`, `established`, `shift`, `headmaster`, `cbseAffiliationNo`                              | UDISE+ section 1A                              |
-| Institution | `udiseFacilities.<key>` (see the UDISE+ page)                                                                                                                  | UDISE+ section 2                               |
-| Institution | `pmPoshanEligibleGradeCodes` (list of grade codes)                                                                                                             | PM POSHAN                                      |
-| Institution | `rteReimbursementPerChildCents`, `cbseSchoolNo`                                                                                                                | reserved for later PRs                         |
+| Record      | Key (aliases)                                                                                                                                                                               | Used by                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Student     | `category` (`socialCategory`): General, SC, ST, OBC                                                                                                                                         | UDISE+ enrolment, CBSE                     |
+| Student     | `cwsn` (`disabilityType`)                                                                                                                                                                   | UDISE+ enrolment (CWSN column), CBSE       |
+| Student     | `fatherName`, `motherName`, `guardianName`, `minority`, `singleGirlChild`, `apaarId` (12 digits), `cbseSubjectCodes` (3-digit codes, comma-separated or a list), `cbseRegistrationNo` (LOC) | CBSE registration and LOC                  |
+| Student     | `admissionNo` (`admissionNumber`); the admission number field wins when set                                                                                                                 | register, tuition certificate              |
+| Student     | `rollNumber`                                                                                                                                                                                | register (row order)                       |
+| Student     | `religion`, `bpl`, `motherTongue`, `pen`, `rteQuota`                                                                                                                                        | reserved for later PRs (APAAR, RTE, NSP)   |
+| Staff       | `gender` (the staff record has no gender column)                                                                                                                                            | UDISE+ staff                               |
+| Institution | `udise` (`udiseCode`); otherwise the institution code                                                                                                                                       | every report header                        |
+| Institution | `district`, `block`, `locationType`, `pinCode`, `schoolType`, `medium`, `established`, `shift`, `headmaster`, `cbseAffiliationNo`                                                           | UDISE+ section 1A                          |
+| Institution | `udiseFacilities.<key>` (see the UDISE+ page)                                                                                                                                               | UDISE+ section 2                           |
+| Institution | `pmPoshanEligibleGradeCodes` (list of grade codes)                                                                                                                                          | PM POSHAN                                  |
+| Institution | `cbseAffiliationNo`, `cbseSchoolNo`                                                                                                                                                         | CBSE registration and LOC (preamble, gaps) |
+| Institution | `rteReimbursementPerChildCents`                                                                                                                                                             | reserved for later PRs                     |
 
 Aadhaar numbers are never stored or exported.
 
@@ -83,4 +85,5 @@ Aadhaar numbers are never stored or exported.
 
 - Confirm the decisions recorded as "confirm at E4" in the owner decisions file (statutory program items g to v).
 - The school's accountant (CA) must verify the tuition fee certificate before it is issued to parents.
-- Uploading to UDISE+, PM POSHAN MIS and other portals needs the school's own credentials.
+- Uploading to UDISE+, PM POSHAN MIS, the CBSE registration/LOC portal and other portals needs the school's own credentials.
+- Check the CBSE export columns against the Excel file the CBSE portal offers in the school's login (not obtained by ProctiraERP) before entering the data.
