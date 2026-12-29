@@ -27,7 +27,6 @@
     "@proctira/backend-billing": "workspace:*",
     "@proctira/backend-communication": "workspace:*",
     "@proctira/backend-curriculum": "workspace:*",
-    "@proctira/backend-custom-field": "workspace:*",
     "@proctira/backend-dashboards": "workspace:*",
     "@proctira/backend-developer-portal": "workspace:*",
     "@proctira/backend-etl": "workspace:*",

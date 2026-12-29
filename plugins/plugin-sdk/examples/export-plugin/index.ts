@@ -11,7 +11,7 @@
  *
  * Extension point, event and UI slot ids must exist in the platform catalogue
  * (`BUILT_IN_EXTENSION_POINTS`, `BUILT_IN_EVENT_DEFINITIONS`, `BUILT_IN_UI_SLOTS`
- * in `@proctira/backend-plugin`); `validateManifest` rejects unknown ids (PRC-L483).
+ * in `src/platform/built-in-definitions.ts`); `validateManifest` rejects unknown ids (PRC-L483).
  */
 import { definePlugin, defineHook, defineEventHandler, defineUISlot } from '../../src/index.js';
 import type { HookResult } from '../../src/index.js';

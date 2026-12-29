@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 
 import { generateThemePreview, generateCssVariables } from './preview.js';
 import type { ThemeDefinition } from './tokens.js';
-import type { ThemeTokens } from '@proctira/backend-theme';
+import type { ThemeTokens } from './token-schemas.js';
 
 /** Helper to create a valid theme for testing */
 function createTestTheme(): ThemeDefinition {

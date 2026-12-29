@@ -4,13 +4,6 @@
  * Creates an isolated testing environment for plugin validation.
  * Simulates the platform runtime without requiring a full server.
  */
-import {
-  BUILT_IN_EVENT_DEFINITIONS,
-  BUILT_IN_EXTENSION_POINTS,
-  type ApprovedEvent,
-  type HookContext,
-  type HookResult,
-} from '@proctira/backend-plugin';
 
 import type { PluginDefinition } from '../core/define-plugin.js';
 import {
@@ -18,6 +11,13 @@ import {
   validateManifestOrThrow,
   type ManifestValidationResult,
 } from '../manifest/index.js';
+import {
+  BUILT_IN_EVENT_DEFINITIONS,
+  BUILT_IN_EXTENSION_POINTS,
+  type ApprovedEvent,
+  type HookContext,
+  type HookResult,
+} from '../platform/index.js';
 
 import { mockEventPayload } from './mock-event-payload.js';
 import { mockHookContext } from './mock-hook-context.js';
