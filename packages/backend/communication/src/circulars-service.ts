@@ -106,7 +106,12 @@ export class CircularsService {
         stored.audienceType === input.audienceType &&
         stored.requiresAck === (input.requiresAck ?? false) &&
         JSON.stringify(stored.channels) === JSON.stringify(channels) &&
-        JSON.stringify(stored.audienceJson) === JSON.stringify(audienceJson);
+        // T10-R2: compare fields, not the serialised object. audience_json is JSONB, which
+        // returns keys in its own order ({ids, type, recipientIds}).
+        stored.audienceJson['type'] === audienceJson.type &&
+        JSON.stringify(stored.audienceJson['ids'] ?? []) === JSON.stringify(audienceJson.ids) &&
+        JSON.stringify(stored.audienceJson['recipientIds'] ?? []) ===
+          JSON.stringify(audienceJson.recipientIds);
       if (!same) {
         throw new BusinessRuleError('Idempotency key already used for a different circular');
       }
