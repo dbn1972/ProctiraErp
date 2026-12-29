@@ -133,6 +133,12 @@ export const contractFormSchema = z
     startDate: isoDate,
     endDate: isoDateOptional,
     salaryBand: z.string().max(64).optional().or(z.literal('')),
+    /** PR-B6: monthly Basic + DA in rupees (EPF wage base); optional. */
+    basicDa: z
+      .string()
+      .regex(/^\d{1,9}(\.\d{1,2})?$/, 'Enter Basic + DA in rupees, for example 15000')
+      .optional()
+      .or(z.literal('')),
     notes: z.string().max(2000).optional().or(z.literal('')),
   })
   .refine((data) => !data.endDate || data.endDate >= data.startDate, {

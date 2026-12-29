@@ -57,3 +57,25 @@ export { REPORT_SCHEDULE_LEASE_MS, REPORT_SCHEDULE_RETRY_MS } from './catalogue-
 // PRC-L340: report audit event emission (field names, not PHI values).
 export { NoopReportAuditPort, RecordingReportAuditPort } from './report-audit.js';
 export type { ReportAuditAction, ReportAuditEvent, ReportAuditPort } from './report-audit.js';
+
+// Statutory program PR-A: statutory report registry, access and labels.
+export {
+  getStatutoryDefinition,
+  isStatutoryReportKey,
+  listStatutoryDefinitions,
+  STATUTORY_REPORTS,
+} from './statutory/registry.js';
+export { canAccessStatutoryReport, entitledStatutoryKeys } from './statutory/access.js';
+export {
+  formatStatusLabel,
+  NEEDS_CA_LABEL,
+  UNVERIFIED_FORMAT_LABEL,
+} from './statutory/format-source.js';
+export type { FormatSource, FormatStatus } from './statutory/format-source.js';
+export { STATUTORY_REPORT_KEYS } from './statutory/types.js';
+export type {
+  StatutoryDefinition,
+  StatutoryOutput,
+  StatutoryReportKey,
+} from './statutory/types.js';
+export { registerStatutoryRoutes } from './statutory/routes.js';

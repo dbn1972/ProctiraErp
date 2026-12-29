@@ -184,6 +184,10 @@ describe('tenant wipe registry vs migration catalogue (PRC-H077)', () => {
     'staff_payroll_runs',
     'staff_payroll_lines',
     'staff_payroll_ledger_entries',
+    // PR-B6 (384/385): statutory settings, profiles (PAN/UAN/ESI IP) and tax declarations.
+    'payroll_statutory_settings',
+    'staff_statutory_profiles',
+    'staff_tax_declarations',
     'scholarship_disbursements',
     'scholarship_compliance_records',
     'hostel_fee_structures',

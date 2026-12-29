@@ -1,0 +1,4697 @@
+{
+  "idleBaseline": {
+    "n": 7697,
+    "p50": 2.3,
+    "p99": 93,
+    "max": 200.5,
+    "errors": 0
+  },
+  "hotTables": [
+    "audit_log_entries",
+    "enrollments",
+    "grade_change_audit",
+    "grade_entries",
+    "institutions",
+    "library_copies",
+    "library_items",
+    "library_loans",
+    "parent_fee_invoices",
+    "parent_fee_payments",
+    "section_meetings",
+    "sections",
+    "staff",
+    "student_attendance",
+    "students",
+    "tenants"
+  ],
+  "migrations": [
+    {
+      "file": "334_payroll_posted_current_chain.sql",
+      "exit": 0,
+      "applyS": 6.698,
+      "runS": 128.803,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "sections",
+        "op": "write",
+        "ms": 295.1,
+        "ts": "2026-12-18T10:12:43.727Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1049,
+            "p50": 2.7,
+            "p99": 99.4,
+            "max": 198.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1049,
+            "p50": 89.3,
+            "p99": 199.5,
+            "max": 203.7,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1059,
+            "p50": 2.6,
+            "p99": 99,
+            "max": 198.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 89.2,
+            "p99": 197.5,
+            "max": 204.3,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1062,
+            "p50": 2.5,
+            "p99": 98.4,
+            "max": 101.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1062,
+            "p50": 89.2,
+            "p99": 197.4,
+            "max": 205.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1068,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 195.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1068,
+            "p50": 15.2,
+            "p99": 197,
+            "max": 204.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1052,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 103.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1052,
+            "p50": 90.4,
+            "p99": 197.2,
+            "max": 290.7,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1063,
+            "p50": 2.6,
+            "p99": 98.9,
+            "max": 194.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1062,
+            "p50": 90.5,
+            "p99": 196.2,
+            "max": 289.7,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1101,
+            "p50": 2.3,
+            "p99": 99.1,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1101,
+            "p50": 6.4,
+            "p99": 195.3,
+            "max": 292,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1061,
+            "p50": 2.6,
+            "p99": 99,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 87.2,
+            "p99": 195.7,
+            "max": 206.3,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1073,
+            "p50": 2.5,
+            "p99": 99.1,
+            "max": 198.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1072,
+            "p50": 86.8,
+            "p99": 197.9,
+            "max": 202,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1091,
+            "p50": 2.2,
+            "p99": 99,
+            "max": 193.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1091,
+            "p50": 85.3,
+            "p99": 197.5,
+            "max": 205.9,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1065,
+            "p50": 2.5,
+            "p99": 99.1,
+            "max": 197.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1064,
+            "p50": 80.5,
+            "p99": 197.1,
+            "max": 201.8,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1074,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 198.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1074,
+            "p50": 87.9,
+            "p99": 197,
+            "max": 295.1,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1070,
+            "p50": 2.5,
+            "p99": 98.9,
+            "max": 198.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1070,
+            "p50": 88.8,
+            "p99": 195.1,
+            "max": 205.2,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1071,
+            "p50": 2.6,
+            "p99": 99.6,
+            "max": 197.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1071,
+            "p50": 89.9,
+            "p99": 196.1,
+            "max": 293.4,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "350_privacy_consent_retention_purge.sql",
+      "exit": 0,
+      "applyS": 0.296,
+      "runS": 121.003,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "student_attendance",
+        "op": "write",
+        "ms": 389.6,
+        "ts": "2026-12-18T10:14:55.534Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 994,
+            "p50": 2.5,
+            "p99": 98.9,
+            "max": 101.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 993,
+            "p50": 91.4,
+            "p99": 196.2,
+            "max": 200.9,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 996,
+            "p50": 2.6,
+            "p99": 99.2,
+            "max": 297.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 995,
+            "p50": 90.3,
+            "p99": 197.1,
+            "max": 205,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1002,
+            "p50": 2.5,
+            "p99": 99.5,
+            "max": 101.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1001,
+            "p50": 90,
+            "p99": 196.4,
+            "max": 389.6,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 995,
+            "p50": 2.5,
+            "p99": 99.2,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 995,
+            "p50": 91.3,
+            "p99": 197,
+            "max": 202.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 985,
+            "p50": 2.5,
+            "p99": 99.6,
+            "max": 103.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 984,
+            "p50": 90.4,
+            "p99": 197.6,
+            "max": 300.5,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 991,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 106.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 991,
+            "p50": 90.4,
+            "p99": 198,
+            "max": 205.7,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1035,
+            "p50": 2.2,
+            "p99": 98.8,
+            "max": 105.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1035,
+            "p50": 6.5,
+            "p99": 193.6,
+            "max": 293.6,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 994,
+            "p50": 2.5,
+            "p99": 98.9,
+            "max": 101.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 994,
+            "p50": 89.1,
+            "p99": 196.8,
+            "max": 201.4,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1007,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 103.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1008,
+            "p50": 86.2,
+            "p99": 196.2,
+            "max": 205.3,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1025,
+            "p50": 2,
+            "p99": 98.8,
+            "max": 100.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1025,
+            "p50": 10.8,
+            "p99": 196.2,
+            "max": 202.6,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 997,
+            "p50": 2.4,
+            "p99": 99,
+            "max": 101.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 997,
+            "p50": 90.7,
+            "p99": 198.2,
+            "max": 388.4,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 997,
+            "p50": 2.5,
+            "p99": 98.9,
+            "max": 100.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 996,
+            "p50": 89.1,
+            "p99": 196.7,
+            "max": 299.5,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1000,
+            "p50": 2.5,
+            "p99": 98.3,
+            "max": 102,
+            "errors": 0
+          },
+          "write": {
+            "n": 999,
+            "p50": 90.4,
+            "p99": 196.6,
+            "max": 297.4,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 987,
+            "p50": 2.6,
+            "p99": 99,
+            "max": 103.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 987,
+            "p50": 90.8,
+            "p99": 196.7,
+            "max": 202.5,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "360_platform_audit_tenant.sql",
+      "exit": 0,
+      "applyS": 0.608,
+      "runS": 120.597,
+      "blockingLockRels": 1,
+      "hotBlockingEpisodes": [
+        {
+          "rel": "tenants",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0.105,
+          "sightings": 2,
+          "blocksReads": true
+        }
+      ],
+      "worstHotLock": {
+        "rel": "tenants",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0.105,
+        "sightings": 2
+      },
+      "worstAnyLock": {
+        "rel": "tenants",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0.105,
+        "sightings": 2
+      },
+      "ungrantedWaits": [
+        {
+          "app": "prt1217-t03-probe-tenants",
+          "rel": "tenants",
+          "mode": "RowExclusiveLock",
+          "seenS": 0,
+          "sightings": 1
+        }
+      ],
+      "probeWorst": {
+        "table": "library_loans",
+        "op": "write",
+        "ms": 393.9,
+        "ts": "2026-12-18T10:17:00.328Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 959,
+            "p50": 3.2,
+            "p99": 99.2,
+            "max": 103.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 959,
+            "p50": 91.4,
+            "p99": 196.5,
+            "max": 294.3,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 959,
+            "p50": 3.3,
+            "p99": 100.1,
+            "max": 104.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 959,
+            "p50": 90.6,
+            "p99": 199.2,
+            "max": 301.2,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 954,
+            "p50": 3.3,
+            "p99": 99.6,
+            "max": 198.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 954,
+            "p50": 92.5,
+            "p99": 197.1,
+            "max": 204.8,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 956,
+            "p50": 3.5,
+            "p99": 99.8,
+            "max": 102.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 956,
+            "p50": 90.5,
+            "p99": 196.3,
+            "max": 295.8,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 953,
+            "p50": 3.2,
+            "p99": 99.3,
+            "max": 103.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 952,
+            "p50": 92.9,
+            "p99": 197.4,
+            "max": 298.5,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 955,
+            "p50": 3.3,
+            "p99": 98.2,
+            "max": 110.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 954,
+            "p50": 92.5,
+            "p99": 197.7,
+            "max": 299.7,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 988,
+            "p50": 3.1,
+            "p99": 99.3,
+            "max": 197.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 988,
+            "p50": 16.5,
+            "p99": 195.3,
+            "max": 298.6,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 955,
+            "p50": 3.1,
+            "p99": 99.8,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 955,
+            "p50": 91.7,
+            "p99": 197.5,
+            "max": 291.7,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 956,
+            "p50": 3.3,
+            "p99": 99.4,
+            "max": 114.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 956,
+            "p50": 89,
+            "p99": 199.3,
+            "max": 296.8,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 983,
+            "p50": 2.9,
+            "p99": 99.1,
+            "max": 198.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 983,
+            "p50": 87.6,
+            "p99": 196.5,
+            "max": 292,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 964,
+            "p50": 3.2,
+            "p99": 99.2,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 964,
+            "p50": 91.4,
+            "p99": 196,
+            "max": 293.7,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 961,
+            "p50": 3.3,
+            "p99": 99.7,
+            "max": 102.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 961,
+            "p50": 89.1,
+            "p99": 196.5,
+            "max": 300.4,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 963,
+            "p50": 2.9,
+            "p99": 98.5,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 963,
+            "p50": 89.8,
+            "p99": 197,
+            "max": 393.9,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 956,
+            "p50": 3.3,
+            "p99": 99.1,
+            "max": 198.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 956,
+            "p50": 90.1,
+            "p99": 197,
+            "max": 202.7,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "361_platform_tenant_rls_guard.sql",
+      "exit": 0,
+      "applyS": 0.604,
+      "runS": 123.106,
+      "blockingLockRels": 232,
+      "hotBlockingEpisodes": [
+        {
+          "rel": "grade_entries",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0.093,
+          "sightings": 2,
+          "blocksReads": true
+        },
+        {
+          "rel": "enrollments",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0.092,
+          "sightings": 2,
+          "blocksReads": true
+        },
+        {
+          "rel": "grade_change_audit",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0.092,
+          "sightings": 2,
+          "blocksReads": true
+        },
+        {
+          "rel": "parent_fee_payments",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "section_meetings",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "sections",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "student_attendance",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "students",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "parent_fee_invoices",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "institutions",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "library_items",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "library_loans",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "staff",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "library_copies",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        }
+      ],
+      "worstHotLock": {
+        "rel": "grade_entries",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0.093,
+        "sightings": 2
+      },
+      "worstAnyLock": {
+        "rel": "attendance_institution_config",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0.093,
+        "sightings": 2
+      },
+      "ungrantedWaits": [
+        {
+          "app": "prt1217-t03-probe-sections",
+          "rel": "sections",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        },
+        {
+          "app": "prt1217-t03-probe-enrollments",
+          "rel": "enrollments",
+          "mode": "AccessShareLock",
+          "seenS": 0.093,
+          "sightings": 2
+        },
+        {
+          "app": "prt1217-t03-probe-grade_entries",
+          "rel": "grade_entries",
+          "mode": "AccessShareLock",
+          "seenS": 0.093,
+          "sightings": 2
+        },
+        {
+          "app": "prt1217-t03-probe-parent_fee_invoices",
+          "rel": "parent_fee_invoices",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        },
+        {
+          "app": "prt1217-t03-probe-institutions",
+          "rel": "institutions",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        },
+        {
+          "app": "prt1217-t03-probe-parent_fee_payments",
+          "rel": "parent_fee_payments",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        },
+        {
+          "app": "prt1217-t03-probe-library_loans",
+          "rel": "library_loans",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        }
+      ],
+      "probeWorst": {
+        "table": "parent_fee_payments",
+        "op": "write",
+        "ms": 301.9,
+        "ts": "2026-12-18T10:19:18.622Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 886,
+            "p50": 5.1,
+            "p99": 100.9,
+            "max": 197.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 886,
+            "p50": 94.2,
+            "p99": 203,
+            "max": 299.9,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 871,
+            "p50": 5.3,
+            "p99": 102.3,
+            "max": 133.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 871,
+            "p50": 93.7,
+            "p99": 202.9,
+            "max": 293,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 875,
+            "p50": 5.3,
+            "p99": 101.3,
+            "max": 108.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 875,
+            "p50": 93.3,
+            "p99": 203.2,
+            "max": 300,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 874,
+            "p50": 5.4,
+            "p99": 100.3,
+            "max": 105.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 874,
+            "p50": 94.3,
+            "p99": 201.7,
+            "max": 214.2,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 871,
+            "p50": 5.5,
+            "p99": 102.5,
+            "max": 109.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 871,
+            "p50": 93.6,
+            "p99": 203.7,
+            "max": 301.9,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 874,
+            "p50": 5.8,
+            "p99": 102.9,
+            "max": 131.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 874,
+            "p50": 93.5,
+            "p99": 203.4,
+            "max": 291.2,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 904,
+            "p50": 5,
+            "p99": 102.2,
+            "max": 107.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 905,
+            "p50": 90.6,
+            "p99": 202.5,
+            "max": 292,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 877,
+            "p50": 5.5,
+            "p99": 104.1,
+            "max": 194,
+            "errors": 0
+          },
+          "write": {
+            "n": 877,
+            "p50": 93.6,
+            "p99": 203.8,
+            "max": 295.6,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 871,
+            "p50": 5.8,
+            "p99": 100.8,
+            "max": 107.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 871,
+            "p50": 92.9,
+            "p99": 206.1,
+            "max": 299.2,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 899,
+            "p50": 5.1,
+            "p99": 99.9,
+            "max": 105.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 899,
+            "p50": 92.6,
+            "p99": 203.2,
+            "max": 286.3,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 875,
+            "p50": 5.5,
+            "p99": 102.2,
+            "max": 109.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 876,
+            "p50": 93.9,
+            "p99": 204.7,
+            "max": 291.3,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 875,
+            "p50": 5.4,
+            "p99": 103.6,
+            "max": 109.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 875,
+            "p50": 93.6,
+            "p99": 204.4,
+            "max": 286.4,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 879,
+            "p50": 5.2,
+            "p99": 101.5,
+            "max": 109.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 879,
+            "p50": 93.3,
+            "p99": 205.6,
+            "max": 287.4,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 885,
+            "p50": 5.3,
+            "p99": 102.1,
+            "max": 108.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 885,
+            "p50": 93.4,
+            "p99": 202.6,
+            "max": 211.4,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "362_retire_unconsumed_registry_tables.sql",
+      "exit": 0,
+      "applyS": 0.226,
+      "runS": 122.502,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "grade_entries",
+        "op": "write",
+        "ms": 301.5,
+        "ts": "2026-12-18T10:22:29.429Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1017,
+            "p50": 2.6,
+            "p99": 99.2,
+            "max": 100.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1017,
+            "p50": 90.5,
+            "p99": 195.8,
+            "max": 200,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1012,
+            "p50": 2.9,
+            "p99": 98.7,
+            "max": 101.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1012,
+            "p50": 92,
+            "p99": 195,
+            "max": 200.8,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1016,
+            "p50": 2.7,
+            "p99": 98.9,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1017,
+            "p50": 90.9,
+            "p99": 195.8,
+            "max": 199.7,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1019,
+            "p50": 2.7,
+            "p99": 99,
+            "max": 194.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1020,
+            "p50": 91.1,
+            "p99": 196,
+            "max": 199.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1004,
+            "p50": 2.7,
+            "p99": 99,
+            "max": 102.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1003,
+            "p50": 91.6,
+            "p99": 196.5,
+            "max": 200.8,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1008,
+            "p50": 2.7,
+            "p99": 98.7,
+            "max": 102.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1009,
+            "p50": 91.1,
+            "p99": 195.4,
+            "max": 301.5,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1054,
+            "p50": 2.4,
+            "p99": 98.5,
+            "max": 100.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1055,
+            "p50": 6,
+            "p99": 194.4,
+            "max": 200.4,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1011,
+            "p50": 2.8,
+            "p99": 98.8,
+            "max": 100.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1011,
+            "p50": 91.2,
+            "p99": 195.8,
+            "max": 199.7,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1020,
+            "p50": 2.8,
+            "p99": 99,
+            "max": 100.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1020,
+            "p50": 90.5,
+            "p99": 195.5,
+            "max": 202.5,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1056,
+            "p50": 2.1,
+            "p99": 98.2,
+            "max": 100.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1057,
+            "p50": 8.5,
+            "p99": 195.6,
+            "max": 199.2,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1011,
+            "p50": 2.7,
+            "p99": 99,
+            "max": 193.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1012,
+            "p50": 91,
+            "p99": 195.1,
+            "max": 201.6,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1021,
+            "p50": 2.7,
+            "p99": 98.6,
+            "max": 194.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1021,
+            "p50": 91.3,
+            "p99": 197.5,
+            "max": 291.6,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1018,
+            "p50": 2.7,
+            "p99": 98.9,
+            "max": 106.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1018,
+            "p50": 89.9,
+            "p99": 195.9,
+            "max": 199.7,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1021,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 102.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1022,
+            "p50": 89.4,
+            "p99": 194.6,
+            "max": 200.1,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "363_hostel_institution_link.sql",
+      "exit": 0,
+      "applyS": 0.335,
+      "runS": 122.697,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "staff",
+        "op": "write",
+        "ms": 391.9,
+        "ts": "2026-12-18T10:24:34.830Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 993,
+            "p50": 2.8,
+            "p99": 99.1,
+            "max": 196.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 993,
+            "p50": 92.3,
+            "p99": 197.3,
+            "max": 301.7,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 986,
+            "p50": 2.8,
+            "p99": 99.2,
+            "max": 193,
+            "errors": 0
+          },
+          "write": {
+            "n": 986,
+            "p50": 92.6,
+            "p99": 198.2,
+            "max": 390.8,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 994,
+            "p50": 2.7,
+            "p99": 99,
+            "max": 194.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 994,
+            "p50": 92.6,
+            "p99": 198.5,
+            "max": 297,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 991,
+            "p50": 2.8,
+            "p99": 98.9,
+            "max": 199.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 991,
+            "p50": 92.4,
+            "p99": 198.1,
+            "max": 205,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 978,
+            "p50": 2.7,
+            "p99": 99.5,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 978,
+            "p50": 92.4,
+            "p99": 198.2,
+            "max": 390.9,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 988,
+            "p50": 2.8,
+            "p99": 99.2,
+            "max": 101.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 988,
+            "p50": 93,
+            "p99": 197.7,
+            "max": 203.4,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1053,
+            "p50": 2.2,
+            "p99": 98.6,
+            "max": 103.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1052,
+            "p50": 5.7,
+            "p99": 194.6,
+            "max": 205.8,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 991,
+            "p50": 2.8,
+            "p99": 99.3,
+            "max": 101.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 991,
+            "p50": 90.9,
+            "p99": 197.3,
+            "max": 391.9,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 995,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 100.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 995,
+            "p50": 91.3,
+            "p99": 197.4,
+            "max": 205.9,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1040,
+            "p50": 2,
+            "p99": 98.2,
+            "max": 192.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1040,
+            "p50": 15.8,
+            "p99": 196.3,
+            "max": 201.3,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 999,
+            "p50": 2.6,
+            "p99": 99.1,
+            "max": 101.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 999,
+            "p50": 92.2,
+            "p99": 196.8,
+            "max": 391.2,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 991,
+            "p50": 2.7,
+            "p99": 99,
+            "max": 108.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 991,
+            "p50": 92,
+            "p99": 198.4,
+            "max": 391.7,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1002,
+            "p50": 2.6,
+            "p99": 99,
+            "max": 102.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1002,
+            "p50": 90.1,
+            "p99": 198,
+            "max": 290.6,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 996,
+            "p50": 2.7,
+            "p99": 98.9,
+            "max": 100.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 996,
+            "p50": 91.3,
+            "p99": 198.4,
+            "max": 203.9,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "364_library_item_institution_link.sql",
+      "exit": 0,
+      "applyS": 6.596,
+      "runS": 129.505,
+      "blockingLockRels": 2,
+      "hotBlockingEpisodes": [
+        {
+          "rel": "library_items",
+          "mode": "AccessExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": true
+        },
+        {
+          "rel": "library_items",
+          "mode": "ShareRowExclusiveLock",
+          "heldS": 0,
+          "sightings": 1,
+          "blocksReads": false
+        }
+      ],
+      "worstHotLock": {
+        "rel": "library_items",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0,
+        "sightings": 1
+      },
+      "worstAnyLock": {
+        "rel": "library_items",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0,
+        "sightings": 1
+      },
+      "ungrantedWaits": [
+        {
+          "app": "prt1217-t03-probe-library_items",
+          "rel": "library_items",
+          "mode": "AccessShareLock",
+          "seenS": 0,
+          "sightings": 1
+        }
+      ],
+      "probeWorst": {
+        "table": "students",
+        "op": "write",
+        "ms": 499.4,
+        "ts": "2026-12-18T10:26:45.637Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1059,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 104,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 91.2,
+            "p99": 197.2,
+            "max": 499.4,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1047,
+            "p50": 2.8,
+            "p99": 99.4,
+            "max": 285.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1047,
+            "p50": 92.2,
+            "p99": 198.6,
+            "max": 295,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1059,
+            "p50": 2.6,
+            "p99": 99.5,
+            "max": 285.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 91.8,
+            "p99": 197.5,
+            "max": 213.7,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1061,
+            "p50": 2.6,
+            "p99": 99.2,
+            "max": 383.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 91.9,
+            "p99": 198.3,
+            "max": 291,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1042,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 193.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1042,
+            "p50": 93.1,
+            "p99": 199.7,
+            "max": 487.5,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1054,
+            "p50": 2.7,
+            "p99": 99.6,
+            "max": 102.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1054,
+            "p50": 92.1,
+            "p99": 197.7,
+            "max": 393.7,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1121,
+            "p50": 2.1,
+            "p99": 98.8,
+            "max": 194.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1121,
+            "p50": 6.1,
+            "p99": 194.7,
+            "max": 299.2,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1060,
+            "p50": 2.8,
+            "p99": 99.8,
+            "max": 104.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1060,
+            "p50": 90.1,
+            "p99": 196.9,
+            "max": 495,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1064,
+            "p50": 2.6,
+            "p99": 99.4,
+            "max": 196.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1064,
+            "p50": 90.8,
+            "p99": 197.8,
+            "max": 399.1,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1117,
+            "p50": 1.9,
+            "p99": 98,
+            "max": 100.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1117,
+            "p50": 7.2,
+            "p99": 197.2,
+            "max": 392,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1056,
+            "p50": 2.6,
+            "p99": 99.4,
+            "max": 201.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1056,
+            "p50": 91.9,
+            "p99": 198,
+            "max": 208.7,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1054,
+            "p50": 2.7,
+            "p99": 99.5,
+            "max": 201.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1054,
+            "p50": 89.4,
+            "p99": 196.8,
+            "max": 292.8,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1069,
+            "p50": 2.5,
+            "p99": 99.9,
+            "max": 201.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1069,
+            "p50": 90.6,
+            "p99": 197.4,
+            "max": 286.9,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1068,
+            "p50": 2.6,
+            "p99": 100,
+            "max": 201.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1068,
+            "p50": 90.7,
+            "p99": 199.3,
+            "max": 285.5,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "365_staff_identity_live_uidx.sql",
+      "exit": 0,
+      "applyS": 5.003,
+      "runS": 128.205,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "institutions",
+        "op": "write",
+        "ms": 300.4,
+        "ts": "2026-12-18T10:29:08.722Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1022,
+            "p50": 2.9,
+            "p99": 99.6,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 1022,
+            "p50": 90.9,
+            "p99": 197.6,
+            "max": 294.1,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1015,
+            "p50": 3,
+            "p99": 99.8,
+            "max": 103.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1015,
+            "p50": 92.1,
+            "p99": 199.7,
+            "max": 298.4,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1027,
+            "p50": 2.8,
+            "p99": 99.6,
+            "max": 103.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1027,
+            "p50": 91.4,
+            "p99": 199.1,
+            "max": 299.1,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1024,
+            "p50": 3,
+            "p99": 99.7,
+            "max": 297.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1024,
+            "p50": 91.2,
+            "p99": 199.1,
+            "max": 299.2,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1007,
+            "p50": 2.8,
+            "p99": 99.5,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1008,
+            "p50": 93.3,
+            "p99": 198.9,
+            "max": 299.1,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1022,
+            "p50": 3,
+            "p99": 99.8,
+            "max": 189.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1022,
+            "p50": 91.5,
+            "p99": 199.7,
+            "max": 290.5,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1080,
+            "p50": 2.4,
+            "p99": 99.3,
+            "max": 101.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1080,
+            "p50": 6.7,
+            "p99": 197.5,
+            "max": 295.6,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1017,
+            "p50": 3,
+            "p99": 99.6,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 1017,
+            "p50": 91.7,
+            "p99": 199.8,
+            "max": 296.2,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1026,
+            "p50": 2.8,
+            "p99": 99.3,
+            "max": 105.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1026,
+            "p50": 91.3,
+            "p99": 198.5,
+            "max": 300.4,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1074,
+            "p50": 2.1,
+            "p99": 99.6,
+            "max": 297,
+            "errors": 0
+          },
+          "write": {
+            "n": 1074,
+            "p50": 8.9,
+            "p99": 197.1,
+            "max": 291.6,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1022,
+            "p50": 2.8,
+            "p99": 99.1,
+            "max": 194.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1022,
+            "p50": 91.8,
+            "p99": 198.5,
+            "max": 293.4,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1025,
+            "p50": 2.9,
+            "p99": 99.1,
+            "max": 103.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1025,
+            "p50": 91.8,
+            "p99": 199.1,
+            "max": 299.7,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1032,
+            "p50": 2.8,
+            "p99": 99.4,
+            "max": 191.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1032,
+            "p50": 90.1,
+            "p99": 198.1,
+            "max": 300.1,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1032,
+            "p50": 2.9,
+            "p99": 99.6,
+            "max": 100.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1032,
+            "p50": 88.6,
+            "p99": 199.7,
+            "max": 299.9,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "366_subject_code_live_uidx.sql",
+      "exit": 0,
+      "applyS": 4.992,
+      "runS": 129.491,
+      "blockingLockRels": 1,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": {
+        "rel": "subjects",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0,
+        "sightings": 1
+      },
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "section_meetings",
+        "op": "write",
+        "ms": 296.9,
+        "ts": "2026-12-18T10:31:21.926Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1030,
+            "p50": 2.9,
+            "p99": 99.9,
+            "max": 192.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1030,
+            "p50": 91.5,
+            "p99": 198.2,
+            "max": 292.8,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1030,
+            "p50": 3.1,
+            "p99": 99.6,
+            "max": 192.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1030,
+            "p50": 92.3,
+            "p99": 198.5,
+            "max": 201.2,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1033,
+            "p50": 2.9,
+            "p99": 99.4,
+            "max": 102.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1033,
+            "p50": 92,
+            "p99": 197.1,
+            "max": 205.6,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1037,
+            "p50": 2.9,
+            "p99": 99.3,
+            "max": 104.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1037,
+            "p50": 91.9,
+            "p99": 199.1,
+            "max": 202.8,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1018,
+            "p50": 2.9,
+            "p99": 99.9,
+            "max": 188.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1017,
+            "p50": 92.7,
+            "p99": 197.1,
+            "max": 200.6,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1028,
+            "p50": 2.8,
+            "p99": 99,
+            "max": 102.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1028,
+            "p50": 92.5,
+            "p99": 199.4,
+            "max": 292.1,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1088,
+            "p50": 2.5,
+            "p99": 98.9,
+            "max": 105.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1087,
+            "p50": 7.4,
+            "p99": 195,
+            "max": 285.4,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1041,
+            "p50": 3.1,
+            "p99": 99.7,
+            "max": 104,
+            "errors": 0
+          },
+          "write": {
+            "n": 1041,
+            "p50": 92,
+            "p99": 197.1,
+            "max": 288.7,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1047,
+            "p50": 2.9,
+            "p99": 99.7,
+            "max": 191,
+            "errors": 0
+          },
+          "write": {
+            "n": 1048,
+            "p50": 91,
+            "p99": 196.1,
+            "max": 294,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1082,
+            "p50": 2.3,
+            "p99": 98.7,
+            "max": 104.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1082,
+            "p50": 8,
+            "p99": 195.5,
+            "max": 289.8,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1037,
+            "p50": 2.9,
+            "p99": 98.5,
+            "max": 102.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1037,
+            "p50": 92.5,
+            "p99": 198,
+            "max": 296.9,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1038,
+            "p50": 2.9,
+            "p99": 99.4,
+            "max": 102.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1038,
+            "p50": 91.6,
+            "p99": 199.7,
+            "max": 295.6,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1045,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 103.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1045,
+            "p50": 91.2,
+            "p99": 196.3,
+            "max": 204.3,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1052,
+            "p50": 3,
+            "p99": 98.5,
+            "max": 102.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1052,
+            "p50": 91.5,
+            "p99": 195.1,
+            "max": 293.4,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "367_transport_date_time_checks.sql",
+      "exit": 0,
+      "applyS": 0.35,
+      "runS": 125.094,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "section_meetings",
+        "op": "write",
+        "ms": 300.3,
+        "ts": "2026-12-18T10:33:45.623Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1017,
+            "p50": 2.8,
+            "p99": 99.3,
+            "max": 103.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1016,
+            "p50": 91.4,
+            "p99": 196.1,
+            "max": 203.2,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1009,
+            "p50": 2.9,
+            "p99": 99.7,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 1009,
+            "p50": 90.6,
+            "p99": 197.5,
+            "max": 294.8,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1012,
+            "p50": 2.9,
+            "p99": 99.5,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1012,
+            "p50": 91.9,
+            "p99": 197,
+            "max": 292.7,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1003,
+            "p50": 2.9,
+            "p99": 99.6,
+            "max": 104.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1003,
+            "p50": 90.3,
+            "p99": 198.1,
+            "max": 292,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 997,
+            "p50": 2.9,
+            "p99": 99.6,
+            "max": 104.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 997,
+            "p50": 92.4,
+            "p99": 196.7,
+            "max": 290.2,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1015,
+            "p50": 2.9,
+            "p99": 99.5,
+            "max": 104.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1015,
+            "p50": 91.7,
+            "p99": 198.3,
+            "max": 296.4,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1068,
+            "p50": 2.2,
+            "p99": 99,
+            "max": 103.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1069,
+            "p50": 6.2,
+            "p99": 195.2,
+            "max": 200.4,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1015,
+            "p50": 2.9,
+            "p99": 99.2,
+            "max": 105.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1014,
+            "p50": 91.5,
+            "p99": 197.4,
+            "max": 289,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1016,
+            "p50": 2.8,
+            "p99": 99.9,
+            "max": 102,
+            "errors": 0
+          },
+          "write": {
+            "n": 1016,
+            "p50": 87.2,
+            "p99": 197.5,
+            "max": 292.4,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1069,
+            "p50": 2.2,
+            "p99": 100.2,
+            "max": 105.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1069,
+            "p50": 9.8,
+            "p99": 196,
+            "max": 201.4,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1013,
+            "p50": 2.8,
+            "p99": 99.3,
+            "max": 105.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1013,
+            "p50": 89.9,
+            "p99": 197.4,
+            "max": 300.3,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1018,
+            "p50": 2.9,
+            "p99": 100,
+            "max": 106.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1017,
+            "p50": 89.8,
+            "p99": 198.3,
+            "max": 294.4,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1028,
+            "p50": 2.7,
+            "p99": 99.8,
+            "max": 102.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1028,
+            "p50": 81.6,
+            "p99": 197.2,
+            "max": 296.1,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1021,
+            "p50": 2.9,
+            "p99": 99.3,
+            "max": 101.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1021,
+            "p50": 88.4,
+            "p99": 197.1,
+            "max": 294.9,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "368_library_loan_open_per_copy_uidx.sql",
+      "exit": 0,
+      "applyS": 4.404,
+      "runS": 131.596,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "institutions",
+        "op": "write",
+        "ms": 298.1,
+        "ts": "2026-12-18T10:35:56.325Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1064,
+            "p50": 3.1,
+            "p99": 100,
+            "max": 107.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1064,
+            "p50": 90.4,
+            "p99": 196.3,
+            "max": 203,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1057,
+            "p50": 3.1,
+            "p99": 100.1,
+            "max": 196.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1058,
+            "p50": 88.6,
+            "p99": 196.7,
+            "max": 203.6,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1061,
+            "p50": 3,
+            "p99": 99.9,
+            "max": 194.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 90.2,
+            "p99": 198.8,
+            "max": 204,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1066,
+            "p50": 3.1,
+            "p99": 99.8,
+            "max": 196.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1066,
+            "p50": 90.5,
+            "p99": 195.1,
+            "max": 203.5,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1053,
+            "p50": 3,
+            "p99": 99.7,
+            "max": 104.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1053,
+            "p50": 91.9,
+            "p99": 196.9,
+            "max": 203.6,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1055,
+            "p50": 3.2,
+            "p99": 100.3,
+            "max": 194.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1055,
+            "p50": 89.8,
+            "p99": 197.1,
+            "max": 292.4,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1121,
+            "p50": 2.5,
+            "p99": 99,
+            "max": 193.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1121,
+            "p50": 7.4,
+            "p99": 193.4,
+            "max": 203.4,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1059,
+            "p50": 3.1,
+            "p99": 99.7,
+            "max": 195.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 90.6,
+            "p99": 196.1,
+            "max": 200.3,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1069,
+            "p50": 3.2,
+            "p99": 99.6,
+            "max": 193.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1069,
+            "p50": 88.9,
+            "p99": 196.4,
+            "max": 298.1,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1114,
+            "p50": 2.3,
+            "p99": 99.1,
+            "max": 194.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1113,
+            "p50": 7.6,
+            "p99": 196.4,
+            "max": 201.3,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1060,
+            "p50": 3.1,
+            "p99": 100.4,
+            "max": 194.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 86.9,
+            "p99": 197,
+            "max": 296.2,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1066,
+            "p50": 3.1,
+            "p99": 99.8,
+            "max": 193.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1066,
+            "p50": 89.5,
+            "p99": 197.4,
+            "max": 295.3,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1073,
+            "p50": 2.9,
+            "p99": 99.9,
+            "max": 197.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1072,
+            "p50": 87.6,
+            "p99": 197.4,
+            "max": 202.2,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1074,
+            "p50": 3,
+            "p99": 99.3,
+            "max": 193.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1073,
+            "p50": 89.9,
+            "p99": 195.6,
+            "max": 291.1,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "369_section_meeting_cross_bell_clash_guard.sql",
+      "exit": 0,
+      "applyS": 43.951,
+      "runS": 169.694,
+      "blockingLockRels": 3,
+      "hotBlockingEpisodes": [
+        {
+          "rel": "section_meetings",
+          "mode": "AccessExclusiveLock",
+          "heldS": 43.622,
+          "sightings": 437,
+          "blocksReads": true
+        },
+        {
+          "rel": "sections",
+          "mode": "AccessExclusiveLock",
+          "heldS": 43.622,
+          "sightings": 437,
+          "blocksReads": true
+        }
+      ],
+      "worstHotLock": {
+        "rel": "section_meetings",
+        "mode": "AccessExclusiveLock",
+        "heldS": 43.622,
+        "sightings": 437
+      },
+      "worstAnyLock": {
+        "rel": "bell_periods",
+        "mode": "AccessExclusiveLock",
+        "heldS": 43.622,
+        "sightings": 437
+      },
+      "ungrantedWaits": [
+        {
+          "app": "prt1217-t03-probe-sections",
+          "rel": "sections",
+          "mode": "AccessShareLock",
+          "seenS": 43.519,
+          "sightings": 436
+        },
+        {
+          "app": "prt1217-t03-probe-section_meetings",
+          "rel": "section_meetings",
+          "mode": "AccessShareLock",
+          "seenS": 43.622,
+          "sightings": 437
+        }
+      ],
+      "probeWorst": {
+        "table": "section_meetings",
+        "op": "read",
+        "ms": 43650.7,
+        "ts": "2026-12-18T10:40:00.523Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1453,
+            "p50": 2.3,
+            "p99": 98.8,
+            "max": 192.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1453,
+            "p50": 6.5,
+            "p99": 195.5,
+            "max": 299.4,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1447,
+            "p50": 2.3,
+            "p99": 98.1,
+            "max": 103.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1447,
+            "p50": 6.4,
+            "p99": 196.6,
+            "max": 301.6,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1450,
+            "p50": 2.4,
+            "p99": 98.4,
+            "max": 102.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1450,
+            "p50": 6.1,
+            "p99": 197.2,
+            "max": 300.4,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1455,
+            "p50": 2.5,
+            "p99": 98.7,
+            "max": 192.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1454,
+            "p50": 6.1,
+            "p99": 195.4,
+            "max": 300.2,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1443,
+            "p50": 2.4,
+            "p99": 99.6,
+            "max": 291.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1443,
+            "p50": 6.8,
+            "p99": 195.5,
+            "max": 298.8,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1444,
+            "p50": 2.4,
+            "p99": 98.3,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1444,
+            "p50": 6.5,
+            "p99": 195,
+            "max": 298.9,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1511,
+            "p50": 2,
+            "p99": 98.8,
+            "max": 107.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1511,
+            "p50": 3.9,
+            "p99": 106.9,
+            "max": 298.4,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1448,
+            "p50": 2.4,
+            "p99": 98.2,
+            "max": 199.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1448,
+            "p50": 6.5,
+            "p99": 196.6,
+            "max": 300,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1458,
+            "p50": 2.4,
+            "p99": 98.7,
+            "max": 102.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1458,
+            "p50": 5.9,
+            "p99": 194.8,
+            "max": 300.3,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1506,
+            "p50": 1.8,
+            "p99": 97.5,
+            "max": 100.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1506,
+            "p50": 4.7,
+            "p99": 195.1,
+            "max": 200.1,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1018,
+            "p50": 3,
+            "p99": 99.9,
+            "max": 43650.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1018,
+            "p50": 90.4,
+            "p99": 196.3,
+            "max": 297.7,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1022,
+            "p50": 3,
+            "p99": 99.5,
+            "max": 43643.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1021,
+            "p50": 89,
+            "p99": 195.2,
+            "max": 292.1,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1463,
+            "p50": 2.3,
+            "p99": 98,
+            "max": 104.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1462,
+            "p50": 6,
+            "p99": 195.8,
+            "max": 299.4,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1467,
+            "p50": 2.3,
+            "p99": 98.2,
+            "max": 103,
+            "errors": 0
+          },
+          "write": {
+            "n": 1467,
+            "p50": 6,
+            "p99": 194.7,
+            "max": 208.4,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "370_billing_document_uniqueness.sql",
+      "exit": 0,
+      "applyS": 8.803,
+      "runS": 135.798,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "institutions",
+        "op": "write",
+        "ms": 302.1,
+        "ts": "2026-12-18T10:41:42.222Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1126,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 197.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1125,
+            "p50": 90.9,
+            "p99": 197.7,
+            "max": 292,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1121,
+            "p50": 2.7,
+            "p99": 99.4,
+            "max": 197.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1121,
+            "p50": 90.8,
+            "p99": 197.8,
+            "max": 294.6,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1119,
+            "p50": 2.6,
+            "p99": 99.2,
+            "max": 192,
+            "errors": 0
+          },
+          "write": {
+            "n": 1119,
+            "p50": 90.9,
+            "p99": 196,
+            "max": 292.5,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1119,
+            "p50": 2.9,
+            "p99": 99.7,
+            "max": 198.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1120,
+            "p50": 84.3,
+            "p99": 197.6,
+            "max": 289.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1105,
+            "p50": 2.6,
+            "p99": 99.5,
+            "max": 197.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1106,
+            "p50": 91.5,
+            "p99": 198.1,
+            "max": 297.5,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1115,
+            "p50": 2.8,
+            "p99": 99.8,
+            "max": 198.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1115,
+            "p50": 91,
+            "p99": 198.7,
+            "max": 296.1,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1186,
+            "p50": 2.2,
+            "p99": 99,
+            "max": 100.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1186,
+            "p50": 5.2,
+            "p99": 193.7,
+            "max": 199.7,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1121,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 197.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1121,
+            "p50": 89.7,
+            "p99": 199.2,
+            "max": 301.1,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1132,
+            "p50": 2.7,
+            "p99": 98.9,
+            "max": 101.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1132,
+            "p50": 14.1,
+            "p99": 195.5,
+            "max": 302.1,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1166,
+            "p50": 2,
+            "p99": 98.9,
+            "max": 103.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1166,
+            "p50": 6.7,
+            "p99": 195.4,
+            "max": 205.3,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1092,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 198.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1092,
+            "p50": 92.8,
+            "p99": 197.1,
+            "max": 291.8,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1122,
+            "p50": 2.7,
+            "p99": 99.3,
+            "max": 197.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1122,
+            "p50": 87.4,
+            "p99": 196.4,
+            "max": 202.8,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1137,
+            "p50": 2.5,
+            "p99": 99.7,
+            "max": 197.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1137,
+            "p50": 11.9,
+            "p99": 195.8,
+            "max": 201.4,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1130,
+            "p50": 2.7,
+            "p99": 99.5,
+            "max": 199.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1130,
+            "p50": 87.7,
+            "p99": 196.6,
+            "max": 206.9,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "371_report_run_idempotency_reaper.sql",
+      "exit": 0,
+      "applyS": 8.599,
+      "runS": 134.404,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "parent_fee_invoices",
+        "op": "write",
+        "ms": 391.9,
+        "ts": "2026-12-18T10:43:31.933Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1065,
+            "p50": 3.7,
+            "p99": 99.3,
+            "max": 192.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1065,
+            "p50": 92.2,
+            "p99": 199.6,
+            "max": 304.3,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1057,
+            "p50": 3.8,
+            "p99": 99.9,
+            "max": 106,
+            "errors": 0
+          },
+          "write": {
+            "n": 1057,
+            "p50": 91.9,
+            "p99": 196.8,
+            "max": 300.3,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1062,
+            "p50": 3.9,
+            "p99": 100,
+            "max": 193.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1062,
+            "p50": 91.4,
+            "p99": 196.8,
+            "max": 300.3,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1050,
+            "p50": 3.7,
+            "p99": 98.6,
+            "max": 195.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1050,
+            "p50": 92.5,
+            "p99": 196.2,
+            "max": 391.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1046,
+            "p50": 3.8,
+            "p99": 98.8,
+            "max": 189.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1046,
+            "p50": 92.5,
+            "p99": 198.4,
+            "max": 287.3,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1058,
+            "p50": 4,
+            "p99": 100.4,
+            "max": 105.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1058,
+            "p50": 91.8,
+            "p99": 196.1,
+            "max": 299.8,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1126,
+            "p50": 3.3,
+            "p99": 98.5,
+            "max": 199,
+            "errors": 0
+          },
+          "write": {
+            "n": 1126,
+            "p50": 12.4,
+            "p99": 194.4,
+            "max": 285.6,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1054,
+            "p50": 4,
+            "p99": 98.8,
+            "max": 186.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1054,
+            "p50": 92.1,
+            "p99": 196.6,
+            "max": 299.8,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1065,
+            "p50": 3.7,
+            "p99": 100.3,
+            "max": 196.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1065,
+            "p50": 91.4,
+            "p99": 195.5,
+            "max": 280.7,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1118,
+            "p50": 3,
+            "p99": 97.2,
+            "max": 101.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1119,
+            "p50": 87.2,
+            "p99": 195,
+            "max": 289.8,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1026,
+            "p50": 3.9,
+            "p99": 99.1,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1026,
+            "p50": 93.6,
+            "p99": 198.4,
+            "max": 287.3,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1055,
+            "p50": 4,
+            "p99": 100.3,
+            "max": 194.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1055,
+            "p50": 91.9,
+            "p99": 196.6,
+            "max": 291.5,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1064,
+            "p50": 3.8,
+            "p99": 98.8,
+            "max": 193.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1065,
+            "p50": 92.1,
+            "p99": 197.1,
+            "max": 299.6,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1071,
+            "p50": 4,
+            "p99": 98.6,
+            "max": 196.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1071,
+            "p50": 90.8,
+            "p99": 194.8,
+            "max": 290.8,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "372_install_bootstrap_runs.sql",
+      "exit": 0,
+      "applyS": 0.594,
+      "runS": 129.19,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "parent_fee_payments",
+        "op": "write",
+        "ms": 392.1,
+        "ts": "2026-12-18T10:46:05.031Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1024,
+            "p50": 2.8,
+            "p99": 99.9,
+            "max": 102.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1024,
+            "p50": 92.1,
+            "p99": 196.7,
+            "max": 293.1,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1024,
+            "p50": 2.7,
+            "p99": 99.7,
+            "max": 296.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1025,
+            "p50": 92.1,
+            "p99": 196.3,
+            "max": 299.7,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1024,
+            "p50": 2.8,
+            "p99": 99.8,
+            "max": 196.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1025,
+            "p50": 91.8,
+            "p99": 196.3,
+            "max": 299.1,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1026,
+            "p50": 2.9,
+            "p99": 99.9,
+            "max": 102.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1026,
+            "p50": 93.2,
+            "p99": 196.2,
+            "max": 296.3,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1013,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 102,
+            "errors": 0
+          },
+          "write": {
+            "n": 1013,
+            "p50": 93.5,
+            "p99": 197.2,
+            "max": 392.1,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1017,
+            "p50": 2.9,
+            "p99": 99.2,
+            "max": 105.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1018,
+            "p50": 92.3,
+            "p99": 199,
+            "max": 299.4,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1083,
+            "p50": 2.3,
+            "p99": 99.2,
+            "max": 102.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1083,
+            "p50": 8.9,
+            "p99": 196.3,
+            "max": 280.1,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1026,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 104.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1026,
+            "p50": 93,
+            "p99": 198,
+            "max": 301.2,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1035,
+            "p50": 2.7,
+            "p99": 99.7,
+            "max": 103.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1035,
+            "p50": 90.5,
+            "p99": 197.2,
+            "max": 205.5,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1075,
+            "p50": 2.1,
+            "p99": 99.4,
+            "max": 102.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1074,
+            "p50": 9.5,
+            "p99": 195.8,
+            "max": 298.8,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 996,
+            "p50": 2.9,
+            "p99": 99.8,
+            "max": 297.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 996,
+            "p50": 94,
+            "p99": 198.6,
+            "max": 301.6,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1027,
+            "p50": 2.9,
+            "p99": 100.1,
+            "max": 297.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1027,
+            "p50": 91.9,
+            "p99": 195.8,
+            "max": 299.5,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1034,
+            "p50": 2.8,
+            "p99": 99.8,
+            "max": 101.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1034,
+            "p50": 90.4,
+            "p99": 197.2,
+            "max": 300.7,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1040,
+            "p50": 2.9,
+            "p99": 99.7,
+            "max": 103.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1040,
+            "p50": 91.8,
+            "p99": 197.7,
+            "max": 202.6,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "373_install_bootstrap_audit.sql",
+      "exit": 0,
+      "applyS": 0.498,
+      "runS": 129.508,
+      "blockingLockRels": 1,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": {
+        "rel": "install_bootstrap_runs",
+        "mode": "AccessExclusiveLock",
+        "heldS": 0,
+        "sightings": 1
+      },
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "sections",
+        "op": "write",
+        "ms": 301.4,
+        "ts": "2026-12-18T10:48:13.022Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1061,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 101.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 93.1,
+            "p99": 196.7,
+            "max": 295.5,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1054,
+            "p50": 2.7,
+            "p99": 99.3,
+            "max": 198.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1055,
+            "p50": 93.1,
+            "p99": 198.5,
+            "max": 205.3,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1058,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 100.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1058,
+            "p50": 92.8,
+            "p99": 196.6,
+            "max": 294.5,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1055,
+            "p50": 2.6,
+            "p99": 99.1,
+            "max": 101,
+            "errors": 0
+          },
+          "write": {
+            "n": 1055,
+            "p50": 92.3,
+            "p99": 196.8,
+            "max": 300.9,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1046,
+            "p50": 2.6,
+            "p99": 99.4,
+            "max": 100.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1046,
+            "p50": 92.6,
+            "p99": 198.7,
+            "max": 300.3,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1053,
+            "p50": 2.6,
+            "p99": 99.8,
+            "max": 197.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1052,
+            "p50": 92.2,
+            "p99": 196.3,
+            "max": 300.6,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1126,
+            "p50": 2.1,
+            "p99": 99.1,
+            "max": 100.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1126,
+            "p50": 5.5,
+            "p99": 195.4,
+            "max": 295.6,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1059,
+            "p50": 2.7,
+            "p99": 99.2,
+            "max": 196.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1059,
+            "p50": 92.3,
+            "p99": 197.4,
+            "max": 300.9,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1061,
+            "p50": 2.6,
+            "p99": 99.7,
+            "max": 197.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 91.2,
+            "p99": 195.1,
+            "max": 202.1,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1111,
+            "p50": 1.9,
+            "p99": 99,
+            "max": 101.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1111,
+            "p50": 7.4,
+            "p99": 194.9,
+            "max": 299.7,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1024,
+            "p50": 2.6,
+            "p99": 99.4,
+            "max": 101.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1024,
+            "p50": 94.2,
+            "p99": 197.5,
+            "max": 299.7,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1052,
+            "p50": 2.8,
+            "p99": 98.8,
+            "max": 196.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1052,
+            "p50": 91.6,
+            "p99": 196.9,
+            "max": 301.4,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1067,
+            "p50": 2.5,
+            "p99": 99.3,
+            "max": 100.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1068,
+            "p50": 90.8,
+            "p99": 195.8,
+            "max": 301,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1069,
+            "p50": 2.5,
+            "p99": 99.1,
+            "max": 102.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1068,
+            "p50": 92.3,
+            "p99": 195.8,
+            "max": 296,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "374_lms_quiz_attempt_starts.sql",
+      "exit": 0,
+      "applyS": 0.602,
+      "runS": 131.102,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "library_loans",
+        "op": "write",
+        "ms": 294.5,
+        "ts": "2026-12-18T10:50:29.127Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1068,
+            "p50": 2.6,
+            "p99": 98.8,
+            "max": 194.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1068,
+            "p50": 90.9,
+            "p99": 196.3,
+            "max": 199.8,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1067,
+            "p50": 2.9,
+            "p99": 99,
+            "max": 101.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1067,
+            "p50": 89.7,
+            "p99": 197.8,
+            "max": 202,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1071,
+            "p50": 2.9,
+            "p99": 99.6,
+            "max": 194.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1071,
+            "p50": 91.7,
+            "p99": 197,
+            "max": 204.3,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1063,
+            "p50": 2.7,
+            "p99": 99.9,
+            "max": 194.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1063,
+            "p50": 90.2,
+            "p99": 196.9,
+            "max": 200.5,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1062,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 195,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 91.6,
+            "p99": 196.9,
+            "max": 201.6,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1074,
+            "p50": 2.8,
+            "p99": 99.6,
+            "max": 104.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1074,
+            "p50": 90.4,
+            "p99": 197,
+            "max": 204.3,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1134,
+            "p50": 2.3,
+            "p99": 98.6,
+            "max": 100.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1134,
+            "p50": 6.7,
+            "p99": 194.7,
+            "max": 199,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1071,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 194.3,
+            "errors": 0
+          },
+          "write": {
+            "n": 1070,
+            "p50": 88.6,
+            "p99": 196.8,
+            "max": 202.2,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1084,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 194,
+            "errors": 0
+          },
+          "write": {
+            "n": 1083,
+            "p50": 89.4,
+            "p99": 197.3,
+            "max": 204,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1128,
+            "p50": 2.1,
+            "p99": 98.2,
+            "max": 100.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1128,
+            "p50": 7.6,
+            "p99": 196,
+            "max": 202.2,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1036,
+            "p50": 2.8,
+            "p99": 99.7,
+            "max": 103.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1036,
+            "p50": 92.3,
+            "p99": 197.6,
+            "max": 202.5,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1080,
+            "p50": 2.7,
+            "p99": 99.4,
+            "max": 100.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1080,
+            "p50": 89.5,
+            "p99": 196.5,
+            "max": 202.1,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1083,
+            "p50": 2.7,
+            "p99": 98.9,
+            "max": 100.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1083,
+            "p50": 81.5,
+            "p99": 198.9,
+            "max": 294.5,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1080,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 194.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1079,
+            "p50": 90.7,
+            "p99": 195.2,
+            "max": 203,
+            "errors": 0
+          }
+        }
+      }
+    },
+    {
+      "file": "375_lms_practice_items.sql",
+      "exit": 0,
+      "applyS": 0.596,
+      "runS": 130.104,
+      "blockingLockRels": 0,
+      "hotBlockingEpisodes": [],
+      "worstHotLock": null,
+      "worstAnyLock": null,
+      "ungrantedWaits": [],
+      "probeWorst": {
+        "table": "students",
+        "op": "write",
+        "ms": 397.8,
+        "ts": "2026-12-18T10:52:50.227Z"
+      },
+      "probeErrors": [],
+      "probePerTable": {
+        "students": {
+          "read": {
+            "n": 1063,
+            "p50": 2.7,
+            "p99": 99.1,
+            "max": 101.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1063,
+            "p50": 90.1,
+            "p99": 197.4,
+            "max": 397.8,
+            "errors": 0
+          }
+        },
+        "enrollments": {
+          "read": {
+            "n": 1050,
+            "p50": 2.7,
+            "p99": 99.3,
+            "max": 106.2,
+            "errors": 0
+          },
+          "write": {
+            "n": 1050,
+            "p50": 91.1,
+            "p99": 196.9,
+            "max": 299.5,
+            "errors": 0
+          }
+        },
+        "student_attendance": {
+          "read": {
+            "n": 1064,
+            "p50": 2.5,
+            "p99": 99.4,
+            "max": 101.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1064,
+            "p50": 91.3,
+            "p99": 196.6,
+            "max": 294.8,
+            "errors": 0
+          }
+        },
+        "parent_fee_invoices": {
+          "read": {
+            "n": 1061,
+            "p50": 2.7,
+            "p99": 99.7,
+            "max": 101.8,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 90.7,
+            "p99": 197.7,
+            "max": 204.4,
+            "errors": 0
+          }
+        },
+        "parent_fee_payments": {
+          "read": {
+            "n": 1051,
+            "p50": 2.7,
+            "p99": 100,
+            "max": 197.7,
+            "errors": 0
+          },
+          "write": {
+            "n": 1051,
+            "p50": 92.2,
+            "p99": 196.6,
+            "max": 297.8,
+            "errors": 0
+          }
+        },
+        "grade_entries": {
+          "read": {
+            "n": 1051,
+            "p50": 2.8,
+            "p99": 99.6,
+            "max": 101.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1050,
+            "p50": 91.5,
+            "p99": 196.1,
+            "max": 204.9,
+            "errors": 0
+          }
+        },
+        "audit_log_entries": {
+          "read": {
+            "n": 1122,
+            "p50": 2.2,
+            "p99": 99.2,
+            "max": 200.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1122,
+            "p50": 5.6,
+            "p99": 194.5,
+            "max": 202.8,
+            "errors": 0
+          }
+        },
+        "staff": {
+          "read": {
+            "n": 1060,
+            "p50": 2.8,
+            "p99": 99.2,
+            "max": 106.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 91.1,
+            "p99": 197.6,
+            "max": 300.2,
+            "errors": 0
+          }
+        },
+        "institutions": {
+          "read": {
+            "n": 1064,
+            "p50": 2.6,
+            "p99": 99.8,
+            "max": 297.1,
+            "errors": 0
+          },
+          "write": {
+            "n": 1064,
+            "p50": 89.6,
+            "p99": 197.2,
+            "max": 200.5,
+            "errors": 0
+          }
+        },
+        "tenants": {
+          "read": {
+            "n": 1116,
+            "p50": 1.9,
+            "p99": 98.2,
+            "max": 100.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1116,
+            "p50": 7.1,
+            "p99": 192.8,
+            "max": 299.1,
+            "errors": 0
+          }
+        },
+        "section_meetings": {
+          "read": {
+            "n": 1032,
+            "p50": 2.7,
+            "p99": 99.6,
+            "max": 193.6,
+            "errors": 0
+          },
+          "write": {
+            "n": 1033,
+            "p50": 92.9,
+            "p99": 197.7,
+            "max": 395.1,
+            "errors": 0
+          }
+        },
+        "sections": {
+          "read": {
+            "n": 1061,
+            "p50": 2.8,
+            "p99": 99.5,
+            "max": 101.5,
+            "errors": 0
+          },
+          "write": {
+            "n": 1061,
+            "p50": 90.6,
+            "p99": 197,
+            "max": 295.7,
+            "errors": 0
+          }
+        },
+        "library_loans": {
+          "read": {
+            "n": 1074,
+            "p50": 2.6,
+            "p99": 99.3,
+            "max": 194.4,
+            "errors": 0
+          },
+          "write": {
+            "n": 1074,
+            "p50": 90.4,
+            "p99": 196.1,
+            "max": 299.2,
+            "errors": 0
+          }
+        },
+        "library_items": {
+          "read": {
+            "n": 1065,
+            "p50": 2.6,
+            "p99": 99.1,
+            "max": 200.9,
+            "errors": 0
+          },
+          "write": {
+            "n": 1065,
+            "p50": 90.6,
+            "p99": 196.5,
+            "max": 391.7,
+            "errors": 0
+          }
+        }
+      }
+    }
+  ],
+  "outsideWindows": [],
+  "allProbe": {
+    "n": 601040,
+    "p50": 4.4,
+    "p99": 194,
+    "max": 43650.7,
+    "errors": 0
+  }
+}

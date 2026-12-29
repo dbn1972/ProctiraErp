@@ -46,6 +46,10 @@ const GATEWAY_ROLE_IDS: ReadonlySet<string> = new Set([
   'librarian',
   'communications_officer',
   'examinations_officer',
+  // F-D3: added by applyFeesDomainRoleGrants (@proctira/auth fees-domain-roles.ts).
+  'finance_officer',
+  'bursar',
+  'accountant',
 ]);
 
 /** Gateway `report:read` holders (evidence rbac-matrix.json, rbac-registry.ts). */
@@ -156,6 +160,24 @@ const A_BATCH_SET_DOMAINS: DomainCase[] = [
       'admissions_officer',
       'staff_admin',
       'platform_admin',
+      'guardian',
+      'parent',
+    ],
+    packageFile: 'report/src/report-access.ts',
+  },
+  {
+    // Statutory PR-A: gateway statutory-report holders that the report package entitles.
+    domain: 'statutory-reports',
+    allowed: ['admin', 'principal', 'super-admin', 'accountant', 'bursar', 'finance_officer'],
+    denied: [
+      'teacher',
+      'staff',
+      'registrar',
+      'hr_officer',
+      'staff_admin',
+      'examinations_officer',
+      'platform_admin',
+      'student',
       'guardian',
       'parent',
     ],

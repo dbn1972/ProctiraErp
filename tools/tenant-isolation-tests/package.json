@@ -26,7 +26,7 @@
     "@proctira/events": "workspace:*",
     "@proctira/tenant": "workspace:*",
     "@proctira/testing": "workspace:*",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "fastify-plugin": "^4.5.0"
   },
   "devDependencies": {
@@ -34,10 +34,10 @@
     "@proctira/cache": "workspace:*",
     "@proctira/database": "workspace:*",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^20.12.0",
+    "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
-    "fast-check": "^4.11.0",
+    "fast-check": "^4.11.1",
     "tsx": "^4.23.16",
     "typescript": "^5.4.0",
     "vitest": "^3.2.7"

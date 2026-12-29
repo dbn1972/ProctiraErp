@@ -105,26 +105,94 @@ export function buildXlsx(
   sheetName = 'Report',
   numericColumns: readonly boolean[] = [],
 ): Buffer {
+  return buildXlsxWorkbook([{ name: sheetName, headers, rows, numericColumns }]);
+}
+
+export interface XlsxSheet {
+  /** Sheet tab name; made unique and cut to Excel's 31-character limit. */
+  name: string;
+  headers: string[];
+  rows: string[][];
+  numericColumns?: readonly boolean[];
+}
+
+/** Excel forbids : \ / ? * [ ] in sheet names and caps them at 31 characters. */
+function sheetNames(names: readonly string[]): string[] {
+  const used = new Set<string>();
+  return names.map((raw, i) => {
+    const base =
+      raw
+        .replace(/[:\\/?*[\]]/g, ' ')
+        .trim()
+        .slice(0, 31) || `Sheet${i + 1}`;
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n += 1) {
+      const suffix = ` (${n})`;
+      name = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    }
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
+/**
+ * Statutory program PR-A: one worksheet part per sheet. A one-sheet workbook is
+ * byte-identical to the single-sheet output `buildXlsx` produced before
+ * (pinned by statutory/generate.test.ts).
+ */
+export function buildXlsxWorkbook(sheets: readonly XlsxSheet[]): Buffer {
+  if (sheets.length === 0) throw new RangeError('A workbook needs at least one sheet');
+  const names = sheets.length === 1 ? [sheets[0]!.name] : sheetNames(sheets.map((s) => s.name));
+  const overrides = sheets
+    .map(
+      (_, i) =>
+        `\n  <Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join('');
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}
 </Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
+  const sheetEntries = names
+    .map((name, i) => `<sheet name="${xmlEscape(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+    .join('');
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="${xmlEscape(sheetName)}" sheetId="1" r:id="rId1"/></sheets>
+  <sheets>${sheetEntries}</sheets>
 </workbook>`;
+  const relEntries = sheets
+    .map(
+      (_, i) =>
+        `\n  <Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
+    )
+    .join('');
   const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relEntries}
 </Relationships>`;
 
+  return zipStore([
+    { name: '[Content_Types].xml', data: Buffer.from(contentTypes, 'utf8') },
+    { name: '_rels/.rels', data: Buffer.from(rels, 'utf8') },
+    { name: 'xl/workbook.xml', data: Buffer.from(workbook, 'utf8') },
+    { name: 'xl/_rels/workbook.xml.rels', data: Buffer.from(workbookRels, 'utf8') },
+    ...sheets.map((s, i) => ({
+      name: `xl/worksheets/sheet${i + 1}.xml`,
+      data: Buffer.from(worksheetXml(s.headers, s.rows, s.numericColumns ?? []), 'utf8'),
+    })),
+  ]);
+}
+
+function worksheetXml(
+  headers: string[],
+  rows: string[][],
+  numericColumns: readonly boolean[],
+): string {
   const allRows = [headers, ...rows];
   const sheetRows = allRows
     .map((row, rIdx) => {
@@ -140,16 +208,8 @@ export function buildXlsx(
       return `<row r="${rIdx + 1}">${cells}</row>`;
     })
     .join('');
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetData>${sheetRows}</sheetData>
 </worksheet>`;
-
-  return zipStore([
-    { name: '[Content_Types].xml', data: Buffer.from(contentTypes, 'utf8') },
-    { name: '_rels/.rels', data: Buffer.from(rels, 'utf8') },
-    { name: 'xl/workbook.xml', data: Buffer.from(workbook, 'utf8') },
-    { name: 'xl/_rels/workbook.xml.rels', data: Buffer.from(workbookRels, 'utf8') },
-    { name: 'xl/worksheets/sheet1.xml', data: Buffer.from(sheet, 'utf8') },
-  ]);
 }

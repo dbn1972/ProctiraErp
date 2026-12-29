@@ -4,7 +4,7 @@
  * Run with: node --test tools/scripts/check-migration-timeouts.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,8 @@ import {
   extractCreatedTables,
   findContractPhaseStatements,
   findDdlHazards,
+  findForceLiftScans,
+  FORCE_LIFT_SCAN_BASELINE,
   isAtOrBeforeBaseline,
   loadDdlHazardWaiver,
   lockRecoveryDrillContract,
@@ -668,5 +670,124 @@ describe('contract-phase rule (expand -> deploy -> contract)', () => {
       contractPhaseIssues(join(dirname(fileURLToPath(import.meta.url)), '../../db/sql')),
       [],
     );
+  });
+});
+
+// PRT-T03-1 (prod-readiness T3, 2026-12-18): 369 lifted FORCE ROW LEVEL SECURITY
+// around a self-join preflight. ALTER TABLE ... NO FORCE takes ACCESS EXCLUSIVE and
+// holds it to COMMIT, so every read of section_meetings / sections waited 43.6 s at
+// 2 x 25,000 students. Lifting FORCE is only needed around VALIDATE CONSTRAINT;
+// preflight reads go under app.platform_admin (263 / 370) or app.tenant_id.
+describe('scan_under_force_lift rule (PRT-T03-1)', () => {
+  const sqlDir = join(dirname(fileURLToPath(import.meta.url)), '../../db/sql');
+  const SCAN_UNDER_LIFT = `
+    DO $p$
+    DECLARE was_forced boolean; n bigint;
+    BEGIN
+      SELECT relforcerowsecurity INTO was_forced FROM pg_class WHERE oid = 'public.students'::regclass;
+      IF was_forced THEN ALTER TABLE students NO FORCE ROW LEVEL SECURITY; END IF;
+      SELECT count(*) INTO n FROM students a JOIN students b ON b.tenant_id = a.tenant_id;
+      IF was_forced THEN ALTER TABLE students FORCE ROW LEVEL SECURITY; END IF;
+    END
+    $p$;
+  `;
+
+  it('flags the measured 369 preflight (self-join read while FORCE is lifted)', () => {
+    const sql = readFileSync(
+      join(sqlDir, '369_section_meeting_cross_bell_clash_guard.sql'),
+      'utf8',
+    );
+    const hazards = findForceLiftScans(sql);
+    assert.equal(hazards.length, 1, JSON.stringify(hazards));
+    assert.equal(hazards[0].kind, 'scan_under_force_lift');
+    assert.match(hazards[0].detail, /section_meetings/);
+  });
+
+  it('flags a read built dynamically inside the lifted span (367 shape)', () => {
+    const hazards = findForceLiftScans(`
+      DO $d$ BEGIN
+        EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);
+        EXECUTE format('SELECT count(*) FROM %I WHERE %I IS NOT NULL', t, c) INTO n;
+        EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+      END $d$;
+    `);
+    assert.equal(hazards.length, 1);
+    assert.match(hazards[0].detail, /\(dynamic\)/);
+  });
+
+  it('flags a read after a lift that is never restored', () => {
+    const hazards = findForceLiftScans(`
+      ALTER TABLE students NO FORCE ROW LEVEL SECURITY;
+      SELECT count(*) FROM students;
+    `);
+    assert.equal(hazards.length, 1);
+  });
+
+  it('accepts lift -> VALIDATE CONSTRAINT -> restore with only catalog reads', () => {
+    for (const file of [
+      '230_timetable_section_meeting_subject_persist.sql',
+      '364_library_item_institution_link.sql',
+    ]) {
+      assert.deepEqual(findForceLiftScans(readFileSync(join(sqlDir, file), 'utf8')), [], file);
+    }
+    assert.deepEqual(
+      findForceLiftScans(`
+        DO $p$ DECLARE was_forced boolean; BEGIN
+          ALTER TABLE students NO FORCE ROW LEVEL SECURITY;
+          IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c JOIN pg_class r ON r.oid = c.conrelid
+                          WHERE c.conname = 'x' AND c.convalidated IS DISTINCT FROM false) THEN
+            RAISE NOTICE 'x';
+          END IF;
+          ALTER TABLE students VALIDATE CONSTRAINT students_tenant_fk;
+          ALTER TABLE students FORCE ROW LEVEL SECURITY;
+        END $p$;
+      `),
+      [],
+    );
+  });
+
+  it('accepts a preflight read under app.platform_admin with FORCE never lifted (370 shape)', () => {
+    assert.deepEqual(
+      findForceLiftScans(readFileSync(join(sqlDir, '370_billing_document_uniqueness.sql'), 'utf8')),
+      [],
+    );
+  });
+
+  it('enforces files after the cutoff, grandfathers earlier ones, honours a waiver', () => {
+    const waiverBase = { dbSqlMaxFilename: '001_old.sql', prismaMigrationMaxDir: '20200101_old' };
+    const root = writeFixture({
+      sqlFiles: { [FORCE_LIFT_SCAN_BASELINE]: SCAN_UNDER_LIFT, '999_new.sql': SCAN_UNDER_LIFT },
+      waiver: { baseline: waiverBase, waivers: [] },
+    });
+    try {
+      const report = evaluateDdlHazards(root);
+      assert.equal(report.ok, false);
+      assert.deepEqual(
+        report.findings.map((f) => `${f.path}:${f.kind}`),
+        ['db/sql/999_new.sql:scan_under_force_lift'],
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    const waived = writeFixture({
+      sqlFiles: { '999_new.sql': SCAN_UNDER_LIFT },
+      waiver: {
+        baseline: waiverBase,
+        waivers: [
+          {
+            path: 'db/sql/999_new.sql',
+            hazards: ['scan_under_force_lift'],
+            reason: 'policy does not admit app.platform_admin; read paused for the window',
+            maintenanceWindow: '2027-01-10T02:00Z',
+          },
+        ],
+      },
+    });
+    try {
+      const report = evaluateDdlHazards(waived);
+      assert.equal(report.ok, true, report.issues.join('; '));
+    } finally {
+      rmSync(waived, { recursive: true, force: true });
+    }
   });
 });

@@ -65,6 +65,10 @@ const staffApi = vi.hoisted(() => ({
   listStaffQualifications: vi.fn(),
   listStaffLeaves: vi.fn(),
   exportStaffPayroll: vi.fn(),
+  // PR-B6 statutory reads.
+  getStaffStatutoryProfile: vi.fn(),
+  getStaffTaxDeclaration: vi.fn(),
+  listPayrollStatutorySettings: vi.fn(),
 }));
 
 vi.mock('@/lib/api/staff', () => staffApi);
@@ -119,6 +123,14 @@ const coverageActions = vi.hoisted(() => ({ loadSectionCoverageAction: vi.fn() }
 
 vi.mock('./coverage-actions', () => coverageActions);
 
+const statutoryActions = vi.hoisted(() => ({
+  appendStatutorySettingsAction: vi.fn(),
+  saveStatutoryProfileAction: vi.fn(),
+  saveTaxDeclarationAction: vi.fn(),
+}));
+
+vi.mock('./payroll/statutory-settings/actions', () => statutoryActions);
+
 const leaveActions = vi.hoisted(() => ({
   createStaffLeaveAction: vi.fn(),
   decideStaffLeaveAction: vi.fn(),
@@ -147,6 +159,7 @@ const allFetches = {
   ...actions,
   ...hrActions,
   ...coverageActions,
+  ...statutoryActions,
   ...leaveActions,
   ...timetableActions,
   fetchSpy,
@@ -176,6 +189,9 @@ function resetFetches() {
   staffApi.listStaffLeavesResult.mockResolvedValue({ ok: true, items: [] });
   staffApi.listTrainingPrograms.mockResolvedValue({ ok: true, items: [] });
   staffApi.exportStaffPayroll.mockRejectedValue(new Error('payroll unavailable'));
+  staffApi.getStaffStatutoryProfile.mockResolvedValue({ ok: true, data: null });
+  staffApi.getStaffTaxDeclaration.mockResolvedValue({ ok: true, data: null });
+  staffApi.listPayrollStatutorySettings.mockResolvedValue({ ok: true, data: { data: [] } });
   institutionsApi.listInstitutions.mockResolvedValue([]);
   academicsApi.listClassesByInstitution.mockResolvedValue([]);
   academicsApi.listSubjects.mockResolvedValue([]);
@@ -208,6 +224,10 @@ const ROUTES: RouteCase[] = [
   { path: '/staff/contracts', file: './contracts/page.tsx' },
   { path: '/staff/leaves', file: './leaves/page.tsx', props: NO_SEARCH },
   { path: '/staff/payroll', file: './payroll/page.tsx' },
+  {
+    path: '/staff/payroll/statutory-settings',
+    file: './payroll/statutory-settings/page.tsx',
+  },
   { path: '/staff/substitutions', file: './substitutions/page.tsx' },
   { path: '/staff/[id]', file: './[id]/page.tsx', props: { ...ID_PARAMS, ...NO_SEARCH } },
   { path: '/staff/[id]/edit', file: './[id]/edit/page.tsx', props: ID_PARAMS },
