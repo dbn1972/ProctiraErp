@@ -10,6 +10,7 @@ import {
   applyCampusDomainRoleGrants,
   applyFeesDomainRoleGrants,
   applyStatutoryReportRoleGrants,
+  applyPayrollReturnRoleGrants,
   DEFAULT_ROLES,
   RbacPermissionRegistry,
   type Permission,
@@ -112,6 +113,8 @@ export function createWebRbacRegistry(): RbacPermissionRegistry {
   applyFeesDomainRoleGrants(roles);
   // Statutory PR-A: the same statutory-report matrix the gateway registry applies.
   applyStatutoryReportRoleGrants(roles);
+  // PR-B7: the same payroll-return read matrix the gateway registry applies.
+  applyPayrollReturnRoleGrants(roles);
   // UATENV-D19: the same registrar admissions matrix the gateway applies. The gateway-only
   // institution lookup read is deliberately not mirrored: /institutions stays closed on the web.
   applyAdmissionsDomainRoleGrants(roles);

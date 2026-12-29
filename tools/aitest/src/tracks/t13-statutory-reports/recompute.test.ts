@@ -7,12 +7,17 @@ import {
   boardReady,
   boardResult,
   dateInZone,
+  daysInMonth,
   diffOk,
   diffRows,
   expectedDues,
   expectedMarksheetRow,
   expectedPayroll,
+  expectedBonus,
+  expectedEcrLine,
+  expectedGratuity,
   expectedPayrollStatutory,
+  formatInr,
   loadStatutoryRules,
   taxYearOf,
   type StatutorySource,
@@ -306,5 +311,78 @@ describe('payroll statutory columns (PR-B6, needs CA verification)', () => {
     });
     expect([feb.ptCents, feb.ptNotConfigured]).toEqual([30_000, false]);
     expect(taxYearOf('2027-02')).toEqual({ taxYear: '2026-27', index: 10 });
+  });
+});
+
+describe('payroll returns (PR-B7, needs CA verification)', () => {
+  const rules = loadStatutoryRules(repoRootFromHere());
+
+  it('ECR line: 11 fields, #~#, whole rupees (E1)', () => {
+    expect(
+      expectedEcrLine('100200300401', 'Asha  #Rao', {
+        taxableGrossCents: 2_000_000,
+        epfWagesCents: 1_500_000,
+        epsWagesCents: 1_500_000,
+        edliWagesCents: 1_500_000,
+        epfEmployeeCents: 180_000,
+        epsCents: 125_000,
+        epfEmployerCents: 55_000,
+        ncpDays: 0,
+      }),
+    ).toBe('100200300401#~#Asha Rao#~#20000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#0#~#0');
+  });
+
+  it('gratuity G1: 10 years 7 months at 30,000 -> 1,90,385; under five years not payable', () => {
+    expect(
+      expectedGratuity(rules, {
+        asOf: '2026-12-31',
+        start: '2016-06-01',
+        contractType: 'permanent',
+        wagesCents: 3_000_000,
+      }),
+    ).toEqual({
+      years: 10,
+      months: 7,
+      days: 0,
+      yearsCounted: 11,
+      eligible: true,
+      accruedCents: 19_038_500,
+      payableCents: 19_038_500,
+    });
+    expect(
+      expectedGratuity(rules, {
+        asOf: '2026-12-31',
+        start: '2023-01-01',
+        contractType: 'permanent',
+        wagesCents: 2_600_000,
+      }),
+    ).toMatchObject({ eligible: false, accruedCents: 6_000_000, payableCents: 0 });
+  });
+
+  it('bonus B1: 12 months at 15,000, 8.33% on the 7,000 ceiling -> 6,997', () => {
+    const months = Array.from({ length: 12 }, (_, i) => ({
+      month: `2026-${String((i % 9) + 4).padStart(2, '0')}`,
+      payableDays: daysInMonth(`2026-${String((i % 9) + 4).padStart(2, '0')}`),
+      basicDaCents: 1_500_000,
+    }));
+    expect(
+      expectedBonus(
+        rules,
+        '2027-03-31',
+        { ratePercent: 8.33, calculationCeilingCents: 700_000 },
+        months,
+      ),
+    ).toMatchObject({
+      monthsCounted: 12,
+      salaryCents: 8_400_000,
+      bonusCents: 699_700,
+      eligible: true,
+    });
+  });
+
+  it('Indian grouping', () => {
+    expect(formatInr(150_000_000)).toBe('15,00,000');
+    expect(formatInr(9_750_000)).toBe('97,500');
+    expect(formatInr(50_000)).toBe('500');
   });
 });
