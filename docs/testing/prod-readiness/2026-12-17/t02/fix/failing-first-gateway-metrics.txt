@@ -1,0 +1,222 @@
+
+ RUN  v3.2.7 <worktree>/apps/api-gateway
+
+stderr | src/metrics-scrape-auth.test.ts
+[persistence] privacy: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-lifecycle: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] auth-otp: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] scim-tokens: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-roles: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] area-hierarchy-resolver: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] audit: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] billing: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] parent-portal: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.enrollment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.certificates: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] student.students360: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] fees: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] timetable: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] lms: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] institution: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] area-hierarchy: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] institution-academics: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] staff.assignment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-leave: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-hr: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-appraisals: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] staff-training: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] attendance: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] examination: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] assessment: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] assessment-report-cards: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] gradebook: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] curriculum: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] scholarship: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] health: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] report: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] etl: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] platform-admin-console: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] workflow-engine: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] tenant-settings: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] notification: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] notification-prefs: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] transport: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] communication: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] communication-circulars: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] hostel: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] library: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] parent-portal.academic-visibility: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-crm: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] registration-pipeline: DATABASE_URL unset — using in-memory store (data is lost on restart)
+[persistence] registration: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-session: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] registration-references: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+stderr | src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer
+[persistence] developer-portal: DATABASE_URL unset — using in-memory store (data is lost on restart)
+
+{"level":"info","time":"2026-12-29T06:56:12.490Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"256ad187-b560-4749-a2fe-6acae0bb656a","correlation_id":"0891e706-36d3-4192-9fb8-234b9183d7d3","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"error","time":"2026-12-29T06:56:12.499Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"256ad187-b560-4749-a2fe-6acae0bb656a","correlation_id":"0891e706-36d3-4192-9fb8-234b9183d7d3","method":"GET","url":"/metrics","error":{"message":"\"error\" is required!","name":"Error","stack":"Error: \"error\" is required!\n    at anonymous0 (eval at build (<worktree>/node_modules/.pnpm/fast-json-stringify@7.0.1/node_modules/fast-json-stringify/index.js:233:23), <anonymous>:62:15)\n    at serialize (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:1089:12)\n    at preSerializationHookEnd (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:550:17)\n    at preSerializationHook (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:534:5)\n    at _Reply.Reply.send (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:233:7)\n    at Object.<anonymous> (<worktree>/apps/api-gateway/src/app.ts:922:32)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)"},"msg":"request error"}
+{"level":"error","time":"2026-12-29T06:56:12.500Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"256ad187-b560-4749-a2fe-6acae0bb656a","correlation_id":"0891e706-36d3-4192-9fb8-234b9183d7d3","err":{"type":"Error","message":"\"error\" is required!","stack":"Error: \"error\" is required!\n    at anonymous0 (eval at build (<worktree>/node_modules/.pnpm/fast-json-stringify@7.0.1/node_modules/fast-json-stringify/index.js:233:23), <anonymous>:62:15)\n    at serialize (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:1089:12)\n    at preSerializationHookEnd (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:550:17)\n    at preSerializationHook (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:534:5)\n    at _Reply.Reply.send (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:233:7)\n    at Object.<anonymous> (<worktree>/apps/api-gateway/src/app.ts:922:32)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)","serialization":{"url":"/metrics","method":"GET"}},"url":"/metrics","method":"GET","msg":"Request error"}
+{"level":"error","time":"2026-12-29T06:56:12.504Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"256ad187-b560-4749-a2fe-6acae0bb656a","correlation_id":"0891e706-36d3-4192-9fb8-234b9183d7d3","method":"GET","url":"/metrics","statusCode":500,"duration_ms":14.81,"msg":"request failed"}
+{"level":"info","time":"2026-12-29T06:56:12.511Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"9e6a7f6c-3588-48c5-af4c-c1a1f02fe9b6","correlation_id":"813a8a8c-3cc0-4507-935c-51c18d24ae63","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"error","time":"2026-12-29T06:56:12.512Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"9e6a7f6c-3588-48c5-af4c-c1a1f02fe9b6","correlation_id":"813a8a8c-3cc0-4507-935c-51c18d24ae63","method":"GET","url":"/metrics","error":{"message":"\"error\" is required!","name":"Error","stack":"Error: \"error\" is required!\n    at anonymous0 (eval at build (<worktree>/node_modules/.pnpm/fast-json-stringify@7.0.1/node_modules/fast-json-stringify/index.js:233:23), <anonymous>:62:15)\n    at serialize (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:1089:12)\n    at preSerializationHookEnd (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:550:17)\n    at preSerializationHook (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:534:5)\n    at _Reply.Reply.send (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:233:7)\n    at Object.<anonymous> (<worktree>/apps/api-gateway/src/app.ts:922:32)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)"},"msg":"request error"}
+{"level":"error","time":"2026-12-29T06:56:12.513Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"9e6a7f6c-3588-48c5-af4c-c1a1f02fe9b6","correlation_id":"813a8a8c-3cc0-4507-935c-51c18d24ae63","err":{"type":"Error","message":"\"error\" is required!","stack":"Error: \"error\" is required!\n    at anonymous0 (eval at build (<worktree>/node_modules/.pnpm/fast-json-stringify@7.0.1/node_modules/fast-json-stringify/index.js:233:23), <anonymous>:62:15)\n    at serialize (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:1089:12)\n    at preSerializationHookEnd (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:550:17)\n    at preSerializationHook (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:534:5)\n    at _Reply.Reply.send (<worktree>/node_modules/.pnpm/fastify@5.12.8/node_modules/fastify/lib/reply.js:233:7)\n    at Object.<anonymous> (<worktree>/apps/api-gateway/src/app.ts:922:32)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)","serialization":{"url":"/metrics","method":"GET"}},"url":"/metrics","method":"GET","msg":"Request error"}
+{"level":"error","time":"2026-12-29T06:56:12.513Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"9e6a7f6c-3588-48c5-af4c-c1a1f02fe9b6","correlation_id":"813a8a8c-3cc0-4507-935c-51c18d24ae63","method":"GET","url":"/metrics","statusCode":500,"duration_ms":1.81,"msg":"request failed"}
+{"level":"info","time":"2026-12-29T06:56:12.515Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"85b7b36e-f81a-41b9-a147-e0b32999000c","correlation_id":"7f1d4d30-4ae8-4ea5-a04d-7323082e5a54","method":"GET","url":"/metrics","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:12.520Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"85b7b36e-f81a-41b9-a147-e0b32999000c","correlation_id":"7f1d4d30-4ae8-4ea5-a04d-7323082e5a54","tenant_id":"550e8400-e29b-41d4-a716-446655440000","method":"GET","url":"/metrics","statusCode":401,"duration_ms":4.85,"msg":"request completed with client error"}
+{"level":"info","time":"2026-12-29T06:56:12.521Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"4eb476b3-3e96-4cb1-88f8-efb7c5a00440","correlation_id":"6d6644ae-ed16-4ec9-8161-a83a8cf5a537","method":"GET","url":"/slo","userAgent":"[Redacted]","msg":"request started"}
+{"level":"warn","time":"2026-12-29T06:56:12.523Z","pid":3680513,"hostname":"ip-10-0-1-77.ap-south-1.compute.internal","name":"api-gateway","request_id":"4eb476b3-3e96-4cb1-88f8-efb7c5a00440","correlation_id":"6d6644ae-ed16-4ec9-8161-a83a8cf5a537","method":"GET","url":"/slo","statusCode":401,"duration_ms":1.94,"msg":"request completed with client error"}
+ ❯ src/metrics-scrape-auth.test.ts (4 tests | 3 failed) 807ms
+   × PRT-T02-3: gateway /metrics and /slo with the metrics bearer > serves Prometheus text to a scrape with the correct bearer 38ms
+     → expected 500 to be 200 // Object.is equality
+   × PRT-T02-3: gateway /metrics and /slo with the metrics bearer > answers 401 (not 500) to a wrong bearer and to no bearer 3ms
+     → expected 500 to be 401 // Object.is equality
+   ✓ PRT-T02-3: gateway /metrics and /slo with the metrics bearer > does not let a platform JWT stand in for the metrics bearer 6ms
+   × PRT-T02-3: gateway /metrics and /slo with the metrics bearer > applies the same guard to /slo 4ms
+     → expected 401 to be 200 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer > serves Prometheus text to a scrape with the correct bearer
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ src/metrics-scrape-auth.test.ts:63:28
+     61|       headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+     62|     });
+     63|     expect(res.statusCode).toBe(200);
+       |                            ^
+     64|     expect(res.headers['content-type']).toMatch(/text\/plain/);
+     65|     expect(res.body).toContain('# HELP');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer > answers 401 (not 500) to a wrong bearer and to no bearer
+AssertionError: expected 500 to be 401 // Object.is equality
+
+- Expected
++ Received
+
+- 401
++ 500
+
+ ❯ src/metrics-scrape-auth.test.ts:71:30
+     69|     for (const headers of [{ authorization: 'Bearer not-the-metrics-to…
+     70|       const res = await app.inject({ method: 'GET', url: '/metrics', h…
+     71|       expect(res.statusCode).toBe(401);
+       |                              ^
+     72|       expect(res.json()).toMatchObject({ error: 'Unauthorized' });
+     73|       expect(res.headers['www-authenticate']).toBe('Bearer realm="metr…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/metrics-scrape-auth.test.ts > PRT-T02-3: gateway /metrics and /slo with the metrics bearer > applies the same guard to /slo
+AssertionError: expected 401 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 401
+
+ ❯ src/metrics-scrape-auth.test.ts:93:27
+     91|       headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+     92|     });
+     93|     expect(ok.statusCode).toBe(200);
+       |                           ^
+     94|     expect(ok.json()).toMatchObject({ service: 'api-gateway' });
+     95| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  06:56:00
+   Duration  12.51s (transform 6.80s, setup 0ms, collect 11.34s, tests 807ms, environment 0ms, prepare 92ms)
+
+rc=1

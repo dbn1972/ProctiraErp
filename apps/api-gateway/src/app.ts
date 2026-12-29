@@ -577,6 +577,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     '/health',
     '/health/live',
     '/health/ready',
+    // PRT-T02-3: Prometheus presents the W1-SEC-07 metrics bearer, not a JWT.
+    // Both routes keep their own fail-closed guard (authorizeMetricsAccess:
+    // bearer / IP allowlist / loopback-only in production); without this the
+    // JWT hook answered every scrape and /metrics serialised that as a 500.
+    '/metrics',
+    '/slo',
     ...(docsEnabled ? ['/docs', '/docs/*'] : []),
     '/api/v1/auth/login',
     '/api/v1/auth/callback',
