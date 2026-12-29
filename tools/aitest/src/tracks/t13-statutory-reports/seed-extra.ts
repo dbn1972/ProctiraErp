@@ -616,9 +616,12 @@ export async function seedStatutory(
   );
   const firstStage = cls ? poshanStageOf(cls.grade_code, cls.grade_name) : null;
   const marked = candidates.filter((c) => Number(c.n) > 0);
-  const second =
+  let second: { code: string } | null =
     marked.find((c) => poshanStageOf(c.code, c.name) !== firstStage) ?? marked[0] ?? null;
-  if (!second) problems.push('no second graded class with marks in the month');
+  // The school has no other class with marks (Sunrise Rohini has one class): add one
+  // through the API in a grade of another stage, with three students marked on the
+  // month's seeded school days.
+  second ??= await seedPoshanClass(h, attendance, month, firstStage, problems);
   const eligibleGradeCodes = [cls?.grade_code ?? '', ...(second ? [second.code] : [])];
   // Review B-2: staff gender (DCF 3.1/3.3 buckets) on staff assigned to the school.
   const assigned = (
@@ -631,6 +634,18 @@ export async function seedStatutory(
     )
   ).map((r) => r.id);
   if (assigned.length < 2) problems.push(`${assigned.length} staff assigned to the school`);
+  // DCF 3.3 needs a teacher: the first gendered staff member gets a teaching cadre
+  // (SQL merge below) and a qualification through the HR API.
+  const teacherId = assigned[0];
+  if (teacherId) {
+    const qual = await api(h, staff(h, 'admin')).post('/api/v1/staff/qualifications', {
+      staffId: teacherId,
+      degree: 'M.Sc. B.Ed.',
+      institution: 'aitest t13 university',
+      year: 2012,
+    });
+    if (qual.status !== 201) problems.push(`qualification: ${brief(qual)}`);
+  }
   await migratorTx(h, S, async (c) => {
     for (const [i, id] of students.entries()) {
       if (i === students.length - 1) continue; // one student keeps no category
@@ -652,6 +667,14 @@ export async function seedStatutory(
         `UPDATE students SET custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object($3::text, $4::text)
           WHERE tenant_id = $1 AND id = $2`,
         [S, id, key, value],
+      );
+    }
+    if (teacherId) {
+      await c.query(
+        `UPDATE staff SET custom_data = COALESCE(custom_data, '{}'::jsonb)
+                || jsonb_build_object('__profile', COALESCE(custom_data->'__profile', '{}'::jsonb) || '{"position":"TGT"}'::jsonb)
+          WHERE tenant_id = $1 AND id = $2`,
+        [S, teacherId],
       );
     }
     for (const [i, gender] of ['female', 'male', 'F'].entries()) {
@@ -814,6 +837,91 @@ export async function seedStatutory(
     unconfiguredInstitutionId: other?.id ?? null,
     feeStudents,
   };
+}
+
+/**
+ * A class in a grade of another MDCF stage at the attendance school, with three
+ * new students enrolled from the 1st of the month and day-level marks on the
+ * month's seeded dates (holiday excluded), all through the API.
+ */
+async function seedPoshanClass(
+  h: T13,
+  attendance: AttendanceSeed,
+  month: string,
+  firstStage: string | null,
+  problems: string[],
+): Promise<{ code: string } | null> {
+  const grades = await q<{ id: string; code: string; name: string }>(
+    h,
+    `SELECT id::text, code, name FROM grades WHERE tenant_id = $1 ORDER BY "order", code`,
+    [S],
+  );
+  const grade =
+    grades.find(
+      (g) => poshanStageOf(g.code, g.name) === 'Bal Vatika' && firstStage !== 'Bal Vatika',
+    ) ??
+    grades.find((g) => {
+      const st = poshanStageOf(g.code, g.name);
+      return st !== firstStage && st !== 'Outside scheme coverage';
+    });
+  if (!grade) {
+    problems.push('no grade of another MDCF stage');
+    return null;
+  }
+  const admin = api(h, staff(h, 'admin'));
+  const cls = await admin.post('/api/v1/classes', {
+    institutionId: attendance.institutionId,
+    gradeId: grade.id,
+    academicPeriodId: attendance.periodId,
+    name: 'aitest t13 poshan',
+    capacity: 40,
+  });
+  const classId = (cls.json as { id?: string } | undefined)?.id;
+  if (cls.status !== 201 || !classId) {
+    problems.push(`poshan class: ${brief(cls)}`);
+    return null;
+  }
+  const students: string[] = [];
+  for (const [i, gender] of ['female', 'male', 'female'].entries()) {
+    const st = await admin.post('/api/v1/students', {
+      firstName: 'Aitest',
+      lastName: `T13 Poshan ${i + 1}`,
+      dateOfBirth: '2021-06-01',
+      gender,
+    });
+    const studentId = (st.json as { id?: string } | undefined)?.id;
+    if (st.status !== 201 || !studentId) {
+      problems.push(`poshan student ${i}: ${brief(st)}`);
+      continue;
+    }
+    const en = await admin.post('/api/v1/enrollments', {
+      studentId,
+      institutionId: attendance.institutionId,
+      gradeId: grade.id,
+      classId,
+      academicPeriodId: attendance.periodId,
+      enrolledAt: `${month}-01`,
+    });
+    if (en.status !== 201) problems.push(`poshan enrollment ${i}: ${brief(en)}`);
+    else students.push(studentId);
+  }
+  const days = attendance.dates.filter((d) => d.startsWith(month) && d !== attendance.holiday);
+  const statuses = ['PRESENT', 'ABSENT', 'LATE'];
+  for (const [k, date] of days.entries()) {
+    const r = await admin.post('/api/v1/attendance/student/bulk', {
+      institutionId: attendance.institutionId,
+      classId,
+      academicPeriodId: attendance.periodId,
+      date,
+      records: students.map((studentId, i) => ({
+        studentId,
+        status: statuses[(i + k) % statuses.length],
+      })),
+    });
+    if (r.status >= 300) problems.push(`poshan marks ${date}: ${brief(r)}`);
+  }
+  if (days.length === 0) problems.push('no seeded school day in the month for the poshan class');
+  return { code: grade.code };
 }
 
 export async function seedAll(h: T13): Promise<SeedResult> {
