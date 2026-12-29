@@ -17,10 +17,12 @@
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@proctira/backend-report": "workspace:*",
     "@proctira/common": "workspace:*",
     "@proctira/database": "workspace:*",
     "@proctira/logging": "workspace:*",
     "@proctira/observability": "workspace:*",
+    "@proctira/pdf-lite": "workspace:*",
     "@proctira/validation": "workspace:*",
     "@sinclair/typebox": "^0.34.52",
     "fastify-plugin": "^4.5.0",

@@ -363,3 +363,17 @@ export type {
   StatutorySettingsVersion,
   StatutoryStore,
 } from './statutory/statutory-store.js';
+// PR-B7: payroll returns (needs CA verification; format unverified against official spec).
+export { PayrollReturnsService } from './statutory/returns/returns-service.js';
+export type {
+  BuiltReturn,
+  PayrollReturnQuery,
+  ReturnFile,
+  ReturnSummary,
+} from './statutory/returns/returns-service.js';
+export {
+  PAYROLL_RETURN_KINDS,
+  UNVERIFIED_FORMAT_LABEL,
+} from './statutory/returns/format-source.js';
+export type { FormatSource, PayrollReturnKind } from './statutory/returns/format-source.js';
+export { BONUS_RULES, GRATUITY_RULES } from './statutory/rule-registry.js';

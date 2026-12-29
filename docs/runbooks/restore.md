@@ -6,6 +6,7 @@
 | Mode                                                 | RPO target              | RTO target         |
 | ---------------------------------------------------- | ----------------------- | ------------------ |
 | Single-node compose (§2.1)                           | ≤ 24 hours              | ≤ 4 hours          |
+| Single-node compose PITR (§2.1, PRT-T04-1; §7 below) | ≤ 5 minutes             | ≤ 30 minutes       |
 | Kubernetes default chart (§2.2)                      | ≤ 24 hours (daily dump) | operator-dependent |
 | Kubernetes target architecture (§2.2.1, not shipped) | ≤ 1 hour                | ≤ 30 minutes       |
 | Managed cloud PITR (§2.3, owner account)             | ≤ 5 minutes             | ≤ 15 minutes       |
@@ -17,6 +18,10 @@
 | t08 resilience (AI test program, 2026-11-29)                               | ~5 MB synthetic dump                                                         | 23.0 s                                      | 24.1 s | superuser restore workaround (before AIT-T08-006 fix)                                                           |
 | Release rehearsal R5 (this release)                                        | production-like, 77.1 MB age dump (1.8 M attendance rows)                    | 68.3 s                                      | 79.3 s | restore as the migrator, both gateways serving and writing; RPO = 60 s of writes after the dump + the 19 s dump |
 | `restore-drill.yml` `restore-drill-volume` steps, run locally (2026-11-30) | SCALE=1: 5 tenants, 10,000 students, 1.8 M attendance rows, 75.8 MB age dump | restore as migrator 48 s (+ re-migrate 9 s) | —      | backup 19 s; row and security parity OK; first GitHub run pending (dispatch needs `actions: write`)             |
+| T4 PITR to latest after host loss (prod-readiness 2026-12-17, P1)          | SCALE=1, 1.47 GB cluster; base backup + 11-17 offsite WAL segments           | 156.0 s (base fetch + decrypt 145.4 s)      | 47.4 s | lane copies of the §7 scripts, same Postgres settings; local WAL archive lost with the host                     |
+| T4 PITR to a time T (P5)                                                   | same                                                                         | 205.1 s                                     | —      | 220 of 220 writes ≤ T present, 0 of 776 after T                                                                 |
+| T4 encrypted offsite logical restore (P2)                                  | 1.1 GB age dump from MinIO (Object Lock)                                     | 349.2 s (+ no-op migrate 46 s)              | 161 s  | RPO = time since the dump (drill design)                                                                        |
+| `pitr-drill.sh`, shipped scripts (PRT-T04-1 PR tree, 2026-12-29)           | 5,000,000 rows; 185 MB encrypted base backup; 0.5 CPU per container          | to T 59.4 s, to latest 61.9 s               | —      | 0 rows after T; WAL shipping 146 MB/min, so bulk loads build a backlog (BACKUP_RESTORE.md §2.1)                 |
 
 RPO in production is the time since the last successful dump (or the pre-deploy dump),
 not the drill figure.
@@ -59,6 +64,16 @@ MIGRATOR_PASSWORD=<pw> APP_ROLE_PASSWORD=<pw> PHI_RETENTION_ROLE_PASSWORD=<pw> \
 BOOTSTRAP_DB_NAME=proctira_restored BOOTSTRAP_EXTENSIONS=1 BOOTSTRAP_PIN_MIGRATOR_ATTRIBUTES=1 \
   bash tools/scripts/bootstrap-db-roles.sh
 ```
+
+A fresh Postgres container is not ready when its socket answers: on an empty volume the image
+first runs an init-only server that refuses TCP (PRT-T04-2). Wait for TCP before §3:
+
+```bash
+until pg_isready -h <host> -p 5432 -U postgres; do sleep 1; done
+```
+
+The compose `postgres` healthcheck probes TCP (`pg_isready -h 127.0.0.1`), so
+`condition: service_healthy` and `docker compose up --wait postgres` mean the same.
 
 On PostGIS images or RDS, also create the untrusted extensions the source had (e.g.
 `postgis`) as the superuser; `pg-restore.sh` creates trusted ones (`btree_gist`) itself and
@@ -172,3 +187,79 @@ after the loss.
   `audit_log_entries`, payment provider reports (fees) and school paper registers (attendance).
 - Next scheduled `pg-backup` must succeed (`DrCronJobFailed` quiet).
 - Keep the damaged database until the postmortem closes; then drop it.
+
+## 7. Point-in-time recovery (single-node compose)
+
+Applies to the production overlay (`infrastructure/docker/docker-compose.production.yml`,
+PRT-T04-1): Postgres archives WAL and `wal-shipper` moves it, age-encrypted with Object Lock,
+to `${PITR_OFFSITE_URI}/wal/`. Use it to restore to just before a bad write, or to the last
+shipped segment after a host loss. It restores the whole cluster (application and `keycloak`
+databases). Kubernetes on RDS/Aurora uses the provider's restore-to-time instead
+(BACKUP_RESTORE.md §2.3). Below, `dc` means
+`docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.production.yml --env-file /etc/proctira/compose.env`.
+
+### 7.1 Base backups (host cron, daily and after every deploy)
+
+```bash
+set -o pipefail
+dc exec -T postgres pg_basebackup -U "$POSTGRES_BOOTSTRAP_USER" -D - -Ft -X none -c fast -z \
+  | dc run --rm -T --no-deps wal-shipper bash tools/scripts/pg-basebackup.sh -
+```
+
+The last output line is the offsite key (`.../base/base-<UTC>.tar.gz.age`). A PITR needs a
+base backup that finished before the target, plus all WAL after it, so replay time grows
+with the time since the last base backup. Expire WAL older than the oldest kept base backup
+with a bucket lifecycle rule once its Object Lock retention ends.
+
+Watch: `dc ps wal-shipper` must be healthy (it turns unhealthy 2 minutes after the last
+clean pass); `dc exec -T postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -c 'SELECT * FROM pg_stat_archiver'`
+(`failed_count` must not grow); the `wal-archive` volume must stay near empty.
+
+### 7.2 Restore to a time T (or `latest`)
+
+1. Open the incident (§0) and pick T in UTC with an explicit zone, e.g. `2026-12-19 16:09:04Z`.
+   Recovery stops before the first transaction that committed after T.
+2. Stop writers: `dc stop api-gateway etl-worker exam-document-worker web keycloak`.
+   If the database host is still running, ship what is left first:
+   `dc exec -T postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -c 'SELECT pg_switch_wal()'`, then
+   `dc run --rm --no-deps wal-shipper bash tools/scripts/pg-wal-ship.sh --once`.
+3. `dc stop postgres wal-shipper`. Keep the damaged cluster: copy the volume
+   (`docker run --rm -v proctira-erp_postgres-data:/from -v proctira-erp_postgres-pre-pitr:/to <postgres image> sh -c 'cp -a /from/. /to/'`),
+   then `dc rm -f postgres`, `docker volume rm proctira-erp_postgres-data` and `dc create postgres`
+   (creates the empty volume). On a new host, start from step 4.
+4. Stage the restore as root with the age identity (secrets manager; never left on the host)
+   and read-only bucket credentials (s3:ListBucket, s3:GetObject):
+
+   ```bash
+   dc run --rm --no-deps -u 0:0 -v proctira-erp_postgres-data:/pgdata -v /secure/age.key:/secure/age.key:ro \
+     -e PITR_PGDATA=/pgdata -e PITR_CHOWN=70:70 -e BACKUP_AGE_IDENTITY_FILE=/secure/age.key \
+     -e AWS_ACCESS_KEY_ID=<restore key id> -e AWS_SECRET_ACCESS_KEY=<restore secret> \
+     wal-shipper bash tools/scripts/pg-pitr-restore.sh '2026-12-19 16:09:04Z'
+   ```
+
+   It prints the base backup used, its start WAL segment and the number of WAL files staged.
+
+5. `dc up -d postgres`, then wait for the end of recovery:
+
+   ```bash
+   until [ "$(dc exec -T postgres psql -h 127.0.0.1 -U "$POSTGRES_BOOTSTRAP_USER" -XAtc 'SELECT pg_is_in_recovery()')" = f ]; do sleep 2; done
+   dc logs postgres | grep -E 'recovery stopping|selected new timeline'
+   ```
+
+6. Remove the recovery settings and the staged WAL, then resume archiving on the new timeline:
+
+   ```bash
+   dc exec -T postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -c "ALTER SYSTEM RESET restore_command" \
+     -c "ALTER SYSTEM RESET recovery_target_time" -c "ALTER SYSTEM RESET recovery_target_timeline" \
+     -c "ALTER SYSTEM RESET recovery_target_action" -c "ALTER SYSTEM RESET recovery_target_inclusive" \
+     -c "SELECT pg_reload_conf()"
+   dc exec -T postgres rm -rf /var/lib/postgresql/data/pitr-wal
+   dc up -d wal-shipper
+   ```
+
+   Take a base backup (§7.1) straight away: it is the first one on the new timeline.
+
+7. Verify (§4: no-op migration, FORCE RLS, parity; row counts as of T). Erasures completed after
+   T are undone by the restore: re-apply them (§3a) with the damaged copy as the source. Then
+   start the applications (`dc up -d`) and do §6. The cut-over order and its time count
+   against the RTO (T4 owner item O6).

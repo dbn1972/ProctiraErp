@@ -850,3 +850,48 @@ export async function putStaffTaxDeclaration(
   if (!result.data) throw new Error('Empty response from staff-service');
   return result.data;
 }
+
+/* ── PR-B7 payroll returns (needs CA verification; format unverified) ── */
+
+export interface PayrollReturnSummary {
+  kind: string;
+  formName: string;
+  period: string;
+  formatStatus: string;
+  label: string;
+  source: {
+    title: string;
+    url: string;
+    version: string;
+    retrievedOn: string;
+    status: string;
+    note: string;
+  };
+  caNotice: string;
+  runIds: string[];
+  totals: Record<string, number>;
+  gaps: Array<{ staffId: string; field: string; reason: string }>;
+  notes: string[];
+  fileBlocked?: string;
+  employer?: Record<string, string | null>;
+}
+
+export type PayrollReturnSummaryResult =
+  { ok: true; summary: PayrollReturnSummary } | { ok: false; status: number; message: string };
+
+/** GET /staff/payroll-returns/<kind>/summary?<query> (JSON only, no file, not audited). */
+export async function getPayrollReturnSummary(
+  kind: string,
+  query: string,
+): Promise<PayrollReturnSummaryResult> {
+  const result = await gatewayFetch<PayrollReturnSummary>(
+    `/staff/payroll-returns/${encodeURIComponent(kind)}/summary?${query}`,
+    { method: 'GET', throwOnError: false, next: { revalidate: 0 } },
+  );
+  if (result.ok && result.data) return { ok: true, summary: result.data };
+  return {
+    ok: false,
+    status: result.status,
+    message: result.error?.message ?? 'The return could not be checked. Try again later.',
+  };
+}

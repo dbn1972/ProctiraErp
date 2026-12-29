@@ -1,0 +1,173 @@
+# T4 disaster-recovery lane compose file (project prt1217-t04), driven only by
+# tooling/lib.sh t4_compose. Datastore services EXTEND the product's root
+# docker-compose.yml services (same image, environment, role-bootstrap init
+# scripts and healthchecks), with these lane changes:
+#   - unique service names t04-* and container names prt1217-t04-*: the shared
+#     prt1217-net already carries T2's "postgres"/"redis"/"minio"/"rabbitmq" DNS
+#     aliases, so this lane never registers or resolves those bare names
+#   - one network only (external prt1217-net): on Docker 25 a container attached to
+#     two bridge networks at create fails ("conflicts with existing route", as in
+#     tools/scripts/prod-rehearsal/kind-up.sh), and the kind pods must reach them
+#   - loopback host ports 36450 (postgres), 36451 (restore target), 36452/36453 (minio);
+#     the production overlay's "no datastore ports" posture is relaxed to loopback only
+#   - hard memory/CPU caps (plan.md §3, T4 = 2.0 GiB / 0.4 CPU live)
+#   - PITR settings (WAL archiving): THE PRODUCT HAS NONE (PRT-T04-1). They are the
+#     settings the fix (decision PRT-D10) adds; the RUN step applies them here.
+#   - t04-pg-restore (restore target) and t04-wal-shipper (gzip + age + Object Lock
+#     offsite WAL copy) exist only here
+x-t04: &t04
+  restart: 'no'
+  labels:
+    com.proctira.prt1217: t04
+  networks: !override
+    - prt1217-net
+x-pg-pitr-command: &pg-pitr-command
+  - postgres
+  - -c
+  - wal_level=replica
+  - -c
+  - archive_mode=on
+  - -c
+  - archive_timeout=60s
+  - -c
+  - archive_command=test ! -f /wal-archive/%f && cp %p /wal-archive/%f.part && mv /wal-archive/%f.part /wal-archive/%f
+  # Lane tuning: new segments are zero-filled (not recycled) so a segment closed
+  # early by archive_timeout compresses to a few KB before encryption.
+  - -c
+  - wal_recycle=off
+  - -c
+  - max_wal_size=1GB
+
+services:
+  t04-wal-archive-init:
+    <<: *t04
+    container_name: prt1217-t04-wal-archive-init
+    image: postgis/postgis:16-3.4-alpine
+    user: '0:0'
+    entrypoint: ['sh', '-c', 'chown 70:70 /wal-archive && chmod 0700 /wal-archive']
+    volumes:
+      - wal-archive:/wal-archive
+    networks: !override []
+    network_mode: none
+
+  t04-postgres:
+    <<: *t04
+    extends:
+      file: ${T4_WT}/docker-compose.yml
+      service: postgres
+    container_name: prt1217-t04-postgres
+    command: *pg-pitr-command
+    depends_on:
+      t04-wal-archive-init:
+        condition: service_completed_successfully
+    ports: !override
+      - '127.0.0.1:36450:5432'
+    volumes:
+      - wal-archive:/wal-archive
+    healthcheck:
+      interval: 2s
+      retries: 900
+    deploy:
+      resources:
+        limits: { cpus: '0.2', memory: 1024M }
+
+  t04-pg-restore:
+    <<: *t04
+    extends:
+      file: ${T4_WT}/docker-compose.yml
+      service: postgres
+    profiles: ['restore']
+    container_name: prt1217-t04-pg-restore
+    command: *pg-pitr-command
+    depends_on:
+      t04-wal-archive-init:
+        condition: service_completed_successfully
+    ports: !override
+      - '127.0.0.1:36451:5432'
+    volumes:
+      - pgdata-restore:/var/lib/postgresql/data
+      - wal-archive:/wal-archive
+      - wal-restore:/wal-restore
+    healthcheck:
+      interval: 2s
+      retries: 900
+    deploy:
+      resources:
+        limits: { cpus: '0.2', memory: 1024M }
+
+  t04-wal-shipper:
+    <<: *t04
+    profiles: ['pitr']
+    container_name: prt1217-t04-wal-shipper
+    image: prt1217/dr-tools:n-77728d4b0323
+    user: '70:70'
+    entrypoint: ['bash', '/tooling/wal-ship.sh']
+    env_file:
+      - ${T4_SECRETS_DIR:?}/s3.env
+    environment:
+      HOME: /tmp
+      WAL_ARCHIVE_DIR: /wal-archive
+      WAL_OFFSITE_URI: s3://prt1217-t04-offsite/${T4_WAL_PREFIX:-wal}/
+      WAL_AGE_RECIPIENT_FILE: /secrets/age.pub
+      WAL_LOCK_MODE: GOVERNANCE
+      WAL_LOCK_DAYS: '1'
+      WAL_SHIP_INTERVAL: '5'
+    volumes:
+      - wal-archive:/wal-archive
+      - ${T4_TOOLING_DIR:?}:/tooling:ro
+      - ${T4_SECRETS_DIR:?}/age.pub:/secrets/age.pub:ro
+    deploy:
+      resources:
+        limits: { cpus: '0.07', memory: 128M }
+
+  t04-redis:
+    <<: *t04
+    extends:
+      file: ${T4_WT}/docker-compose.yml
+      service: redis
+    container_name: prt1217-t04-redis
+    ports: !reset []
+    deploy:
+      resources:
+        limits: { cpus: '0.02', memory: 64M }
+
+  t04-rabbitmq:
+    <<: *t04
+    extends:
+      file: ${T4_WT}/docker-compose.yml
+      service: rabbitmq
+    container_name: prt1217-t04-rabbitmq
+    ports: !reset []
+    environment:
+      # Lane only: Erlang otherwise sizes schedulers and the memory watermark from
+      # the 8-CPU / 61 GiB host and was OOM-killed twice at the 320/512 MiB cap.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '+S 1:1 +A 4 -rabbit total_memory_available_override_value 400000000'
+    deploy:
+      resources:
+        limits: { cpus: '0.08', memory: 512M }
+
+  t04-minio:
+    <<: *t04
+    extends:
+      file: ${T4_WT}/docker-compose.yml
+      service: minio
+    container_name: prt1217-t04-minio
+    ports: !override
+      - '127.0.0.1:36452:9000'
+      - '127.0.0.1:36453:9001'
+    deploy:
+      resources:
+        limits: { cpus: '0.03', memory: 256M }
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+  minio-data:
+  wal-archive:
+  pgdata-restore:
+  wal-restore:
+
+networks:
+  prt1217-net:
+    external: true

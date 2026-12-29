@@ -1,0 +1,64 @@
+{
+  "phase": "P2",
+  "artifact": "pg-backups/proctira-20261228T181334Z.dump.age",
+  "backupMs": 101899,
+  "freshPostgresMs": 24851,
+  "fetchDecryptRestoreDoneMs": 348561,
+  "migrateNoopDoneMs": 394363,
+  "artifactBytes": 76206221,
+  "dumpBytes": 76187429,
+  "lossAtNote": "loss logged to the second (18:16:16); first failed probe request 18:16:16.032; lossAtMs set to 18:16:16.000 (error < 32 ms)",
+  "summaryComputedAfterScriptError": "run.sh grep for artifactBytes read the wrong file; fields copied from run-P2.log",
+  "lossAtMs": 1798481776000,
+  "lossAt": "2026-12-28T18:16:16.000Z",
+  "rto": {
+    "rtoMs": 349226,
+    "recoveredAt": 1798482125226
+  },
+  "rpo": {
+    "rpoMs": 161053,
+    "newestAckBeforeLoss": 1798481775681,
+    "newestRestored": 1798481614628,
+    "ackedBeforeLoss": 678,
+    "lost": 602
+  },
+  "probe": {
+    "ticks": 2207,
+    "failedTicks": 1258,
+    "longestFailedTicks": 1258,
+    "downtimeMs": 349194,
+    "longestFailedTicksByCheck": {
+      "list": 1258,
+      "write": 1258,
+      "ready": 1246
+    },
+    "byCheck": {
+      "ready": {
+        "total": 2207,
+        "2xx": 961,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 1241,
+        "error": 5
+      },
+      "list": {
+        "total": 2207,
+        "2xx": 949,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 1246,
+        "error": 12
+      },
+      "write": {
+        "total": 2207,
+        "2xx": 949,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 1244,
+        "error": 14
+      }
+    },
+    "firstT": 1798481594204,
+    "lastT": 1798482203738
+  }
+}

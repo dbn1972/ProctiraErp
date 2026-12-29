@@ -7,6 +7,9 @@
 #   tools/scripts/pg-restore.sh         restore a backup
 #   tools/scripts/restore-drill.sh      backup -> restore -> verify with evidence
 #   tools/scripts/phi-retention-job.mjs PHI retention (RETENTION_DRY_RUN required: 0=enforce, 1=dry-run)
+#   tools/scripts/pg-wal-ship.sh        PITR: encrypted offsite WAL shipping (PRT-T04-1)
+#   tools/scripts/pg-basebackup.sh      PITR: encrypted offsite base backup
+#   tools/scripts/pg-pitr-restore.sh    PITR: stage a restore to a point in time
 #
 # Build context: monorepo root.
 #   docker build -f infrastructure/docker/Dockerfile.dr-tools -t proctira/dr-tools .
@@ -29,6 +32,9 @@ COPY --chown=dr:dr tools/scripts/pg-backup.sh \
      tools/scripts/backup-crypto.sh \
      tools/scripts/restore-drill.sh \
      tools/scripts/phi-retention-job.mjs \
+     tools/scripts/pg-wal-ship.sh \
+     tools/scripts/pg-basebackup.sh \
+     tools/scripts/pg-pitr-restore.sh \
      tools/scripts/
 RUN chmod +x tools/scripts/*.sh
 

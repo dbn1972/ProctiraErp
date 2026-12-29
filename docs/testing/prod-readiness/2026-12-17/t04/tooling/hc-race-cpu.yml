@@ -1,0 +1,3 @@
+services:
+  postgres:
+    cpus: 0.2

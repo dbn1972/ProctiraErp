@@ -1,0 +1,20 @@
+{
+  "at": "2026-12-29T07:19:13.718Z",
+  "image": {
+    "repository": "localhost:5000/prt1217/api-gateway",
+    "tag": "fixgw-018755a4644d",
+    "digest": "sha256:045cce3a2c56a24ae8e6ce751019180b79980d9e4a4beba051f10159f5cb24b1"
+  },
+  "rc": 0,
+  "msToReady": 329178,
+  "inPodMetrics": { "tokenSet": true, "correct": 200, "wrong": 401, "none": 401 },
+  "prometheusGatewayUp": [
+    { "pod": "proctira-api-gateway-5569484b69-rz2mc", "value": "1" },
+    { "pod": "proctira-api-gateway-5569484b69-6djvr", "value": "1" },
+    { "pod": "proctira-api-gateway-5569484b69-wcsqd", "value": "1" }
+  ],
+  "prometheusEtlWorkerUp": [
+    { "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55bpnts", "value": "1" },
+    { "pod": "prt1217-t02-platform-proctira-platform-etl-worker-7b656d55vkzl9", "value": "1" }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "phase": "P1",
+  "base": "base/base-20261218T100411Z.tar.gz.age",
+  "restoreScriptMs": 150620,
+  "stagedMs": 145434,
+  "promotedMs": 150291,
+  "walFiles": 11,
+  "endpointSwitchedAtMs": 1797696877069,
+  "lossAtMs": 1797696724702,
+  "lossAt": "2026-12-19T16:12:04.702Z",
+  "rto": {
+    "rtoMs": 155963,
+    "recoveredAt": 1797696880665
+  },
+  "rpo": {
+    "rpoMs": 47353,
+    "newestAckBeforeLoss": 1797696724682,
+    "newestRestored": 1797696677329,
+    "ackedBeforeLoss": 877,
+    "lost": 172
+  },
+  "probe": {
+    "ticks": 1074,
+    "failedTicks": 79,
+    "longestFailedTicks": 79,
+    "downtimeMs": 156925,
+    "longestFailedTicksByCheck": {
+      "list": 79,
+      "write": 78,
+      "ready": 77
+    },
+    "byCheck": {
+      "ready": {
+        "total": 1074,
+        "2xx": 997,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 5,
+        "error": 72
+      },
+      "list": {
+        "total": 1074,
+        "2xx": 995,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 1,
+        "error": 78
+      },
+      "write": {
+        "total": 1074,
+        "2xx": 996,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 1,
+        "error": 77
+      }
+    },
+    "firstT": 1797696484710,
+    "lastT": 1797696914033
+  }
+}

@@ -1,0 +1,124 @@
+# =============================================================================
+# T2 proctira-platform overlay, applied by deploy-platform-helm.sh through
+# PLATFORM_EXTRA_VALUES_FILES after values-production.yaml and
+# values-workers-only.yaml. Keeps production's shape: etl-worker x2 and
+# exam-document-worker x2 with PDBs, pg-backup CronJob with age encryption and
+# an offsite Object Lock copy, PHI retention CronJob in apply mode, and the
+# Secret materialised by External Secrets (secrets.externalSecret, Track 2).
+# Differences from production (recorded as gaps):
+#   - worker HPAs off and requests 50m / 192Mi (plan §3; 0.5-CPU kind nodes)
+#   - images from the lane registry (localhost:5000 node proxy) by digest
+#   - backup PVC pre-created (kind `standard` is WaitForFirstConsumer)
+#   - offsite = lane MinIO over TLS, no SSE (no KMS), Object Lock 1 day
+#     GOVERNANCE; the chart has no S3 endpoint / CA value, so t02.sh adds
+#     AWS_ENDPOINT_URL + AWS_CA_BUNDLE to the rendered CronJob (lane only)
+#   - fake ClusterSecretStore instead of AWS Secrets Manager + IRSA
+#   - WORKAROUNDS for chart defects found by this run (not production-safe):
+#     RABBITMQ_EXCHANGE below (PRT-T02-2: the chart sets QUEUE_BACKEND=rabbitmq
+#     but no exchange, so exam-document-worker exits at start), and JWT_SECRET
+#     as a plain env value from secrets/values-platform-secret-env.yaml
+#     (PRT-T02-1: etl-worker requires it in production and the chart has no
+#     secretKeyRef for it, so a plain value is the only chart-supported path)
+# =============================================================================
+etlWorker:
+  replicaCount: 2
+  env:
+    ETL_WORKER_PORT: '3010'
+    ETL_WORKER_HOST: '0.0.0.0'
+    OTEL_SERVICE_NAME: etl-worker
+    RABBITMQ_EXCHANGE: proctira.events
+  image:
+    pullPolicy: IfNotPresent
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+examDocumentWorker:
+  replicaCount: 2
+  env:
+    EXAM_DOCUMENT_WORKER_PORT: '3025'
+    EXAM_DOCUMENT_WORKER_HOST: '0.0.0.0'
+    QUEUE_BACKEND: 'rabbitmq'
+    OTEL_SERVICE_NAME: exam-document-worker
+    RABBITMQ_EXCHANGE: proctira.events
+  image:
+    pullPolicy: IfNotPresent
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+dr:
+  enabled: true
+  image:
+    pullPolicy: IfNotPresent
+  backup:
+    enabled: true
+    retentionDays: 1
+    activeDeadlineSeconds: 1800
+    existingClaim: prt1217-t02-pg-backups
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    encrypt:
+      enabled: true
+    offsite:
+      enabled: true
+      uri: s3://prt1217-t02-backups/pg-backups/
+      sse: ''
+      objectLock:
+        mode: GOVERNANCE
+        retainDays: 1
+  phiRetention:
+    enabled: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+secrets:
+  externalSecret:
+    enabled: true
+    remoteKey: prt1217/t02/production/platform
+    secretStoreRef:
+      name: prt1217-fake-store
+      kind: ClusterSecretStore
+networkPolicy:
+  enabled: true
+  egressCIDRs:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
+    - cidr: 172.28.17.0/24
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 5672 }
+        - { protocol: TCP, port: 9000 }

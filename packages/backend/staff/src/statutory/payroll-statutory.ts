@@ -20,7 +20,7 @@ import type {
   StaffTaxDeclaration,
   StatutorySettingsVersion,
 } from './statutory-store.js';
-import { computeMonthlyTds, EMPTY_DECLARATIONS } from './tds.js';
+import { computeMonthlyTds, EMPTY_DECLARATIONS, type TaxRegime } from './tds.js';
 
 export interface PayrollStatutoryBlock {
   epfWagesCents: number;
@@ -37,6 +37,12 @@ export interface PayrollStatutoryBlock {
   tdsCents: number;
   /** Salary income counted for TDS this month (gross - LOP). */
   taxableGrossCents: number;
+  /**
+   * PR-B7 (review R-B1): the profile regime TDS was computed under this month, so returns
+   * for a past tax year use it rather than today's profile. Absent on blocks posted
+   * before it was recorded; the returns then fall back to the profile and list a gap.
+   */
+  taxRegime?: TaxRegime;
   notes: string[];
   ruleVersions: {
     epf: string[] | null;
@@ -206,6 +212,7 @@ export function computeRowStatutory(input: RowStatutoryInput): PayrollStatutoryB
     ptCents: parts.pt,
     tdsCents: parts.tds,
     taxableGrossCents: earned,
+    taxRegime: input.profile.taxRegime,
     notes,
     ruleVersions: {
       epf: epf.ruleVersions,

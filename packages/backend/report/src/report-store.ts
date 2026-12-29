@@ -1,4 +1,11 @@
 import type { CatalogueReportFormat, CatalogueReportKey } from './catalogue.js';
+import type { StatutoryReportKey } from './statutory/types.js';
+
+/**
+ * Statutory program PR-A: runs and artifacts also hold statutory report keys
+ * (statutory/registry.ts). Schedules stay catalogue-only.
+ */
+export type StoredReportKey = CatalogueReportKey | StatutoryReportKey;
 
 export type ScheduleCadence = 'daily' | 'weekly' | 'monthly';
 export type RunSource = 'manual' | 'schedule';
@@ -7,7 +14,7 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
 export interface ReportArtifactRecord {
   id: string;
   tenantId: string;
-  reportKey: CatalogueReportKey;
+  reportKey: StoredReportKey;
   format: CatalogueReportFormat;
   objectKey: string;
   sha256: string;
@@ -37,7 +44,7 @@ export interface ReportRunRecord {
   tenantId: string;
   scheduleId: string | null;
   artifactId: string | null;
-  reportKey: CatalogueReportKey;
+  reportKey: StoredReportKey;
   format: CatalogueReportFormat;
   source: RunSource;
   status: RunStatus;
@@ -160,6 +167,10 @@ export interface ReportRunFilter {
   templateId?: string;
   /** Only runs of these report keys; an empty list matches nothing. */
   reportKeys?: readonly string[];
+  /** Statutory program PR-A: only runs started by this actor (non-managers see their own). */
+  requestedBy?: string;
+  /** PR-A review S-1: never runs of these report keys. */
+  excludeReportKeys?: readonly string[];
 }
 
 export class InMemoryReportStore implements ReportStore {
@@ -353,6 +364,8 @@ export class InMemoryReportStore implements ReportStore {
       .filter((r) => {
         if (r.tenantId !== tenantId) return false;
         if (filter?.reportKeys && !filter.reportKeys.includes(r.reportKey)) return false;
+        if (filter?.requestedBy && r.requestedBy !== filter.requestedBy) return false;
+        if (filter?.excludeReportKeys?.includes(r.reportKey)) return false;
         if (filter?.scheduleId && r.scheduleId !== filter.scheduleId) return false;
         if (filter?.reportKey && r.reportKey !== filter.reportKey) return false;
         if (

@@ -44,7 +44,8 @@ export interface LifecycleCertificateRepository {
 }
 
 /**
- * AIT-T04-008: whether a student still holds an active (ENROLLED) enrolment.
+ * AIT-T04-008: whether a student's latest enrolment is still active (ENROLLED);
+ * older rows a year rollover left ENROLLED do not count (PRT-T10-5).
  * A transfer or leaving certificate records that the student has left, so it is
  * issued only once no enrolment is active.
  */

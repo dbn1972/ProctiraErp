@@ -37,6 +37,7 @@ import type { StaffAuditSink } from './staff-audit.js';
 import type { StaffRepository } from './staff-repository.js';
 import { StaffService } from './staff-service.js';
 import { staffIdsOnLeave } from './staff-type.js';
+import { PayrollReturnsService } from './statutory/returns/returns-service.js';
 import { StaffStatutoryService } from './statutory/statutory-service.js';
 import type { StatutoryStore } from './statutory/statutory-store.js';
 import { registerTrainingRoutes } from './training-routes.js';
@@ -158,8 +159,21 @@ export const staffPlugin = fp(
       statutoryStore,
     });
     fastify.decorate('staffHrService', hrService);
+    // PR-B7: payroll returns read posted runs, profiles and settings (needs CA verification).
+    const returnsService = new PayrollReturnsService(
+      hrStore,
+      statutoryStore,
+      staffService,
+      auditSink,
+    );
     await fastify.register(async (scope) => {
-      await registerStaffHrRoutes(scope, { hrService, staffService, statutoryService, prefix });
+      await registerStaffHrRoutes(scope, {
+        hrService,
+        staffService,
+        statutoryService,
+        returnsService,
+        prefix,
+      });
     });
 
     // G-717: appraisals + training were implemented but never mounted.

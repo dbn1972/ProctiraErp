@@ -37,34 +37,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=tools/scripts/backup-crypto.sh
 source "$ROOT/tools/scripts/backup-crypto.sh"
 
-# PRC-M624 — resolve the effective Object Lock mode from a GOVERNANCE->COMPLIANCE
-# anchor date (DECISION_REGISTER ## 41: GOVERNANCE for the first 30 days, then
-# COMPLIANCE). When BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL is set, exports
-# BACKUP_S3_OBJECT_LOCK_MODE=GOVERNANCE while today's UTC date is before it and
-# COMPLIANCE on/after it; a malformed anchor fails closed. When the anchor is
-# unset, any explicit BACKUP_S3_OBJECT_LOCK_MODE is left unchanged.
-resolve_object_lock_mode() {
-  local until="${BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL:-}"
-  [[ -z "$until" ]] && return 0
-  if ! [[ "$until" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    echo "ERROR: BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL must be a UTC date YYYY-MM-DD (got '${until}')" >&2
-    exit 1
-  fi
-  local until_epoch now_epoch
-  until_epoch="$(date -u -d "${until}T00:00:00Z" +%s 2>/dev/null \
-    || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "${until}T00:00:00Z" +%s 2>/dev/null || true)"
-  if [[ -z "$until_epoch" ]]; then
-    echo "ERROR: BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL is not a valid date: '${until}'" >&2
-    exit 1
-  fi
-  now_epoch="$(date -u +%s)"
-  if (( now_epoch < until_epoch )); then
-    export BACKUP_S3_OBJECT_LOCK_MODE="GOVERNANCE"
-  else
-    export BACKUP_S3_OBJECT_LOCK_MODE="COMPLIANCE"
-  fi
-  echo "==> object-lock mode ${BACKUP_S3_OBJECT_LOCK_MODE} (governance-until ${until})" >&2
-}
+# resolve_object_lock_mode (PRC-M624) lives in backup-crypto.sh, shared with
+# pg-wal-ship.sh and pg-basebackup.sh (PRT-T04-1).
 
 DB_URL="${DATABASE_URL:?DATABASE_URL is required}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT/.backups}"

@@ -1,0 +1,16 @@
+# failing-first PRT-T04-1 + PRT-T04-2: branch check-compose-contract.mjs (new rules) against origin/main d5765075a docker-compose.yml + production overlay
+$ node tools/scripts/check-compose-contract.mjs --root <copy of origin/main compose files>
+check-compose-contract: FAIL
+  docker-compose.yml postgres healthcheck must probe TCP (pg_isready -h 127.0.0.1 ...); the Unix socket also answers while the init-only server refuses TCP (PRT-T04-2)
+  infrastructure/docker/docker-compose.production.yml: postgres must run with -c wal_level=replica (PRT-T04-1)
+  infrastructure/docker/docker-compose.production.yml: postgres must run with -c archive_mode=on (PRT-T04-1)
+  infrastructure/docker/docker-compose.production.yml: postgres archive_timeout must be set to at most 300s (the 5-minute PITR RPO) (PRT-T04-1)
+  infrastructure/docker/docker-compose.production.yml: postgres archive_command must copy %p to /wal-archive/%f.part, rename it to /wal-archive/%f and never overwrite (test ! -f) (PRT-T04-1)
+  infrastructure/docker/docker-compose.production.yml: postgres must mount wal-archive:/wal-archive (PRT-T04-1)
+  infrastructure/docker/docker-compose.production.yml: missing wal-shipper service (pg-wal-ship.sh) (PRT-T04-1)
+exit=1
+
+# same checker against the branch tree
+$ node tools/scripts/check-compose-contract.mjs
+check-compose-contract: PASS
+exit=0
