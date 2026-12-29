@@ -357,6 +357,17 @@ jobs:
             node tools/scripts/phi-retention-job.mjs \
             | tee "$ARTIFACT_DIR/image-phi-retention-plan.json"
 
+      # PRT-T04-1 — point-in-time recovery with the production compose
+      # settings: postgres runs the overlay's WAL-archiving command, the image's
+      # pg-wal-ship.sh ships encrypted WAL to MinIO (Object Lock), a base backup
+      # goes through pg-basebackup.sh, and pg-pitr-restore.sh restores after a
+      # simulated host loss to a time T (no write after T) and to latest.
+      - name: PITR drill (PRT-T04-1)
+        env:
+          PITR_DRILL_IMAGE: proctira/dr-tools:drill
+          ARTIFACT_DIR: /tmp/restore-drill/pitr
+        run: bash tools/scripts/pitr-drill.sh
+
       # W1-OPS-20 — tip-committed pack must declare timestamp / encryption /
       # offsiteTarget and must not claim production restore. Fail closed even
       # when the live Postgres drill above succeeded.

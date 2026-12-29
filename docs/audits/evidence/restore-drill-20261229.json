@@ -1,0 +1,93 @@
+{
+  "gap": "P0-13 / G-503 / G-707 / W1-OPS-20 / PRT-T04-1",
+  "title": "backup-restore-drill tip evidence",
+  "recordedAt": "2026-12-29T14:36:44Z",
+  "timestamp": "20261229T143644Z",
+  "branch": "fix/prt1217-t04-pitr",
+  "mode": "local-full-db",
+  "ok": true,
+  "claimsProductionRestore": false,
+  "encryption": {
+    "method": "age",
+    "ciRoundTripProven": true,
+    "productionAtRestEnabled": false,
+    "note": "Encrypted round-trip with an ephemeral age keypair in the dr-tools image built from this branch (pg-backup.sh BACKUP_ENCRYPT=1 + BACKUP_VERIFY_DECRYPT=1, then pg-restore.sh). ciRoundTripProven also rests on the cited restore-drill.yml run 52542324234, whose encrypted round-trip step passed. The PITR drill in that run encrypts WAL and the base backup with age as well. Not a production at-rest proof: no production key or CronJob ran."
+  },
+  "offsiteTarget": {
+    "uri": "s3://rdrill-offsite/logical/",
+    "configured": true,
+    "exercised": true,
+    "helmPath": "dr.backup.offsite.*",
+    "note": "Scratch MinIO (docker-compose.yml digest-pinned image) on the same host, bucket created with Object Lock: pg-backup.sh BACKUP_REQUIRE_OFFSITE=1 uploaded 1739975 bytes with one put-object carrying GOVERNANCE Object Lock (read back: GOVERNANCE), the object was fetched back, MAC-checked with age and restored by pg-restore.sh into proctira_offsite_drill with row parity. This is not a production offsite bucket (same host, no other account or region, no SSE-KMS); owner item O2 of T4."
+  },
+  "localDrill": {
+    "script": "tools/scripts/restore-drill.sh",
+    "postgres": "16.14",
+    "sourceDatabase": "proctira_test (URL redacted; throwaway container prt1217-t04-rdrill-pg, removed after the drill)",
+    "restoreDatabase": "proctira_restore_drill",
+    "timestamp": "20261229T143644Z",
+    "mode": "full-db",
+    "dumpListEntries": 3707,
+    "offsiteArtifactBytes": 1739975,
+    "counts": {
+      "boards": 3,
+      "institutions": 0,
+      "tenants": 3
+    },
+    "rowParity": "source equals restored (full-db) and equals offsite-restored (MinIO round trip)",
+    "stepsReproduced": [
+      "prisma migrate deploy; apply-sql.sh APPLY_SEEDS=1 APPLY_STRICT_FKS=1; check-strict-tenant-fks --live --require-live",
+      "second drill tenant + one board per tenant (cross-tenant probe)",
+      "restore-drill.sh full-db + row parity (dr-tools image built from this branch)",
+      "restore-parity.sh: policies (592 rows); rls-flags (278 rows); sequences (1 checked); tenant-counts (23 rows); audit chain verification (linkage intact); cross-tenant probe 0 foreign rows visible for 3 tenants",
+      "encrypted age backup to MinIO with Object Lock (BACKUP_REQUIRE_OFFSITE=1, BACKUP_VERIFY_DECRYPT=1), fetch, age MAC check, pg-restore.sh, row parity"
+    ],
+    "stepsNotReproduced": [
+      "non-BYPASSRLS refusal, retention pruning, PHI retention dry-run and migrator restore (run in CI 52542324234, not repeated locally)"
+    ],
+    "artifactDir": "lane folder t04-disaster-recovery/evidence/fix/rdrill (ephemeral; tip pack is this JSON)"
+  },
+  "pitrDrill": {
+    "script": "tools/scripts/pitr-drill.sh",
+    "ciStep": "restore-drill.yml 'PITR drill (PRT-T04-1)' in run 52542324234: success",
+    "ciResult": "restore to T: 20025 of 20025 rows <= T, 0 after T, promoted 6.7 s; restore to latest: 20050 rows, 7.2 s",
+    "localVolumeRun": "5,000,000 rows: restore to T 59.4 s (0 rows after T), to latest 61.9 s; docs/testing/prod-readiness/2026-12-17/t04/fix/pitr-drill-volume/"
+  },
+  "ciCrossRef": {
+    "workflow": ".github/workflows/restore-drill.yml",
+    "latestSuccessfulRun": {
+      "id": 52542324234,
+      "url": "https://github.com/dbn1972/ProctiraErp/actions/runs/52542324234",
+      "conclusion": "success",
+      "event": "pull_request",
+      "headBranch": "fix/prt1217-t04-pitr",
+      "headSha": "6d711dbfd327893830b0e5983c0651c0e1f36139",
+      "createdAt": "2026-12-29T14:33:10Z",
+      "mode": "full-db",
+      "note": "This PR's pull_request run of restore-drill.yml (Dockerfile.dr-tools and DR scripts changed). Job 'backup → restore → verify' succeeded, including the encrypted age round-trip, the migrator restore, the dr-tools image build and smoke, the new PITR drill and the tip-pack check. The production-like volume job is schedule/dispatch only and was skipped. Previously cited: run 49019681155 (success, 2026-12-12)."
+    },
+    "artifactName": "restore-drill",
+    "artifactRetentionDays": 90
+  },
+  "scriptsExercised": [
+    "tools/scripts/pg-backup.sh",
+    "tools/scripts/pg-restore.sh",
+    "tools/scripts/restore-drill.sh",
+    "tools/scripts/restore-parity.sh",
+    "tools/scripts/backup-crypto.sh",
+    "tools/scripts/pg-wal-ship.sh",
+    "tools/scripts/pg-basebackup.sh",
+    "tools/scripts/pg-pitr-restore.sh",
+    "tools/scripts/pitr-drill.sh",
+    "tools/scripts/phi-retention-job.mjs",
+    "tools/scripts/run-target-database-migrations.sh"
+  ],
+  "runbook": "docs/BACKUP_RESTORE.md §7; docs/runbooks/restore.md §7 (PITR)",
+  "honestyAudit": "docs/audits/OPS_W1_OPS_20_RESTORE.md",
+  "honesty": [
+    "Tip-committed pack proves the tooling was exercised (local full-db on a throwaway Postgres 16, an offsite round trip through scratch MinIO, and the CI run incl. the PITR drill) and cites the latest successful GitHub Actions run URL.",
+    "offsiteTarget.exercised=true means the scratch MinIO round trip only: same host, not a production bucket, account, region or KMS key.",
+    "claimsProductionRestore=false: does not claim live cluster CronJob execution, a production offsite restore, or operator RTO/RPO proof in production.",
+    "Not a WAIVER: evidence is tip-committed under docs/audits/evidence/."
+  ]
+}

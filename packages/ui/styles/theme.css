@@ -99,7 +99,7 @@
    *     so it contrasts against the *background* rather than the element fill.
    *
    * Contrast verification (computed via WCAG 2.1 relative-luminance formula
-   * using the helpers in `packages/backend/theme/src/accessibility.ts`):
+   * using the helpers in `themes/theme-sdk/src/accessibility.ts`):
    *
    *   Light mode — `--ring: hsl(222, 47%, 31%)` ≈ rgb(42, 64, 116)
    *     • vs `--background` hsl(0, 0%, 100%)        → 10.08 : 1 ✓

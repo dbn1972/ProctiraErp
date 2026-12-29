@@ -1,0 +1,14 @@
+{
+  "which": "fixgw",
+  "sha": "018755a4644d0bf72623febf807292d54cf093e4",
+  "base": "77728d4b03233d0dee3072b5d53611cd418241dc",
+  "cherryPick": "b0916ea62f802e16da1928d7ceef074f58c93a50",
+  "images": {
+    "api-gateway": {
+      "repository": "localhost:5000/prt1217/api-gateway",
+      "tag": "fixgw-018755a4644d",
+      "digest": "sha256:045cce3a2c56a24ae8e6ce751019180b79980d9e4a4beba051f10159f5cb24b1"
+    }
+  },
+  "recordedAt": "2026-12-29T07:12:47.773Z"
+}

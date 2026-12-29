@@ -49,9 +49,20 @@ table it did not create, unless the file carries:
 `<sha-or-tag>` names the release whose code no longer reads the old shape. The
 reviewer checks that this release is deployed to production before approving.
 Online-DDL hazards (blocking index, validating constraint, `SET NOT NULL`, table
-rewrite, `VALIDATE` under FORCE RLS) are a separate rule in the same gate and
+rewrite, `VALIDATE` under FORCE RLS, and for files after `383_…` a table read
+while FORCE RLS is lifted) are a separate rule in the same gate and
 need either the safe pattern or a waiver in
 `tools/scripts/migration-ddl-hazard-waiver.json` with a maintenance window.
+
+Upgrading a populated database from before `369_section_meeting_cross_bell_clash_guard.sql`:
+369 lifts FORCE RLS on `section_meetings`, `sections` and `bell_periods` around a
+self-join preflight. All three tables are blocked to the app until 369 commits.
+The production-scale rehearsal measured 43.6 s at 2 tenants × 25,000 students
+(66,400 meetings) and projects about 220 s at 5 times that volume. The file is
+checksum-locked and cannot change, so schedule such an upgrade in a maintenance
+window of at least that length or pause timetable traffic. A fresh install or a
+database already at 369 or later is not affected
+(`docs/testing/prod-readiness/2026-12-17/t03/results.md`).
 
 ## 3. Lock and statement timeouts
 

@@ -26,6 +26,14 @@
  *               binds the literal 127.0.0.1
  *             - the gateway's secrets are required via ${VAR:?}
  *             - no image uses :latest or omits a tag/digest
+ *             - PRT-T04-1: Postgres archives WAL (wal_level replica/logical,
+ *               archive_mode on, archive_timeout <= 300 s, an archive_command
+ *               into /wal-archive that never overwrites and renames a .part
+ *               copy), and a wal-shipper service runs pg-wal-ship.sh on the
+ *               same volume with PITR_OFFSITE_URI and BACKUP_AGE_RECIPIENT
+ *               required and no age identity
+ *   PRT-T04-2: the postgres healthcheck probes TCP (pg_isready -h), not the
+ *             Unix socket the image's init-only server also answers on.
  *
  * Usage: node tools/scripts/check-compose-contract.mjs [--root <dir>]
  */
@@ -81,6 +89,22 @@ export function checkPostgresBootstrap(compose) {
     }
   }
   return errors;
+}
+
+/**
+ * PRT-T04-2: on a fresh volume the postgres image runs a temporary server with
+ * listen_addresses='' for docker-entrypoint-initdb.d. A Unix-socket pg_isready
+ * reports that server healthy while TCP clients are refused, so the healthcheck
+ * must probe TCP (`pg_isready -h <loopback>`).
+ */
+export function checkPostgresHealthcheckTcp(compose) {
+  const hc = compose?.services?.postgres?.healthcheck;
+  if (!hc) return [];
+  const test = Array.isArray(hc.test) ? hc.test.join(' ') : String(hc.test ?? '');
+  if (/\bpg_isready\b/.test(test) && /\s-h\s+(127\.0\.0\.1|localhost)\b/.test(test)) return [];
+  return [
+    `docker-compose.yml postgres healthcheck must probe TCP (pg_isready -h 127.0.0.1 ...); the Unix socket also answers while the init-only server refuses TCP (PRT-T04-2)`,
+  ];
 }
 
 /** PRC-L460: no hard-coded role passwords in db/docker-init. `files` maps name -> text. */
@@ -339,6 +363,96 @@ export function checkProductionOverlay({ base, overlay, portTags = {}, volumeTag
       errors.push(`${where}: api-gateway ${key} must be required via \${${key}:?...} (PRC-M311)`);
     }
   }
+  errors.push(...checkProductionPitr(overlay));
+  return errors;
+}
+
+/** Values of `-c name=value` pairs in a compose `command` list. */
+function postgresSettings(command) {
+  const args = Array.isArray(command) ? command.map(String) : [];
+  const settings = {};
+  for (let i = 0; i < args.length - 1; i += 1) {
+    if (args[i] !== '-c') continue;
+    const eq = args[i + 1].indexOf('=');
+    if (eq > 0) settings[args[i + 1].slice(0, eq)] = args[i + 1].slice(eq + 1);
+  }
+  return settings;
+}
+const mountsVolume = (svc, spec) =>
+  (svc?.volumes ?? []).some((v) =>
+    v !== null && typeof v === 'object'
+      ? `${v.source}:${v.target}` === spec
+      : String(v).replace(/:(ro|rw)$/, '') === spec,
+  );
+
+/**
+ * PRT-T04-1: point-in-time recovery on the single-node production posture.
+ * Postgres archives WAL into the wal-archive volume and wal-shipper moves it,
+ * encrypted, offsite (tools/scripts/pg-wal-ship.sh).
+ */
+export function checkProductionPitr(overlay) {
+  const errors = [];
+  const where = PRODUCTION_OVERLAY_REL;
+  const pg = overlay?.services?.postgres ?? {};
+  const set = postgresSettings(pg.command);
+  if (!['replica', 'logical'].includes(set.wal_level)) {
+    errors.push(`${where}: postgres must run with -c wal_level=replica (PRT-T04-1)`);
+  }
+  if (!['on', 'always'].includes(set.archive_mode)) {
+    errors.push(`${where}: postgres must run with -c archive_mode=on (PRT-T04-1)`);
+  }
+  const timeout = /^(\d+)s?$/.exec(set.archive_timeout ?? '');
+  if (!timeout || Number(timeout[1]) < 1 || Number(timeout[1]) > 300) {
+    errors.push(
+      `${where}: postgres archive_timeout must be set to at most 300s (the 5-minute PITR RPO) (PRT-T04-1)`,
+    );
+  }
+  const ac = set.archive_command ?? '';
+  if (
+    !ac.includes('test ! -f /wal-archive/%f') ||
+    !ac.includes('/wal-archive/%f.part') ||
+    !/\bmv \/wal-archive\/%f\.part \/wal-archive\/%f\b/.test(ac)
+  ) {
+    errors.push(
+      `${where}: postgres archive_command must copy %p to /wal-archive/%f.part, rename it to /wal-archive/%f and never overwrite (test ! -f) (PRT-T04-1)`,
+    );
+  }
+  if (!mountsVolume(pg, 'wal-archive:/wal-archive')) {
+    errors.push(`${where}: postgres must mount wal-archive:/wal-archive (PRT-T04-1)`);
+  }
+  const shipper = overlay?.services?.['wal-shipper'];
+  if (!shipper) {
+    errors.push(`${where}: missing wal-shipper service (pg-wal-ship.sh) (PRT-T04-1)`);
+    return errors;
+  }
+  const cmd = Array.isArray(shipper.command)
+    ? shipper.command.join(' ')
+    : String(shipper.command ?? '');
+  if (!cmd.includes('tools/scripts/pg-wal-ship.sh')) {
+    errors.push(`${where}: wal-shipper must run tools/scripts/pg-wal-ship.sh (PRT-T04-1)`);
+  }
+  if (!mountsVolume(shipper, 'wal-archive:/wal-archive')) {
+    errors.push(`${where}: wal-shipper must mount wal-archive:/wal-archive (PRT-T04-1)`);
+  }
+  const env = shipper.environment ?? {};
+  for (const key of ['PITR_OFFSITE_URI', 'BACKUP_AGE_RECIPIENT']) {
+    if (!isRequiredVar(env[key])) {
+      errors.push(`${where}: wal-shipper ${key} must be required via \${${key}:?...} (PRT-T04-1)`);
+    }
+  }
+  for (const key of Object.keys(env)) {
+    if (/^BACKUP_AGE_IDENTITY/.test(key)) {
+      errors.push(
+        `${where}: wal-shipper must not receive ${key}; the age identity stays off the database host (PRT-T04-1)`,
+      );
+    }
+  }
+  if (!shipper.healthcheck?.test) {
+    errors.push(`${where}: wal-shipper must declare a healthcheck (PRT-T04-1)`);
+  }
+  if (!overlay?.volumes || !Object.hasOwn(overlay.volumes, 'wal-archive')) {
+    errors.push(`${where}: missing top-level volume wal-archive (PRT-T04-1)`);
+  }
   return errors;
 }
 
@@ -348,6 +462,7 @@ export function checkComposeContract({ compose, dockerInit = {} }) {
     ...checkBuiltServiceHealthchecks(compose),
     ...checkPublishedPortBindAddress(compose),
     ...checkPostgresBootstrap(compose),
+    ...checkPostgresHealthcheckTcp(compose),
     ...checkDockerInitPasswords(dockerInit),
     ...checkMinioImagePin(compose),
   ];

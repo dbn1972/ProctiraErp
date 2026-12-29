@@ -1,0 +1,183 @@
+TAP version 13
+# Subtest: workers-only CI-built render passes
+ok 1 - workers-only CI-built render passes
+  ---
+  duration_ms: 113.326693
+  ...
+# Subtest: pre-fix shaped render (edge apps from Docker Hub + Ingress) is rejected
+ok 2 - pre-fix shaped render (edge apps from Docker Hub + Ingress) is rejected
+  ---
+  duration_ms: 109.408713
+  ...
+# Subtest: DR CronJob on the chart default image is rejected
+ok 3 - DR CronJob on the chart default image is rejected
+  ---
+  duration_ms: 120.757059
+  ...
+# Subtest: worker on the wrong tag is rejected
+ok 4 - worker on the wrong tag is rejected
+  ---
+  duration_ms: 152.49788
+  ...
+# Subtest: worker envFrom of the platform Secret is rejected (BYPASSRLS backup URL)
+ok 5 - worker envFrom of the platform Secret is rejected (BYPASSRLS backup URL)
+  ---
+  duration_ms: 154.590153
+  ...
+# Subtest: kinds outside the workers-only allowlist are rejected
+ok 6 - kinds outside the workers-only allowlist are rejected
+  ---
+  duration_ms: 147.823041
+  ...
+# Subtest: a missing phi-retention CronJob is rejected
+ok 7 - a missing phi-retention CronJob is rejected
+  ---
+  duration_ms: 141.616561
+  ...
+# Subtest: real deploy-platform render [staging] is workers + DR only
+ok 8 - real deploy-platform render [staging] is workers + DR only
+  ---
+  duration_ms: 358.234331
+  ...
+# Subtest: real deploy-platform render [staging] workers can start and be scraped (PRT-T02-1/2/4)
+not ok 9 - real deploy-platform render [staging] workers can start and be scraped (PRT-T02-1/2/4)
+  ---
+  duration_ms: 163.455625
+  location: '<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:145:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'etl-worker: JWT_SECRET must be a required secretKeyRef (PRC-M030 boot check)',
+    +   'etl-worker: JWT_SECRET_PREVIOUS (rotation) must be a secretKeyRef',
+    +   'etl-worker: pod lacks prometheus.io/scrape="true" (serves /metrics)',
+    +   'etl-worker: prometheus.io/port must be the http port 3010',
+    +   'etl-worker: prometheus.io/path must be /metrics',
+    +   'etl-worker: METRICS_BEARER_TOKEN must come from a Secret (W1-SEC-07)',
+    +   'exam-document-worker: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE (exits at start)'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'etl-worker: JWT_SECRET must be a required secretKeyRef (PRC-M030 boot check)'
+    1: 'etl-worker: JWT_SECRET_PREVIOUS (rotation) must be a secretKeyRef'
+    2: 'etl-worker: pod lacks prometheus.io/scrape="true" (serves /metrics)'
+    3: 'etl-worker: prometheus.io/port must be the http port 3010'
+    4: 'etl-worker: prometheus.io/path must be /metrics'
+    5: 'etl-worker: METRICS_BEARER_TOKEN must come from a Secret (W1-SEC-07)'
+    6: 'exam-document-worker: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE (exits at start)'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:150:14)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: real deploy-platform render [production] is workers + DR only
+ok 10 - real deploy-platform render [production] is workers + DR only
+  ---
+  duration_ms: 394.625212
+  ...
+# Subtest: real deploy-platform render [production] workers can start and be scraped (PRT-T02-1/2/4)
+not ok 11 - real deploy-platform render [production] workers can start and be scraped (PRT-T02-1/2/4)
+  ---
+  duration_ms: 226.92751
+  location: '<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:145:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'etl-worker: JWT_SECRET must be a required secretKeyRef (PRC-M030 boot check)',
+    +   'etl-worker: JWT_SECRET_PREVIOUS (rotation) must be a secretKeyRef',
+    +   'etl-worker: pod lacks prometheus.io/scrape="true" (serves /metrics)',
+    +   'etl-worker: prometheus.io/port must be the http port 3010',
+    +   'etl-worker: prometheus.io/path must be /metrics',
+    +   'etl-worker: METRICS_BEARER_TOKEN must come from a Secret (W1-SEC-07)',
+    +   'exam-document-worker: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE (exits at start)'
+    + ]
+    - []
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'etl-worker: JWT_SECRET must be a required secretKeyRef (PRC-M030 boot check)'
+    1: 'etl-worker: JWT_SECRET_PREVIOUS (rotation) must be a secretKeyRef'
+    2: 'etl-worker: pod lacks prometheus.io/scrape="true" (serves /metrics)'
+    3: 'etl-worker: prometheus.io/port must be the http port 3010'
+    4: 'etl-worker: prometheus.io/path must be /metrics'
+    5: 'etl-worker: METRICS_BEARER_TOKEN must come from a Secret (W1-SEC-07)'
+    6: 'exam-document-worker: QUEUE_BACKEND=rabbitmq without RABBITMQ_EXCHANGE (exits at start)'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:150:14)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: workerRuntimeViolations rejects the pre-fix worker env (PRT-T02-1/2/4)
+ok 12 - workerRuntimeViolations rejects the pre-fix worker env (PRT-T02-1/2/4)
+  ---
+  duration_ms: 118.894109
+  ...
+# Subtest: ExternalSecret copies the etl-worker JWT keys from the secrets manager (PRT-T02-1)
+not ok 13 - ExternalSecret copies the etl-worker JWT keys from the secrets manager (PRT-T02-1)
+  ---
+  duration_ms: 213.895895
+  location: '<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:188:1'
+  failureType: 'testCodeFailure'
+  error: 'ExternalSecret copies JWT_SECRET'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://<worktree>/tools/scripts/check-platform-deploy-render.test.mjs:217:16)
+    Test.runInAsyncScope (node:async_hooks:206:9)
+    Test.run (node:internal/test_runner/test:796:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+    Test.postRun (node:internal/test_runner/test:889:19)
+    Test.run (node:internal/test_runner/test:835:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+  ...
+# Subtest: real deploy-platform render with digests runs every worker / DR image by digest (PRC-M255)
+ok 14 - real deploy-platform render with digests runs every worker / DR image by digest (PRC-M255)
+  ---
+  duration_ms: 284.148111
+  ...
+# Subtest: a malformed digest fails the render (PRC-M255)
+ok 15 - a malformed digest fails the render (PRC-M255)
+  ---
+  duration_ms: 63.814983
+  ...
+# Subtest: deploy-platform-helm.sh upgrade refuses to run without the verified digests (PRC-M255)
+ok 16 - deploy-platform-helm.sh upgrade refuses to run without the verified digests (PRC-M255)
+  ---
+  duration_ms: 104.843772
+  ...
+# Subtest: ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)
+ok 17 - ExternalSecret / ClusterSecretStore from the secrets switches are allowlisted (PR (a) cross-finding)
+  ---
+  duration_ms: 0.553029
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 14
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3109.357633

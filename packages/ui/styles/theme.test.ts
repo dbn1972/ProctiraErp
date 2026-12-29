@@ -89,7 +89,7 @@ describe('theme.css — base typography (Task 56.1, Requirement 37 AC 1)', () =>
  * `:root, :root.light` and `:root.dark` blocks. The contrast computation
  * for the recorded ring/background pairs is documented in-line in
  * `theme.css` and was verified with the WCAG 2.1 luminance helpers in
- * `packages/backend/theme/src/accessibility.ts`.
+ * `themes/theme-sdk/src/accessibility.ts`.
  *
  * Known opt-outs (documented for future-proofing, not asserted):
  *   shadcn/ui components in `packages/ui/components/src/*.tsx` (Button,

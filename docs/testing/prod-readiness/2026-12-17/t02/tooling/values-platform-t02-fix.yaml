@@ -1,0 +1,115 @@
+# =============================================================================
+# T2 fix re-run overlay (PRT-T02-1/2/4): values-platform-t02.yaml WITHOUT the
+# lane workarounds. No RABBITMQ_EXCHANGE in any worker env (the fixed chart
+# sets it) and no secrets/values-platform-secret-env.yaml (the fixed chart
+# reads JWT_SECRET from the ExternalSecret). Everything else is the same lane
+# shape as values-platform-t02.yaml (see its header for the recorded gaps),
+# plus the scrape peer for the lane monitoring namespace.
+# =============================================================================
+etlWorker:
+  replicaCount: 2
+  env:
+    ETL_WORKER_PORT: '3010'
+    ETL_WORKER_HOST: '0.0.0.0'
+    OTEL_SERVICE_NAME: etl-worker
+  image:
+    pullPolicy: IfNotPresent
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+examDocumentWorker:
+  replicaCount: 2
+  env:
+    EXAM_DOCUMENT_WORKER_PORT: '3025'
+    EXAM_DOCUMENT_WORKER_HOST: '0.0.0.0'
+    QUEUE_BACKEND: 'rabbitmq'
+    OTEL_SERVICE_NAME: exam-document-worker
+  image:
+    pullPolicy: IfNotPresent
+  autoscaling:
+    enabled: false
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+dr:
+  enabled: true
+  image:
+    pullPolicy: IfNotPresent
+  backup:
+    enabled: true
+    retentionDays: 1
+    activeDeadlineSeconds: 1800
+    existingClaim: prt1217-t02-pg-backups
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    encrypt:
+      enabled: true
+    offsite:
+      enabled: true
+      uri: s3://prt1217-t02-backups/pg-backups/
+      sse: ''
+      objectLock:
+        mode: GOVERNANCE
+        retainDays: 1
+  phiRetention:
+    enabled: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+secrets:
+  externalSecret:
+    enabled: true
+    remoteKey: prt1217/t02/production/platform
+    secretStoreRef:
+      name: prt1217-fake-store
+      kind: ClusterSecretStore
+networkPolicy:
+  enabled: true
+  egressCIDRs:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.169.254/32
+      ports:
+        - protocol: TCP
+          port: 443
+    - cidr: 172.28.17.0/24
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 5672 }
+        - { protocol: TCP, port: 9000 }
+metrics:
+  networkPolicy:
+    enabled: true
+    namespace: prt1217-t02-mon
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus

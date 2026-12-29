@@ -1,0 +1,45 @@
+{
+  "rule": "epf",
+  "label": "needs CA verification",
+  "units": "money in paise (integer); rates in basis points (1 bp = 0.01%)",
+  "versions": [
+    {
+      "version": "epf-2014-09-01",
+      "effectiveFrom": "2014-09-01",
+      "effectiveTo": "2026-09-16",
+      "wageCeilingCents": 1500000,
+      "employeeRateBp": 1200,
+      "epsRateBp": 833,
+      "edliRateBp": 50,
+      "adminRateBp": 50,
+      "epsMaxAgeYears": 58,
+      "rounding": "nearest_rupee",
+      "source": {
+        "title": "EPF wage ceiling Rs 15,000 from 01-09-2014 (EPF Scheme 1952 para 2(f) as amended by G.S.R. 609(E), 22-08-2014); employee 12% (EPF & MP Act 1952 s.6); EPS 8.33% of wages up to the ceiling (EPS 1995 para 3); EDLI 0.5% and admin charges 0.5% (informational)",
+        "url": "https://www.epfindia.gov.in/site_en/Contributions.php",
+        "retrievedOn": "2026-12-28",
+        "status": "secondary",
+        "note": "Rates and the pre-17-09-2026 ceiling are long-standing values not re-fetched in this program (epfindia.gov.in redirected to epfo.gov.in and returned 404 during planning). The end date comes from the 17-09-2026 change below. Needs CA verification."
+      }
+    },
+    {
+      "version": "epf-2026-09-17",
+      "effectiveFrom": "2026-09-17",
+      "effectiveTo": null,
+      "wageCeilingCents": 2500000,
+      "employeeRateBp": 1200,
+      "epsRateBp": 833,
+      "edliRateBp": 50,
+      "adminRateBp": 50,
+      "epsMaxAgeYears": 58,
+      "rounding": "nearest_rupee",
+      "source": {
+        "title": "PIB release 23-09-2026: EPF wage ceiling raised from Rs 15,000 to Rs 25,000 from 17-09-2026 under the Code on Social Security, 2020 (S.O. 5109(E) dated 17-09-2026, named in BDO/KPMG/EY summaries)",
+        "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2313790",
+        "retrievedOn": "2026-12-28",
+        "status": "fetched",
+        "note": "Ceiling and date fetched from PIB during planning. Rates unchanged from the previous version. The EPS maximum of Rs 2,083 at this ceiling follows from 8.33% x 25,000 rounded to the nearest rupee (EPFO FAQ as reproduced by engagehrms/KPMG). Needs CA verification."
+      }
+    }
+  ]
+}

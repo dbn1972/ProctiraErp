@@ -43,7 +43,7 @@ export const LOCK_DRILL_REL = 'tools/scripts/migration-lock-recovery-drill.mjs';
 export const SQL_DIR_REL = 'db/sql';
 export const PRISMA_MIGRATIONS_REL = 'packages/shared/database/prisma/migrations';
 
-/** @typedef {'blocking_index'|'validating_constraint'|'blocking_unique_or_pk'|'set_not_null'|'column_type_rewrite'|'validate_under_force_rls'} HazardKind */
+/** @typedef {'blocking_index'|'validating_constraint'|'blocking_unique_or_pk'|'set_not_null'|'column_type_rewrite'|'validate_under_force_rls'|'scan_under_force_lift'} HazardKind */
 
 /**
  * @param {string} root
@@ -434,6 +434,70 @@ export function findDdlHazards(sql) {
 }
 
 /**
+ * PRT-T03-1 (prod-readiness T3, 2026-12-18): `ALTER TABLE … NO FORCE ROW LEVEL
+ * SECURITY` takes ACCESS EXCLUSIVE and holds it until COMMIT, so every app read of
+ * the table waits for whatever runs while FORCE is lifted. 369 lifted FORCE around a
+ * self-join preflight and blocked reads of section_meetings / sections for 43.6 s at
+ * 2 × 25,000 students. Lifting is required only around VALIDATE CONSTRAINT (see
+ * validate_under_force_rls). Preflight counts and backfill reads go under
+ * set_config('app.platform_admin', '1', true) (263 / 370) or with app.tenant_id
+ * bound, which take ACCESS SHARE only; a table whose policy admits neither needs a
+ * maintenance-window waiver.
+ *
+ * Files at or before this name are grandfathered (369 is checksum-locked and
+ * applied; 377 and 380-383 use the same shape). The waiver baseline is unchanged.
+ */
+export const FORCE_LIFT_SCAN_BASELINE = '383_workflow_instance_one_active_uidx.sql';
+
+const FORCE_LIFT_RE = /\bNO\s+FORCE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+const FORCE_RESTORE_RE = /(?<!\bNO\s+)\bFORCE\s+ROW\s+LEVEL\s+SECURITY\b/gi;
+// Relation read in a FROM / JOIN clause. `%I` / `%s` are format() placeholders
+// (dynamic table names, the 367 shape). A "(" after the name is a function call.
+const RELATION_READ_RE =
+  /\b(DISTINCT\s+|DELETE\s+)?(?:FROM|JOIN)\s+(?:ONLY\s+)?(?:("?[a-zA-Z_][a-zA-Z0-9_]*"?)\.)?(%[IsL]|"[^"]+"|[a-zA-Z_][a-zA-Z0-9_]*)(?![a-zA-Z0-9_])(?!\s*[.(])/gi;
+const CTE_NAME_RE = /\b([a-zA-Z_][a-zA-Z0-9_]*)\s+AS\s+(?:NOT\s+)?(?:MATERIALIZED\s+)?\(/gi;
+const CATALOG_SCHEMAS = new Set(['pg_catalog', 'information_schema']);
+
+/**
+ * Reads of non-catalog relations between a FORCE RLS lift and the next restore
+ * (or the end of the file when the lift is never restored).
+ * @param {string} sql
+ * @returns {{ kind: HazardKind, detail: string, table?: string }[]}
+ */
+export function findForceLiftScans(sql) {
+  const cleaned = stripSqlComments(sql);
+  const restores = [...cleaned.matchAll(FORCE_RESTORE_RE)].map((m) => m.index);
+  const cteNames = new Set([...cleaned.matchAll(CTE_NAME_RE)].map((m) => m[1].toLowerCase()));
+  /** @type {Set<string>} */
+  const read = new Set();
+  for (const lift of cleaned.matchAll(FORCE_LIFT_RE)) {
+    const start = lift.index + lift[0].length;
+    const end = restores.find((r) => r > start) ?? cleaned.length;
+    for (const m of cleaned.slice(start, end).matchAll(RELATION_READ_RE)) {
+      if (m[1]) continue; // IS DISTINCT FROM; DELETE FROM is a write
+      const schema = m[2]?.replace(/"/g, '').toLowerCase();
+      const name = m[3].replace(/"/g, '').toLowerCase();
+      if (schema && CATALOG_SCHEMAS.has(schema)) continue;
+      if (name.startsWith('pg_') || name === 'lateral' || cteNames.has(name)) continue;
+      read.add(name.startsWith('%') ? '(dynamic)' : name);
+    }
+  }
+  if (!read.size) return [];
+  const tables = [...read].sort();
+  return [
+    {
+      kind: 'scan_under_force_lift',
+      table: tables[0],
+      detail:
+        `reads ${tables.join(', ')} while FORCE ROW LEVEL SECURITY is lifted (the lift holds ACCESS EXCLUSIVE ` +
+        'until COMMIT and blocks app reads for the whole scan; read under ' +
+        "set_config('app.platform_admin', '1', true) or app.tenant_id and lift FORCE only around VALIDATE CONSTRAINT, " +
+        'or waive for a maintenance window)',
+    },
+  ];
+}
+
+/**
  * @param {string} waiverPath
  * @returns {{
  *   baseline: { dbSqlMaxFilename: string, prismaMigrationMaxDir: string, reason?: string },
@@ -632,7 +696,7 @@ export function evaluateDdlHazards(root, paths = defaultPaths(root), waiver, now
 
   issues.push(...forceRlsWaiverRemediationIssues(root, loaded.waivers, now));
 
-  /** @type {{ rel: string, abs: string, track: 'db_sql'|'prisma' }[]} */
+  /** @type {{ rel: string, abs: string, track: 'db_sql'|'prisma', name: string }[]} */
   const candidates = [];
 
   for (const name of listNumberedSql(paths.sqlDir)) {
@@ -641,6 +705,7 @@ export function evaluateDdlHazards(root, paths = defaultPaths(root), waiver, now
       rel: `${SQL_DIR_REL}/${name}`,
       abs: join(paths.sqlDir, name),
       track: 'db_sql',
+      name,
     });
   }
 
@@ -650,12 +715,16 @@ export function evaluateDdlHazards(root, paths = defaultPaths(root), waiver, now
       rel: relative(root, sqlPath).replace(/\\/g, '/'),
       abs: sqlPath,
       track: 'prisma',
+      name: dirName,
     });
   }
 
   for (const file of candidates) {
     const sql = readFileSync(file.abs, 'utf8');
     const hazards = findDdlHazards(sql);
+    if (file.track === 'db_sql' && !isAtOrBeforeBaseline(file.name, FORCE_LIFT_SCAN_BASELINE)) {
+      hazards.push(...findForceLiftScans(sql));
+    }
     if (!hazards.length) continue;
 
     const waiverEntry = waiverByPath.get(file.rel);

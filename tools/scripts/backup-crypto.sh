@@ -124,6 +124,34 @@ backup_stream_plaintext() {
   esac
 }
 
+# PRC-M624 — resolve the effective Object Lock mode from a GOVERNANCE->COMPLIANCE
+# anchor date (DECISION_REGISTER ## 41: GOVERNANCE for the first 30 days, then
+# COMPLIANCE). When BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL is set, exports
+# BACKUP_S3_OBJECT_LOCK_MODE=GOVERNANCE while today's UTC date is before it and
+# COMPLIANCE on/after it; a malformed anchor fails closed. When the anchor is
+# unset, any explicit BACKUP_S3_OBJECT_LOCK_MODE is left unchanged.
+resolve_object_lock_mode() {
+  local until="${BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL:-}"
+  [[ -z "$until" ]] && return 0
+  if ! [[ "$until" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "ERROR: BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL must be a UTC date YYYY-MM-DD (got '${until}')" >&2
+    exit 1
+  fi
+  local until_epoch now_epoch
+  until_epoch="$(date -u -d "${until}T00:00:00Z" +%s 2>/dev/null \
+    || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "${until}T00:00:00Z" +%s 2>/dev/null || true)"
+  if [[ -z "$until_epoch" ]]; then
+    echo "ERROR: BACKUP_S3_OBJECT_LOCK_GOVERNANCE_UNTIL is not a valid date: '${until}'" >&2
+    exit 1
+  fi
+  now_epoch="$(date -u +%s)"
+  if (( now_epoch < until_epoch )); then
+    export BACKUP_S3_OBJECT_LOCK_MODE="GOVERNANCE"
+  else
+    export BACKUP_S3_OBJECT_LOCK_MODE="COMPLIANCE"
+  fi
+  echo "==> object-lock mode ${BACKUP_S3_OBJECT_LOCK_MODE} (governance-until ${until})" >&2
+}
 # Push an encrypted artifact to offsite storage when BACKUP_OFFSITE_URI is set
 # (or refuse when BACKUP_REQUIRE_OFFSITE=1). Supports s3:// via aws-cli with
 # optional SSE + Object Lock (BACKUP_S3_OBJECT_LOCK_MODE / _RETAIN_DAYS).

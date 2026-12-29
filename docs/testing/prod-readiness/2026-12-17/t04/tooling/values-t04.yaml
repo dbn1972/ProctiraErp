@@ -1,0 +1,72 @@
+# T4 lane overlay for infrastructure/helm/proctira-service, applied AFTER
+# values-production.yaml by deploy-service-helm.sh (EXTRA_VALUES_FILES). Keeps the
+# production availability shape: 3 replicas, PDB minAvailable 2, hostname topology
+# spread, RollingUpdate maxUnavailable 0, readiness/liveness probes.
+# Lane changes (recorded in results.md / decisions):
+#   - HPA off (target 70 % of a 50m request would scale idle pods towards 12)
+#   - requests 50m / 256Mi to fit the 2 GiB kind workers (plan §3); limits stay 1 / 1Gi
+#   - images from the kind nodes (pullPolicy Never)
+#   - headless HS256 auth (ALLOW_LOCAL_HS_AUTH=1, PRC-M011 approved-headless path):
+#     the T4 budget has no IdP; the probe uses a token signed with the lane
+#     JWT_SECRET. DR of the identity provider was measured in the 2026-11-30
+#     rehearsal (R5: sign-in back 95.5 s after the loss) and is not repeated.
+replicaCount: 3
+autoscaling:
+  enabled: false
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    cpu: '1'
+    memory: 1Gi
+image:
+  pullPolicy: Never
+gatewayAuth:
+  keycloakIssuer: ''
+  keycloakClientId: ''
+  keycloakRedirectUri: ''
+  webUrl: ''
+gatewayNetwork:
+  corsOrigins: http://app.t04.prt1217.test
+  trustedProxyCidrs: 10.244.0.0/16
+networkPolicy:
+  enabled: true
+  ingressNamespaces:
+    - prt1217-ingress
+  egressCIDRs:
+    - cidr: 172.28.17.0/24
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 5672 }
+  extraIngress:
+    - from:
+        - ipBlock: { cidr: 172.28.17.0/24 }
+env:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  ALLOW_LOCAL_HS_AUTH: '1'
+  QUEUE_BACKEND: rabbitmq
+  RABBITMQ_EXCHANGE: proctira.events
+  REQUIRE_DATABASE: '1'
+  DOCS_PUBLIC: '0'
+  MFA_EXPOSE_OTP: 'false'
+  FEES_STAFF_SANDBOX_PAYMENTS: 'false'
+  ALLOW_SANDBOX_PROVIDERS: '1'
+  PROVIDER_MODE: sandbox
+  TRACING_ENABLED: 'false'
+  S3_REGION: ap-south-1
+  S3_BUCKET: proctira
+  TENANT_BASE_DOMAIN: proctira.localhost
+  TENANT_FALLBACK_SLUG: india
+  GATEWAY_URL: http://proctira-api-gateway:80
+  AUTH_SERVICE_URL: http://proctira-api-gateway:80
+  PHI_ENVELOPE_PROVIDER: local-stub
+  ALLOW_PHI_KMS_STUB: '1'
+  PHI_KMS_KEY_ID: alias/prt1217-t04-phi-stub
+  WEBHOOK_SIGNING_KMS_CLIENT: local-stub
+  ALLOW_WEBHOOK_KMS_STUB: '1'
+  TRANSCRIPT_SIGNING_KMS_KEY_REF: env:TRANSCRIPT_SIGNING_SECRET
+  TRANSCRIPT_SIGNING_KEY_ID: t04-transcript-1
+  RATE_LIMIT_MAX_REQUESTS: '60000'

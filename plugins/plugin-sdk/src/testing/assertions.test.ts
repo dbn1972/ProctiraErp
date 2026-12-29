@@ -2,7 +2,7 @@
  * Tests for the SDK testing helpers (PRC-L486: previously untested SDK area):
  * assertHookResult, assertPluginManifest, mockHookContext, mockEventPayload.
  */
-import type { HookResult } from '@proctira/backend-plugin';
+import type { HookResult } from '../platform/index.js';
 import { describe, it, expect } from 'vitest';
 import exportPlugin from '../../examples/export-plugin/index.js';
 import { assertHookResult, assertPluginManifest } from './assertions.js';

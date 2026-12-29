@@ -1,0 +1,29 @@
+{
+  "rule": "esi",
+  "label": "needs CA verification",
+  "units": "money in paise (integer); rates in basis points (1 bp = 0.01%)",
+  "versions": [
+    {
+      "version": "esi-2019-07-01",
+      "effectiveFrom": "2019-07-01",
+      "effectiveTo": null,
+      "employeeRateBp": 75,
+      "employerRateBp": 325,
+      "wageCeilingCents": 2100000,
+      "pwdWageCeilingCents": 2500000,
+      "employeeExemptDailyWageCents": 17600,
+      "contributionPeriods": [
+        { "startMonth": 4, "endMonth": 9 },
+        { "startMonth": 10, "endMonth": 3 }
+      ],
+      "rounding": "ceil_rupee",
+      "source": {
+        "title": "ESIC Contribution (employee 0.75%, employer 3.25% w.e.f. 01-07-2019; employee share exempt at an average daily wage up to Rs 176; contribution periods 1 Apr-30 Sep and 1 Oct-31 Mar) and ESIC Coverage (wage limit Rs 21,000, Rs 25,000 for persons with disability, w.e.f. 01-01-2017)",
+        "url": "https://esic.gov.in/contribution",
+        "retrievedOn": "2026-12-28",
+        "status": "fetched",
+        "note": "Coverage limits from https://esic.gov.in/coverage (fetched 2026-12-28). The coverage limits date from 01-01-2017, before this version's start; this version starts at the rate change because the engine has no earlier rate history. Educational institutions are covered only where the state has extended the ESI Act, so ESI is off per tenant by default. Rounding each share up to the next rupee is the commonly applied rule (needs CA verification)."
+      }
+    }
+  ]
+}

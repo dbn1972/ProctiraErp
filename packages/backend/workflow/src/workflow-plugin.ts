@@ -10,8 +10,6 @@ import type { QueueAdapter } from '@proctira/queue-abstraction';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
-import type { AreaHierarchyResolver } from './assignment-service.js';
-import { AssignmentService } from './assignment-service.js';
 import type { CaseRepository } from './case-repository.js';
 import { registerCaseRoutes } from './case-routes.js';
 import { CaseService } from './case-service.js';
@@ -45,8 +43,6 @@ export interface WorkflowPluginOptions {
    * not wired. Default false (env WORKFLOW_REJECT_UNWIRED_ESCALATIONS).
    */
   rejectUnwiredEscalations?: boolean;
-  /** Area hierarchy resolver (optional - enables area-based assignment) */
-  areaHierarchyResolver?: AreaHierarchyResolver;
   /** Route prefix for workflows (default: '/workflows') */
   prefix?: string;
 }
@@ -75,7 +71,6 @@ declare module 'fastify' {
     escalationService?: EscalationService;
     escalationWorker?: WorkflowEscalationWorker;
     workflowEscalationHealth: () => WorkflowEscalationHealth;
-    assignmentService?: AssignmentService;
   }
 }
 
@@ -89,7 +84,6 @@ export const workflowPlugin = fp(
       caseRepository,
       escalationPublisher,
       escalationWorkerQueue,
-      areaHierarchyResolver,
       prefix = '/workflows',
       rejectUnwiredEscalations = readRejectUnwiredEscalations(),
     } = options;
@@ -153,12 +147,6 @@ export const workflowPlugin = fp(
     fastify.get(`${prefix}/escalations/health`, async (_request, reply) =>
       reply.status(200).send(health),
     );
-
-    // Set up assignment service if area resolver is provided (Req 13.2)
-    if (areaHierarchyResolver) {
-      const assignmentService = new AssignmentService(areaHierarchyResolver);
-      fastify.decorate('assignmentService', assignmentService);
-    }
 
     // Decorate fastify with the workflow service
     fastify.decorate('workflowService', workflowService);

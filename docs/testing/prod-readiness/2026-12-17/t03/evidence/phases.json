@@ -1,0 +1,208 @@
+{
+  "334_payroll_posted_current_chain.sql": [
+    {
+      "phase": 0,
+      "s": 0.709
+    },
+    {
+      "phase": 1,
+      "s": 0.794
+    },
+    {
+      "phase": 2,
+      "s": 0.799
+    },
+    {
+      "phase": 3,
+      "s": 0.8
+    },
+    {
+      "phase": 4,
+      "s": 0.801
+    },
+    {
+      "phase": 5,
+      "s": 0.9
+    },
+    {
+      "phase": 6,
+      "s": 0.898
+    }
+  ],
+  "364_library_item_institution_link.sql": [
+    {
+      "phase": 0,
+      "s": 0.803
+    },
+    {
+      "phase": 1,
+      "s": 0.799
+    },
+    {
+      "phase": 2,
+      "s": 0.706
+    },
+    {
+      "phase": 3,
+      "s": 0.893
+    },
+    {
+      "phase": 4,
+      "s": 0.7
+    },
+    {
+      "phase": 5,
+      "s": 0.799
+    },
+    {
+      "phase": 6,
+      "s": 0.701
+    }
+  ],
+  "365_staff_identity_live_uidx.sql": [
+    {
+      "phase": 0,
+      "s": 0.79
+    },
+    {
+      "phase": 1,
+      "s": 0.802
+    },
+    {
+      "phase": 2,
+      "s": 0.808
+    },
+    {
+      "phase": 3,
+      "s": 0.802
+    },
+    {
+      "phase": 4,
+      "s": 0.789
+    }
+  ],
+  "366_subject_code_live_uidx.sql": [
+    {
+      "phase": 0,
+      "s": 0.8
+    },
+    {
+      "phase": 1,
+      "s": 0.718
+    },
+    {
+      "phase": 2,
+      "s": 0.795
+    },
+    {
+      "phase": 3,
+      "s": 0.802
+    },
+    {
+      "phase": 4,
+      "s": 0.686
+    }
+  ],
+  "368_library_loan_open_per_copy_uidx.sql": [
+    {
+      "phase": 0,
+      "s": 0.802
+    },
+    {
+      "phase": 1,
+      "s": 0.886
+    },
+    {
+      "phase": 2,
+      "s": 0.899
+    },
+    {
+      "phase": 3,
+      "s": 0.807
+    }
+  ],
+  "370_billing_document_uniqueness.sql": [
+    {
+      "phase": 0,
+      "s": 0.703
+    },
+    {
+      "phase": 1,
+      "s": 0.79
+    },
+    {
+      "phase": 2,
+      "s": 0.711
+    },
+    {
+      "phase": 3,
+      "s": 0.89
+    },
+    {
+      "phase": 4,
+      "s": 0.8
+    },
+    {
+      "phase": 5,
+      "s": 0.713
+    },
+    {
+      "phase": 6,
+      "s": 0.886
+    },
+    {
+      "phase": 7,
+      "s": 0.714
+    },
+    {
+      "phase": 8,
+      "s": 0.802
+    },
+    {
+      "phase": 9,
+      "s": 0.786
+    }
+  ],
+  "371_report_run_idempotency_reaper.sql": [
+    {
+      "phase": 0,
+      "s": 0.8
+    },
+    {
+      "phase": 1,
+      "s": 0.71
+    },
+    {
+      "phase": 2,
+      "s": 0.885
+    },
+    {
+      "phase": 3,
+      "s": 0.7
+    },
+    {
+      "phase": 4,
+      "s": 0.715
+    },
+    {
+      "phase": 5,
+      "s": 0.809
+    },
+    {
+      "phase": 6,
+      "s": 0.879
+    },
+    {
+      "phase": 7,
+      "s": 0.699
+    },
+    {
+      "phase": 8,
+      "s": 0.8
+    },
+    {
+      "phase": 9,
+      "s": 0.6
+    }
+  ]
+}

@@ -9,12 +9,11 @@
  * - Security: no removal of legal/required elements
  * - Accessibility: contrast ratios, font sizes
  *
- * Uses the accessibility validation from @proctira/backend-theme
+ * Uses the accessibility validation in ./accessibility.ts
  * and adds SDK-specific validation rules.
  */
-import { validateAccessibility } from '@proctira/backend-theme';
-import type { ThemeTokens, ThemeAssets } from '@proctira/backend-theme';
-
+import { validateAccessibility } from './accessibility.js';
+import type { ThemeTokens, ThemeAssets } from './token-schemas.js';
 import {
   REQUIRED_COLOR_TOKENS,
   TYPOGRAPHY_BOUNDS,
@@ -366,7 +365,7 @@ export function validateTheme(definition: ThemeDefinition): ValidationResult {
   // 6. Asset validation
   issues.push(...validateAssets(definition.assets));
 
-  // 7. Accessibility validation (from backend-theme)
+  // 7. Accessibility validation (./accessibility.ts)
   const accessibilityResult = validateAccessibility(definition.tokens);
   for (const issue of accessibilityResult.issues) {
     issues.push({

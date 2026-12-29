@@ -90,6 +90,7 @@ describe('PRC-M280 rollover fails closed on bad grade ladder', () => {
             : [],
         ),
         create: vi.fn(),
+        createMany: vi.fn(),
         updateMany: vi.fn(),
       },
       grade: { findMany: vi.fn(async () => grades) },
@@ -125,6 +126,7 @@ describe('PRC-M280 rollover fails closed on bad grade ladder', () => {
     );
     await expect(runReal(service)).rejects.toBeInstanceOf(BusinessRuleError);
     expect(prisma.enrollment.create).not.toHaveBeenCalled();
+    expect(prisma.enrollment.createMany).not.toHaveBeenCalled();
     expect(prisma.enrollment.updateMany).not.toHaveBeenCalled();
   });
 
@@ -141,6 +143,7 @@ describe('PRC-M280 rollover fails closed on bad grade ladder', () => {
     await expect(runReal(service)).rejects.toBeInstanceOf(BusinessRuleError);
     expect(prisma.enrollment.updateMany).not.toHaveBeenCalled();
     expect(prisma.enrollment.create).not.toHaveBeenCalled();
+    expect(prisma.enrollment.createMany).not.toHaveBeenCalled();
   });
 
   it('graduates only the genuine terminal grade', async () => {
@@ -206,6 +209,8 @@ describe('AIT-T03-004 rollover places students whose section position is missing
         ),
         findFirst: vi.fn(async () => null),
         create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
+        // PRT-T10-6: rollover inserts enrolments set-based.
+        createMany: vi.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
         updateMany: vi.fn(),
       },
       grade: { findMany: vi.fn(async () => grades) },
@@ -254,8 +259,8 @@ describe('AIT-T03-004 rollover places students whose section position is missing
       .map((p) => p as unknown as Promise<{ id: string; gradeId: string }>);
     const createdRows = await Promise.all(g4Target);
     const g4 = createdRows.find((c) => c.gradeId === 'g4')!;
-    expect(prisma.enrollment.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ studentId: 'stu-b', gradeId: 'g4', classId: g4.id }),
+    expect(prisma.enrollment.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ studentId: 'stu-b', gradeId: 'g4', classId: g4.id })],
     });
     expect(summary.enrollments.reassigned).toEqual([
       { studentId: 'stu-b', fromClassId: 'c3b', toClassId: g4.id, toClassName: 'A' },
@@ -275,5 +280,6 @@ describe('AIT-T03-004 rollover places students whose section position is missing
     });
     expect(prisma.class.create).not.toHaveBeenCalled();
     expect(prisma.enrollment.create).not.toHaveBeenCalled();
+    expect(prisma.enrollment.createMany).not.toHaveBeenCalled();
   });
 });

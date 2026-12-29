@@ -6,17 +6,14 @@ Every package is a workspace member with the name pattern
 `@proctira/ui/<package-name>` (configured in `tsconfig.base.json` and
 mirrored by each consumer's `tsconfig.json`).
 
-| Package             | Purpose                                                                                                                                                                                                                                                                                                               |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `area-picker`       | Hierarchical administrative-area picker.                                                                                                                                                                                                                                                                              |
-| `bulk-import`       | Multi-step Excel/CSV import wizard.                                                                                                                                                                                                                                                                                   |
-| `components`        | **Canonical shadcn/ui primitives** (Button, Card, Input, Dialog, Sheet, Combobox shells, etc.) plus ProctiraERP-specific wrappers (`Img`, `FormField`). The single source of truth consumed across every app via `@proctira/ui/components`. See [shadcn primitives](#shadcn-primitives--proctiraui-components) below. |
-| `data-grid`         | Server-driven data grid with virtual scrolling.                                                                                                                                                                                                                                                                       |
-| `file-upload`       | Resumable, chunked file uploader.                                                                                                                                                                                                                                                                                     |
-| `form-builder`      | Schema-driven form renderer.                                                                                                                                                                                                                                                                                          |
-| `language-switcher` | Locale/RTL switcher.                                                                                                                                                                                                                                                                                                  |
-| `motion-gate`       | Reduced-motion preference provider.                                                                                                                                                                                                                                                                                   |
-| `notification-bell` | Real-time notification bell + dropdown.                                                                                                                                                                                                                                                                               |
+| Package        | Purpose                                                                                                                                                                                                                                                                                                               |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `area-picker`  | Hierarchical administrative-area picker.                                                                                                                                                                                                                                                                              |
+| `bulk-import`  | Multi-step Excel/CSV import wizard.                                                                                                                                                                                                                                                                                   |
+| `components`   | **Canonical shadcn/ui primitives** (Button, Card, Input, Dialog, Sheet, Combobox shells, etc.) plus ProctiraERP-specific wrappers (`Img`, `FormField`). The single source of truth consumed across every app via `@proctira/ui/components`. See [shadcn primitives](#shadcn-primitives--proctiraui-components) below. |
+| `data-grid`    | Server-driven data grid with virtual scrolling.                                                                                                                                                                                                                                                                       |
+| `file-upload`  | Resumable, chunked file uploader.                                                                                                                                                                                                                                                                                     |
+| `form-builder` | Schema-driven form renderer.                                                                                                                                                                                                                                                                                          |
 
 ## shadcn Primitives — `@proctira/ui/components`
 
@@ -197,63 +194,16 @@ barrel.
 ## Reduced-Motion Strategy (Requirement 39.5 / Design §J)
 
 Users with `prefers-reduced-motion: reduce` set on their OS expect the
-platform to skip non-essential motion. The implementation has two layers:
+platform to skip non-essential motion. CSS motion is gated with Tailwind
+variants (section 2).
 
-### 1. `<MotionGate>` provider + `useMotionPreference()` consumer
+### 1. Retired `motion-gate` package
 
-Mount `<MotionGate>` near the application root (inside the existing
-provider hierarchy described in `App.tsx`):
-
-```tsx
-import { MotionGate } from '@proctira/ui-motion-gate';
-
-export function App() {
-  return (
-    <BrandConfigProvider>
-      <LanguageProvider>
-        <ThemeProvider>
-          <MotionGate>{/* …rest of the tree… */}</MotionGate>
-        </ThemeProvider>
-      </LanguageProvider>
-    </BrandConfigProvider>
-  );
-}
-```
-
-Inside any descendant, read the preference with the consumer hook:
-
-```tsx
-import { useMotionPreference } from '@proctira/ui-motion-gate';
-
-function PulseDot() {
-  const { disableMotion } = useMotionPreference();
-  return (
-    <span
-      className={
-        disableMotion
-          ? 'bg-primary-500 size-2 rounded-full'
-          : 'bg-primary-500 size-2 rounded-full motion-safe:animate-pulse'
-      }
-    />
-  );
-}
-```
-
-For lower-level subscriptions (e.g. inside a class component), you may use
-the underlying hook `useReducedMotion()` directly:
-
-```tsx
-import { useReducedMotion } from '@proctira/ui-motion-gate';
-
-const reduced = useReducedMotion(); // boolean, SSR-safe (false on server)
-```
-
-`<MotionGate>` exposes two escape hatches:
-
-- `forceReduce` — disable motion regardless of OS preference (useful for
-  storybook / QA).
-- `forceMotion` — keep motion on regardless of OS preference. Reserved for
-  _essential_ animations (loading bars, progress indicators); use sparingly.
+The `@proctira/ui-motion-gate` provider had no app consumer and was deleted
+(owner decision 2026-11-21, PRC-L520), together with the unused
+`language-switcher` and `notification-bell` packages. Gate CSS motion with
+the Tailwind variants below. A JavaScript-driven animation should read
+`window.matchMedia('(prefers-reduced-motion: reduce)')` where it runs.
 
 ### 2. Tailwind `motion-safe:*` and `motion-reduce:*` variants
 
@@ -281,29 +231,15 @@ absence of motion-safe.
 <div className="motion-safe:animate-pulse motion-reduce:opacity-60" />
 ```
 
-The Tailwind variants and the `<MotionGate>` provider are complementary:
-
-- Tailwind variants gate **CSS-defined** animations declaratively.
-- `<MotionGate>` + `useMotionPreference()` gates **JavaScript-driven**
-  animations (e.g. Motion / framer-motion, Recharts transitions, custom
-  `requestAnimationFrame` loops) imperatively.
-
 ### 3. Where this is already applied
 
 - `apps/web/src/RootRouter.tsx` — the global `LoadingFallback` spinner is
   gated behind `motion-safe:animate-spin`.
-- `packages/ui/notification-bell` — the real-time pulse indicator reads
-  `useMotionPreference()` and adds an
-  `proctira-notification-bell__pulse--reduced-motion` modifier class so
-  consumer styles can skip the pulse keyframe under reduced motion.
 
 ### 4. Testing
 
-`useReducedMotion` is tested by mocking `window.matchMedia` to report
-`prefers-reduced-motion: reduce` and verifying the hook returns `true`.
-See `packages/ui/motion-gate/src/MotionGate.test.tsx` for the canonical
-pattern. Reuse the `installMatchMediaMock` helper when writing tests for
-new motion-aware components.
+Test reduced-motion behaviour by mocking `window.matchMedia` to report
+`prefers-reduced-motion: reduce`.
 
 ## Keyboard Contracts (Task 56.6 / Requirement 37 AC 6)
 

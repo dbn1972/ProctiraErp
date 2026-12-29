@@ -8,7 +8,7 @@ import {
   BUILT_IN_EVENT_DEFINITIONS,
   BUILT_IN_EXTENSION_POINTS,
   BUILT_IN_UI_SLOTS,
-} from '@proctira/backend-plugin';
+} from './platform/index.js';
 import { describe, it, expect } from 'vitest';
 
 import exportPlugin, { escapeCSV } from '../examples/export-plugin/index.js';

@@ -100,7 +100,9 @@ export async function observeApi(
   const api = ctx.api();
   return pool(jobs, o.concurrency ?? 8, async ({ p, r }) => {
     const { url, unresolved } = urlFor(r, p, ctx.fixtures);
-    const expected = model.decide(p.roleIds, r.method, r.path);
+    const expected = model.decide(p.roleIds, r.method, r.path, {
+      platformTenant: p.tenant === 'platform',
+    });
     const send = async () => {
       const principal = ctx.tokens.principal(p.roleIds[0] ?? '', p.tenant, {
         institutions: p.institutions,

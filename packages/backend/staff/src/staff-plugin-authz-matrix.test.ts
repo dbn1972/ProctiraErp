@@ -77,6 +77,27 @@ const ROUTE_ACTIONS: Record<string, Classification> = {
   'GET /staff/attendance': 'staff.hr.read',
   'GET /staff/attendance/summary': 'staff.hr.read',
   'GET /staff/payroll/export': 'payroll.export',
+  // statutory/statutory-routes.ts (PR-B6): reads need payroll roles, writes payroll.config.write.
+  'GET /staff/payroll/statutory-settings': 'payroll.export',
+  'POST /staff/payroll/statutory-settings': 'payroll.config.write',
+  'GET /staff/:id/statutory-profile': 'payroll.export',
+  'PUT /staff/:id/statutory-profile': 'payroll.config.write',
+  'GET /staff/:id/tax-declarations/:taxYear': 'payroll.export',
+  'PUT /staff/:id/tax-declarations/:taxYear': 'payroll.config.write',
+  // statutory/returns/returns-routes.ts (PR-B7): every return file and summary needs
+  // payroll.returns.read (HR, finance roles, school admins).
+  'GET /staff/payroll-returns/epf-ecr': 'payroll.returns.read',
+  'GET /staff/payroll-returns/epf-ecr/summary': 'payroll.returns.read',
+  'GET /staff/payroll-returns/esi-contribution': 'payroll.returns.read',
+  'GET /staff/payroll-returns/esi-contribution/summary': 'payroll.returns.read',
+  'GET /staff/payroll-returns/tds-quarterly': 'payroll.returns.read',
+  'GET /staff/payroll-returns/tds-quarterly/summary': 'payroll.returns.read',
+  'GET /staff/payroll-returns/form-130-part-b': 'payroll.returns.read',
+  'GET /staff/payroll-returns/form-130-part-b/summary': 'payroll.returns.read',
+  'GET /staff/payroll-returns/gratuity-provision': 'payroll.returns.read',
+  'GET /staff/payroll-returns/gratuity-provision/summary': 'payroll.returns.read',
+  'GET /staff/payroll-returns/bonus-register': 'payroll.returns.read',
+  'GET /staff/payroll-returns/bonus-register/summary': 'payroll.returns.read',
   // appraisal-routes.ts
   'POST /staff/appraisals/templates': 'staff.hr.write',
   'POST /staff/appraisals': 'staff.hr.write',

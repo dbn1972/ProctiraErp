@@ -27,6 +27,9 @@ export { REPORT_CATALOGUE, resolveReportKey } from './catalogue.js';
 export type { CatalogueReportKey, CatalogueReportFormat, CatalogueEntry } from './catalogue.js';
 export { registerCatalogueRoutes } from './catalogue-routes.js';
 export { sha256Hex } from './generators.js';
+// PR-B7: the payroll returns (backend-staff) reuse the formula-guarded writers.
+export { csvSafeText, escapeCsv } from './generators.js';
+export { buildXlsx } from './xlsx-writer.js';
 export {
   createReportDownloadToken,
   isReportDownloadSigningKeyMissingError,
@@ -57,3 +60,25 @@ export { REPORT_SCHEDULE_LEASE_MS, REPORT_SCHEDULE_RETRY_MS } from './catalogue-
 // PRC-L340: report audit event emission (field names, not PHI values).
 export { NoopReportAuditPort, RecordingReportAuditPort } from './report-audit.js';
 export type { ReportAuditAction, ReportAuditEvent, ReportAuditPort } from './report-audit.js';
+
+// Statutory program PR-A: statutory report registry, access and labels.
+export {
+  getStatutoryDefinition,
+  isStatutoryReportKey,
+  listStatutoryDefinitions,
+  STATUTORY_REPORTS,
+} from './statutory/registry.js';
+export { canAccessStatutoryReport, entitledStatutoryKeys } from './statutory/access.js';
+export {
+  formatStatusLabel,
+  NEEDS_CA_LABEL,
+  UNVERIFIED_FORMAT_LABEL,
+} from './statutory/format-source.js';
+export type { FormatSource, FormatStatus } from './statutory/format-source.js';
+export { STATUTORY_REPORT_KEYS } from './statutory/types.js';
+export type {
+  StatutoryDefinition,
+  StatutoryOutput,
+  StatutoryReportKey,
+} from './statutory/types.js';
+export { registerStatutoryRoutes } from './statutory/routes.js';

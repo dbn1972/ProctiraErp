@@ -120,6 +120,12 @@ vi.mock('@/lib/api/staff', () => ({
     items: [{ id: PROGRAM_ID, name: 'Safety basics' }],
   })),
   listStaffLeavesResult: vi.fn(async () => ({ ok: true, items: leaves })),
+  // PR-B6: the Statutory tab's reads (no profile yet).
+  getStaffStatutoryProfile: vi.fn(async () => ({ ok: true, data: null })),
+  getStaffTaxDeclaration: vi.fn(async () => ({ ok: true, data: null })),
+}));
+vi.mock('@/lib/auth/server', () => ({
+  requireSession: vi.fn(async () => ({ user: { roles: [{ roleId: 'hr_officer' }] } })),
 }));
 
 import StaffProfilePage from './page';

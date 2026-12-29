@@ -1,0 +1,161 @@
+{
+  "phase": "P4",
+  "node": "prt1217-worker4",
+  "stopAtMs": 1798527514039,
+  "stoppedAtMs": 1798527517307,
+  "notReadyAtMs": 1798527558027,
+  "gwNotReadyAtMs": 1798527558027,
+  "evictAtMs": 1798527861961,
+  "gwNewAtMs": 1798527877374,
+  "oosAtMs": 1798527922555,
+  "stsNewAtMs": 1798527931221,
+  "stsReadyAtMs": 1798528000551,
+  "stsStreamAtMs": 1798528000551,
+  "caughtUpAtMs": 1798528021343,
+  "startAtMs": 1798528023953,
+  "backAtMs": 1798528027161,
+  "integrityEqual": true,
+  "stsOperatorWaitS": 60,
+  "dockerStopMs": 3268,
+  "nodeNotReadyMs": 43988,
+  "gwPodNotReadyMs": 43988,
+  "evictionMs": 347922,
+  "gwReplacementReadyMs": 363335,
+  "outOfServiceTaintMs": 408516,
+  "standbyRescheduledMs": 417182,
+  "standbyReadyMs": 486512,
+  "standbyStreamingMs": 486512,
+  "standbyCaughtUpMs": 507304,
+  "nodeBackReadyMs": 3208,
+  "failedRequestsAfterStop": 2,
+  "firstFailMs": 279851,
+  "lastFailMs": 279851,
+  "failedWindowMs": 0,
+  "writes": {
+    "rpoMs": 0,
+    "newestAckBeforeLoss": 1798528020497,
+    "newestRestored": 1798528020497,
+    "ackedBeforeLoss": 1948,
+    "lost": 0
+  },
+  "lossWindow": {
+    "ticks": 1850,
+    "failedTicks": 1,
+    "longestFailedTicks": 1,
+    "downtimeMs": 2003,
+    "longestFailedTicksByCheck": {
+      "list": 1,
+      "write": 1
+    },
+    "byCheck": {
+      "ready": {
+        "total": 1850,
+        "2xx": 1850,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 0
+      },
+      "list": {
+        "total": 1850,
+        "2xx": 1849,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 1
+      },
+      "write": {
+        "total": 1850,
+        "2xx": 1849,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 1
+      }
+    },
+    "firstT": 1798527514230,
+    "lastT": 1798528020497
+  },
+  "probe": {
+    "ticks": 1949,
+    "failedTicks": 1,
+    "longestFailedTicks": 1,
+    "downtimeMs": 2003,
+    "longestFailedTicksByCheck": {
+      "list": 1,
+      "write": 1
+    },
+    "byCheck": {
+      "ready": {
+        "total": 1949,
+        "2xx": 1949,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 0
+      },
+      "list": {
+        "total": 1949,
+        "2xx": 1948,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 1
+      },
+      "write": {
+        "total": 1949,
+        "2xx": 1948,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 1
+      }
+    },
+    "firstT": 1798527484058,
+    "lastT": 1798528020497
+  },
+  "newConnectionProbe": {
+    "failedRequestsAfterStop": 24,
+    "requestsAfterStop": 3368,
+    "firstFailMs": 594,
+    "lastFailMs": 280064,
+    "failedWindowMs": 279470,
+    "writes": {
+      "rpoMs": 0,
+      "newestAckBeforeLoss": 1798528020490,
+      "newestRestored": 1798528020490,
+      "ackedBeforeLoss": 1769,
+      "lost": 0
+    },
+    "lossWindow": {
+      "ticks": 1684,
+      "failedTicks": 22,
+      "longestFailedTicks": 4,
+      "downtimeMs": 8018,
+      "longestFailedTicksByCheck": {
+        "ready": 3,
+        "write": 3
+      },
+      "byCheck": {
+        "ready": {
+          "total": 1684,
+          "2xx": 1671,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 13
+        },
+        "write": {
+          "total": 1684,
+          "2xx": 1673,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 11
+        }
+      },
+      "firstT": 1798527514131,
+      "lastT": 1798528020490
+    }
+  }
+}
