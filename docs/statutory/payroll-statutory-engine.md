@@ -17,7 +17,7 @@ Only staff with a statutory profile get any of these. Rows of other staff are un
 
 `deductionsCents` = loss of pay + employee EPF + employee ESI + PT + TDS. Employee shares post to the existing `payroll_deductions` ledger account. Employer EPF/EPS and ESI shares are shown on the register but are **not journaled**, so the trial balance accounts are unchanged. Deductions never exceed gross: if they would, TDS is reduced first, then PT, then ESI, then EPF, and the row says `deductions capped at gross (...)`.
 
-Each statutory row records the rule versions used (`ruleVersions.epf`, `.esi`, `.tds`) and the school's settings version (`ruleVersions.settings`).
+Each statutory row records the rule versions used (`ruleVersions.epf`, `.esi`, `.tds`) and the school's settings version (`ruleVersions.settings`). From PR-B7 it also records the tax regime TDS was computed under (`taxRegime`), which the TDS returns use for past years. Runs posted earlier do not have it; the returns then fall back to the current profile and list a gap.
 
 ## Central rules: versioned, effective-dated config
 
