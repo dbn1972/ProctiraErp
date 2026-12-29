@@ -127,6 +127,7 @@ function mapInvoice(row: Record<string, unknown>): FeeInvoiceEntity {
     structureId: row.structure_id == null ? null : String(row.structure_id),
     classId: row.class_id == null ? null : String(row.class_id),
     gradeId: row.grade_id == null ? null : String(row.grade_id),
+    idempotencyKey: row.idempotency_key == null ? null : String(row.idempotency_key),
   };
 }
 
@@ -616,8 +617,8 @@ export class PgFeesRepository implements FeesRepository {
       const result = await client.query(
         `INSERT INTO parent_fee_invoices (
            id, tenant_id, student_id, plan_id, title, description, amount_cents, currency, status, due_at, created_by,
-           invoice_number, structure_id, class_id, grade_id
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+           invoice_number, structure_id, class_id, grade_id, idempotency_key
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
         [
           data.id,
           data.tenantId,
@@ -634,9 +635,24 @@ export class PgFeesRepository implements FeesRepository {
           data.structureId,
           data.classId,
           data.gradeId,
+          data.idempotencyKey ?? null,
         ],
       );
       return mapInvoice(result.rows[0] as Record<string, unknown>);
+    });
+  }
+
+  async findInvoiceByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<FeeInvoiceEntity | null> {
+    await this.ensureSchema();
+    return this.withTenant(tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT * FROM parent_fee_invoices WHERE tenant_id = $1 AND idempotency_key = $2 LIMIT 1`,
+        [tenantId, idempotencyKey],
+      );
+      return result.rows[0] ? mapInvoice(result.rows[0] as Record<string, unknown>) : null;
     });
   }
 
