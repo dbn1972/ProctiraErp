@@ -13,6 +13,11 @@ const BUILT = [
   // PR-B6: deduction only (per-tenant, per-state slab table); the state PT return is an
   // owner item because the owner named no state.
   'professional-tax',
+  // PR-B7: payroll returns from posted runs (format unverified against official spec).
+  'pf-ecr',
+  'esi-contribution',
+  'tds-24q-form16',
+  'gratuity-bonus',
 ];
 
 describe('statutory candidates built in this repository', () => {

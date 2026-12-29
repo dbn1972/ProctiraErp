@@ -130,6 +130,133 @@ export const REPORT_FAMILIES: readonly ReportFamily[] = [
     formats: ['JSON', 'CSV'],
     reconciledBy: 'report:payroll:statutory:',
   },
+  // PR-B7: payroll returns from posted runs (needs CA verification; format unverified).
+  {
+    id: 'statutory-epf-ecr',
+    name: 'EPF ECR monthly member file (format unverified against official spec)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/epf-ecr',
+      '/api/v1/staff/payroll-returns/epf-ecr/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      { file: 'packages/backend/staff/src/statutory/returns/epf-ecr.ts', marker: 'buildEpfEcr' },
+    ],
+    formats: ['TXT', 'JSON'],
+    reconciledBy: 'report:statutory:epf-ecr:',
+  },
+  {
+    id: 'statutory-esi-contribution',
+    name: 'ESI monthly contribution sheet (format unverified against official spec)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/esi-contribution',
+      '/api/v1/staff/payroll-returns/esi-contribution/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      {
+        file: 'packages/backend/staff/src/statutory/returns/esi-contribution.ts',
+        marker: 'buildEsiContribution',
+      },
+    ],
+    formats: ['XLSX', 'JSON'],
+    reconciledBy: 'report:statutory:esi:',
+  },
+  {
+    id: 'statutory-tds-quarterly',
+    name: 'TDS on salary quarterly data, Form 138 / Form 24Q (not an FVU file)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/tds-quarterly',
+      '/api/v1/staff/payroll-returns/tds-quarterly/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      {
+        file: 'packages/backend/staff/src/statutory/returns/tds-quarterly.ts',
+        marker: 'buildTdsDeductees',
+      },
+    ],
+    formats: ['XLSX', 'JSON'],
+    reconciledBy: 'report:statutory:tds-quarterly:',
+  },
+  {
+    id: 'statutory-form130',
+    name: 'Form 130 / Form 16 Part B (salary and tax figures)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/form-130-part-b',
+      '/api/v1/staff/payroll-returns/form-130-part-b/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      {
+        file: 'packages/backend/staff/src/statutory/returns/form130-part-b.ts',
+        marker: 'buildForm130PartB',
+      },
+    ],
+    formats: ['PDF', 'JSON'],
+    reconciledBy: 'report:statutory:form130:',
+  },
+  {
+    id: 'statutory-gratuity',
+    name: 'Gratuity provision register (liability estimate)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/gratuity-provision',
+      '/api/v1/staff/payroll-returns/gratuity-provision/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      {
+        file: 'packages/backend/staff/src/statutory/returns/gratuity.ts',
+        marker: 'computeGratuity',
+      },
+    ],
+    formats: ['XLSX', 'JSON'],
+    reconciledBy: 'report:statutory:gratuity:',
+  },
+  {
+    id: 'statutory-bonus',
+    name: 'Bonus register (Payment of Bonus Act)',
+    statutory: true,
+    module: 'staff',
+    routes: [
+      '/api/v1/staff/payroll-returns/bonus-register',
+      '/api/v1/staff/payroll-returns/bonus-register/summary',
+    ],
+    code: [
+      {
+        file: 'packages/backend/staff/src/statutory/returns/returns-routes.ts',
+        marker: '/payroll-returns/${kind}',
+      },
+      { file: 'packages/backend/staff/src/statutory/returns/bonus.ts', marker: 'computeBonus' },
+    ],
+    formats: ['XLSX', 'JSON'],
+    reconciledBy: 'report:statutory:bonus:',
+  },
   {
     id: 'staff-attendance-summary',
     name: 'Staff attendance summary (monthly)',
