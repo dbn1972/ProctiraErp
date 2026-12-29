@@ -634,19 +634,186 @@ export function udiseCategory(raw: string | null): string {
   return 'Not recorded';
 }
 
-/** Enrolment matrix rows keyed `class|category` -> gender counts and total. */
+/** UDISE+ DCF 4.1.17: a CWSN value is "yes" unless blank or a no-word. */
+export function udiseCwsn(raw: string | null): boolean {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (!v) return false;
+  return !['no', 'n', 'false', '0', '2', 'none', 'nil', 'na', 'n/a'].includes(v);
+}
+
+/** Enrolment matrix rows keyed `class|category` -> gender counts, CWSN and total. */
 export function expectedUdiseEnrolment(
-  students: ReadonlyArray<{ grade: string; gender: string | null; category: string | null }>,
+  students: ReadonlyArray<{
+    grade: string;
+    gender: string | null;
+    category: string | null;
+    cwsn?: string | null;
+  }>,
 ): Map<string, Record<string, number>> {
   const out = new Map<string, Record<string, number>>();
   for (const s of students) {
     const key = `${s.grade}|${udiseCategory(s.category)}`;
-    const row = out.get(key) ?? { Boys: 0, Girls: 0, Transgender: 0, 'Not recorded': 0, Total: 0 };
+    const row = out.get(key) ?? {
+      Boys: 0,
+      Girls: 0,
+      Transgender: 0,
+      'Not recorded': 0,
+      CWSN: 0,
+      Total: 0,
+    };
     row[udiseGender(s.gender)]! += 1;
+    if (udiseCwsn(s.cwsn ?? null)) row['CWSN']! += 1;
     row['Total']! += 1;
     out.set(key, row);
   }
   return out;
+}
+
+/** DCF section 3: teaching when the position is a cadre code or names teaching work. */
+export function udiseTeaching(position: string | null): boolean {
+  const p = (position ?? '').trim();
+  if (!p) return false;
+  if (['PGT', 'TGT', 'PRT', 'NTT'].includes(p.toUpperCase())) return true;
+  return /\b(teacher|teaching|faculty|lecturer|professor|tutor|instructor)\b/i.test(p);
+}
+
+export interface UdiseStaffSource {
+  firstName: string | null;
+  lastName: string | null;
+  dob: string | null;
+  gender: string | null;
+  position: string | null;
+  qualification: string | null;
+}
+
+/**
+ * DCF 3.1 counts (teaching / non-teaching x Male, Female, Transgender, not
+ * recorded) and the 3.3 teacher rows (upper-case name, gender label,
+ * DD/MM/YYYY date of birth, position, qualification).
+ */
+export function expectedUdiseStaff(staff: readonly UdiseStaffSource[]): {
+  counts: Record<'Teaching' | 'Non-teaching', Record<string, number>>;
+  teachers: Array<{
+    name: string;
+    gender: string;
+    dob: string;
+    position: string;
+    qualification: string;
+  }>;
+} {
+  const label = {
+    Boys: 'Male',
+    Girls: 'Female',
+    Transgender: 'Transgender',
+    'Not recorded': 'Not recorded',
+  };
+  const empty = () => ({ Male: 0, Female: 0, Transgender: 0, 'Not recorded': 0, Total: 0 });
+  const counts = { Teaching: empty(), 'Non-teaching': empty() } as Record<
+    'Teaching' | 'Non-teaching',
+    Record<string, number>
+  >;
+  const teachers: ReturnType<typeof expectedUdiseStaff>['teachers'] = [];
+  for (const s of staff) {
+    const gender = label[udiseGender(s.gender)];
+    const position = (s.position ?? '').trim();
+    const teaching = udiseTeaching(position);
+    const c = counts[teaching ? 'Teaching' : 'Non-teaching'];
+    c[gender]! += 1;
+    c['Total']! += 1;
+    if (!teaching) continue;
+    teachers.push({
+      name: [s.firstName, s.lastName]
+        .map((v) => (v ?? '').trim())
+        .filter(Boolean)
+        .join(' ')
+        .toUpperCase(),
+      gender,
+      dob: s.dob ? `${s.dob.slice(8, 10)}/${s.dob.slice(5, 7)}/${s.dob.slice(0, 4)}` : '',
+      position,
+      qualification: s.qualification ?? '',
+    });
+  }
+  return { counts, teachers };
+}
+
+export type PoshanStageName =
+  'Bal Vatika' | 'Primary' | 'Upper Primary' | 'Outside scheme coverage';
+
+/**
+ * MDCF stage: pre-primary names (Balvatika, KG, LKG/UKG, nursery, pre-primary,
+ * BV codes) are Bal Vatika whatever their number; else the first number or
+ * roman numeral: 1-5 Primary, 6-8 Upper Primary, other numbers outside
+ * coverage; no number Bal Vatika.
+ */
+export function poshanStageOf(code: string, name: string): PoshanStageName {
+  const pre =
+    /(?<![a-z])(bal[\s-]*vatika|nursery|pre[\s-]*(?:primary|nursery|school|kg)|play[\s-]*(?:group|school)|[lu]kg|kg|bv)(?![a-z])/i;
+  if (pre.test(code) || pre.test(name)) return 'Bal Vatika';
+  const roman: Record<string, number> = {
+    I: 1,
+    II: 2,
+    III: 3,
+    IV: 4,
+    V: 5,
+    VI: 6,
+    VII: 7,
+    VIII: 8,
+  };
+  for (const text of [code, name]) {
+    const d = /(\d+)/.exec(text);
+    const r = /\b(VIII|VII|VI|IV|V|III|II|I)\b/.exec(text.toUpperCase());
+    const n = d ? Number(d[1]) : r ? roman[r[1]!]! : null;
+    if (n === null) continue;
+    if (n >= 1 && n <= 5) return 'Primary';
+    if (n >= 6 && n <= 8) return 'Upper Primary';
+    return 'Outside scheme coverage';
+  }
+  return 'Bal Vatika';
+}
+
+export interface PoshanEnrolment {
+  classId: string;
+  studentId: string;
+  enrolledAt: string;
+  exitedAt: string | null;
+  status: string;
+}
+
+/**
+ * PM POSHAN roll: on a day, enrolled on or before it and not exited before it
+ * (an exited row counts up to its exit date); in the month, the same over the
+ * month window. Distinct students per class.
+ */
+export function expectedPoshanRoll(
+  month: string,
+  enrolments: readonly PoshanEnrolment[],
+  days: readonly string[],
+): { onDay: Map<string, number>; inMonth: Map<string, number> } {
+  const start = `${month}-01`;
+  const end = monthDays(month).at(-1)!;
+  const live = (e: PoshanEnrolment) => e.status === 'ENROLLED' || e.exitedAt !== null;
+  const sets = new Map<string, Set<string>>();
+  const add = (key: string, id: string) => {
+    const set = sets.get(key) ?? new Set<string>();
+    set.add(id);
+    sets.set(key, set);
+  };
+  for (const e of enrolments) {
+    if (!live(e)) continue;
+    if (e.enrolledAt <= end && (e.exitedAt === null || e.exitedAt >= start))
+      add(`month|${e.classId}`, e.studentId);
+    for (const d of days) {
+      if (e.enrolledAt <= d && (e.exitedAt === null || e.exitedAt >= d))
+        add(`${d}|${e.classId}`, e.studentId);
+    }
+  }
+  const onDay = new Map<string, number>();
+  const inMonth = new Map<string, number>();
+  for (const [key, set] of sets) {
+    if (key.startsWith('month|')) inMonth.set(key.slice('month|'.length), set.size);
+    else onDay.set(key, set.size);
+  }
+  return { onDay, inMonth };
 }
 
 /**

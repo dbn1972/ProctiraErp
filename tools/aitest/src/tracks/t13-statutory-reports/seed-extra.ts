@@ -23,7 +23,7 @@ import {
   TZ,
   type T13,
 } from './harness.js';
-import { addDays, dateInZone } from './recompute.js';
+import { addDays, dateInZone, monthDays, poshanStageOf } from './recompute.js';
 
 export interface BoardSeed {
   boards: Array<{
@@ -546,6 +546,8 @@ export interface StatutorySeed {
   classId: string;
   periodId: string;
   gradeCode: string;
+  /** Every PM POSHAN eligible grade code (the register class's grade first). */
+  eligibleGradeCodes: string[];
   /** Register / PM POSHAN month (month of the latest seeded attendance date). */
   month: string;
   /** Financial year of `today`, e.g. 2026-27. */
@@ -580,9 +582,9 @@ export async function seedStatutory(
     return null;
   }
   const problems: string[] = [];
-  const [cls] = await q<{ grade_id: string; grade_code: string }>(
+  const [cls] = await q<{ grade_id: string; grade_code: string; grade_name: string }>(
     h,
-    `SELECT g.id::text AS grade_id, g.code AS grade_code FROM classes c JOIN grades g ON g.id = c.grade_id
+    `SELECT g.id::text AS grade_id, g.code AS grade_code, g.name AS grade_name FROM classes c JOIN grades g ON g.id = c.grade_id
       WHERE c.tenant_id = $1 AND c.id = $2`,
     [S, attendance.classId],
   );
@@ -600,6 +602,35 @@ export async function seedStatutory(
     `SELECT id::text FROM institutions WHERE tenant_id = $1 AND id <> $2 AND deleted_at IS NULL ORDER BY code LIMIT 1`,
     [S, attendance.institutionId],
   );
+  // Review B-2: a second eligible grade (another MDCF stage when the school has one)
+  // with day-level marks in the month, so multi-class and stage sums run live.
+  const candidates = await q<{ code: string; name: string; n: string }>(
+    h,
+    `SELECT g.code, g.name, count(a.id)::text AS n
+       FROM classes c JOIN grades g ON g.id = c.grade_id AND g.tenant_id = c.tenant_id
+       LEFT JOIN student_attendance a ON a.tenant_id = c.tenant_id AND a.class_id = c.id
+            AND a.date BETWEEN $4::date AND $5::date AND a.period_id IS NULL AND a.subject_id IS NULL
+      WHERE c.tenant_id = $1 AND c.institution_id = $2 AND c.deleted_at IS NULL AND g.code <> $3
+      GROUP BY g.code, g.name ORDER BY count(a.id) DESC, g.code`,
+    [S, attendance.institutionId, cls?.grade_code ?? '', `${month}-01`, monthDays(month).at(-1)],
+  );
+  const firstStage = cls ? poshanStageOf(cls.grade_code, cls.grade_name) : null;
+  const marked = candidates.filter((c) => Number(c.n) > 0);
+  const second =
+    marked.find((c) => poshanStageOf(c.code, c.name) !== firstStage) ?? marked[0] ?? null;
+  if (!second) problems.push('no second graded class with marks in the month');
+  const eligibleGradeCodes = [cls?.grade_code ?? '', ...(second ? [second.code] : [])];
+  // Review B-2: staff gender (DCF 3.1/3.3 buckets) on staff assigned to the school.
+  const assigned = (
+    await q<{ id: string }>(
+      h,
+      `SELECT DISTINCT st.id::text FROM staff st JOIN staff_assignments a ON a.tenant_id = st.tenant_id AND a.staff_id = st.id
+        WHERE st.tenant_id = $1 AND a.institution_id = $2 AND a.status = 'ACTIVE' AND st.deleted_at IS NULL
+        ORDER BY 1 LIMIT 3`,
+      [S, attendance.institutionId],
+    )
+  ).map((r) => r.id);
+  if (assigned.length < 2) problems.push(`${assigned.length} staff assigned to the school`);
   await migratorTx(h, S, async (c) => {
     for (const [i, id] of students.entries()) {
       if (i === students.length - 1) continue; // one student keeps no category
@@ -609,11 +640,48 @@ export async function seedStatutory(
         [S, id, CATEGORIES[i % CATEGORIES.length]],
       );
     }
+    // Review B-2: CWSN (4.1.17) on two students (documented key and alias), a no-word on one.
+    for (const [i, key, value] of [
+      [1, 'cwsn', 'Locomotor impairment'],
+      [2, 'cwsn', 'no'],
+      [3, 'disabilityType', 'Hearing impairment'],
+    ] as const) {
+      const id = students[i];
+      if (!id) continue;
+      await c.query(
+        `UPDATE students SET custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object($3::text, $4::text)
+          WHERE tenant_id = $1 AND id = $2`,
+        [S, id, key, value],
+      );
+    }
+    for (const [i, gender] of ['female', 'male', 'F'].entries()) {
+      const id = assigned[i];
+      if (!id) continue;
+      await c.query(
+        `UPDATE staff SET custom_data = COALESCE(custom_data, '{}'::jsonb) || jsonb_build_object('gender', $3::text)
+          WHERE tenant_id = $1 AND id = $2`,
+        [S, id, gender],
+      );
+    }
+    // Facilities (DCF section 2): a number, a boolean, text, a blank (stays a gap)
+    // and a key outside the documented list ("2 (other)").
     await c.query(
       `UPDATE institutions SET custom_data = COALESCE(custom_data, '{}'::jsonb)
-              || jsonb_build_object('pmPoshanEligibleGradeCodes', jsonb_build_array($3::text))
+              || jsonb_build_object('pmPoshanEligibleGradeCodes', $3::jsonb,
+                                    'udiseFacilities', $4::jsonb)
         WHERE tenant_id = $1 AND id = $2`,
-      [S, attendance.institutionId, cls?.grade_code ?? ''],
+      [
+        S,
+        attendance.institutionId,
+        JSON.stringify(eligibleGradeCodes),
+        JSON.stringify({
+          classrooms: 24,
+          library: true,
+          electricity: 'Yes, functional',
+          ramp: '',
+          solarPanel: 'Yes',
+        }),
+      ],
     );
     if (other) {
       await c.query(
@@ -733,13 +801,14 @@ export async function seedStatutory(
     'seed:statutory:categories-poshan-fees',
     problems.length === 0 && Boolean(cls),
     problems.join(' | ') ||
-      `${students.length} students categorised, eligible ${cls?.grade_code ?? 'none'}, structure ${structureId ?? 'none'}`,
+      `${students.length} students categorised, eligible ${eligibleGradeCodes.join(', ')}, ${assigned.length} staff gendered, structure ${structureId ?? 'none'}`,
   );
   return {
     institutionId: attendance.institutionId,
     classId: attendance.classId,
     periodId: attendance.periodId,
     gradeCode: cls?.grade_code ?? '',
+    eligibleGradeCodes,
     month,
     financialYear: financialYearOf(today),
     unconfiguredInstitutionId: other?.id ?? null,
@@ -789,6 +858,7 @@ export async function seedAll(h: T13): Promise<SeedResult> {
       month: statutory.month,
       financialYear: statutory.financialYear,
       gradeCode: statutory.gradeCode,
+      eligibleGradeCodes: statutory.eligibleGradeCodes,
       feeStudents: statutory.feeStudents.length,
     },
   };
