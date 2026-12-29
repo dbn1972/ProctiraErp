@@ -148,6 +148,6 @@ export function contentTypeFor(format: CatalogueReportFormat): string {
   return 'text/csv; charset=utf-8';
 }
 
-export function filenameFor(key: CatalogueReportKey, format: CatalogueReportFormat): string {
+export function filenameFor(key: string, format: CatalogueReportFormat): string {
   return `${key}.${format}`;
 }

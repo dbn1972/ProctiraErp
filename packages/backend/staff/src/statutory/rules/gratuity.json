@@ -1,0 +1,47 @@
+{
+  "rule": "gratuity",
+  "label": "needs CA verification",
+  "units": "money in paise (integer); service in calendar years, months and days",
+  "versions": [
+    {
+      "version": "gratuity-2018-03-29",
+      "effectiveFrom": "2018-03-29",
+      "effectiveTo": "2025-11-20",
+      "daysWagesPerYear": 15,
+      "monthDivisorDays": 26,
+      "minServiceYears": 5,
+      "minServicePartYearDays": 240,
+      "roundUpPartYearOverMonths": 6,
+      "fixedTermMinServiceYears": null,
+      "ceilingCents": 200000000,
+      "rounding": "nearest_rupee",
+      "source": {
+        "title": "Payment of Gratuity Act, 1972: s.4(1) five years' continuous service; s.4(2) fifteen days' wages for every completed year of service or part thereof in excess of six months, the monthly rate divided by 26; s.4(3) ceiling Rs 20,00,000 (notification S.O. 1420(E) of 29-03-2018); s.2A continuous service (240 days in a year)",
+        "url": "https://labour.gov.in/sites/default/files/the_payment_of_gratuity_act_1972.pdf",
+        "retrievedOn": "2026-12-29",
+        "status": "secondary",
+        "note": "Long-standing statutory values, not re-fetched in this program (the PDF could not be read with the available tools). The 240-day rule for a fifth part-year is applied on calendar days because working days are not held. Death or disablement before five years is not modelled. Needs CA verification."
+      }
+    },
+    {
+      "version": "gratuity-2025-11-21",
+      "effectiveFrom": "2025-11-21",
+      "effectiveTo": null,
+      "daysWagesPerYear": 15,
+      "monthDivisorDays": 26,
+      "minServiceYears": 5,
+      "minServicePartYearDays": 240,
+      "roundUpPartYearOverMonths": 6,
+      "fixedTermMinServiceYears": 1,
+      "ceilingCents": 200000000,
+      "rounding": "nearest_rupee",
+      "source": {
+        "title": "Code on Social Security, 2020, Chapter V (Gratuity), s.53: as the 1972 Act, plus gratuity for fixed-term employees after one year of service; the labour codes in force from 21-11-2025",
+        "url": "https://labour.gov.in/sites/default/files/ss_code_gazette.pdf",
+        "retrievedOn": "2026-12-29",
+        "status": "secondary",
+        "note": "Effective date and the one-year fixed-term rule are from secondary sources (the planning note and the PR-B6 EPF source); the ceiling is kept at Rs 20,00,000 until a notification under the Code is confirmed. The Code's wage definition (allowances above 50% of remuneration added back to wages) is not applied: wages are the contract's Basic + DA. Needs CA verification."
+      }
+    }
+  ]
+}

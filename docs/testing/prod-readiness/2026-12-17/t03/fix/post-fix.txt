@@ -1,0 +1,17 @@
+# post-fix (worktree with source change), 2026-12-29T02:30:03Z
+$ node --test tools/scripts/check-migration-timeouts.test.mjs tools/scripts/migration-lock-recovery-drill.test.mjs
+# tests 51
+# pass 50
+# fail 0
+# skipped 1
+(skipped: live lock-contention recovery drill, DATABASE_URL unset; CI runs it)
+
+$ behavioural probe: gate on 369 text and on a post-cutoff copy of it
+findDdlHazards(369) = [] (unchanged rules)
+findForceLiftScans(369) tables = reads bell_periods, section_meetings, sections
+evaluateDdlHazards: ok = false
+  finding db/sql/999_new_scan_under_lift.sql scan_under_force_lift
+
+$ node tools/scripts/check-migration-timeouts.mjs (repo live gate)
+W1-DATA-17 migration timeouts + DDL hazard gate: PASS
+  DDL scan: 167 post-baseline file(s) enforced (267 total in corpus)

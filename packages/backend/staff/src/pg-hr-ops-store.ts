@@ -51,6 +51,7 @@ function mapContract(row: Record<string, unknown>): StaffContractRecord {
     endDate: row.end_date == null ? null : toDateStr(row.end_date),
     salaryBand: String(row.salary_band ?? ''),
     monthlyGrossCents: Number(row.monthly_gross_cents ?? 0),
+    basicDaCents: row.basic_da_cents == null ? null : Number(row.basic_da_cents),
     status: String(row.status) as StaffContractStatus,
     notes: row.notes == null ? null : String(row.notes),
     createdAt: toDate(row.created_at),
@@ -236,9 +237,9 @@ async function insertContract(
   const { rows } = await client.query(
     `INSERT INTO staff_contracts (
        id, tenant_id, staff_id, contract_type, start_date, end_date, salary_band,
-       monthly_gross_cents, status, notes, created_at, updated_at
+       monthly_gross_cents, status, notes, created_at, updated_at, basic_da_cents
      ) VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5::date,$6::date,$7,$8::bigint,$9,$10,
-               $11::timestamptz,$12::timestamptz)
+               $11::timestamptz,$12::timestamptz,$13::bigint)
      RETURNING *`,
     [
       record.id,
@@ -253,6 +254,7 @@ async function insertContract(
       record.notes,
       record.createdAt,
       record.updatedAt,
+      record.basicDaCents ?? null,
     ],
   );
   return mapContract(rows[0] as Record<string, unknown>);
@@ -390,6 +392,7 @@ export class PgStaffHrStore implements StaffHrStore {
         | 'endDate'
         | 'salaryBand'
         | 'monthlyGrossCents'
+        | 'basicDaCents'
         | 'status'
         | 'notes'
       >
@@ -419,6 +422,10 @@ export class PgStaffHrStore implements StaffHrStore {
       if (patch.monthlyGrossCents !== undefined) {
         sets.push(`monthly_gross_cents = $${i++}`);
         values.push(patch.monthlyGrossCents);
+      }
+      if (patch.basicDaCents !== undefined) {
+        sets.push(`basic_da_cents = $${i++}::bigint`);
+        values.push(patch.basicDaCents);
       }
       if (patch.status !== undefined) {
         sets.push(`status = $${i++}`);

@@ -37,6 +37,8 @@ export const CreateContractSchema = Type.Object({
   endDate: Type.Optional(Type.String({ pattern: DATE_PATTERN })),
   salaryBand: Type.Optional(Type.String({ maxLength: 64 })),
   monthlyGrossCents: Type.Optional(Type.Integer({ minimum: 0 })),
+  /** PR-B6: monthly Basic + DA in paise (EPF wage base); must be <= monthlyGrossCents. */
+  basicDaCents: Type.Optional(Type.Integer({ minimum: 0 })),
   status: Type.Optional(ContractStatusSchema),
   notes: Type.Optional(Type.String({ maxLength: 2000 })),
 });
@@ -48,6 +50,7 @@ export const UpdateContractSchema = Type.Object({
   endDate: Type.Optional(Type.Union([Type.String({ pattern: DATE_PATTERN }), Type.Null()])),
   salaryBand: Type.Optional(Type.String({ maxLength: 64 })),
   monthlyGrossCents: Type.Optional(Type.Integer({ minimum: 0 })),
+  basicDaCents: Type.Optional(Type.Union([Type.Integer({ minimum: 0 }), Type.Null()])),
   status: Type.Optional(ContractStatusSchema),
   notes: Type.Optional(Type.Union([Type.String({ maxLength: 2000 }), Type.Null()])),
 });

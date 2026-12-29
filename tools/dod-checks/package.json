@@ -21,7 +21,7 @@
     "typecheck": "echo 'No-op: dod-checks is JavaScript-only'"
   },
   "devDependencies": {
-    "@types/node": "^20.12.0",
+    "@types/node": "^20.19.43",
     "ts-morph": "^22.0.0"
   }
 }
