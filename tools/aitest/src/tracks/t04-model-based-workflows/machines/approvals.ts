@@ -613,10 +613,23 @@ export const scholarshipMachine: Machine<ScholarshipEntity, WfEnv> = {
       to: 'rejected',
       role: SCH,
       source: SCH_SRC,
+      // PRC-L436 (#844): the reject body is ApplicationDecisionSchema { comment }
+      // (packages/backend/scholarship/src/schemas.ts) and the comment is mandatory.
       fire: (env, e, as) =>
         env.api.as(as).post(`/api/v1/scholarships/applications/${e.applicationId}/reject`, {
-          reason: 'aitest t04',
+          comment: 'aitest t04',
         }),
+    },
+    {
+      // PRC-L436 (#844, scholarship-service.ts rejectApplication): a reject without a
+      // comment is refused (400 "A reason is required") in every state and changes nothing.
+      name: 'reject-without-comment',
+      from: [],
+      to: 'rejected',
+      role: SCH,
+      source: `${SCH_SRC}; PRC-L436 reject comment required (#844)`,
+      fire: (env, e, as) =>
+        env.api.as(as).post(`/api/v1/scholarships/applications/${e.applicationId}/reject`, {}),
     },
   ],
 };

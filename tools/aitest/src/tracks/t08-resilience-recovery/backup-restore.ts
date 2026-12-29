@@ -354,22 +354,27 @@ export async function runBackupRestoreDrill(env: RestoreEnv): Promise<RestoreRep
   await waitContainerHealthy(env.s, 'postgres', 180_000).catch(() => undefined);
   await waitForPostgres(env.s, 180_000);
   step('fresh postgres', up.code === 0, Date.now() - t, `compose up postgres exit ${up.code}`);
-  // §6.4 restores as the migrator (`--username=proctira`), which keeps the
-  // migrator the owner of every object. pg-restore.sh is all-or-nothing
+  // AIT-T08-006 (#842): docs/BACKUP_RESTORE.md §6 and docs/runbooks/restore.md
+  // restore as the migrator with RESTORE_AS_ROLE=<migrator>, connecting as the
+  // bootstrap role (a member of every role; it can create the dump's
+  // extensions), so every restored object is owned by the migrator and the
+  // runtime grants are re-applied. pg-restore.sh is all-or-nothing
   // (--single-transaction), so a refused attempt leaves the database empty and
-  // the drill falls back to the bootstrap superuser.
+  // the drill falls back to the legacy superuser restore.
+  const migratorRole = decodeURIComponent(new URL(urls.migrator).username);
   const rm = await script(
     env,
     'pg-restore-migrator',
     ['bash', 'tools/scripts/pg-restore.sh', dump],
     {
-      DATABASE_URL: urls.migrator,
+      DATABASE_URL: urls.bootstrap,
+      RESTORE_AS_ROLE: migratorRole,
       RESTORE_CONFIRM_DB: 'proctira',
     },
   );
-  step('pg-restore.sh as the migrator (§6.4 role)', rm.ok, rm.ms, rm.tail);
+  step(`pg-restore.sh RESTORE_AS_ROLE=${migratorRole} (§6 runbook)`, rm.ok, rm.ms, rm.tail);
   record('restore:restore-as-migrator', rm.ok, {
-    detail: `pg-restore.sh as the migrator (the role docs/BACKUP_RESTORE.md §6.4 restores with) -> ${rm.tail}`,
+    detail: `pg-restore.sh with RESTORE_AS_ROLE=${migratorRole} (docs/BACKUP_RESTORE.md §6, docs/runbooks/restore.md) -> ${rm.tail}`,
   });
   let r = rm;
   if (!rm.ok) {

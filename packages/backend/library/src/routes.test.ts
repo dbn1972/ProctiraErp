@@ -68,6 +68,53 @@ describe('Library Routes', () => {
       expect(res.statusCode).toBe(400);
       expect(res.json().message).toBe('Due date cannot be in the past');
     });
+    it('rejects a non-UUID studentId with 400 before the student lookup (AIT-T02-007)', async () => {
+      // Postgres-style lookup: Prisma throws on a malformed uuid (P2023), which surfaced as 500.
+      const pgApp = Fastify({ logger: false });
+      pgApp.decorateRequest('tenantId', '');
+      pgApp.addHook('onRequest', async (request) => {
+        (request as { tenantId: string; user?: { roles: string[] } }).tenantId = TENANT_ID;
+        (request as { tenantId: string; user?: { roles: string[] } }).user = {
+          roles: ['librarian'],
+        };
+      });
+      let lookups = 0;
+      await pgApp.register(libraryPlugin, {
+        repository: new InMemoryLibraryRepository(),
+        serviceOptions: {
+          studentExists: async (_tenantId, studentId) => {
+            lookups += 1;
+            if (!/^[0-9a-f-]{36}$/i.test(studentId)) {
+              throw new Error('Inconsistent column data: Error creating UUID');
+            }
+            return studentId === STUDENT_ID;
+          },
+        },
+      });
+      await pgApp.ready();
+      const itemRes = await pgApp.inject({
+        method: 'POST',
+        url: '/library/items',
+        payload: { title: 'Sequential id probe', copies: 1 },
+      });
+      for (const studentId of ['1', '12345', 'not-a-uuid']) {
+        const res = await pgApp.inject({
+          method: 'POST',
+          url: '/library/circulation/checkout',
+          payload: { itemId: itemRes.json().id, studentId },
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().code).toBe('VALIDATION_ERROR');
+      }
+      expect(lookups).toBe(0);
+      const ok = await pgApp.inject({
+        method: 'POST',
+        url: '/library/circulation/checkout',
+        payload: { itemId: itemRes.json().id, studentId: STUDENT_ID },
+      });
+      expect(ok.statusCode).toBe(201);
+      await pgApp.close();
+    });
     it('should checkout and return a book', async () => {
       const itemRes = await app.inject({
         method: 'POST',

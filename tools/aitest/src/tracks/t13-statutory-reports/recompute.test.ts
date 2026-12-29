@@ -7,12 +7,17 @@ import {
   boardReady,
   boardResult,
   dateInZone,
+  daysInMonth,
   diffOk,
   diffRows,
   expectedDues,
   expectedMarksheetRow,
   expectedPayroll,
+  expectedBonus,
+  expectedEcrLine,
+  expectedGratuity,
   expectedPayrollStatutory,
+  formatInr,
   loadStatutoryRules,
   taxYearOf,
   type StatutorySource,
@@ -60,17 +65,40 @@ describe('row diff', () => {
 });
 
 describe('attendance', () => {
-  it('counts LATE as present and EARLY_DEPARTURE as half, rounding to 2 decimals', () => {
+  it('counts LATE as present and EARLY_DEPARTURE as half, EXCUSED out (#852), 2 decimals', () => {
     const t = tally([
-      { studentId: 's', status: 'PRESENT', count: 1 },
-      { studentId: 's', status: 'LATE', count: 1 },
-      { studentId: 's', status: 'EARLY_DEPARTURE', count: 1 },
-      { studentId: 's', status: 'ABSENT', count: 2 },
-      { studentId: 's', status: 'EXCUSED', count: 1 },
+      { studentId: 's', status: 'PRESENT', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'LATE', count: 1, date: '2026-06-02' },
+      { studentId: 's', status: 'EARLY_DEPARTURE', count: 1, date: '2026-06-03' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-04' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-05' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-06' },
     ]);
     expect(t.totalRecords).toBe(6);
-    expect(t.attendancePercentage).toBe(41.67);
-    expect(t.absencePercentage).toBe(33.33);
+    expect(t.attendancePercentage).toBe(50); // (1 + 1 + 0.5) / 5 counted days
+    expect(t.absencePercentage).toBe(33.33); // ABSENT marks / all marks
+  });
+  it('leaves an EXCUSED day out of the denominator (#852)', () => {
+    const t = tally([
+      { studentId: 's', status: 'PRESENT', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-02' },
+      { studentId: 's', status: 'ABSENT', count: 1, date: '2026-06-03' },
+    ]);
+    expect(t.attendancePercentage).toBe(50);
+    expect(
+      tally([{ studentId: 's', status: 'EXCUSED', count: 2, date: '2026-06-02' }])
+        .attendancePercentage,
+    ).toBe(0);
+  });
+  it('counts a student-day once however many marks it has (#852)', () => {
+    const t = tally([
+      { studentId: 's', status: 'PRESENT', count: 2, date: '2026-06-01' },
+      { studentId: 's', status: 'ABSENT', count: 2, date: '2026-06-01' },
+      { studentId: 's', status: 'EXCUSED', count: 1, date: '2026-06-01' },
+      { studentId: 's', status: 'LATE', count: 3, date: '2026-06-02' },
+    ]);
+    expect(t.totalRecords).toBe(8);
+    expect(t.attendancePercentage).toBe(75); // (2/4 + 1) / 2 days
   });
   it('expands holiday ranges inside the window only', () => {
     expect([
@@ -306,5 +334,78 @@ describe('payroll statutory columns (PR-B6, needs CA verification)', () => {
     });
     expect([feb.ptCents, feb.ptNotConfigured]).toEqual([30_000, false]);
     expect(taxYearOf('2027-02')).toEqual({ taxYear: '2026-27', index: 10 });
+  });
+});
+
+describe('payroll returns (PR-B7, needs CA verification)', () => {
+  const rules = loadStatutoryRules(repoRootFromHere());
+
+  it('ECR line: 11 fields, #~#, whole rupees (E1)', () => {
+    expect(
+      expectedEcrLine('100200300401', 'Asha  #Rao', {
+        taxableGrossCents: 2_000_000,
+        epfWagesCents: 1_500_000,
+        epsWagesCents: 1_500_000,
+        edliWagesCents: 1_500_000,
+        epfEmployeeCents: 180_000,
+        epsCents: 125_000,
+        epfEmployerCents: 55_000,
+        ncpDays: 0,
+      }),
+    ).toBe('100200300401#~#Asha Rao#~#20000#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#0#~#0');
+  });
+
+  it('gratuity G1: 10 years 7 months at 30,000 -> 1,90,385; under five years not payable', () => {
+    expect(
+      expectedGratuity(rules, {
+        asOf: '2026-12-31',
+        start: '2016-06-01',
+        contractType: 'permanent',
+        wagesCents: 3_000_000,
+      }),
+    ).toEqual({
+      years: 10,
+      months: 7,
+      days: 0,
+      yearsCounted: 11,
+      eligible: true,
+      accruedCents: 19_038_500,
+      payableCents: 19_038_500,
+    });
+    expect(
+      expectedGratuity(rules, {
+        asOf: '2026-12-31',
+        start: '2023-01-01',
+        contractType: 'permanent',
+        wagesCents: 2_600_000,
+      }),
+    ).toMatchObject({ eligible: false, accruedCents: 6_000_000, payableCents: 0 });
+  });
+
+  it('bonus B1: 12 months at 15,000, 8.33% on the 7,000 ceiling -> 6,997', () => {
+    const months = Array.from({ length: 12 }, (_, i) => ({
+      month: `2026-${String((i % 9) + 4).padStart(2, '0')}`,
+      payableDays: daysInMonth(`2026-${String((i % 9) + 4).padStart(2, '0')}`),
+      basicDaCents: 1_500_000,
+    }));
+    expect(
+      expectedBonus(
+        rules,
+        '2027-03-31',
+        { ratePercent: 8.33, calculationCeilingCents: 700_000 },
+        months,
+      ),
+    ).toMatchObject({
+      monthsCounted: 12,
+      salaryCents: 8_400_000,
+      bonusCents: 699_700,
+      eligible: true,
+    });
+  });
+
+  it('Indian grouping', () => {
+    expect(formatInr(150_000_000)).toBe('15,00,000');
+    expect(formatInr(9_750_000)).toBe('97,500');
+    expect(formatInr(50_000)).toBe('500');
   });
 });

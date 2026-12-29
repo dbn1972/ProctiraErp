@@ -475,9 +475,12 @@ async function attendanceCheck(
   for (const c of w.sample) {
     const sent = [...(w.sent.get(c.id) ?? new Map<string, Map<string, string>>()).entries()]
       .filter(([d]) => d >= from && d <= to)
-      .flatMap(([, m]) => [...m.values()]);
-    const rows = await w.q<{ status: string; date: string }>(
-      `SELECT status, to_char(date, 'YYYY-MM-DD') AS date FROM student_attendance
+      .flatMap(([date, m]) =>
+        [...m.entries()].map(([studentId, status]) => ({ studentId, date, status })),
+      );
+    const rows = await w.q<{ studentId: string; status: string; date: string }>(
+      `SELECT student_id::text AS "studentId", status, to_char(date, 'YYYY-MM-DD') AS date
+         FROM student_attendance
         WHERE tenant_id = $1 AND class_id = $2 AND date BETWEEN $3 AND $4`,
       [S, c.id, from, to],
     );
@@ -485,7 +488,7 @@ async function attendanceCheck(
       query: { scope: 'class', classId: c.id, startDate: from, endDate: to },
     });
     const want = tallyAttendance(sent);
-    const sqlTally = tallyAttendance(rows.map((r) => r.status));
+    const sqlTally = tallyAttendance(rows);
     const apiDiff =
       api.status === 200 ? diffAttendance(api.json as Record<string, unknown>, want) : brief(api);
     const sqlDiff =

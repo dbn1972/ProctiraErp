@@ -4,7 +4,7 @@
 > Gate: `apps/web/src/app/page-regression-matrix.test.ts` fails when any page lacks an e2e navigation.
 > Coverage means navigation: a literal `goto` / `gotoDashboardRoute`, or a table entry in a spec that navigates, excluding assertion and link contexts (PRC-L187).
 
-- App Router pages: **210**
+- App Router pages: **211**
 - Playwright specs: **128**
 - Pages without any e2e navigation: **0**
 
@@ -144,6 +144,7 @@ Coverage kinds: `functional` (page-wise functional / write flow), `a11y` (axe WC
 | `/lms/rubrics` | a11y, dark, functional, touch | `47-lms-depth-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/notifications` | a11y, dark, smoke, touch | `20-notifications-transport-inventory-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/notifications/preferences` | a11y, dark, smoke, touch | `20-notifications-transport-inventory-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
+| `/payroll-returns` | smoke | `93-staff-screens-read.spec.ts` |
 | `/pipelines` | a11y, dark, functional, touch | `5x-pipelines-write-smoke.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/reports` | a11y, dark, functional, smoke, touch | `09-route-permission-coupling.spec.ts`<br>`13-insights-system.spec.ts`<br>`14-insights-system-inventory-smoke.spec.ts`<br>`46-reports-bi-write-smoke.spec.ts`<br>`46-reports-real-exports-smoke.spec.ts`<br>`47-board-summary-bff.spec.ts`<br>`a11y-axe.spec.ts`<br>`dark-mode-parity.spec.ts`<br>`touch-target-minimum.spec.ts` |
 | `/reports/[id]/results` | smoke | `13-insights-system.spec.ts`<br>`14-insights-system-inventory-smoke.spec.ts` |

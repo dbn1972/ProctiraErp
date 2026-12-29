@@ -1,0 +1,124 @@
+{
+  "phase": "P3",
+  "podDelete": {
+    "atMs": 1798511201871,
+    "replicasRestoredMs": 17039,
+    "probe": {
+      "ticks": 175,
+      "failedTicks": 0,
+      "longestFailedTicks": 0,
+      "downtimeMs": 0,
+      "longestFailedTicksByCheck": {},
+      "byCheck": {
+        "ready": {
+          "total": 175,
+          "2xx": 175,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        },
+        "list": {
+          "total": 175,
+          "2xx": 175,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        },
+        "write": {
+          "total": 175,
+          "2xx": 175,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        }
+      },
+      "firstT": 1798511200932,
+      "lastT": 1798511248275
+    }
+  },
+  "containerKill": {
+    "atMs": 1798511249276,
+    "node": "prt1217-worker3",
+    "replicasRestoredMs": 16208,
+    "probe": {
+      "ticks": 177,
+      "failedTicks": 0,
+      "longestFailedTicks": 0,
+      "downtimeMs": 0,
+      "longestFailedTicksByCheck": {},
+      "byCheck": {
+        "ready": {
+          "total": 177,
+          "2xx": 177,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        },
+        "list": {
+          "total": 177,
+          "2xx": 177,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        },
+        "write": {
+          "total": 177,
+          "2xx": 177,
+          "3xx": 0,
+          "4xx": 0,
+          "5xx": 0,
+          "error": 0
+        }
+      },
+      "firstT": 1798511248525,
+      "lastT": 1798511295428
+    }
+  },
+  "writes": {
+    "rpoMs": 0,
+    "newestAckBeforeLoss": 1798511295428,
+    "newestRestored": 1798511295428,
+    "ackedBeforeLoss": 455,
+    "lost": 0
+  },
+  "probe": {
+    "ticks": 455,
+    "failedTicks": 0,
+    "longestFailedTicks": 0,
+    "downtimeMs": 0,
+    "longestFailedTicksByCheck": {},
+    "byCheck": {
+      "ready": {
+        "total": 455,
+        "2xx": 455,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 0
+      },
+      "list": {
+        "total": 455,
+        "2xx": 455,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 0
+      },
+      "write": {
+        "total": 455,
+        "2xx": 455,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        "error": 0
+      }
+    },
+    "firstT": 1798511171751,
+    "lastT": 1798511295428
+  }
+}

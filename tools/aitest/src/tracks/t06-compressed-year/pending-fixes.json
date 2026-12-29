@@ -1,13 +1,4 @@
 {
   "$comment": "Cases whose correct-behaviour assertion fails today, mapped to their finding id (program plan D9); ids are those of the default AITEST_YEAR=2027-28. Each still runs and reports pending-fix. Restore by applying P/t06-compressed-year/patches/<finding id>.patch after the fix merges. AIT-T03-004 is the t03 rollover finding (same defect, found here on the seeded school).",
-  "cases": {
-    "tz:config-timezone-honoured": "AIT-T06-001",
-    "leap:period:invalid-2028-02-30-refused": "AIT-T06-002",
-    "ist:fees:one-reminder-per-ist-day": "AIT-T06-007",
-    "att:holiday-refused:2027-05-17": "AIT-T06-008",
-    "att:holiday-refused:2027-10-25": "AIT-T06-008",
-    "att:holiday-refused:2027-12-27": "AIT-T06-008",
-    "att:holiday-refused:2028-01-26": "AIT-T06-008",
-    "timetable:in:rollover-copy-no-5xx": "AIT-T06-009"
-  }
+  "cases": {}
 }

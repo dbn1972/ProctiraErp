@@ -43,6 +43,19 @@ networkPolicy:
         - protocol: TCP
           port: 443
 
+# PRT-T02-4 / W1-SEC-07: etl-worker /metrics bearer and scrape peer, same as
+# infrastructure/helm/proctira-service/values-staging.yaml.
+metrics:
+  bearerTokenSecret:
+    name: proctira-metrics
+    key: token
+  networkPolicy:
+    enabled: true
+    namespace: monitoring
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus
+
 # PRC-M599: pin a real image.tag (see values-production.yaml's comment for
 # the full rationale); sha-pending matches the Kustomize placeholder
 # convention and is rewritten by CI/CD.

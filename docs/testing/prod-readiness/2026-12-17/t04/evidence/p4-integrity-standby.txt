@@ -1,0 +1,6 @@
+p4_markers|3719|57a43e4afd796fdcceaecd42c3bd1fd2
+comms_circulars|5421|
+students|10000|
+student_attendance|1800000|
+grade_entries|240000|
+parent_fee_payments|30000|

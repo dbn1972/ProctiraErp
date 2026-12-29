@@ -29,9 +29,37 @@ export interface AttendanceTally {
 
 const round2 = (x: number) => Math.round(x * 10000) / 100;
 
-export function tallyAttendance(statuses: readonly string[]): AttendanceTally {
+/** One attendance mark as sent or stored (`date` is `YYYY-MM-DD`). */
+export type AttendanceMark = { studentId: string; date: string; status: string };
+
+/**
+ * Topic 12 rate (#852, PRC-L275; docs/requirements/ATTENDANCE_CALENDAR_RULES.md
+ * "Attendance rate"): day level, PRESENT/LATE 1, EARLY_DEPARTURE 0.5, other 0,
+ * EXCUSED out of the denominator (an all-EXCUSED day is not counted), a day's
+ * credit is the mean of its non-excused marks; 0 when no day counts (the report's
+ * empty value). Re-implemented here so the oracle does not import product code.
+ */
+function dayLevelPercentage(marks: readonly AttendanceMark[]): number {
+  const days = new Map<string, { sum: number; n: number }>();
+  for (const m of marks) {
+    if (m.status === 'EXCUSED') continue;
+    const credit =
+      m.status === 'PRESENT' || m.status === 'LATE' ? 1 : m.status === 'EARLY_DEPARTURE' ? 0.5 : 0;
+    const key = `${m.studentId}|${m.date}`;
+    const d = days.get(key) ?? { sum: 0, n: 0 };
+    d.sum += credit;
+    d.n += 1;
+    days.set(key, d);
+  }
+  let attended = 0;
+  for (const d of days.values()) attended += d.sum / d.n;
+  return days.size === 0 ? 0 : round2(attended / days.size);
+}
+
+/** Counts are counts of marks; only the attendance percentage is day level (#852). */
+export function tallyAttendance(marks: readonly AttendanceMark[]): AttendanceTally {
   const t = { total: 0, present: 0, absent: 0, excused: 0, late: 0, earlyDeparture: 0 };
-  for (const s of statuses) {
+  for (const { status: s } of marks) {
     t.total += 1;
     if (s === 'PRESENT') t.present += 1;
     else if (s === 'ABSENT') t.absent += 1;
@@ -41,8 +69,7 @@ export function tallyAttendance(statuses: readonly string[]): AttendanceTally {
   }
   return {
     ...t,
-    attendancePercentage:
-      t.total === 0 ? 0 : round2((t.present + t.late + 0.5 * t.earlyDeparture) / t.total),
+    attendancePercentage: dayLevelPercentage(marks),
     absencePercentage: t.total === 0 ? 0 : round2(t.absent / t.total),
   };
 }

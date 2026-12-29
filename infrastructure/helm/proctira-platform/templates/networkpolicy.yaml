@@ -32,6 +32,20 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: {{ . }}
     {{- end }}
+    {{- if and .Values.etlWorker.enabled .Values.metrics.enabled .Values.metrics.networkPolicy.enabled }}
+    # PRT-T02-4 / W1-SEC-07: direct etl-worker /metrics scrape only from the
+    # selected Prometheus pods, on the worker's metrics port.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.metrics.networkPolicy.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.metrics.networkPolicy.podSelector.matchLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.etlWorker.service.targetPort }}
+    {{- end }}
     {{- with .Values.networkPolicy.extraIngress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

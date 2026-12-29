@@ -67,7 +67,12 @@ export interface GatewayDecision {
 }
 
 export interface GatewayModel {
-  decide(roleIds: readonly string[], method: string, path: string): GatewayDecision;
+  decide(
+    roleIds: readonly string[],
+    method: string,
+    path: string,
+    opts?: { platformTenant?: boolean },
+  ): GatewayDecision;
   resourceFor(path: string): string | undefined;
   roleHas(roleId: string, resource: string, action: Action): boolean;
   registryRoleIds(): string[];
@@ -98,7 +103,12 @@ export async function loadGatewayModel(repoRoot: string): Promise<GatewayModel> 
   );
   const registry = rbac.createGatewayRbacRegistry();
 
-  const decide = (roleIds: readonly string[], method: string, rawPath: string): GatewayDecision => {
+  const decide = (
+    roleIds: readonly string[],
+    method: string,
+    rawPath: string,
+    opts: { platformTenant?: boolean } = {},
+  ): GatewayDecision => {
     const m = method.toUpperCase();
     const url = concretePath(rawPath.split('?')[0] ?? rawPath);
     if (m === 'OPTIONS' || !url.startsWith('/api/v1/'))
@@ -110,6 +120,12 @@ export async function loadGatewayModel(repoRoot: string): Promise<GatewayModel> 
     }
     if (url === '/api/v1/scholarships/document-downloads') {
       return { verdict: 'no-rbac', rule: 'signed-download' };
+    }
+    // D36 / AIT-T01-001 owner decision "Deny" (apps/api-gateway/src/platform-privacy-deny.ts):
+    // a platform-tenant principal gets 403 PLATFORM_PRIVACY_DENIED on every /api/v1/privacy
+    // route, before tenant resolution and RBAC.
+    if (opts.platformTenant && (url === '/api/v1/privacy' || url.startsWith('/api/v1/privacy/'))) {
+      return { verdict: 'deny', rule: 'platform-privacy-deny' };
     }
     // PRC-M027 (credential-principals.ts): a SCIM provisioning path never accepts a JWT.
     if (url.startsWith('/api/v1/scim/v2/')) return { verdict: 'deny', rule: 'credential-only' };

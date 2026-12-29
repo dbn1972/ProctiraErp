@@ -48,9 +48,11 @@ describe('manual screen list', () => {
     ]);
   });
 
-  it('screens.json holds the 285 screens of the manual', () => {
+  it('screens.json holds the 284 screens of the manual (inventory revision 2)', () => {
     const doc = loadScreensDoc();
-    expect(doc.screens).toHaveLength(285);
+    // Revision 2 (assignment.r2.csv) drops /signup, removed by #901; revision 1 had 285.
+    expect(doc.screens).toHaveLength(284);
+    expect(doc.screens.some((s) => s.screen === '/signup')).toBe(false);
     expect(doc.source.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(doc.screens.filter((s) => s.screen.startsWith('mobile:'))).toHaveLength(31);
   });
