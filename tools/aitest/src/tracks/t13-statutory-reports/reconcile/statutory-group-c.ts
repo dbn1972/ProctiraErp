@@ -259,7 +259,8 @@ async function rteSource(h: T13, seed: GroupCSeed) {
   }>(
     h,
     `SELECT e.student_id::text, s.first_name, s.last_name, s.admission_number, g.name AS grade_name,
-            c.name AS class_name, e.status::text, e.enrolled_at::text, e.exited_at::text, s.custom_data
+            c.name AS class_name, e.status::text, e.enrolled_at::text,
+            e.exited_at::date::text AS exited_at, s.custom_data
        FROM enrollments e
        JOIN students s ON s.id = e.student_id AND s.tenant_id = e.tenant_id
        JOIN grades g ON g.id = e.grade_id AND g.tenant_id = e.tenant_id
