@@ -83,6 +83,10 @@ export function apiVerdict(expected: GatewayDecision, o: ApiClassification): Ver
   if (o.observed === 'hook-deny') {
     return { passed: 'skip', reason: `earlier gateway hook denied (${o.code ?? '403'})` };
   }
+  if (expected.rule === 'platform-privacy-deny') {
+    // D36: the explicit platform privacy refusal, not a generic RBAC or tenant answer.
+    return { passed: o.observed === 'package-deny' && o.code === 'PLATFORM_PRIVACY_DENIED' };
+  }
   if (expected.rule === 'credential-only') {
     // A JWT must be refused outright (401) on credential-only paths.
     return { passed: o.observed === 'unauthenticated' || o.observed === 'rbac-deny' };

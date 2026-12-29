@@ -73,6 +73,15 @@ describe('classifyApi', () => {
 describe('apiVerdict truth table', () => {
   const o = (status: number, body: unknown) => classifyApi(status, body);
   const rbac = o(403, { code: 'FORBIDDEN', message: "No role assignment grants 'x'" });
+  it('D36 platform privacy deny: passes only on 403 PLATFORM_PRIVACY_DENIED', () => {
+    const d36 = { verdict: 'deny' as const, rule: 'platform-privacy-deny' };
+    expect(apiVerdict(d36, o(403, { code: 'PLATFORM_PRIVACY_DENIED', message: 'x' })).passed).toBe(
+      true,
+    );
+    expect(apiVerdict(d36, rbac).passed).toBe(false);
+    expect(apiVerdict(d36, o(200, {})).passed).toBe(false);
+    expect(apiVerdict(d36, o(401, { code: 'TENANT_REQUIRED' })).passed).toBe(false);
+  });
   it('expected allow: passes unless the RBAC hook denies', () => {
     expect(apiVerdict(allow, o(200, {})).passed).toBe(true);
     expect(apiVerdict(allow, o(404, {})).passed).toBe(true);
