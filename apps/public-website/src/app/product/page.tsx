@@ -4,6 +4,13 @@ import { Award, BarChart3, CalendarCheck, ClipboardList, GraduationCap } from 'l
 
 import { PageHero } from '@/components/layout/page-hero';
 import { Button } from '@/components/ui/button';
+import {
+  STATUTORY_ATTENDANCE_POINT,
+  STATUTORY_CBSE_POINT,
+  STATUTORY_CLAIMS,
+  STATUTORY_CLAIMS_NOTE,
+  STATUTORY_NSP_POINT,
+} from '@/lib/statutory-claims';
 
 export const dynamic = 'force-static';
 
@@ -53,6 +60,7 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
       'One-tap class marking with biometric and RFID options',
       'SMS alerts to guardians for unexplained absences',
       'Attendance summaries by grade from the same register',
+      STATUTORY_ATTENDANCE_POINT,
     ],
   },
   {
@@ -66,19 +74,20 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
       'CBSE, ICSE, and state-board grading schemes built in',
       'Continuous assessment (FA/SA) with weighted aggregation',
       'Result analytics by subject, section, and teacher',
+      STATUTORY_CBSE_POINT,
     ],
   },
   {
     id: 'scholarships',
     icon: Award,
-    kicker: 'Scholarships & DBT',
+    kicker: 'Scholarships',
     title: 'Scholarships that reach the right students',
     description:
-      'Eligibility engines match students to central and state schemes. Applications, verification, sanction, and disbursal are tracked end to end — with duplicate-payout safeguards.',
+      'Eligibility rules match students to the scholarship programs you set up. Applications, review, approval, and disbursement are tracked end to end, with one live application per student and program.',
     points: [
-      'Pre-Matric, Post-Matric, and state schemes pre-configured',
-      'eKYC and bank-seeding validation before sanction',
-      'Disbursal files and reconciliation reports',
+      STATUTORY_NSP_POINT,
+      'Utilization report per program',
+      'Disbursement records with payment status',
     ],
   },
   {
@@ -94,14 +103,6 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
       'Scheduled email and PDF reports for review meetings',
     ],
   },
-];
-
-const INTEGRATIONS: ReadonlyArray<{ label: string; color: string }> = [
-  { label: 'DigiLocker', color: 'bg-accent' },
-  { label: 'Aadhaar eKYC', color: 'bg-yellow-500' },
-  { label: 'SMS gateways', color: 'bg-sky-500' },
-  { label: 'PFMS / DBT', color: 'bg-violet-500' },
-  { label: 'DIKSHA content', color: 'bg-emerald-500' },
 ];
 
 function CheckItem({ children }: { children: React.ReactNode }) {
@@ -131,8 +132,9 @@ function CheckItem({ children }: { children: React.ReactNode }) {
 /**
  * Product tour page.
  *
- * A bold hero followed by alternating feature rows (one per module), an
- * integrations strip, and a navy call-to-action band.
+ * A bold hero followed by alternating feature rows (one per module), the
+ * statutory files list (src/lib/statutory-claims.ts, AIT-T13-012), and a navy
+ * call-to-action band.
  */
 export default function ProductPage() {
   return (
@@ -198,7 +200,7 @@ export default function ProductPage() {
         })}
       </section>
 
-      {/* Integrations */}
+      {/* Statutory files (AIT-T13-012: only reports that are built) */}
       <section
         id="integrations"
         className="border-t border-border bg-secondary/30 py-20"
@@ -208,33 +210,21 @@ export default function ProductPage() {
         <div className="container">
           <div className="mx-auto max-w-2xl text-center">
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-primary">
-              Integrations
+              Statutory files
             </p>
             <h2
               id="integrations-heading"
               className="text-3xl font-extrabold tracking-tight text-foreground md:text-4xl"
             >
-              Plays well with public digital infrastructure
+              Files for the portals you already use
             </h2>
-            <p className="mt-4 text-lg text-muted-foreground">
-              First-class connectors keep ProctiraERP in sync with the systems your government
-              already runs.
-            </p>
+            <p className="mt-4 text-lg text-muted-foreground">{STATUTORY_CLAIMS_NOTE}</p>
           </div>
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
-            {INTEGRATIONS.map((integration) => (
-              <span
-                key={integration.label}
-                className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-5 py-2.5 text-base font-semibold text-muted-foreground shadow-sm"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2.5 w-2.5 rounded-sm ${integration.color}`}
-                />
-                {integration.label}
-              </span>
+          <ul className="mx-auto mt-10 grid max-w-4xl gap-3 md:grid-cols-2">
+            {STATUTORY_CLAIMS.map((claim) => (
+              <CheckItem key={claim.id}>{claim.text}</CheckItem>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
