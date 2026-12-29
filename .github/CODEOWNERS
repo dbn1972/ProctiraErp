@@ -42,7 +42,6 @@ packages/shared/tenant/                           @dbn1972
 packages/shared/secrets/                          @dbn1972
 packages/backend/auth/                            @dbn1972
 packages/backend/tenant/                          @dbn1972
-packages/backend/policy/                          @dbn1972
 packages/backend/audit/                           @dbn1972
 packages/backend/privacy/                         @dbn1972
 packages/backend/health/                          @dbn1972

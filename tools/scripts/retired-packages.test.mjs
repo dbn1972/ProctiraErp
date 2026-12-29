@@ -75,3 +75,73 @@ test('PRC-L488: the legacy report engine is retired; only the catalogue plugin r
   }
   assert.match(index, /export \{ reportCataloguePlugin \}/);
 });
+
+/**
+ * Owner decisions 2026-11-21 ("accept all"): retired packages are gone from
+ * disk, from every workspace manifest and from every tsconfig path map.
+ */
+const TSCONFIGS = ['tsconfig.base.json', 'apps/web/tsconfig.json'];
+function assertRetired(dir, name) {
+  for (const part of ['package.json', 'src']) {
+    assert.equal(existsSync(join(ROOT, dir, part)), false, `${dir}/${part} still exists`);
+  }
+  const consumers = workspaceManifests()
+    .filter((m) => dependsOn(m, name))
+    .map((m) => relative(ROOT, m));
+  assert.deepEqual(consumers, [], `${name} still has consumers`);
+  for (const file of TSCONFIGS) {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    assert.equal(text.includes(dir), false, `${file} still maps ${dir}`);
+  }
+}
+
+test('PRC-L520: unused UI packages are retired; form-builder is kept (PRC-M637)', () => {
+  assertRetired('packages/ui/language-switcher', '@proctira/ui-language-switcher');
+  assertRetired('packages/ui/notification-bell', '@proctira/ui-notification-bell');
+  assertRetired('packages/ui/motion-gate', '@proctira/ui-motion-gate');
+  assert.equal(existsSync(join(ROOT, 'packages/ui/form-builder/package.json')), true);
+});
+
+test('PRC-L166 / PRC-L173 / PRC-M387 / PRC-M388: the parked survey package is retired', () => {
+  assertRetired('packages/backend/survey', '@proctira/backend-survey');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/survey.md')), false);
+});
+
+test('PRC-L450: the parked custom-field package is retired', () => {
+  assertRetired('packages/backend/custom-field', '@proctira/backend-custom-field');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/custom-field.md')), false);
+});
+
+test('PRC-L457 / PRC-M592: the parked data-warehouse package is retired', () => {
+  assertRetired('packages/backend/data-warehouse', '@proctira/backend-data-warehouse');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/data-warehouse.md')), false);
+});
+
+test('PRC-L578 / PRC-L478: the parked policy package is retired', () => {
+  assertRetired('packages/backend/policy', '@proctira/backend-policy');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/policy.md')), false);
+  const codeowners = readFileSync(join(ROOT, '.github/CODEOWNERS'), 'utf8');
+  assert.equal(codeowners.includes('packages/backend/policy/'), false);
+});
+
+test('PRC-L166 / PRC-L172 / PRC-L173 / PRC-M392 / PRC-M394 / PRC-M395: the parked theme package is retired', () => {
+  assertRetired('packages/backend/theme', '@proctira/backend-theme');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/theme.md')), false);
+  // The SDK keeps the token contract and accessibility checks it used.
+  for (const file of ['token-schemas.ts', 'accessibility.ts']) {
+    assert.equal(existsSync(join(ROOT, 'themes/theme-sdk/src', file)), true, file);
+  }
+});
+
+test('PRC-M604 / PRC-L478 / PRC-L481 / PRC-L578: the parked plugin package is retired', () => {
+  assertRetired('packages/backend/plugin', '@proctira/backend-plugin');
+  assert.equal(existsSync(join(ROOT, 'docs/runbooks/plugin.md')), false);
+  // The SDK keeps the manifest schema and the extension-point catalogue.
+  for (const file of [
+    'manifest-schema.ts',
+    'built-in-definitions.ts',
+    'extension-point-types.ts',
+  ]) {
+    assert.equal(existsSync(join(ROOT, 'plugins/plugin-sdk/src/platform', file)), true, file);
+  }
+});

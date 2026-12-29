@@ -3,7 +3,7 @@
  *
  * Creates mock HookContext objects for testing plugin hook handlers.
  */
-import type { HookContext } from '@proctira/backend-plugin';
+import type { HookContext } from '../platform/index.js';
 
 /**
  * Options for creating a mock hook context.

@@ -240,58 +240,6 @@ export const WorkflowInstanceParamsSchema = Type.Object({
 
 export type WorkflowInstanceParams = Static<typeof WorkflowInstanceParamsSchema>;
 
-// ─── Response Schemas ────────────────────────────────────────────────────────
-
-export const TransitionAuditResponseSchema = Type.Object({
-  id: Type.String(),
-  instanceId: Type.String(),
-  fromStateId: Type.String(),
-  toStateId: Type.String(),
-  action: Type.String(),
-  actorId: Type.String(),
-  comments: Type.Union([Type.String(), Type.Null()]),
-  timestamp: Type.String(),
-});
-
-export type TransitionAuditResponse = Static<typeof TransitionAuditResponseSchema>;
-
-export const WorkflowInstanceResponseSchema = Type.Object({
-  id: Type.String(),
-  workflowDefinitionId: Type.String(),
-  entityType: Type.String(),
-  entityId: Type.String(),
-  currentStateId: Type.String(),
-  status: Type.String(),
-  metadata: Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()]),
-  approvals: Type.Array(
-    Type.Object({
-      stateId: Type.String(),
-      actorId: Type.String(),
-      action: Type.String(),
-      timestamp: Type.String(),
-    }),
-  ),
-  createdAt: Type.String(),
-  updatedAt: Type.String(),
-});
-
-export type WorkflowInstanceResponse = Static<typeof WorkflowInstanceResponseSchema>;
-
-export const WorkflowDefinitionResponseSchema = Type.Object({
-  id: Type.String(),
-  tenantId: Type.String(),
-  name: Type.String(),
-  entityType: Type.String(),
-  description: Type.Union([Type.String(), Type.Null()]),
-  states: Type.Array(WorkflowStateSchema),
-  transitions: Type.Array(WorkflowTransitionSchema),
-  escalationRules: Type.Union([Type.Array(EscalationRuleSchema), Type.Null()]),
-  createdAt: Type.String(),
-  updatedAt: Type.String(),
-});
-
-export type WorkflowDefinitionResponse = Static<typeof WorkflowDefinitionResponseSchema>;
-
 // ─── List Query Schema ───────────────────────────────────────────────────────
 
 export const WorkflowDefinitionListQuerySchema = Type.Object({

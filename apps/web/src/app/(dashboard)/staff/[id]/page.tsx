@@ -41,6 +41,8 @@ import {
 import { cn } from '@/lib/utils';
 import {
   getStaff,
+  getStaffStatutoryProfile,
+  getStaffTaxDeclaration,
   listAppraisalTemplates,
   listStaffAppraisals,
   listStaffAssignments,
@@ -71,7 +73,9 @@ import {
   type SubjectSummary,
 } from '@/lib/institutions/api';
 import type { ClassSection } from '@/lib/institutions/types';
-import { resolveProfileTab } from './profile-tab';
+import { canEditStatutory, currentTaxYear, resolveProfileTab } from './profile-tab';
+import { StatutoryProfileForm } from '../_components/statutory-profile-form';
+import { requireSession } from '@/lib/auth/server';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 
@@ -725,16 +729,31 @@ export default async function StaffProfilePage(props: PageProps) {
   const params = await props.params;
   const staffId = params.id;
   const initialTab = resolveProfileTab((await props.searchParams)?.tab);
-  const [staff, assignments, appraisalsRaw, certifications, templates, programs, leaves] =
-    await Promise.all([
-      getStaff(staffId),
-      listStaffAssignments(staffId),
-      listStaffAppraisals(staffId),
-      listStaffCertifications(staffId),
-      listAppraisalTemplates().catch(() => []),
-      listTrainingPrograms(),
-      listStaffLeavesResult(),
-    ]);
+  const taxYear = currentTaxYear();
+  const [
+    staff,
+    assignments,
+    appraisalsRaw,
+    certifications,
+    templates,
+    programs,
+    leaves,
+    statutoryProfile,
+    taxDeclaration,
+    session,
+  ] = await Promise.all([
+    getStaff(staffId),
+    listStaffAssignments(staffId),
+    listStaffAppraisals(staffId),
+    listStaffCertifications(staffId),
+    listAppraisalTemplates().catch(() => []),
+    listTrainingPrograms(),
+    listStaffLeavesResult(),
+    // PR-B6: 403 for roles without payroll access -> the tab says so.
+    getStaffStatutoryProfile(staffId).catch(() => ({ ok: false as const, status: 503 })),
+    getStaffTaxDeclaration(staffId, taxYear).catch(() => ({ ok: false as const, status: 503 })),
+    requireSession(),
+  ]);
   if (!staff) {
     notFound();
   }
@@ -887,6 +906,12 @@ export default async function StaffProfilePage(props: PageProps) {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger
+            value="statutory"
+            className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+          >
+            Statutory
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="pt-5">
@@ -911,6 +936,32 @@ export default async function StaffProfilePage(props: PageProps) {
 
         <TabsContent value="training" className="space-y-4 pt-5">
           <TrainingTab certifications={certifications} programNames={programNames} />
+        </TabsContent>
+
+        <TabsContent value="statutory" className="space-y-4 pt-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Statutory (EPF, ESI, PT, TDS)</CardTitle>
+              <CardDescription>Calculations need CA verification before use.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {statutoryProfile.ok ? (
+                <StatutoryProfileForm
+                  staffId={staff.id}
+                  profile={statutoryProfile.data}
+                  declaration={taxDeclaration.ok ? taxDeclaration.data : null}
+                  taxYear={taxYear}
+                  canEdit={canEditStatutory(session.user.roles)}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {statutoryProfile.status === 403
+                    ? 'Your role cannot view statutory payroll details.'
+                    : 'Statutory details could not be loaded.'}
+                </p>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </section>

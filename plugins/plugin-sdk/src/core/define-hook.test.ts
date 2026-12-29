@@ -1,7 +1,7 @@
 /**
  * Tests for defineHook
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { defineHook } from './define-hook.js';
 
 describe('defineHook', () => {
@@ -30,5 +30,26 @@ describe('defineHook', () => {
     expect(() => defineHook('student.after-create', 'not-a-function' as any)).toThrow(
       'handler must be a function',
     );
+  });
+
+  describe('PRC-L483: define-time catalogue check', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('warns (does not throw) for an extension point outside the catalogue', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const handler = async () => ({ success: true, executionTimeMs: 0 });
+      const hook = defineHook('report.export', handler);
+      expect(hook.extensionPointId).toBe('report.export');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toContain("extension point 'report.export'");
+    });
+
+    it('does not warn for a catalogue extension point', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      defineHook('student.after-create', async () => ({ success: true, executionTimeMs: 0 }));
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });

@@ -14,6 +14,7 @@ import { registerAssignmentRoutes } from './assignment-routes.js';
 import { StaffAssignmentService } from './assignment-service.js';
 import {
   createAppraisalRepositories,
+  createStatutoryStore,
   createTrainingRepositories,
   type AppraisalRepositories,
   type TrainingRepositories,
@@ -36,6 +37,8 @@ import type { StaffAuditSink } from './staff-audit.js';
 import type { StaffRepository } from './staff-repository.js';
 import { StaffService } from './staff-service.js';
 import { staffIdsOnLeave } from './staff-type.js';
+import { StaffStatutoryService } from './statutory/statutory-service.js';
+import type { StatutoryStore } from './statutory/statutory-store.js';
 import { registerTrainingRoutes } from './training-routes.js';
 import { TrainingService, type NotificationIntegration } from './training-service.js';
 
@@ -51,6 +54,8 @@ export interface StaffPluginOptions {
   leaveRepository?: StaffLeaveRepository;
   /** G-918 HR ops store (contracts / qualifications / attendance) */
   hrStore?: StaffHrStore;
+  /** PR-B6 statutory store (optional — defaults to PG when DATABASE_URL else in-memory) */
+  statutoryStore?: StatutoryStore;
   /** Appraisal stores (optional — defaults to PG when DATABASE_URL else in-memory) */
   appraisalRepositories?: AppraisalRepositories;
   /** Training stores (optional — defaults to PG when DATABASE_URL else in-memory) */
@@ -140,6 +145,8 @@ export const staffPlugin = fp(
     });
 
     const hrStore = options.hrStore ?? createStaffHrStore();
+    const statutoryStore = options.statutoryStore ?? createStatutoryStore();
+    const statutoryService = new StaffStatutoryService(statutoryStore, staffService, auditSink);
     const hrService = new StaffHrService(hrStore, staffService, {
       payrollProration:
         options.payrollProration ?? resolvePayrollProrationPolicy(process.env.PAYROLL_PRORATION),
@@ -147,10 +154,12 @@ export const staffPlugin = fp(
       lopDivisor: resolvePayrollLopDivisor(process.env.PAYROLL_LOP_DIVISOR),
       unpaidLeaveSource: leaveRepository,
       auditSink,
+      // PR-B6: EPF/ESI/PT/TDS for staff with a statutory profile (needs CA verification).
+      statutoryStore,
     });
     fastify.decorate('staffHrService', hrService);
     await fastify.register(async (scope) => {
-      await registerStaffHrRoutes(scope, { hrService, staffService, prefix });
+      await registerStaffHrRoutes(scope, { hrService, staffService, statutoryService, prefix });
     });
 
     // G-717: appraisals + training were implemented but never mounted.

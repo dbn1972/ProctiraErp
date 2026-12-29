@@ -3,7 +3,7 @@
  *
  * Creates mock DomainEventPayload objects for testing plugin event handlers.
  */
-import type { ApprovedEvent, DomainEventPayload } from '@proctira/backend-plugin';
+import type { ApprovedEvent, DomainEventPayload } from '../platform/index.js';
 
 /**
  * Options for creating a mock event payload.

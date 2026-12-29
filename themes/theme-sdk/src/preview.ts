@@ -13,9 +13,8 @@
  * - Light/dark mode toggle state
  * - Accessibility validation summary
  */
-import type { ThemeTokens, ThemeAssets } from '@proctira/backend-theme';
-import { validateAccessibility } from '@proctira/backend-theme';
-
+import { validateAccessibility } from './accessibility.js';
+import type { ThemeTokens } from './token-schemas.js';
 import type { ThemeDefinition } from './tokens.js';
 import { validateTheme } from './validation.js';
 import type { ValidationResult } from './validation.js';

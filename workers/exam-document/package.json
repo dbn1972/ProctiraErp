@@ -24,7 +24,7 @@
     "@proctira/queue-abstraction": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^20.12.0",
+    "@types/node": "^20.19.43",
     "tsx": "^4.23.16",
     "typescript": "^5.4.0",
     "vitest": "^3.2.7"
