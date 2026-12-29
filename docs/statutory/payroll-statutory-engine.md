@@ -2,7 +2,7 @@
 
 **Status: needs CA verification.** Every rate, threshold, rounding rule and calculation on this page must be checked by the school's chartered accountant before payroll is paid or any return is filed. Nothing here is a claim of statutory compliance.
 
-The engine adds statutory deductions to the monthly payroll register (`GET /api/v1/staff/payroll/export`). The statutory returns built on it (EPF ECR, ESI contribution file, TDS quarterly data, Form 16/130 Part B, gratuity, bonus) are a separate change (PR-B7) and are not described here.
+The engine adds statutory deductions to the monthly payroll register (`GET /api/v1/staff/payroll/export`). The statutory returns built on it (EPF ECR, ESI contribution file, TDS quarterly data, Form 16/130 Part B, gratuity, bonus) are described in [epf-ecr.md](epf-ecr.md), [esi-contribution.md](esi-contribution.md), [tds-form138-form130.md](tds-form138-form130.md) and [gratuity-bonus.md](gratuity-bonus.md); they read the values this engine stored on posted runs.
 
 ## What it calculates
 
@@ -58,7 +58,7 @@ A rule change is a new version in the JSON file with its source, followed by the
 | Staff profile **Statutory** tab (`GET/PUT /api/v1/staff/:id/statutory-profile`)                | Same as above; registrar and admissions officer cannot    | Same; PAN, UAN and ESI IP number are masked to the last 4 characters for roles that cannot edit them |
 | Tax declaration (`GET/PUT /api/v1/staff/:id/tax-declarations/:taxYear`)                        | Same as above                                             | Same                                                                                                 |
 
-Finance roles: the staff package lets bursar and finance officer read (masked), as it does for the payroll register, but the API gateway grants those roles no staff access today, so through the gateway they are refused, exactly as for the payroll register. The returns change (PR-B7) adds a dedicated gateway resource for them.
+Finance roles: the staff package lets bursar and finance officer read (masked), as it does for the payroll register, but the API gateway grants those roles no staff access today, so through the gateway they are refused, exactly as for the payroll register. The payroll returns use a dedicated gateway resource (`payroll-return`) that admits them, together with the accountant, without any staff grant; the payroll register stays closed to them.
 
 Settings are append-only versions effective from the first day of a month; a payroll month uses the version in force on its first day: the latest effective date on or before it, and among versions with that date the highest version number. To correct a mistake (a PT slab typo, ESI switched on in error), save a new version with the same effective date; it replaces the mistaken one for that month and later months, including a re-run with replace. The mistaken version stays on record, and each posted row names the settings version it used. Settings are tenant-wide, so a school-scoped HR officer is refused. Every write is audit-logged with field names, booleans, state codes and versions only; PAN, UAN, ESI IP numbers and amounts are never written to the audit log. All tables are tenant-scoped under row-level security (db/sql/384, 385).
 
