@@ -1,0 +1,225 @@
+// T9 re-run of the onboarding leg on the func release running the fix image
+// (prt1217/api-gateway:t09fix-<sha12>, decision PRT-T09-D14). Fresh-install path, no lane
+// workaround: the platform operator (tenant claim `platform`, realm role platform_admin)
+// creates 50 schools through the admin console's POST /api/v1/tenants, and every first
+// admin signs in through the browser code flow exactly as provisioned.
+// Also: a provisioning failure through the product path (PRT-T09-2), suspend/reactivate
+// (PRT-T09-1 lifecycle writes), unknown-tenant sign-ins (PRT-T09-10), and the audit rows
+// of the platform writes under the reserved platform audit tenant.
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  LANE,
+  PLATFORM_AUDIT_TENANT,
+  codeFlowLogin,
+  decodeJwt,
+  gw,
+  passwordLogin,
+  record,
+  utc,
+  withDb,
+  writeJson,
+  writeSecret,
+} from './t09lib.mjs';
+
+const N = Number(process.env.T9_TENANTS ?? 50);
+const PFX = process.env.T9_PREFIX ?? 't09-r';
+const E = join(LANE, 'evidence/fix-onboarding');
+const EV = join(E, 'rerun.jsonl');
+const ADM = join(LANE, 'secrets/tenant-admins-rerun.json');
+const OPS = JSON.parse(readFileSync(join(LANE, 'secrets/operators.json'), 'utf8'));
+const OLD = JSON.parse(readFileSync(join(LANE, 'secrets/tenant-admins.json'), 'utf8'));
+const admins = existsSync(ADM) ? JSON.parse(readFileSync(ADM, 'utf8')) : {};
+const OP = 't09-op-platform@prt1217-func.test';
+const pad = (i) => String(i).padStart(2, '0');
+const started = utc();
+
+let tok = { v: '', at: 0 };
+async function opToken() {
+  if (tok.v && Date.now() - tok.at < 240_000) return tok.v;
+  const l = await passwordLogin(OP, OPS[OP]);
+  if (!l.token) throw new Error(`platform operator login ${l.status} ${l.text?.slice(0, 200)}`);
+  tok = { v: l.token, at: Date.now() };
+  return tok.v;
+}
+// The admin console's headers (apps/admin-console/src/lib/api/gateway.ts).
+const consoleHeaders = { 'x-tenant-id': 'platform', 'x-platform-admin': 'true' };
+const opClaims = decodeJwt(await opToken());
+
+function adminFor(slug, n) {
+  admins[slug] ??= {
+    email: `t09-admin-${PFX.slice(4)}${n}@prt1217-func.test`,
+    temp: `Tmp!${randomBytes(12).toString('base64url')}`,
+    final: `Fin!${randomBytes(15).toString('base64url')}`,
+  };
+  writeSecret(ADM, JSON.stringify(admins, null, 2));
+  return admins[slug];
+}
+
+async function createTenant(slug, label, admin) {
+  return gw('POST', '/api/v1/tenants', {
+    token: await opToken(),
+    headers: consoleHeaders,
+    body: {
+      name: `T09 Rerun ${label}`,
+      slug,
+      plan: 'standard',
+      region: 'ap-south-1',
+      admin: { firstName: 'Admin', lastName: `Rerun ${label}`, email: admin.email, password: admin.temp },
+    },
+  });
+}
+
+// ---- 1. 50 schools through the console create route
+const created = [];
+for (let i = 1; i <= N; i++) {
+  const slug = `${PFX}-${pad(i)}`;
+  const r = await createTenant(slug, pad(i), adminFor(slug, pad(i)));
+  const row = {
+    at: utc(), step: 'create', slug, status: r.status, ms: r.ms, id: r.json?.id ?? null,
+    tenantStatus: r.json?.status ?? null, code: r.json?.code ?? null,
+    auditStatus: r.headers.get('x-audit-status'),
+    message: r.status >= 300 ? (r.json?.message ?? r.text).slice(0, 200) : undefined,
+  };
+  record(EV, row);
+  created.push(row);
+  console.log(`${slug} ${r.status} ${r.ms}ms ${row.tenantStatus ?? row.code}`);
+}
+
+// ---- 2. a failed provisioning through the product path leaves nothing (PRT-T09-2)
+const dupSlug = `${PFX}-dup`;
+const taken = { email: OLD['t09-t-01'].email, temp: `Tmp!${randomBytes(12).toString('base64url')}` };
+const failed = await createTenant(dupSlug, 'dup', taken);
+const afterFail = await withDb('bootstrap', async (c) => {
+  const t = await c.query(`SELECT id::text, status FROM tenants WHERE slug = $1`, [dupSlug]);
+  const d = await c.query(
+    `SELECT count(*)::int n FROM control_plane_documents WHERE collection = 'tenant.tenants' AND data->>'slug' = $1`,
+    [dupSlug],
+  );
+  return { rows: t.rows, tenantDocs: d.rows[0].n };
+});
+const retry = await createTenant(dupSlug, 'dup', adminFor(dupSlug, 'dup'));
+const provisioningFailure = {
+  firstAttempt: { status: failed.status, code: failed.json?.code ?? null, message: failed.json?.message ?? null },
+  leftBehind: afterFail,
+  retrySameSlug: { status: retry.status, tenantStatus: retry.json?.status ?? null },
+};
+record(EV, { at: utc(), step: 'provisioning-failure', ...provisioningFailure });
+
+// ---- 3. lifecycle writes of the console (suspend, reactivate)
+const target = created.find((c) => c.slug === `${PFX}-${pad(N)}`);
+const suspend = await gw('POST', `/api/v1/tenants/${target.id}/suspend`, {
+  token: await opToken(), headers: consoleHeaders, body: { reason: 'T9 re-run suspension check (PRT-T09-1).' },
+});
+const reactivate = await gw('POST', `/api/v1/tenants/${target.id}/reactivate`, {
+  token: await opToken(), headers: consoleHeaders, body: { reason: 'T9 re-run reactivation check (PRT-T09-1).' },
+});
+const lifecycle = {
+  suspend: { status: suspend.status, tenantStatus: suspend.json?.status ?? null, auditStatus: suspend.headers.get('x-audit-status') },
+  reactivate: { status: reactivate.status, tenantStatus: reactivate.json?.status ?? null, auditStatus: reactivate.headers.get('x-audit-status') },
+};
+record(EV, { at: utc(), step: 'lifecycle', ...lifecycle });
+
+// ---- 4. every first admin signs in as provisioned (code flow + required password change)
+const tenants = created.filter((c) => c.status === 201).map((c) => ({ slug: c.slug, id: c.id, adminEmail: admins[c.slug].email }));
+const markers = [...tenants.flatMap((t) => [t.id, t.slug, t.adminEmail]), 't09-t-01', '7e090000-0000-4000-8000-00000000a009'];
+const PROBES = [
+  ['GET', '/api/v1/auth/me'],
+  ['GET', '/api/v1/tenant/settings'],
+  ['GET', '/api/v1/tenant/roles'],
+  ['GET', '/api/v1/tenant/users'],
+  ['GET', '/api/v1/students?limit=5'],
+  ['GET', '/api/v1/institutions'],
+  ['GET', '/api/v1/tenant-lifecycle'],
+  ['GET', '/api/v1/tenants'],
+];
+const signins = [];
+for (const t of tenants) {
+  const a = admins[t.slug];
+  const login = await codeFlowLogin(a.email, a.passwordUpdatedAt ? a.final : a.temp, a.final);
+  if (login.passwordUpdated) {
+    a.passwordUpdatedAt = utc();
+    writeSecret(ADM, JSON.stringify(admins, null, 2));
+  }
+  const claims = login.token ? decodeJwt(login.token) : {};
+  const row = {
+    slug: t.slug, tenantId: t.id, signedIn: login.ok, steps: login.steps, detail: login.detail || undefined,
+    tokenTenantMatches: claims.tenant_id === t.id,
+    tokenRealmRoles: (claims.realm_access?.roles ?? []).filter((r) => !/^default-roles|offline_access|uma_authorization/.test(r)),
+    probes: {}, foreignMarkers: [],
+  };
+  if (login.token) {
+    for (const [m, p] of PROBES) {
+      const r = await gw(m, p, { token: login.token });
+      const foreign = markers.filter((x) => x !== t.id && x !== t.slug && x !== t.adminEmail && r.text.includes(x));
+      row.probes[`${m} ${p}`] = { status: r.status, foreign: foreign.length };
+      if (foreign.length) row.foreignMarkers.push({ route: p, markers: foreign.slice(0, 5) });
+    }
+  }
+  record(EV, { at: utc(), step: 'signin', ...row });
+  signins.push(row);
+  console.log(`${t.slug} signedIn=${row.signedIn} tenant=${row.tokenTenantMatches} roles=${row.tokenRealmRoles.join('|') || '-'}`);
+}
+
+// ---- 5. sign-in for a tenant that does not exist (PRT-T09-10)
+const unknownTenant = {};
+for (const u of ['t09-op-ghost@prt1217-func.test', 't09-op-reserved@prt1217-func.test']) {
+  const l = await passwordLogin(u, OPS[u]);
+  unknownTenant[u] = { status: l.status, code: l.json?.code ?? null };
+}
+record(EV, { at: utc(), step: 'unknown-tenant-signin', unknownTenant });
+
+// ---- 6. DB and audit read-back
+const finished = utc();
+const db = await withDb('bootstrap', async (c) => {
+  await c.query('BEGIN READ ONLY');
+  const rows = (await c.query(`SELECT slug, status FROM tenants WHERE slug LIKE $1`, [`${PFX}-%`])).rows;
+  const docs = (await c.query(
+    `SELECT t.slug, d.collection FROM control_plane_documents d JOIN tenants t ON t.id = d.tenant_id WHERE t.slug LIKE $1`,
+    [`${PFX}-%`],
+  )).rows;
+  const audit = (await c.query(
+    `SELECT entity_type, metadata->>'path' AS path, metadata->>'method' AS method, count(*)::int n
+       FROM audit_log_entries
+      WHERE tenant_id = $1::uuid AND created_at >= $2::timestamptz
+      GROUP BY 1, 2, 3 ORDER BY 4 DESC`,
+    [PLATFORM_AUDIT_TENANT, started],
+  )).rows;
+  const bootstrapRuns = (await c.query(`SELECT count(*)::int n FROM install_bootstrap_runs`)).rows[0].n;
+  await c.query('ROLLBACK');
+  return { rows, docs, audit, bootstrapRuns };
+});
+const docsBy = {};
+for (const d of db.docs) (docsBy[d.slug] ??= new Set()).add(d.collection);
+const ms = created.map((c) => c.ms).sort((a, b) => a - b);
+const byRoute = {};
+for (const r of signins)
+  for (const [k, v] of Object.entries(r.probes)) {
+    byRoute[k] ??= {};
+    byRoute[k][v.status] = (byRoute[k][v.status] ?? 0) + 1;
+  }
+const auditRows = db.audit.map((a) => ({ ...a }));
+const summary = {
+  started, finished,
+  operator: { sub: opClaims.sub, tenantClaim: opClaims.tenant_id ?? opClaims.tenantId ?? null, realmRoles: opClaims.realm_access?.roles ?? [] },
+  requested: N,
+  http201: created.filter((c) => c.status === 201).length,
+  returnedActive: created.filter((c) => c.tenantStatus === 'active').length,
+  auditDeferredOrRejected: created.filter((c) => c.auditStatus).length,
+  latencyMs: { min: ms[0], p50: ms[Math.floor(ms.length / 2)], p95: ms[Math.floor(ms.length * 0.95)], max: ms[ms.length - 1] },
+  dbActive: db.rows.filter((r) => r.status === 'active' && r.slug !== dupSlug).length,
+  withSeededRolesAndSettings: tenants.filter((t) => [...(docsBy[t.slug] ?? [])].some((c) => /role/.test(c)) && docsBy[t.slug]?.has('tenant.settings')).length,
+  provisioningFailure,
+  lifecycle,
+  signedIn: signins.filter((r) => r.signedIn).length,
+  tokenTenantMatches: signins.filter((r) => r.tokenTenantMatches).length,
+  withAdminRole: signins.filter((r) => r.tokenRealmRoles.includes('admin')).length,
+  responsesWithForeignTenantMarkers: signins.reduce((n, r) => n + r.foreignMarkers.length, 0),
+  statusByRoute: byRoute,
+  unknownTenant,
+  platformAuditRowsSinceStart: auditRows,
+  installBootstrapRuns: db.bootstrapRuns,
+};
+writeJson(join(E, 'rerun-summary.json'), summary);
+console.log(JSON.stringify(summary, null, 1));

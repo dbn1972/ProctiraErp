@@ -1,0 +1,12 @@
+   × failed tenant provisioning on Postgres (live, PRT-T09-2) > leaves no tenants row and no documents, and the slug can be reused 4861ms
+     → expected { rows: [ { …(2) } ], tenantDocs: 1 } to deeply equal { rows: [], tenantDocs: +0 }
+   × first sign-in for a tenant that does not exist (live, PRT-T09-10) > a tenant_id without a tenants row is rejected, not unavailable 424ms
+     → expected error: insert or update on table "control… { …(15) } to be an instance of KeycloakIdentityError
+   × first sign-in for a tenant that does not exist (live, PRT-T09-10) > the reserved platform audit tenant is rejected, not unavailable 92ms
+     → expected DocumentOwnershipConflictError: control-p… { code: '…' } to be an instance of KeycloakIdentityError
+   ✓ first sign-in for a tenant that does not exist (live, PRT-T09-10) > a known tenant still links 25ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected { rows: [ { …(2) } ], tenantDocs: 1 } to deeply equal { rows: [], tenantDocs: +0 }
+AssertionError: expected error: insert or update on table "control… { …(15) } to be an instance of KeycloakIdentityError
+AssertionError: expected DocumentOwnershipConflictError: control-p… { code: '…' } to be an instance of KeycloakIdentityError
+      Tests  3 failed | 1 passed (4)

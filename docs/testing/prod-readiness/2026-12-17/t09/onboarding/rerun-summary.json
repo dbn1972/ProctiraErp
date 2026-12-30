@@ -1,0 +1,138 @@
+{
+  "started": "2026-12-30T01:01:28.287Z",
+  "finished": "2026-12-30T01:04:00.732Z",
+  "operator": {
+    "sub": "4d3a5811-d063-4a53-ae66-1735c7a820e3",
+    "tenantClaim": "platform",
+    "realmRoles": [
+      "default-roles-proctira",
+      "offline_access",
+      "uma_authorization",
+      "platform_admin"
+    ]
+  },
+  "requested": 50,
+  "http201": 50,
+  "returnedActive": 50,
+  "auditDeferredOrRejected": 0,
+  "latencyMs": {
+    "min": 629,
+    "p50": 994,
+    "p95": 1987,
+    "max": 2682
+  },
+  "dbActive": 50,
+  "withSeededRolesAndSettings": 50,
+  "provisioningFailure": {
+    "firstAttempt": {
+      "status": 422,
+      "code": "BUSINESS_RULE_ERROR",
+      "message": "Tenant admin provisioning failed; tenant was not activated"
+    },
+    "leftBehind": {
+      "rows": [],
+      "tenantDocs": 0
+    },
+    "retrySameSlug": {
+      "status": 201,
+      "tenantStatus": "active"
+    }
+  },
+  "lifecycle": {
+    "suspend": {
+      "status": 200,
+      "tenantStatus": "suspended",
+      "auditStatus": null
+    },
+    "reactivate": {
+      "status": 200,
+      "tenantStatus": "active",
+      "auditStatus": null
+    }
+  },
+  "signedIn": 50,
+  "tokenTenantMatches": 50,
+  "withAdminRole": 50,
+  "responsesWithForeignTenantMarkers": 0,
+  "statusByRoute": {
+    "GET /api/v1/auth/me": {
+      "200": 50
+    },
+    "GET /api/v1/tenant/settings": {
+      "200": 50
+    },
+    "GET /api/v1/tenant/roles": {
+      "200": 50
+    },
+    "GET /api/v1/tenant/users": {
+      "200": 50
+    },
+    "GET /api/v1/students?limit=5": {
+      "200": 50
+    },
+    "GET /api/v1/institutions": {
+      "200": 50
+    },
+    "GET /api/v1/tenant-lifecycle": {
+      "403": 50
+    },
+    "GET /api/v1/tenants": {
+      "403": 50
+    }
+  },
+  "unknownTenant": {
+    "t09-op-ghost@prt1217-func.test": {
+      "status": 401,
+      "code": "IDENTITY_LINK_REJECTED"
+    },
+    "t09-op-reserved@prt1217-func.test": {
+      "status": 401,
+      "code": "IDENTITY_LINK_REJECTED"
+    }
+  },
+  "platformAuditRowsSinceStart": [
+    {
+      "entity_type": "platform_console",
+      "path": "/api/v1/tenants",
+      "method": "POST",
+      "n": 52
+    },
+    {
+      "entity_type": "user",
+      "path": "/api/v1/tenants",
+      "method": "POST",
+      "n": 51
+    },
+    {
+      "entity_type": "auth",
+      "path": null,
+      "method": "POST",
+      "n": 1
+    },
+    {
+      "entity_type": "user",
+      "path": "/api/v1/tenants/7a592dc1-461a-4772-847c-fff9cda49a6b/reactivate",
+      "method": "POST",
+      "n": 1
+    },
+    {
+      "entity_type": "user",
+      "path": "/api/v1/tenants/7a592dc1-461a-4772-847c-fff9cda49a6b/suspend",
+      "method": "POST",
+      "n": 1
+    },
+    {
+      "entity_type": "platform_console",
+      "path": "/api/v1/tenants/7a592dc1-461a-4772-847c-fff9cda49a6b/suspend",
+      "method": "POST",
+      "n": 1
+    },
+    {
+      "entity_type": "platform_console",
+      "path": "/api/v1/tenants/7a592dc1-461a-4772-847c-fff9cda49a6b/reactivate",
+      "method": "POST",
+      "n": 1
+    }
+  ],
+  "installBootstrapRuns": 0
+}
