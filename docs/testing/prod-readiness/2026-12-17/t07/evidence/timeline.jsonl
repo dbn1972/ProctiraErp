@@ -1,0 +1,48 @@
+{"at":"2026-12-29T21:40:23.196Z","ms":1798580423198,"leg":"backup","event":"inject","schedule":"42 21 * * *","offsite":"s3://prt1217-t07-no-such-bucket/pg-backups/"}
+{"at":"2026-12-29T21:42:04.764Z","ms":1798580524766,"leg":"backup","event":"job-created","job":"prt1217-t07-platform-proctira-platform-pg-backup-29976342"}
+{"at":"2026-12-29T21:42:55.496Z","ms":1798580575497,"leg":"backup","event":"job-finished","conditions":[{"type":"FailureTarget","lastTransitionTime":"2026-12-29T21:42:53Z","reason":"BackoffLimitExceeded"},{"type":"Failed","lastTransitionTime":"2026-12-29T21:42:53Z","reason":"BackoffLimitExceeded"}]}
+{"at":"2026-12-29T21:48:11.605Z","ms":1798580891606,"leg":"backup","event":"runbook-diagnosis"}
+{"at":"2026-12-29T21:48:30.187Z","ms":1798580910189,"leg":"backup","event":"fix-cause","offsite":"s3://prt1217-t07-backups/pg-backups/","schedule":"0 2 * * *"}
+{"at":"2026-12-29T21:48:30.285Z","ms":1798580910287,"leg":"backup","event":"manual-job","job":"prt1217-t07-platform-proctira-platform-pg-backup-manual-1798580"}
+{"at":"2026-12-29T21:49:00.900Z","ms":1798580940902,"leg":"backup","event":"manual-job-finished","conditions":[{"type":"SuccessCriteriaMet","lastTransitionTime":"2026-12-29T21:48:56Z"},{"type":"Complete","lastTransitionTime":"2026-12-29T21:48:56Z"}]}
+{"at":"2026-12-29T21:49:01.046Z","ms":1798580941048,"leg":"backup","event":"delete-failed-job","job":"prt1217-t07-platform-proctira-platform-pg-backup-29976342"}
+{"at":"2026-12-29T21:52:56.557Z","ms":1798581176559,"leg":"5xx","event":"traffic-start","seconds":2400}
+{"at":"2026-12-29T21:53:02.498Z","ms":1798581182499,"leg":"backup","event":"inject","schedule":"54 21 * * *","offsite":"s3://prt1217-t07-no-such-bucket/pg-backups/"}
+{"at":"2026-12-29T21:53:02.688Z","ms":1798581182690,"leg":"backup","event":"job-created","job":"prt1217-t07-platform-proctira-platform-pg-backup-manual-1798580"}
+{"at":"2026-12-29T21:53:02.775Z","ms":1798581182776,"leg":"backup","event":"job-finished","conditions":[{"type":"SuccessCriteriaMet","lastTransitionTime":"2026-12-29T21:48:56Z","reason":"CompletionsReached"},{"type":"Complete","lastTransitionTime":"2026-12-29T21:48:56Z","reason":"CompletionsReached"}]}
+{"at":"2026-12-29T21:53:14.897Z","ms":1798581194899,"leg":"backup","event":"inject","schedule":"54 21 * * *","offsite":"s3://prt1217-t07-no-such-bucket/pg-backups/"}
+{"at":"2026-12-29T21:54:01.256Z","ms":1798581241307,"leg":"backup","event":"job-created","job":"prt1217-t07-platform-proctira-platform-pg-backup-29976354"}
+{"at":"2026-12-29T21:54:42.647Z","ms":1798581282649,"leg":"backup","event":"job-finished","conditions":[{"type":"FailureTarget","lastTransitionTime":"2026-12-29T21:54:42Z","reason":"BackoffLimitExceeded"},{"type":"Failed","lastTransitionTime":"2026-12-29T21:54:42Z","reason":"BackoffLimitExceeded"}]}
+{"at":"2026-12-29T21:55:29.755Z","ms":1798581329757,"leg":"5xx","event":"inject","endpoint":"172.28.17.17:8080 (closed port)"}
+{"at":"2026-12-29T21:55:54.846Z","ms":1798581354848,"leg":"5xx","event":"traffic-paused","reason":"let the gateway keep-alive socket to the old Keycloak endpoint idle out (conntrack keeps established flows)"}
+{"at":"2026-12-29T21:56:06.874Z","ms":1798581366875,"leg":"5xx","event":"traffic-start","seconds":2100}
+{"at":"2026-12-29T21:56:27.793Z","ms":1798581387795,"leg":"backup","event":"runbook-diagnosis"}
+{"at":"2026-12-29T21:56:27.912Z","ms":1798581387914,"leg":"backup","event":"fix-cause","offsite":"s3://prt1217-t07-backups/pg-backups/","schedule":"0 2 * * *"}
+{"at":"2026-12-29T21:56:27.998Z","ms":1798581388000,"leg":"backup","event":"manual-job","job":"prt1217-t07-platform-proctira-platform-pg-backup-manual-1798581"}
+{"at":"2026-12-29T21:56:53.618Z","ms":1798581413619,"leg":"backup","event":"manual-job-finished","conditions":[{"type":"SuccessCriteriaMet","lastTransitionTime":"2026-12-29T21:56:49Z"},{"type":"Complete","lastTransitionTime":"2026-12-29T21:56:49Z"}]}
+{"at":"2026-12-29T21:56:53.869Z","ms":1798581413874,"leg":"backup","event":"delete-failed-job","job":"prt1217-t07-platform-proctira-platform-pg-backup-29976354"}
+{"at":"2026-12-29T22:02:02.582Z","ms":1798581722583,"leg":"5xx","event":"runbook-diagnosis"}
+{"at":"2026-12-29T22:02:16.395Z","ms":1798581736398,"leg":"5xx","event":"recover","endpoint":"172.28.17.10:8080"}
+{"at":"2026-12-29T22:02:38.391Z","ms":1798581758393,"leg":"queue","event":"inject","queue":"tenant.report-card-workers.task.tenant.*.report-card.generate","before":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":0,"messages_unacknowledged":0,"consumers":1}}
+{"at":"2026-12-29T22:02:58.556Z","ms":1798581778558,"leg":"queue","event":"consumer-paused","after":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":0,"messages_unacknowledged":0,"consumers":0}}
+{"at":"2026-12-29T22:03:16.008Z","ms":1798581796010,"leg":"queue","event":"publish-start","count":6000}
+{"at":"2026-12-29T22:06:02.469Z","ms":1798581962471,"leg":"queue","event":"publish-done","result":{"count":6000,"routed":6000,"failed":0,"routingKey":"tenant.ffffffff-ffff-4fff-bfff-00000000d036.report-card.generate","ms":166287,"finishedAt":"2026-12-29T22:06:02.436Z"},"queue":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":5728,"messages_unacknowledged":0,"consumers":0}}
+{"at":"2026-12-29T22:06:11.434Z","ms":1798581971435,"leg":"cert","event":"inject","notAfter":"Dec 29 22:18:11 2026 GMT"}
+{"at":"2026-12-29T22:16:39.690Z","ms":1798582599693,"leg":"queue","event":"runbook-diagnosis","note":"step 3 grep matched nothing"}
+{"at":"2026-12-29T22:16:39.823Z","ms":1798582599826,"leg":"queue","event":"recover","queue":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":6000,"messages_unacknowledged":0,"consumers":0}}
+{"at":"2026-12-29T22:17:01.432Z","ms":1798582621434,"leg":"queue","event":"gateway-restarted","queue":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":4640,"messages_unacknowledged":10,"consumers":1}}
+{"at":"2026-12-29T22:17:11.597Z","ms":1798582631599,"leg":"queue","event":"drained","queue":{"name":"tenant.report-card-workers.task.tenant.*.report-card.generate","messages_ready":0,"messages_unacknowledged":0,"consumers":1}}
+{"at":"2026-12-29T22:24:20.510Z","ms":1798583060512,"leg":"cert","event":"recover"}
+{"at":"2026-12-29T22:26:10.483Z","ms":1798583170487,"leg":"db","event":"inject","container":"prt1217-t07-postgres-1"}
+{"at":"2026-12-29T22:26:11.789Z","ms":1798583171791,"leg":"db","event":"stopped"}
+{"at":"2026-12-29T22:26:52.356Z","ms":1798583212359,"leg":"db","event":"note","note":"server guard blocked the traffic start at 22:25:10 (load 19.47); the stop ran without client traffic"}
+{"at":"2026-12-29T22:28:04.689Z","ms":1798583284690,"leg":"db","event":"traffic-start","seconds":1200}
+{"at":"2026-12-29T22:38:09.186Z","ms":1798583889188,"leg":"db","event":"runbook-diagnosis"}
+{"at":"2026-12-29T22:38:18.786Z","ms":1798583898788,"leg":"db","event":"started"}
+{"at":"2026-12-29T22:38:33.935Z","ms":1798583913939,"leg":"db","event":"healthy"}
+{"at":"2026-12-29T22:38:34.034Z","ms":1798583914038,"leg":"db","event":"gateway-ready"}
+{"at":"2026-12-29T22:44:50.301Z","ms":1798584290303,"leg":"5xx","event":"inject","endpoint":"172.28.17.17:8080 (closed port)"}
+{"at":"2026-12-29T22:44:50.561Z","ms":1798584290564,"leg":"5xx","event":"reinject-for-login-runbook-step4"}
+{"at":"2026-12-29T22:44:54.458Z","ms":1798584294462,"leg":"5xx","event":"recover","endpoint":"172.28.17.10:8080"}
+{"at":"2026-12-29T23:18:42.551Z","ms":1798586322553,"leg":"cert","event":"inject","notAfter":"Dec 29 23:38:42 2026 GMT"}
+{"at":"2026-12-29T23:41:29.841Z","ms":1798587689845,"leg":"cert","event":"recover"}

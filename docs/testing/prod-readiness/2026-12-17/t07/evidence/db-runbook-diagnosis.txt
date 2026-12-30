@@ -1,0 +1,40 @@
+### kubectl -n prt1217-t07 get deploy proctira-api-gateway
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE
+proctira-api-gateway   0/1     1            0           76m
+### describe deploy | Conditions..Events
+Conditions:
+  Type           Status  Reason
+  ----           ------  ------
+  Progressing    True    NewReplicaSetAvailable
+  Available      False   MinimumReplicasUnavailable
+OldReplicaSets:  proctira-api-gateway-ddc5d788b (0/0 replicas created)
+NewReplicaSet:   proctira-api-gateway-95f8c5647 (1/1 replicas created)
+Events:
+### get pods | grep ^proctira-api-gateway-
+proctira-api-gateway-95f8c5647-nnhmr                              0/1     Running     0          21m
+### describe pod | Readiness / Last State / Reason
+    Readiness:  http-get http://:http/health/ready delay=5s timeout=3s period=10s #success=1 #failure=3
+    Startup:    http-get http://:http/health/live delay=0s timeout=1s period=5s #success=1 #failure=24
+    Environment Variables from:
+      proctira-api-gateway-env  Secret  Optional: false
+--
+  Type     Reason     Age                 From               Message
+  ----     ------     ----                ----               -------
+  Normal   Scheduled  21m                 default-scheduler  Successfully assigned prt1217-t07/proctira-api-gateway-95f8c5647-nnhmr to prt1217-worker
+  Normal   Pulled     21m                 kubelet            Container image "localhost:5000/prt1217/api-gateway@sha256:60a02d058c53862510033cc67c4f339157833c80f3187e9da87050736a9f2b91" already present on machine
+--
+  Warning  Unhealthy  11m (x2 over 11m)   kubelet            Readiness probe failed: Get "http://10.244.3.39:3000/health/ready": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+  Warning  Unhealthy  83s (x64 over 11m)  kubelet            Readiness probe failed: HTTP probe failed with statuscode: 503
+### exec curl /health/ready
+{"status":"down","dependencies":{"database":"down","redis":"up"},"message":"Dependency unavailable: database","latencyMs":2832}
+HTTP 503
+### events (pods)
+21m         Normal    Created     pod/proctira-api-gateway-95f8c5647-nnhmr                              Created container: api-gateway
+21m         Normal    Pulled      pod/proctira-api-gateway-95f8c5647-nnhmr                              Container image "localhost:5000/prt1217/api-gateway@sha256:60a02d058c53862510033cc67c4f339157833c80f3187e9da87050736a9f2b91" already present on machine
+21m         Normal    Started     pod/proctira-api-gateway-95f8c5647-nnhmr                              Started container api-gateway
+21m         Warning   Unhealthy   pod/proctira-api-gateway-95f8c5647-nnhmr                              Startup probe failed: Get "http://10.244.3.39:3000/health/live": dial tcp 10.244.3.39:3000: connect: connection refused
+21m         Normal    Killing     pod/proctira-api-gateway-ddc5d788b-ksmsj                              Stopping container api-gateway
+11m         Warning   Unhealthy   pod/proctira-api-gateway-95f8c5647-nnhmr                              Readiness probe failed: Get "http://10.244.3.39:3000/health/ready": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+102s        Warning   Unhealthy   pod/prt1217-t07-platform-proctira-platform-etl-worker-5bc45589wjw2x   Readiness probe failed: HTTP probe failed with statuscode: 503
+84s         Warning   Unhealthy   pod/proctira-api-gateway-95f8c5647-nnhmr                              Readiness probe failed: HTTP probe failed with statuscode: 503
+### ServiceDown.md step 1 (targets not up)

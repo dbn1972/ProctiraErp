@@ -1,0 +1,28 @@
+Checking /c/prometheus.yml
+  SUCCESS: 8 rule files found
+ SUCCESS: /c/prometheus.yml is valid prometheus config file syntax
+
+Checking /etc/prometheus/alerts/availability.yml
+  SUCCESS: 7 rules found
+
+Checking /etc/prometheus/alerts/latency.yml
+  SUCCESS: 2 rules found
+
+Checking /etc/prometheus/alerts/error_rate.yml
+  SUCCESS: 6 rules found
+
+Checking /etc/prometheus/alerts/saturation.yml
+  SUCCESS: 3 rules found
+
+Checking /etc/prometheus/alerts/queue_lag.yml
+  SUCCESS: 4 rules found
+
+Checking /etc/prometheus/alerts/critical_journeys.yml
+  SUCCESS: 3 rules found
+
+Checking /etc/prometheus/alerts/journeys.yml
+  SUCCESS: 36 rules found
+
+Checking /etc/prometheus/alerts/endpoint_probes.yml
+  SUCCESS: 4 rules found
+

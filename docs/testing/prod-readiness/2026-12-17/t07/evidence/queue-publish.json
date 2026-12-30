@@ -1,0 +1,8 @@
+{
+  "count": 6000,
+  "routed": 6000,
+  "failed": 0,
+  "routingKey": "tenant.ffffffff-ffff-4fff-bfff-00000000d036.report-card.generate",
+  "ms": 166287,
+  "finishedAt": "2026-12-29T22:06:02.436Z"
+}

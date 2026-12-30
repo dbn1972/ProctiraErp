@@ -1,0 +1,248 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "annotations": {
+      "batch.kubernetes.io/cronjob-scheduled-timestamp": "2026-12-29T21:54:00Z"
+    },
+    "creationTimestamp": "2026-12-29T21:54:00Z",
+    "generation": 1,
+    "labels": {
+      "app.kubernetes.io/component": "disaster-recovery",
+      "app.kubernetes.io/instance": "prt1217-t07-platform",
+      "app.kubernetes.io/name": "pg-backup",
+      "batch.kubernetes.io/controller-uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e",
+      "batch.kubernetes.io/job-name": "prt1217-t07-platform-proctira-platform-pg-backup-29976354",
+      "controller-uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e",
+      "job-name": "prt1217-t07-platform-proctira-platform-pg-backup-29976354"
+    },
+    "name": "prt1217-t07-platform-proctira-platform-pg-backup-29976354",
+    "namespace": "prt1217-t07",
+    "ownerReferences": [
+      {
+        "apiVersion": "batch/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "CronJob",
+        "name": "prt1217-t07-platform-proctira-platform-pg-backup",
+        "uid": "067ff1bc-7f20-426f-8eed-5b3737743576"
+      }
+    ],
+    "resourceVersion": "1848103",
+    "uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e"
+  },
+  "spec": {
+    "activeDeadlineSeconds": 1800,
+    "backoffLimit": 1,
+    "completionMode": "NonIndexed",
+    "completions": 1,
+    "manualSelector": false,
+    "parallelism": 1,
+    "podReplacementPolicy": "TerminatingOrFailed",
+    "selector": {
+      "matchLabels": {
+        "batch.kubernetes.io/controller-uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e"
+      }
+    },
+    "suspend": false,
+    "template": {
+      "metadata": {
+        "creationTimestamp": null,
+        "labels": {
+          "app.kubernetes.io/component": "disaster-recovery",
+          "app.kubernetes.io/instance": "prt1217-t07-platform",
+          "app.kubernetes.io/name": "pg-backup",
+          "batch.kubernetes.io/controller-uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e",
+          "batch.kubernetes.io/job-name": "prt1217-t07-platform-proctira-platform-pg-backup-29976354",
+          "controller-uid": "63645a02-0ed2-4a34-b67b-8e5435d9f49e",
+          "job-name": "prt1217-t07-platform-proctira-platform-pg-backup-29976354"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "command": ["bash", "tools/scripts/pg-backup.sh"],
+            "env": [
+              {
+                "name": "AWS_ENDPOINT_URL",
+                "value": "https://minio:9000"
+              },
+              {
+                "name": "AWS_CA_BUNDLE",
+                "value": "/etc/prt1217-ca/ca.crt"
+              },
+              {
+                "name": "BACKUP_DIR",
+                "value": "/backups"
+              },
+              {
+                "name": "BACKUP_RETENTION_DAYS",
+                "value": "1"
+              },
+              {
+                "name": "BACKUP_ENCRYPT",
+                "value": "1"
+              },
+              {
+                "name": "BACKUP_AGE_RECIPIENT",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "BACKUP_AGE_RECIPIENT",
+                    "name": "prt1217-t07-platform"
+                  }
+                }
+              },
+              {
+                "name": "BACKUP_REQUIRE_OFFSITE",
+                "value": "1"
+              },
+              {
+                "name": "BACKUP_OFFSITE_URI",
+                "value": "s3://prt1217-t07-no-such-bucket/pg-backups/"
+              },
+              {
+                "name": "BACKUP_S3_SSE"
+              },
+              {
+                "name": "BACKUP_S3_OBJECT_LOCK_MODE",
+                "value": "GOVERNANCE"
+              },
+              {
+                "name": "BACKUP_S3_OBJECT_LOCK_RETAIN_DAYS",
+                "value": "1"
+              },
+              {
+                "name": "AWS_ACCESS_KEY_ID",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "S3_ACCESS_KEY",
+                    "name": "prt1217-t07-platform"
+                  }
+                }
+              },
+              {
+                "name": "AWS_SECRET_ACCESS_KEY",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "S3_SECRET_KEY",
+                    "name": "prt1217-t07-platform"
+                  }
+                }
+              },
+              {
+                "name": "AWS_DEFAULT_REGION",
+                "value": "us-east-1"
+              },
+              {
+                "name": "DATABASE_URL",
+                "valueFrom": {
+                  "secretKeyRef": {
+                    "key": "BACKUP_DATABASE_URL",
+                    "name": "prt1217-t07-platform"
+                  }
+                }
+              }
+            ],
+            "image": "localhost:5000/prt1217/proctira/dr-tools@sha256:34991a83fd5a92264e46ec909378eb1d97bb108afe26b070c65d33334909c24b",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "pg-backup",
+            "resources": {
+              "limits": {
+                "cpu": "1",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": ["ALL"]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [
+              {
+                "mountPath": "/etc/prt1217-ca",
+                "name": "lane-ca",
+                "readOnly": true
+              },
+              {
+                "mountPath": "/backups",
+                "name": "backups"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              }
+            ]
+          }
+        ],
+        "dnsPolicy": "ClusterFirst",
+        "restartPolicy": "Never",
+        "schedulerName": "default-scheduler",
+        "securityContext": {
+          "fsGroup": 1001,
+          "runAsGroup": 1001,
+          "runAsNonRoot": true,
+          "runAsUser": 1001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "serviceAccount": "prt1217-t07-platform-proctira-platform",
+        "serviceAccountName": "prt1217-t07-platform-proctira-platform",
+        "terminationGracePeriodSeconds": 30,
+        "volumes": [
+          {
+            "configMap": {
+              "defaultMode": 420,
+              "name": "prt1217-t07-ca"
+            },
+            "name": "lane-ca"
+          },
+          {
+            "name": "backups",
+            "persistentVolumeClaim": {
+              "claimName": "prt1217-t07-pg-backups"
+            }
+          },
+          {
+            "emptyDir": {},
+            "name": "tmp"
+          }
+        ]
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastProbeTime": "2026-12-29T21:54:42Z",
+        "lastTransitionTime": "2026-12-29T21:54:42Z",
+        "message": "Job has reached the specified backoff limit",
+        "reason": "BackoffLimitExceeded",
+        "status": "True",
+        "type": "FailureTarget"
+      },
+      {
+        "lastProbeTime": "2026-12-29T21:54:42Z",
+        "lastTransitionTime": "2026-12-29T21:54:42Z",
+        "message": "Job has reached the specified backoff limit",
+        "reason": "BackoffLimitExceeded",
+        "status": "True",
+        "type": "Failed"
+      }
+    ],
+    "failed": 2,
+    "ready": 0,
+    "startTime": "2026-12-29T21:54:00Z",
+    "terminating": 0,
+    "uncountedTerminatedPods": {}
+  }
+}
