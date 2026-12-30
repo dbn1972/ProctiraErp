@@ -20,8 +20,16 @@ beforeEach(async () => {
       roles: ['admin'],
     };
   });
+  const repository = new InMemoryTimetableRepository();
+  // PRT-T09-11: the generation demand cases below name this section, so it must exist.
+  repository.seedSection({
+    id: '77777777-7777-4777-8777-777777777777',
+    tenantId: TENANT,
+    institutionId: INST,
+    academicPeriodId: TERM,
+  });
   await app.register(timetablePlugin, {
-    repository: new InMemoryTimetableRepository(),
+    repository,
     // Pin the in-memory ops store: with DATABASE_URL set (integration CI) the default
     // factory picks Postgres, where these fixture ids have no institution rows (FK -> 409).
     opsStore: new InMemoryTimetableOpsStore(),
