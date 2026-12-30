@@ -1,0 +1,37 @@
+# failing-first, alertmanager.yml.tpl unchanged (origin/main), 2026-12-29T22:57:33Z
+$ node t07-observability/tooling/am-template-check.mjs <worktree>
+{
+  "groupBy": [
+    "alertname",
+    "service",
+    "tenant_id"
+  ],
+  "pagerduty": [
+    {
+      "alerts": [
+        "DrCronJobFailed"
+      ],
+      "description": "DrCronJobFailed on kube-state-metrics"
+    },
+    {
+      "alerts": [
+        "LoginJourneyBurnRateFast"
+      ],
+      "description": "LoginJourneyBurnRateFast on"
+    }
+  ],
+  "slack": [
+    {
+      "alerts": [
+        "proctira-api-gateway",
+        "proctira-platform-etl-worker"
+      ],
+      "text": "*Service*: \n*Severity*: warning\n*Description*: \n*Runbook*: https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReadinessProbeFailing.md"
+    }
+  ]
+}
+FAIL: PagerDuty description for DrCronJobFailed does not name "proctira-platform-pg-backup-29976354": "DrCronJobFailed on kube-state-metrics"
+FAIL: PagerDuty description for LoginJourneyBurnRateFast does not name "Login journey burning its 99.9% error budget at 14.4x": "LoginJourneyBurnRateFast on"
+FAIL: Slack text for ReadinessProbeFailing does not name deployment proctira-api-gateway
+FAIL: Slack text for ReadinessProbeFailing does not name deployment proctira-platform-etl-worker
+rc=1

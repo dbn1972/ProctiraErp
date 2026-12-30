@@ -1,0 +1,5 @@
+84c84,85
+<       - service_key: prt1217-t07-sink-placeholder-not-a-key
+---
+>       - routing_key: prt1217-t07-sink-placeholder-not-a-key
+>         url: http://prt1217-t07-webhook-sink:8080/pagerduty

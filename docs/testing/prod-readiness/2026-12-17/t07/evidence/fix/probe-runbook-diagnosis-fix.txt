@@ -1,0 +1,18 @@
+### 2026-12-29T23:41:29.564Z EndpointProbeFailing.md Diagnosis (PR text; lane: ingress on 127.0.0.1:36304, lane CA bundle for curl)
+### 1. what the probe saw
+{"metric":{"__name__":"probe_http_status_code","ingress":"proctira-api-gateway","instance":"https://api.prt1217-t07.test/health/ready","job":"blackbox-ingress","namespace":"prt1217-t07","service":"blackbox-exporter"},"value":"0"}
+expiry query:
+[]
+### 2. served certificate + curl
+subject=CN=ingress-api-shortlived
+issuer=CN=prt1217-t02 lane CA
+notBefore=Dec 29 23:18:42 2026 GMT
+notAfter=Dec 29 23:38:42 2026 GMT
+curl: (60) SSL certificate OpenSSL verify result: certificate has expired (10)
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the webpage mentioned above.
+HTTP 000
+curl rc=60

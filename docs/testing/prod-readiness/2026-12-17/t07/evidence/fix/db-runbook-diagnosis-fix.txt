@@ -1,0 +1,19 @@
+### 1. kubectl -n prt1217-t07 get deploy proctira-api-gateway / pods / events
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE
+proctira-api-gateway   0/1     1            0           144m
+proctira-api-gateway-95f8c5647-nnhmr                              0/1     Running     0          88m    10.244.3.39   prt1217-worker    <none>           <none>
+28m         Normal    Sync        ingress/proctira-api-gateway                                          Scheduled for sync
+2m19s       Warning   Unhealthy   pod/proctira-api-gateway-95f8c5647-nnhmr                              Readiness probe failed: Get "http://10.244.3.39:3000/health/ready": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+74s         Warning   Unhealthy   pod/proctira-api-gateway-95f8c5647-nnhmr                              Readiness probe failed: HTTP probe failed with statuscode: 503
+### 2. which dependency is down
+{"status":"down","dependencies":{"database":"down","redis":"up"},"message":"Dependency unavailable: database","latencyMs":990}
+HTTP 503
+### EndpointProbeFailing.md step 1 (PR text)
+{"metric":{"__name__":"probe_http_status_code","ingress":"proctira-api-gateway","instance":"https://api.prt1217-t07.test/health/ready","job":"blackbox-ingress","namespace":"prt1217-t07","service":"blackbox-exporter"},"value":"503"}
+### EndpointProbeFailing.md step 3 (PR text)
+NAME                   CLASS   HOSTS                  ADDRESS         PORTS     AGE
+proctira-api-gateway   nginx   api.prt1217-t07.test   10.96.214.230   80, 443   144m
+NAME                   ENDPOINTS   AGE
+proctira-api-gateway               144m
+NAME                   READY   UP-TO-DATE   AVAILABLE   AGE
+proctira-api-gateway   0/1     1            0           144m

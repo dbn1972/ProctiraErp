@@ -1,0 +1,3 @@
+subject=CN=ingress-api-shortlived
+notBefore=Dec 29 23:18:42 2026 GMT
+notAfter=Dec 29 23:38:42 2026 GMT

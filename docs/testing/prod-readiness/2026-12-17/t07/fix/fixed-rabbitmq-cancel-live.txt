@@ -1,0 +1,14 @@
+# PRT-T07-3 live, fixed adapter, same broker, 2026-12-29T23:23:08Z
+$ RABBITMQ_LIVE_URL=... vitest run src/__tests__/rabbitmq-consumer-cancel.live.test.ts
+
+ RUN  v3.2.7 /home/ec2-user/ProctiraErp/.agents/worktrees/prt1217-t07-rabbitmq-cancel/packages/shared/queue-abstraction
+
+ ✓ src/__tests__/rabbitmq-consumer-cancel.live.test.ts (1 test) 3002ms
+   ✓ RabbitMQAdapter broker consumer cancel (PRT-T07-3, live) > re-registers the consumer after its queue is deleted  2999ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  23:23:10
+   Duration  4.22s (transform 354ms, setup 0ms, collect 513ms, tests 3.00s, environment 0ms, prepare 327ms)
+
+rc=0
