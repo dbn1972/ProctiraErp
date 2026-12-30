@@ -33,10 +33,23 @@ import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 
 import { submitBulkImportAction } from '../../actions';
 
-const ACCEPTED_TYPES = [
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel',
-];
+/**
+ * PRT-T09-8: the import route reads .xlsx workbooks and CSV files. The extension
+ * decides here because browsers report CSV under several types (Windows sends
+ * `application/vnd.ms-excel`); legacy .xls workbooks are not accepted.
+ */
+const ACCEPTED_EXTENSIONS = ['.xlsx', '.csv'];
+const FILE_TYPE_ERROR = 'Only Excel (.xlsx) or CSV (.csv) files are accepted.';
+
+function isAcceptedFile(file: File): boolean {
+  const name = file.name.toLowerCase();
+  return ACCEPTED_EXTENSIONS.some((ext) => name.endsWith(ext));
+}
+
+function uploadMimeType(file: File): string {
+  if (file.name.toLowerCase().endsWith('.csv')) return 'text/csv';
+  return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+}
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 
 type ImportStatus = 'idle' | 'submitting' | 'completed' | 'queued' | 'error';
@@ -101,8 +114,8 @@ export function BulkImportPanel() {
       setFile(null);
       return;
     }
-    if (next.type && !ACCEPTED_TYPES.includes(next.type)) {
-      setValidationError('Only Excel (.xlsx) files are accepted.');
+    if (!isAcceptedFile(next)) {
+      setValidationError(FILE_TYPE_ERROR);
       setFile(null);
       return;
     }
@@ -122,8 +135,8 @@ export function BulkImportPanel() {
       setValidationError('File exceeds the 50 MB limit.');
       return;
     }
-    if (next.type && !ACCEPTED_TYPES.includes(next.type)) {
-      setValidationError('Only Excel (.xlsx) files are accepted.');
+    if (!isAcceptedFile(next)) {
+      setValidationError(FILE_TYPE_ERROR);
       return;
     }
     setFile(next);
@@ -145,7 +158,7 @@ export function BulkImportPanel() {
       const action = await submitBulkImportAction({
         fileBase64,
         fileName: file.name,
-        mimeType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        mimeType: uploadMimeType(file),
         duplicateResolution,
         async: false,
       });
@@ -204,7 +217,7 @@ export function BulkImportPanel() {
 
       <div>
         <Label htmlFor="import-file" className="mb-2 inline-flex">
-          Excel file
+          Excel or CSV file
         </Label>
         <label
           htmlFor="import-file"
@@ -214,7 +227,7 @@ export function BulkImportPanel() {
         >
           <Upload className="h-6 w-6 text-[hsl(var(--muted-foreground))]" aria-hidden="true" />
           <div>
-            <p className="font-medium">{file ? file.name : 'Drop your Excel file here'}</p>
+            <p className="font-medium">{file ? file.name : 'Drop your Excel or CSV file here'}</p>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               {file
                 ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
@@ -224,7 +237,7 @@ export function BulkImportPanel() {
           <input
             id="import-file"
             type="file"
-            accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             onChange={onSelectFile}
             className="sr-only"
           />

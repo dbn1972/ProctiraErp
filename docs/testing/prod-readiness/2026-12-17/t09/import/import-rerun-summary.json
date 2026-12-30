@@ -1,0 +1,84 @@
+{
+ "at": "2026-12-30T00:21:42.775Z",
+ "note": "in-process route + service on func postgres, fresh tenant per file",
+ "A": {
+  "label": "A legacy xlsx (1,000 rows, 40 bad)",
+  "file": "legacy-students-A.xlsx",
+  "mimetype": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "tenantId": "567d7f90-f55a-4c25-b7eb-b98181e25cf3",
+  "upload": {
+   "status": 200,
+   "ms": 4458,
+   "totalRows": 1000,
+   "successCount": 960,
+   "errorCount": 41,
+   "errorRows": 40,
+   "duplicateCount": 0,
+   "transactional": true,
+   "code": null,
+   "message": null
+  },
+  "inputRows": 1000,
+  "expectedImport": 960,
+  "expectedReject": 40,
+  "importedPlusRejectedEqualsInput": true,
+  "reportedRejectRowsEqualExpected": true,
+  "rejectsWithExpectedFieldReason": 40,
+  "dbRowsInImportingTenant": 960,
+  "perRowHashMatch": 960,
+  "admissionCounter": 960,
+  "admissionNumberColumnEqualsCustomData": 960,
+  "rerun": {
+   "status": 200,
+   "ms": 1110,
+   "successCount": 0,
+   "duplicateCount": 960,
+   "dbRowsAfter": 960,
+   "admissionCounterAfter": 960
+  },
+  "rowsWrittenOutsideImportingTenant": 0
+ },
+ "B": {
+  "label": "B legacy CSV (1,000 rows) as text/csv",
+  "file": "legacy-students-B.csv",
+  "mimetype": "text/csv",
+  "tenantId": "a9ef59aa-016f-47f9-ba5a-1aeb5586d925",
+  "upload": {
+   "status": 200,
+   "ms": 3867,
+   "totalRows": 1000,
+   "successCount": 1000,
+   "errorCount": 0,
+   "errorRows": 0,
+   "duplicateCount": 0,
+   "transactional": true,
+   "code": null,
+   "message": null
+  },
+  "inputRows": 1000,
+  "expectedImport": 1000,
+  "expectedReject": 0,
+  "importedPlusRejectedEqualsInput": true,
+  "reportedRejectRowsEqualExpected": true,
+  "rejectsWithExpectedFieldReason": 0,
+  "dbRowsInImportingTenant": 1000,
+  "perRowHashMatch": 1000,
+  "admissionCounter": 1000,
+  "admissionNumberColumnEqualsCustomData": 1000,
+  "rerun": {
+   "status": 200,
+   "ms": 503,
+   "successCount": 0,
+   "duplicateCount": 1000,
+   "dbRowsAfter": 1000,
+   "admissionCounterAfter": 1000
+  },
+  "rowsWrittenOutsideImportingTenant": 0
+ },
+ "C": {
+  "status": 400,
+  "code": "INVALID_FILE_TYPE",
+  "message": "Legacy .xls workbooks are not supported. Save the sheet as .xlsx or .csv and upload that file.",
+  "dbRows": 0
+ }
+}

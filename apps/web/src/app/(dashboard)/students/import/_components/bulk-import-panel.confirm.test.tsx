@@ -16,7 +16,9 @@ vi.mock('../../actions', () => ({
 import { BulkImportPanel } from './bulk-import-panel';
 
 function selectFile() {
-  const input = screen.getByLabelText('Excel file', { selector: 'input' }) as HTMLInputElement;
+  const input = screen.getByLabelText('Excel or CSV file', {
+    selector: 'input',
+  }) as HTMLInputElement;
   const file = new File(['data'], 'students.xlsx', {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

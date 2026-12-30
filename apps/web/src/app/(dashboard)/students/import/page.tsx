@@ -181,9 +181,9 @@ export default async function StudentBulkImportPage() {
         <CardHeader>
           <CardTitle className="text-base">Step 2 — Upload and review</CardTitle>
           <CardDescription>
-            Drop the completed Excel file (.xlsx, up to 50&nbsp;MB). On import we validate every
-            row, create the valid ones and report failures or duplicates. You confirm before the
-            import is committed.
+            Drop the completed Excel file (.xlsx) or a CSV file with the same columns (.csv, up to
+            50&nbsp;MB). On import we validate every row, create the valid ones and report failures
+            or duplicates. You confirm before the import is committed.
           </CardDescription>
         </CardHeader>
         <CardContent>

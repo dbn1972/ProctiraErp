@@ -10,6 +10,7 @@ import { NotFoundError } from '@proctira/common';
 import { admissionNoOf } from '../admission-number.js';
 import type {
   StudentEntity,
+  StudentImportMatchKeys,
   StudentRepository as CoreStudentRepository,
 } from '../student-repository.js';
 
@@ -149,6 +150,12 @@ export class CoreRepositoryImportAdapter implements ImportStudentRepository {
   /** PRC-M384: present only when the core store can run one DB transaction. */
   readonly bulkImport?: (tenantId: string, ops: ImportBulkOps) => Promise<{ createdIds: string[] }>;
 
+  /** PRT-T09-6: present only when the core store has a set-based duplicate lookup. */
+  readonly findImportMatches?: (
+    tenantId: string,
+    keys: StudentImportMatchKeys,
+  ) => Promise<StudentRecord[]>;
+
   constructor(private readonly core: CoreStudentRepository) {
     const bulk = core.bulkWrite?.bind(core);
     if (bulk) {
@@ -165,12 +172,17 @@ export class CoreRepositoryImportAdapter implements ImportStudentRepository {
             expectedUpdatedAt: current.updatedAt,
           });
         }
-        // PRC-M547: sequential so admission numbers follow row order.
-        const creates = [];
-        for (const data of ops.creates) creates.push(await this.toNewEntity(tenantId, data));
-        const result = await bulk(tenantId, { creates, updates });
+        // PRC-M547 / PRT-T09-7: the store issues admission numbers in row order
+        // inside the batch transaction, so a failed batch burns none.
+        const creates = ops.creates.map((data) => this.toEntityInput(tenantId, data));
+        const result = await bulk(tenantId, { creates, updates, allocateAdmissionNumbers: true });
         return { createdIds: result.created.map((e) => e.id) };
       };
+    }
+    const matches = core.findImportMatches?.bind(core);
+    if (matches) {
+      this.findImportMatches = async (tenantId, keys) =>
+        (await matches(tenantId, keys)).map(toRecord);
     }
   }
 
@@ -178,13 +190,25 @@ export class CoreRepositoryImportAdapter implements ImportStudentRepository {
     tenantId: string,
     data: Omit<StudentRecord, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>,
   ) {
-    const patch = toEntityPatch(data);
+    const entity = this.toEntityInput(tenantId, data);
     // PRC-M547: issue an admission number like StudentService.create (W2-SIS-01).
-    const customData: Record<string, unknown> = { ...(patch.customData ?? {}) };
     const admissionNo =
-      admissionNoOf(customData) ?? (await this.core.allocateAdmissionNumber(tenantId));
-    customData['admissionNo'] = admissionNo;
-    customData['admissionNumber'] = admissionNo;
+      admissionNoOf(entity.customData) ?? (await this.core.allocateAdmissionNumber(tenantId));
+    entity.customData = { ...entity.customData, admissionNo, admissionNumber: admissionNo };
+    return entity;
+  }
+
+  private toEntityInput(
+    tenantId: string,
+    data: Omit<StudentRecord, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>,
+  ): Omit<StudentEntity, 'createdAt' | 'updatedAt'> {
+    const patch = toEntityPatch(data);
+    const customData: Record<string, unknown> = { ...(patch.customData ?? {}) };
+    const admissionNo = admissionNoOf(customData);
+    if (admissionNo) {
+      customData['admissionNo'] = admissionNo;
+      customData['admissionNumber'] = admissionNo;
+    }
     return {
       id: randomUUID(),
       tenantId,

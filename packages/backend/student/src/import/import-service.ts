@@ -22,8 +22,8 @@
 
 import { v4 as uuidv4 } from 'uuid';
 
+import { parseImportBuffer } from './csv-parser.js';
 import { detectDuplicates } from './duplicate-detector.js';
-import { parseExcelBuffer } from './excel-parser.js';
 import { validateAllRows } from './row-validator.js';
 import type {
   ImportCreateInput,
@@ -123,7 +123,7 @@ export class ImportService {
     options: ImportOptions,
   ): Promise<ImportResult | ImportProgress> {
     // Parse the Excel file
-    const parseResult = await parseExcelBuffer(fileBuffer);
+    const parseResult = await parseImportBuffer(fileBuffer);
 
     if (parseResult.headerErrors.length > 0) {
       return {
@@ -362,9 +362,9 @@ export class ImportService {
       startedAt: new Date().toISOString(),
     });
 
-    let parseResult: Awaited<ReturnType<typeof parseExcelBuffer>>;
+    let parseResult: Awaited<ReturnType<typeof parseImportBuffer>>;
     try {
-      parseResult = await parseExcelBuffer(fileBuffer);
+      parseResult = await parseImportBuffer(fileBuffer);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Excel parse failed';
       const failed: ImportResult = {
