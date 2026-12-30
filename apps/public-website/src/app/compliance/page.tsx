@@ -78,7 +78,7 @@ const RETENTION: ReadonlyArray<{
   {
     category: 'Attendance records',
     detail: 'Daily presence, late marks, leave records',
-    purpose: 'Attendance monitoring, meal counts, scheme eligibility',
+    purpose: 'Attendance monitoring, PM POSHAN counts of students present, scheme eligibility',
     retention: 'Academic year + configurable period',
   },
   {

@@ -50,11 +50,6 @@ const SERVICES = [
     probeKey: null,
   },
   {
-    name: 'DBT integration',
-    detail: 'No probe configured — not an uptime claim',
-    probeKey: null,
-  },
-  {
     name: 'Reports engine',
     detail: 'No probe configured — not an uptime claim',
     probeKey: null,

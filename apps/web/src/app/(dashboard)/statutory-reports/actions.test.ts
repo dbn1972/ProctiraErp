@@ -72,6 +72,57 @@ describe('generateStatutoryReportAction', () => {
     expect(res).toMatchObject({ status: 'success', artifactId: 'a1', sha256: 'abc' });
   });
 
+  it('PR-CBSE: sends the CBSE class level and refuses an unknown one', async () => {
+    const bad = await generateStatutoryReportAction({
+      reportKey: 'cbse_registration_ix_xi',
+      format: 'XLSX',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'VIII' },
+    });
+    expect(bad.fieldErrors).toEqual({ classLevel: 'Choose a class level' });
+    expect(generateStatutoryReport).not.toHaveBeenCalled();
+    generateStatutoryReport.mockResolvedValue({
+      run: { artifactId: 'a2', sha256: 'def' },
+      status: 201,
+    });
+    const ok = await generateStatutoryReportAction({
+      reportKey: 'cbse_loc_x_xii',
+      format: 'CSV',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'XII' },
+    });
+    expect(generateStatutoryReport).toHaveBeenCalledWith({
+      reportKey: 'cbse_loc_x_xii',
+      format: 'CSV',
+      filters: { institutionId: CLASS, academicPeriodId: CLASS, classLevel: 'XII' },
+    });
+    expect(ok.status).toBe('success');
+  });
+  it('PR-C8: accepts the Group C keys and checks the program id', async () => {
+    const bad = await generateStatutoryReportAction({
+      reportKey: 'nsp_verification_list',
+      format: 'XLSX',
+      filters: { programId: 'not-a-uuid' },
+    });
+    expect(bad.fieldErrors).toEqual({ programId: 'Choose a scholarship program' });
+    expect(generateStatutoryReport).not.toHaveBeenCalled();
+    generateStatutoryReport.mockResolvedValue({
+      run: { artifactId: 'a3', sha256: 'ghi' },
+      status: 201,
+    });
+    for (const [reportKey, filters] of [
+      ['nsp_verification_list', { programId: CLASS }],
+      ['apaar_id_template', { institutionId: CLASS, academicPeriodId: CLASS }],
+      ['rte_reimbursement_claim', { institutionId: CLASS, academicPeriodId: CLASS }],
+    ] as const) {
+      const ok = await generateStatutoryReportAction({ reportKey, format: 'CSV', filters });
+      expect(ok.status).toBe('success');
+      expect(generateStatutoryReport).toHaveBeenLastCalledWith({
+        reportKey,
+        format: 'CSV',
+        filters,
+      });
+    }
+  });
+
   it('passes the gateway refusal message through', async () => {
     generateStatutoryReport.mockResolvedValue({
       run: null,

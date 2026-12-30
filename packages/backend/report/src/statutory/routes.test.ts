@@ -185,7 +185,10 @@ describe('statutory routes', () => {
     as({ sub: 'acct-1', roles: ['accountant'] });
     const res = await app.inject({ method: 'GET', url: '/reports/statutory/catalogue' });
     const data = (res.json() as { data: Array<Record<string, unknown>> }).data;
-    expect(data.map((d) => d['reportKey'])).toEqual(['tuition_fee_certificate']);
+    expect(data.map((d) => d['reportKey'])).toEqual([
+      'tuition_fee_certificate',
+      'rte_reimbursement_claim',
+    ]);
     expect(data[0]).toMatchObject({
       formatLabel: 'no official format prescribed',
       verificationLabel: 'needs CA verification',
@@ -196,10 +199,35 @@ describe('statutory routes', () => {
     ).json() as {
       data: Array<Record<string, unknown>>;
     };
-    expect(all.data).toHaveLength(4);
+    expect(all.data).toHaveLength(9);
+    // PR-C8: the Group C files carry the unverified label; the RTE claim also the CA label.
+    expect(all.data.find((d) => d['reportKey'] === 'rte_reimbursement_claim')).toMatchObject({
+      formatLabel: 'format unverified against official spec',
+      verificationLabel: 'needs CA verification',
+    });
+    expect(all.data.find((d) => d['reportKey'] === 'apaar_id_template')).toMatchObject({
+      formatLabel: 'format unverified against official spec',
+      verificationLabel: null,
+      format: ['XLSX', 'CSV'],
+    });
     expect(all.data.find((d) => d['reportKey'] === 'udise_plus_dcf')).toMatchObject({
       formatLabel: 'format unverified against official spec',
       format: ['XLSX'],
+    });
+    // PR-CBSE: the class-level options travel to the screen with the filter.
+    expect(all.data.find((d) => d['reportKey'] === 'cbse_loc_x_xii')).toMatchObject({
+      formatLabel: 'format unverified against official spec',
+      verificationLabel: null,
+      format: ['XLSX', 'CSV'],
+      filters: expect.arrayContaining([
+        expect.objectContaining({
+          key: 'classLevel',
+          options: [
+            { value: 'X', label: 'Class X' },
+            { value: 'XII', label: 'Class XII' },
+          ],
+        }),
+      ]),
     });
     as({ sub: 'parent-1', roles: ['parent'] });
     expect(

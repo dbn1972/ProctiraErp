@@ -358,6 +358,47 @@ export const REPORT_FAMILIES: readonly ReportFamily[] = [
         formats: ['XLSX', 'CSV', 'PDF'],
         reconciledBy: 'report:statutory:pm-poshan:',
       },
+      {
+        id: 'statutory-cbse-registration',
+        name: 'CBSE Class IX/XI registration data (candidates + gaps)',
+        file: 'packages/backend/report/src/statutory/providers/cbse-candidates.ts',
+        marker: 'loadCbseCandidates',
+        formats: ['XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:cbse-registration:',
+      },
+      {
+        id: 'statutory-cbse-loc',
+        name: 'CBSE Class X/XII List of Candidates (candidates + gaps)',
+        file: 'packages/backend/report/src/statutory/providers/cbse-candidates.ts',
+        marker: 'loadCbseCandidates',
+        formats: ['XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:cbse-loc:',
+      },
+      // PR-C8: Group C files (format unverified against official spec; no portal integration).
+      {
+        id: 'statutory-apaar',
+        name: 'APAAR ID data template (students, PEN, consent; Aadhaar left blank)',
+        file: 'packages/backend/report/src/statutory/providers/apaar-template.ts',
+        marker: 'loadApaarTemplate',
+        formats: ['XLSX', 'CSV'],
+        reconciledBy: 'report:statutory:apaar:',
+      },
+      {
+        id: 'statutory-rte',
+        name: 'RTE 12(1)(c) reimbursement claim sheet (needs CA verification)',
+        file: 'packages/backend/report/src/statutory/providers/rte-claim.ts',
+        marker: 'loadRteClaim',
+        formats: ['XLSX', 'CSV', 'PDF'],
+        reconciledBy: 'report:statutory:rte:',
+      },
+      {
+        id: 'statutory-nsp',
+        name: 'NSP scholarship institute verification list',
+        file: 'packages/backend/report/src/statutory/providers/nsp-verification.ts',
+        marker: 'loadNspVerification',
+        formats: ['XLSX', 'CSV', 'PDF'],
+        reconciledBy: 'report:statutory:nsp:',
+      },
     ] as const
   ).map((f): ReportFamily => ({
     id: f.id,

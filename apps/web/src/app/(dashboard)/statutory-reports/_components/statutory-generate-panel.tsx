@@ -1,9 +1,11 @@
 'use client';
 /**
- * Statutory PR-A — one generate form per statutory report. Filters with a
- * picker list (school, class, academic period) render a labelled select; the
- * rest are labelled text inputs with the expected format. Errors are announced
- * (role="alert") and tied to their field (aria-describedby).
+ * Statutory PR-A — one generate form per statutory report. Filters with fixed
+ * options (the CBSE class level, PR-CBSE) or a picker list (school, class,
+ * academic period) render a labelled select; the rest are labelled text inputs
+ * with the expected format. Errors are announced (role="alert") and tied to
+ * their field (aria-describedby). PR-CBSE: a report that lists custom fields
+ * shows them under its heading (PR-C8: an empty list is not shown).
  */
 import { useId, useState, useTransition } from 'react';
 import { Download } from 'lucide-react';
@@ -107,6 +109,25 @@ export function StatutoryGeneratePanel({
         <p className="text-xs text-muted-foreground">
           Format source: {report.formatSource.title} ({report.formatSource.version}).
         </p>
+        {report.customFields ? (
+          <div className="text-xs text-muted-foreground" data-testid="statutory-custom-fields">
+            <p>
+              Define these custom fields so the export can fill them (missing values are listed on
+              the gaps sheet):
+            </p>
+            {report.customFields.student.length > 0 ? (
+              <p>
+                Student: <span className="font-mono">{report.customFields.student.join(', ')}</span>
+              </p>
+            ) : null}
+            {report.customFields.institution.length > 0 ? (
+              <p>
+                School:{' '}
+                <span className="font-mono">{report.customFields.institution.join(', ')}</span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </CardHeader>
       <CardContent>
         <form
@@ -118,7 +139,7 @@ export function StatutoryGeneratePanel({
           {report.filters.map((f) => {
             const id = `${formId}-${f.key}`;
             const errorId = `${id}-error`;
-            const options = pickers[f.key] ?? [];
+            const options = f.options ?? pickers[f.key] ?? [];
             const invalid = Boolean(fieldErrors[f.key]);
             return (
               <FormField key={f.key} id={id} label={f.label} required={f.required}>

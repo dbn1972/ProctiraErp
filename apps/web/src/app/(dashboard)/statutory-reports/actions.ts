@@ -20,6 +20,11 @@ const REPORT_KEYS = [
   'tuition_fee_certificate',
   'udise_plus_dcf',
   'pm_poshan_meal_counts',
+  'cbse_registration_ix_xi',
+  'cbse_loc_x_xii',
+  'apaar_id_template',
+  'rte_reimbursement_claim',
+  'nsp_verification_list',
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +35,8 @@ const FILTER_RULES: Record<string, { pattern: RegExp; message: string }> = {
   studentId: { pattern: UUID, message: 'Enter a student ID (UUID)' },
   month: { pattern: /^\d{4}-(0[1-9]|1[0-2])$/, message: 'Enter the month as YYYY-MM' },
   financialYear: { pattern: /^\d{4}-\d{2}$/, message: 'Enter the financial year as YYYY-YY' },
+  classLevel: { pattern: /^(IX|X|XI|XII)$/, message: 'Choose a class level' },
+  programId: { pattern: UUID, message: 'Choose a scholarship program' },
 };
 
 const schema = z.object({

@@ -82,6 +82,10 @@ export interface SeedResult {
   payrollStatutory: PayrollStatutorySeed | null;
   exam: ExamSeed;
   statutory: StatutorySeed | null;
+  /** PR-CBSE: CBSE candidates in grades IX-XII on the cert tenant. */
+  cbse: CbseSeed | null;
+  /** PR-C8: APAAR, RTE and NSP fixtures on the cert tenant (CBSE-NOI-02). */
+  groupC: GroupCSeed | null;
 }
 
 const SUBJECT_MARK = (i: number, s: number) => 20 + ((i * 37 + s * 11) % 80);
@@ -1118,7 +1122,22 @@ export async function seedAll(h: T13): Promise<SeedResult> {
   );
   const exam = await safe('exam', () => seedExam(h, today), { examinationId: null, candidates: 0 });
   const statutory = await safe('statutory', () => seedStatutory(h, today, attendance), null);
-  const seed = { today, board, fees, attendance, payroll, payrollStatutory, exam, statutory };
+  // PR-CBSE: after seedBoards, which creates the cert tenant.
+  const cbse = await safe('statutory-cbse', () => seedCbse(h), null);
+  // PR-C8: after seedCbse (same school; Group C children sit outside grades IX-XII).
+  const groupC = await safe('statutory-group-c', () => seedGroupC(h), null);
+  const seed = {
+    today,
+    board,
+    fees,
+    attendance,
+    payroll,
+    payrollStatutory,
+    exam,
+    statutory,
+    cbse,
+    groupC,
+  };
   h.evidence['seed'] = {
     today,
     board: board.boards.map((b) => ({
@@ -1151,8 +1170,499 @@ export async function seedAll(h: T13): Promise<SeedResult> {
       eligibleGradeCodes: statutory.eligibleGradeCodes,
       feeStudents: statutory.feeStudents.length,
     },
+    cbse: cbse && {
+      institutionId: cbse.institutionId,
+      students: Object.fromEntries(Object.entries(cbse.students).map(([k, v]) => [k, v.length])),
+    },
+    groupC: groupC && {
+      institutionId: groupC.institutionId,
+      unconfiguredInstitutionId: groupC.unconfiguredInstitutionId,
+      programId: groupC.programId,
+      students: groupC.students.length,
+      rateCents: groupC.rateCents,
+    },
   };
   return seed;
+}
+
+// ─── Statutory PR-CBSE (cert tenant): CBSE candidates in grades IX-XII ──────
+export type CbseSeedLevel = 'IX' | 'X' | 'XI' | 'XII';
+export interface CbseSeed {
+  /** CBSE-NOI-02: a CBSE school of the cert tenant the board-pack cases do not use. */
+  institutionId: string;
+  periodId: string;
+  students: Record<CbseSeedLevel, string[]>;
+  /** IX #3 has no category; XI #3 holds subject code 12A; X #2 has a guardian, no father. */
+  missingCategory: string;
+  invalidSubject: string;
+  /** National ids seeded on the candidates (never exported). */
+  nationalIds: string[];
+}
+const CBSE_SEED_GRADES: ReadonlyArray<{
+  level: CbseSeedLevel;
+  code: string;
+  name: string;
+  order: number;
+}> = [
+  { level: 'IX', code: 'G9', name: 'Grade 9', order: 9 },
+  { level: 'X', code: 'G10', name: 'Grade 10', order: 10 },
+  { level: 'XI', code: 'G11', name: 'Grade 11', order: 11 },
+  { level: 'XII', code: 'G12', name: 'Grade 12', order: 12 },
+];
+/**
+ * The cert tenant comes from SQL seeds (db/seeds/002) and has only Grade 6, so the
+ * CBSE grades, classes, three students per level and their enrollments are inserted as
+ * the migrator (decision CBSE-c), idempotently on a reused stack (students keyed by
+ * national id). The school's CBSE numbers are merged into its custom_data.
+ */
+export async function seedCbse(h: T13): Promise<CbseSeed | null> {
+  const [inst] = await q<{ id: string; period: string | null }>(
+    h,
+    `SELECT i.id::text, (SELECT ap.id::text FROM academic_periods ap WHERE ap.tenant_id = i.tenant_id
+              AND ap.deleted_at IS NULL ORDER BY ap.created_at LIMIT 1) AS period
+       FROM institutions i WHERE i.tenant_id = $1 AND i.code = 'CBSE-NOI-02' AND i.deleted_at IS NULL`,
+    [CERT],
+  );
+  if (!inst?.period) {
+    check(h, 'seed:statutory-cbse:school', false, 'cert school CBSE-NOI-02 or its period missing');
+    return null;
+  }
+  const periodId = inst.period;
+  const students: Record<CbseSeedLevel, string[]> = { IX: [], X: [], XI: [], XII: [] };
+  const nationalIds: string[] = [];
+  await migratorTx(h, CERT, async (c) => {
+    await c.query(
+      `UPDATE institutions SET custom_data = COALESCE(custom_data, '{}'::jsonb) || $3::jsonb
+        WHERE tenant_id = $1 AND id = $2`,
+      [CERT, inst.id, JSON.stringify({ cbseAffiliationNo: '2130901', cbseSchoolNo: '70901' })],
+    );
+    for (const g of CBSE_SEED_GRADES) {
+      const gradeId = (
+        (
+          await c.query(
+            `INSERT INTO grades (id, tenant_id, name, code, "order") VALUES (uuid_generate_v4(), $1, $2, $3, $4)
+             ON CONFLICT (tenant_id, code) DO UPDATE SET updated_at = NOW() RETURNING id::text`,
+            [CERT, g.name, g.code, g.order],
+          )
+        ).rows[0] as { id: string }
+      ).id;
+      const className = `${g.level}-A`;
+      const existingClass = (
+        await c.query(
+          `SELECT id::text FROM classes WHERE tenant_id = $1 AND institution_id = $2
+              AND academic_period_id = $3 AND grade_id = $4 AND name = $5 LIMIT 1`,
+          [CERT, inst.id, periodId, gradeId, className],
+        )
+      ).rows[0] as { id: string } | undefined;
+      const classId =
+        existingClass?.id ??
+        (
+          (
+            await c.query(
+              `INSERT INTO classes (id, tenant_id, institution_id, grade_id, academic_period_id, name, capacity)
+               VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 60) RETURNING id::text`,
+              [CERT, inst.id, gradeId, periodId, className],
+            )
+          ).rows[0] as { id: string }
+        ).id;
+      for (const n of [1, 2, 3]) {
+        const tag = `${g.level}-${n}`;
+        const nationalId = `NID-AIT13-CBSE-${tag}`;
+        const senior = g.level === 'XI' || g.level === 'XII';
+        const custom: Record<string, unknown> = {
+          motherName: `Mother ${tag}`,
+          fatherName: `Father ${tag}`,
+          category: ['General', 'SC', 'OBC'][n - 1],
+          cbseSubjectCodes: senior ? '301,302,041,042,043' : '184,085,041,086,087',
+          apaarId: String(900000000000 + g.order * 10 + n), // 12 digits
+          minority: n === 1 ? 'No' : 'Yes',
+          ...(n === 2 ? { singleGirlChild: true } : {}),
+          ...(g.level === 'X' || g.level === 'XII' ? { cbseRegistrationNo: `B26-${tag}` } : {}),
+          aitest: 't13-cbse',
+        };
+        if (g.level === 'IX' && n === 3) delete custom['category'];
+        if (g.level === 'XI' && n === 3) custom['cbseSubjectCodes'] = '301,12A,041';
+        if (g.level === 'X' && n === 2) {
+          delete custom['fatherName'];
+          custom['guardianName'] = `Guardian ${tag}`;
+        }
+        const found = (
+          await c.query(`SELECT id::text FROM students WHERE tenant_id = $1 AND national_id = $2`, [
+            CERT,
+            nationalId,
+          ])
+        ).rows[0] as { id: string } | undefined;
+        const studentId =
+          found?.id ??
+          (
+            (
+              await c.query(
+                `INSERT INTO students (id, tenant_id, first_name, last_name, date_of_birth, gender, national_id,
+                                       admission_number, custom_data)
+                 VALUES (uuid_generate_v4(), $1, 'Cbse', $2, $3::date, $4, $5, $6, $7::jsonb) RETURNING id::text`,
+                [
+                  CERT,
+                  `Candidate ${tag}`,
+                  `${2017 - g.order}-0${n}-1${n}`,
+                  n === 2 ? 'female' : 'male',
+                  nationalId,
+                  `AIT13-${tag}`,
+                  JSON.stringify(custom),
+                ],
+              )
+            ).rows[0] as { id: string }
+          ).id;
+        await c.query(
+          `INSERT INTO enrollments (id, tenant_id, student_id, institution_id, grade_id, class_id, academic_period_id,
+                                    status, enrolled_at)
+           SELECT uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'ENROLLED', DATE '2026-04-01'
+            WHERE NOT EXISTS (SELECT 1 FROM enrollments WHERE tenant_id = $1 AND student_id = $2
+                                AND academic_period_id = $6 AND status = 'ENROLLED')`,
+          [CERT, studentId, inst.id, gradeId, classId, periodId],
+        );
+        students[g.level].push(studentId);
+        nationalIds.push(nationalId);
+      }
+    }
+  });
+  const ok = Object.values(students).every((s) => s.length === 3);
+  check(
+    h,
+    'seed:statutory-cbse:candidates',
+    ok,
+    `CBSE-NOI-02: ${Object.entries(students)
+      .map(([k, v]) => `${k} ${v.length}`)
+      .join(', ')} students`,
+  );
+  return {
+    institutionId: inst.id,
+    periodId,
+    students,
+    missingCategory: students.IX[2] ?? '',
+    invalidSubject: students.XI[2] ?? '',
+    nationalIds,
+  };
+}
+
+// ─── Statutory PR-C8 (cert tenant): APAAR, RTE and NSP fixtures ─────────────
+export interface GroupCSeed {
+  /** CBSE-NOI-02 (the CBSE seed's school); the children sit in a grade below IX. */
+  institutionId: string;
+  periodId: string;
+  periodStart: string;
+  periodEnd: string;
+  /** A cert school with no RTE per-child rate (the refusal case). */
+  unconfiguredInstitutionId: string | null;
+  programId: string;
+  /** GC-1..GC-4: GC-4 is WITHDRAWN inside the period (RTE only, never in APAAR). */
+  students: string[];
+  rateCents: number;
+  /** PII traps written to custom_data / financial_info; never exported. */
+  aadhaar: string;
+  familyIncome: number;
+  nationalIds: string[];
+}
+
+export const GROUP_C_AADHAAR = '987654321098';
+export const GROUP_C_INCOME = 123457;
+export const GROUP_C_RATE_CENTS = 1_250_000;
+export const GROUP_C_PROGRAM = 'AIT13 NSP Pre-Matric';
+
+/**
+ * The cert tenant comes from SQL seeds and has no RTE, APAAR or NSP data, so the
+ * children (in an existing grade below IX at CBSE-NOI-02, so the CBSE cases are
+ * untouched), their consents, day-level marks, the program and applications
+ * are inserted as the migrator (decision CBSE-g pattern), idempotently on a
+ * reused stack (students keyed by national id). The school's RTE rate is merged
+ * into its custom_data.
+ */
+export async function seedGroupC(h: T13): Promise<GroupCSeed | null> {
+  const [inst] = await q<{ id: string; period: string | null; start: string; end: string }>(
+    h,
+    `SELECT i.id::text, ap.id::text AS period, ap.start_date::text AS start, ap.end_date::text AS "end"
+       FROM institutions i
+       LEFT JOIN LATERAL (SELECT id, start_date, end_date FROM academic_periods
+                           WHERE tenant_id = i.tenant_id AND deleted_at IS NULL ORDER BY created_at LIMIT 1) ap ON true
+      WHERE i.tenant_id = $1 AND i.code = 'CBSE-NOI-02' AND i.deleted_at IS NULL`,
+    [CERT],
+  );
+  if (!inst?.period) {
+    check(
+      h,
+      'seed:statutory-group-c:school',
+      false,
+      'cert school CBSE-NOI-02 or its period missing',
+    );
+    return null;
+  }
+  const periodId = inst.period;
+  const [cls] = await q<{ class_id: string; grade_id: string }>(
+    h,
+    `SELECT c.id::text AS class_id, c.grade_id::text AS grade_id
+       FROM classes c JOIN grades g ON g.id = c.grade_id AND g.tenant_id = c.tenant_id
+      WHERE c.tenant_id = $1 AND c.institution_id = $2 AND c.academic_period_id = $3
+        AND c.deleted_at IS NULL AND g.code NOT IN ('G9', 'G10', 'G11', 'G12')
+      ORDER BY g."order", c.name LIMIT 1`,
+    [CERT, inst.id, periodId],
+  );
+  if (!cls) {
+    check(h, 'seed:statutory-group-c:class', false, 'no class below IX at CBSE-NOI-02');
+    return null;
+  }
+  const [other] = await q<{ id: string }>(
+    h,
+    `SELECT id::text FROM institutions
+      WHERE tenant_id = $1 AND code <> 'CBSE-NOI-02' AND deleted_at IS NULL
+        AND NOT (COALESCE(custom_data, '{}'::jsonb) ? 'rteReimbursementPerChildCents')
+      ORDER BY code LIMIT 1`,
+    [CERT],
+  );
+  const exitDay = addDays(inst.start, 20);
+  const markDays = [1, 2, 3, 4].map((n) => addDays(inst.start, n));
+  const students: string[] = [];
+  const nationalIds: string[] = [];
+  let programId = '';
+  await migratorTx(h, CERT, async (c) => {
+    await c.query(
+      `UPDATE institutions SET custom_data = COALESCE(custom_data, '{}'::jsonb) || $3::jsonb
+        WHERE tenant_id = $1 AND id = $2`,
+      [CERT, inst.id, JSON.stringify({ rteReimbursementPerChildCents: GROUP_C_RATE_CENTS })],
+    );
+    const custom: Array<Record<string, unknown>> = [
+      {
+        pen: 'PEN-AIT13-GC-1',
+        apaarId: '900000000901',
+        motherName: 'Mother GC-1',
+        fatherName: 'Father GC-1',
+        rteQuota: true,
+        aadhaar: GROUP_C_AADHAAR,
+      },
+      {
+        pen: 'PEN-AIT13-GC-2',
+        apaarId: '12345',
+        motherName: 'Mother GC-2',
+        rteQuota: 'yes',
+        aadhaar: GROUP_C_AADHAAR,
+      },
+      { rteQuota: false, nspApplicationId: 'NSP-AIT13-GC-3' },
+      { pen: 'PEN-AIT13-GC-4', rteQuota: 'Y', aadhaar: GROUP_C_AADHAAR },
+    ];
+    for (const [i, cd] of custom.entries()) {
+      const n = i + 1;
+      const nationalId = `NID-AIT13-GC-${n}`;
+      const found = (
+        await c.query(`SELECT id::text FROM students WHERE tenant_id = $1 AND national_id = $2`, [
+          CERT,
+          nationalId,
+        ])
+      ).rows[0] as { id: string } | undefined;
+      const studentId =
+        found?.id ??
+        (
+          (
+            await c.query(
+              `INSERT INTO students (id, tenant_id, first_name, last_name, date_of_birth, gender, national_id,
+                                     admission_number, custom_data)
+               VALUES (uuid_generate_v4(), $1, 'GroupC', $2, $3::date, $4, $5, $6, $7::jsonb) RETURNING id::text`,
+              [
+                CERT,
+                `Child ${n}`,
+                `2015-0${n}-1${n}`,
+                n === 3 ? 'other' : n % 2 === 0 ? 'male' : 'female',
+                nationalId,
+                n === 3 ? null : `AIT13-GC-${n}`,
+                JSON.stringify({ ...cd, aitest: 't13-group-c' }),
+              ],
+            )
+          ).rows[0] as { id: string }
+        ).id;
+      const withdrawn = n === 4;
+      await c.query(
+        `INSERT INTO enrollments (id, tenant_id, student_id, institution_id, grade_id, class_id, academic_period_id,
+                                  status, enrolled_at, exited_at)
+         SELECT uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7::enrollment_status, $8::date, $9::date
+          WHERE NOT EXISTS (SELECT 1 FROM enrollments WHERE tenant_id = $1 AND student_id = $2
+                              AND academic_period_id = $6)`,
+        [
+          CERT,
+          studentId,
+          inst.id,
+          cls.grade_id,
+          cls.class_id,
+          periodId,
+          withdrawn ? 'WITHDRAWN' : 'ENROLLED',
+          inst.start,
+          withdrawn ? exitDay : null,
+        ],
+      );
+      students.push(studentId);
+      nationalIds.push(nationalId);
+    }
+    // Day-level marks: GC-1 P, L, ED, A; GC-4 one P before it left.
+    const marks: Array<[string, string, string]> = [
+      [students[0]!, markDays[0]!, 'PRESENT'],
+      [students[0]!, markDays[1]!, 'LATE'],
+      [students[0]!, markDays[2]!, 'EARLY_DEPARTURE'],
+      [students[0]!, markDays[3]!, 'ABSENT'],
+      [students[3]!, markDays[0]!, 'PRESENT'],
+    ];
+    for (const [studentId, day, status] of marks) {
+      await c.query(
+        `INSERT INTO student_attendance (id, tenant_id, student_id, institution_id, class_id, academic_period_id,
+                                         date, status, recorded_by, updated_at)
+         SELECT uuid_generate_v4(), $1, $2, $3, $4, $5, $6::date, $7, uuid_generate_v4(), now()
+          WHERE NOT EXISTS (SELECT 1 FROM student_attendance WHERE tenant_id = $1 AND student_id = $2
+                              AND class_id = $4 AND date = $6::date AND period_id IS NULL AND subject_id IS NULL)`,
+        [CERT, studentId, inst.id, cls.class_id, periodId, day, status],
+      );
+    }
+    // APAAR consents: GC-1 approved; GC-2 approved then denied (current); GC-3 only a
+    // photo consent whose title names APAAR (wrong type, not counted).
+    const consented = (
+      await c.query(
+        `SELECT count(*)::int AS n FROM parent_consents WHERE tenant_id = $1 AND student_id = ANY($2::uuid[])
+            AND title IN ('APAAR ID consent', 'APAAR photo')`,
+        [CERT, students],
+      )
+    ).rows[0] as { n: number };
+    if (consented.n === 0) {
+      const insert = (
+        id: string,
+        studentId: string,
+        type: string,
+        title: string,
+        status: string,
+        version: number,
+        chain: string,
+        supersedes: string | null,
+        validTo: string | null,
+        validFrom: string = inst.start,
+      ) =>
+        c.query(
+          `INSERT INTO parent_consents (id, tenant_id, student_id, parent_user_id, consent_type, title, status,
+                                        consent_version, consent_chain_id, version, supersedes_id, valid_from, valid_to)
+           VALUES ($1, $2, $3, 'aitest-t13-parent', $4, $5, $6, 'v1', $7, $8, $9, $10::date, $11::timestamptz)`,
+          [
+            id,
+            CERT,
+            studentId,
+            type,
+            title,
+            status,
+            chain,
+            version,
+            supersedes,
+            validFrom,
+            validTo,
+          ],
+        );
+      const ids = await c.query(
+        `SELECT uuid_generate_v4()::text AS a, uuid_generate_v4()::text AS b, uuid_generate_v4()::text AS c,
+                uuid_generate_v4()::text AS d, uuid_generate_v4()::text AS e, uuid_generate_v4()::text AS f`,
+      );
+      const u = ids.rows[0] as Record<'a' | 'b' | 'c' | 'd' | 'e' | 'f', string>;
+      await insert(
+        u.a,
+        students[0]!,
+        'data_sharing',
+        'APAAR ID consent',
+        'approved',
+        1,
+        u.b,
+        null,
+        null,
+      );
+      await insert(
+        u.c,
+        students[1]!,
+        'data_sharing',
+        'APAAR ID consent',
+        'approved',
+        1,
+        u.d,
+        null,
+        addDays(inst.start, 10),
+      );
+      await insert(
+        u.e,
+        students[1]!,
+        'data_sharing',
+        'APAAR ID consent',
+        'denied',
+        2,
+        u.d,
+        u.c,
+        null,
+        addDays(inst.start, 10),
+      );
+      await insert(u.f, students[2]!, 'photo_media', 'APAAR photo', 'approved', 1, u.f, null, null);
+    }
+    const program = (
+      await c.query(
+        `SELECT id::text FROM scholarship_programs WHERE tenant_id = $1 AND name = $2`,
+        [CERT, GROUP_C_PROGRAM],
+      )
+    ).rows[0] as { id: string } | undefined;
+    programId =
+      program?.id ??
+      (
+        (
+          await c.query(
+            `INSERT INTO scholarship_programs (id, tenant_id, name, application_start_date, application_end_date,
+                                               total_slots, amount_per_recipient, amount_per_recipient_cents, currency,
+                                               status, academic_period_id)
+             VALUES (uuid_generate_v4(), $1, $2, $3::date, $4::date, 10, 1000, 100000, 'INR', 'open', $5)
+             RETURNING id::text`,
+            [CERT, GROUP_C_PROGRAM, inst.start, inst.end, periodId],
+          )
+        ).rows[0] as { id: string }
+      ).id;
+    const applications: Array<[number, string, string | null]> = [
+      [0, 'submitted', 'DL-AIT13-GC-1'],
+      [1, 'under_review', null],
+      [2, 'approved', null],
+      [3, 'rejected', 'DL-AIT13-GC-4'],
+    ];
+    for (const [i, status, nsp] of applications) {
+      await c.query(
+        `INSERT INTO scholarship_applications (id, tenant_id, program_id, applicant_id, institution_id, status,
+                                               financial_info)
+         SELECT uuid_generate_v4(), $1, $2, $3, $4, $5, $6::jsonb
+          WHERE NOT EXISTS (SELECT 1 FROM scholarship_applications WHERE tenant_id = $1 AND program_id = $2
+                              AND applicant_id = $3)`,
+        [
+          CERT,
+          programId,
+          students[i]!,
+          inst.id,
+          status,
+          JSON.stringify({
+            familyIncome: GROUP_C_INCOME,
+            ...(nsp ? { nspApplicationId: nsp } : {}),
+          }),
+        ],
+      );
+    }
+  });
+  check(
+    h,
+    'seed:statutory-group-c:fixtures',
+    students.length === 4 && programId !== '' && other !== undefined,
+    `CBSE-NOI-02: ${students.length} Group C children, program ${programId ? 'ready' : 'missing'}, unconfigured school ${other ? 'found' : 'missing'}`,
+  );
+  return {
+    institutionId: inst.id,
+    periodId,
+    periodStart: inst.start,
+    periodEnd: inst.end,
+    unconfiguredInstitutionId: other?.id ?? null,
+    programId,
+    students,
+    rateCents: GROUP_C_RATE_CENTS,
+    aadhaar: GROUP_C_AADHAAR,
+    familyIncome: GROUP_C_INCOME,
+    nationalIds,
+  };
 }
 
 export { principalFor };

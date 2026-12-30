@@ -20,17 +20,28 @@ const BUILT = [
   // PR-B6: deduction only (per-tenant, per-state slab table); the state PT return is an
   // owner item because the owner named no state.
   'professional-tax',
+  // PR-CBSE: Class IX/XI registration and Class X/XII LOC data exports.
+  'cbse-loc-registration',
   // PR-B7: payroll returns from posted runs (format unverified against official spec).
   'pf-ecr',
   'esi-contribution',
   'tds-24q-form16',
   'gratuity-bonus',
+  // PR-C8: Group C files only (no portal integration).
+  'apaar-id',
+  'rte-reimbursement',
+  'nsp-scholarship',
 ];
 const FAMILIES = [
   'statutory-attendance-register',
   'statutory-tuition-fee-certificate',
   'statutory-udise-plus-dcf',
   'statutory-pm-poshan',
+  'statutory-cbse-registration',
+  'statutory-cbse-loc',
+  'statutory-apaar',
+  'statutory-rte',
+  'statutory-nsp',
 ];
 
 describe('t13 discover on the repository tree', () => {

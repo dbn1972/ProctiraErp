@@ -16,6 +16,11 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  STATUTORY_FILES_POINT,
+  STATUTORY_FILES_SUMMARY,
+  STATUTORY_MINISTRY_LINE,
+} from '@/lib/statutory-claims';
 
 export const dynamic = 'force-static';
 
@@ -42,8 +47,7 @@ const FEATURES = [
   {
     icon: BarChart3,
     title: 'Reporting & analytics',
-    description:
-      'Operational dashboards and exportable reports for schools, districts, and ministries, refreshed in near real time.',
+    description: `Operational dashboards and exportable reports for schools, districts, and ministries, refreshed in near real time. ${STATUTORY_FILES_SUMMARY}`,
   },
   {
     icon: Boxes,
@@ -84,6 +88,7 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
       'Daily timetables, attendance, and receipts',
       'Parent communication over SMS and messaging channels',
       'Exam scheduling, grading, and report cards',
+      STATUTORY_FILES_POINT,
       'Works on shared devices and low bandwidth',
     ],
     cta: { href: '/product', label: 'Explore for schools' },
@@ -96,7 +101,7 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
     points: [
       'Cross-school dashboards and league reports',
       'Teacher deployment and transfer workflows',
-      'Scholarship and DBT disbursal tracking',
+      'Scholarship application and disbursement tracking',
       'Block- and cluster-level role hierarchies',
     ],
     cta: { href: '/product', label: 'Explore for districts' },
@@ -105,7 +110,7 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
     id: 'solutions-ministries',
     icon: Landmark,
     title: 'Ministries',
-    description: 'National EMIS reporting, policy rollouts, and sovereign data control at scale.',
+    description: STATUTORY_MINISTRY_LINE,
     points: [
       'State-wide multi-tenant deployment',
       'Exportable enrolment and attendance reports',

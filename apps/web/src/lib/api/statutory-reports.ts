@@ -14,6 +14,8 @@ export interface StatutoryReportFilter {
   label: string;
   type: 'text' | 'date' | 'select' | 'number';
   required?: boolean;
+  /** Fixed choices (e.g. the CBSE class level); the screen renders a select. */
+  options?: Array<{ value: string; label: string }>;
 }
 
 export interface StatutoryFormatSource {
@@ -36,6 +38,8 @@ export interface StatutoryReportDefinition {
   formatLabel: string;
   verificationLabel: string | null;
   formatSource: StatutoryFormatSource;
+  /** PR-CBSE: custom_data keys the school must define for this report. */
+  customFields?: { student: string[]; institution: string[] };
 }
 
 export interface StatutoryRun {

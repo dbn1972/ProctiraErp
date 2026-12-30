@@ -1,6 +1,7 @@
 /**
  * Statutory PR-A role matrix (plan 0.6, decision k): admin set for every report,
- * accounts roles for the tuition certificate only, portal and teaching roles never.
+ * accounts roles for the tuition certificate and (PR-C8) the RTE claim only,
+ * portal and teaching roles never.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -16,9 +17,12 @@ describe('statutory report access', () => {
     }
   });
 
-  it('gives accountant, bursar and finance_officer the tuition certificate only', () => {
+  it('gives accountant, bursar and finance_officer the tuition certificate and the RTE claim only', () => {
     for (const role of ['accountant', 'bursar', 'finance_officer', 'ACCOUNTANT']) {
-      expect(entitledStatutoryKeys(r(role))).toEqual(['tuition_fee_certificate']);
+      expect(entitledStatutoryKeys(r(role))).toEqual([
+        'tuition_fee_certificate',
+        'rte_reimbursement_claim',
+      ]);
     }
   });
 
@@ -47,7 +51,16 @@ describe('statutory report access', () => {
 
   it('refuses unknown keys, including catalogue keys', () => {
     expect(canAccessStatutoryReport(r('admin'), 'students_roster')).toBe(false);
-    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii')).toBe(false);
+    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii_v2')).toBe(false);
+    // PR-CBSE: the two CBSE keys are known and admin-set only.
+    expect(canAccessStatutoryReport(r('admin'), 'cbse_loc_x_xii')).toBe(true);
+    expect(canAccessStatutoryReport(r('accountant'), 'cbse_registration_ix_xi')).toBe(false);
+    expect(canAccessStatutoryReport(r('teacher'), 'cbse_loc_x_xii')).toBe(false);
     expect(canAccessStatutoryReport(r('admin'), '__proto__')).toBe(false);
+    // PR-C8: APAAR and NSP are admin-set only; the RTE claim also for the accounts office.
+    expect(canAccessStatutoryReport(r('accountant'), 'apaar_id_template')).toBe(false);
+    expect(canAccessStatutoryReport(r('accountant'), 'nsp_verification_list')).toBe(false);
+    expect(canAccessStatutoryReport(r('principal'), 'nsp_verification_list')).toBe(true);
+    expect(canAccessStatutoryReport(r('hr_officer'), 'rte_reimbursement_claim')).toBe(false);
   });
 });

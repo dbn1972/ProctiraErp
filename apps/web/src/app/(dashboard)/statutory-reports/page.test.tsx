@@ -23,6 +23,10 @@ vi.mock('@/lib/api/institutions', () => ({
   listInstitutionClasses: (...a: unknown[]) => listInstitutionClasses(...a),
   listAcademicPeriods: (...a: unknown[]) => listAcademicPeriods(...a),
 }));
+const listScholarshipPrograms = vi.fn();
+vi.mock('@/lib/api/scholarships', () => ({
+  listScholarshipPrograms: (...a: unknown[]) => listScholarshipPrograms(...a),
+}));
 vi.mock('./actions', () => ({ generateStatutoryReportAction: vi.fn() }));
 
 import StatutoryReportsPage from './page';
@@ -63,6 +67,11 @@ beforeEach(() => {
   listInstitutions.mockReset();
   listInstitutionClasses.mockReset();
   listAcademicPeriods.mockReset();
+  listScholarshipPrograms.mockReset();
+  listScholarshipPrograms.mockResolvedValue({
+    ok: true,
+    items: [{ id: 'prog-1', name: 'Pre-Matric 2026-27' }],
+  });
   listInstitutions.mockResolvedValue([
     { id: INST, name: 'Sunrise', code: '0704', status: 'active', areaId: null },
   ]);
@@ -103,6 +112,70 @@ describe('StatutoryReportsPage', () => {
     expect(within(udise).getByLabelText(/Month/)).toBeInTheDocument();
     expect(within(udise).getAllByRole('button', { name: 'Generate' })).toHaveLength(1);
     expect(listInstitutionClasses).not.toHaveBeenCalled();
+    expect(listScholarshipPrograms).not.toHaveBeenCalled();
+  });
+
+  it('PR-C8: shows the APAAR, RTE and NSP cards with program choices and labels', async () => {
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [
+        report('apaar_id_template', 'APAAR ID data template', {
+          format: ['XLSX', 'CSV'],
+          filters: [
+            { key: 'institutionId', label: 'School', type: 'select', required: true },
+            { key: 'academicPeriodId', label: 'Academic period', type: 'select', required: true },
+          ],
+          customFields: {
+            student: ['pen', 'apaarId', 'motherName', 'fatherName'],
+            institution: [],
+          },
+        }),
+        report('rte_reimbursement_claim', 'RTE 12(1)(c) reimbursement claim sheet', {
+          verificationLabel: 'needs CA verification',
+          filters: [
+            { key: 'institutionId', label: 'School', type: 'select', required: true },
+            { key: 'academicPeriodId', label: 'Academic year', type: 'select', required: true },
+          ],
+          customFields: { student: ['rteQuota'], institution: ['rteReimbursementPerChildCents'] },
+        }),
+        report('nsp_verification_list', 'NSP scholarship verification list', {
+          filters: [
+            { key: 'programId', label: 'Scholarship program', type: 'select', required: true },
+          ],
+        }),
+      ],
+    });
+    render(await StatutoryReportsPage({}));
+    expect(listScholarshipPrograms).toHaveBeenCalledTimes(1);
+    const nsp = screen.getByTestId('statutory-report-nsp_verification_list');
+    expect(within(nsp).getByRole('option', { name: 'Pre-Matric 2026-27' })).toBeInTheDocument();
+    expect(within(nsp).getByText('format unverified against official spec')).toBeInTheDocument();
+    const apaar = screen.getByTestId('statutory-report-apaar_id_template');
+    const note = within(apaar).getByTestId('statutory-custom-fields');
+    expect(note).toHaveTextContent('pen, apaarId, motherName, fatherName');
+    expect(note).not.toHaveTextContent('School:');
+    const rte = screen.getByTestId('statutory-report-rte_reimbursement_claim');
+    expect(within(rte).getByText('needs CA verification')).toBeInTheDocument();
+    expect(within(rte).getByTestId('statutory-custom-fields')).toHaveTextContent(
+      'rteReimbursementPerChildCents',
+    );
+  });
+
+  it('PR-C8: a failed program list leaves the program as a typed ID', async () => {
+    listScholarshipPrograms.mockResolvedValue({ ok: false, kind: 'denied', status: 403 });
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [
+        report('nsp_verification_list', 'NSP scholarship verification list', {
+          filters: [
+            { key: 'programId', label: 'Scholarship program', type: 'select', required: true },
+          ],
+        }),
+      ],
+    });
+    render(await StatutoryReportsPage({}));
+    const nsp = screen.getByTestId('statutory-report-nsp_verification_list');
+    expect(within(nsp).getByLabelText(/Scholarship program/).tagName).toBe('INPUT');
   });
 
   it('loads classes and periods for the chosen school', async () => {
@@ -116,6 +189,48 @@ describe('StatutoryReportsPage', () => {
     expect(within(panel).getByRole('option', { name: '8-A' })).toBeInTheDocument();
   });
 
+  it('PR-CBSE: shows the class-level choices and the custom fields to define', async () => {
+    listStatutoryReports.mockResolvedValue({
+      ok: true,
+      reports: [
+        report('cbse_registration_ix_xi', 'CBSE Class IX/XI registration data', {
+          format: ['XLSX', 'CSV'],
+          filters: [
+            { key: 'institutionId', label: 'School', type: 'select', required: true },
+            { key: 'academicPeriodId', label: 'Academic period', type: 'select', required: true },
+            {
+              key: 'classLevel',
+              label: 'Class level',
+              type: 'select',
+              required: true,
+              options: [
+                { value: 'IX', label: 'Class IX' },
+                { value: 'XI', label: 'Class XI' },
+              ],
+            },
+          ],
+          customFields: {
+            student: ['motherName', 'fatherName', 'category', 'cbseSubjectCodes'],
+            institution: ['cbseAffiliationNo', 'cbseSchoolNo'],
+          },
+        }),
+      ],
+    });
+    render(await StatutoryReportsPage({ searchParams: Promise.resolve({ institutionId: INST }) }));
+    const panel = screen.getByTestId('statutory-report-cbse_registration_ix_xi');
+    const level = within(panel).getByLabelText(/Class level/);
+    expect(
+      within(level)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'Class IX', 'Class XI']);
+    expect(within(panel).getByRole('option', { name: 'AY 2026-27' })).toBeInTheDocument();
+    const note = within(panel).getByTestId('statutory-custom-fields');
+    expect(note).toHaveTextContent('motherName, fatherName, category, cbseSubjectCodes');
+    expect(note).toHaveTextContent('cbseAffiliationNo, cbseSchoolNo');
+    expect(within(panel).getByText('format unverified against official spec')).toBeInTheDocument();
+    expect(within(panel).queryByText('needs CA verification')).toBeNull();
+  });
   it('ignores a malformed school id and says when the catalogue is unavailable', async () => {
     listStatutoryReports.mockResolvedValue({ ok: false, reports: [] });
     render(
