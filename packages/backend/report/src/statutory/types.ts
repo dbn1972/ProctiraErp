@@ -5,7 +5,10 @@ import type { ReportTable } from '../generators.js';
 
 import type { FormatSource } from './format-source.js';
 
-/** Statutory report keys: Group A (PR-A) and the CBSE candidate exports (PR-CBSE). */
+/**
+ * Statutory report keys: Group A (PR-A), the CBSE candidate exports (PR-CBSE)
+ * and the Group C files (PR-C8: APAAR, RTE claim, NSP verification).
+ */
 export const STATUTORY_REPORT_KEYS = [
   'attendance_register_monthly',
   'tuition_fee_certificate',
@@ -13,6 +16,9 @@ export const STATUTORY_REPORT_KEYS = [
   'pm_poshan_meal_counts',
   'cbse_registration_ix_xi',
   'cbse_loc_x_xii',
+  'apaar_id_template',
+  'rte_reimbursement_claim',
+  'nsp_verification_list',
 ] as const;
 
 export type StatutoryReportKey = (typeof STATUTORY_REPORT_KEYS)[number];

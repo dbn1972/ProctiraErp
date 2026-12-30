@@ -44,7 +44,7 @@ const REQUIREMENTS: ReadonlyArray<{
     component: 'Network',
     minimum: 'TLS 1.2 termination',
     recommended: 'TLS 1.3, reverse proxy, private DB subnet',
-    notes: 'Outbound SMS gateway and eKYC access',
+    notes: 'Outbound SMS gateway access',
   },
   {
     component: 'Operating system',
