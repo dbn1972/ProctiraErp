@@ -26,5 +26,17 @@ Re-run result (`import-rerun-summary.json`):
 | B: legacy CSV, 1,000 rows, `text/csv`              | 200 in 3.9 s                                                            | 1,000 + 0 = 1,000; 1,000/1,000 hash matches; counter 1,000                                                                                                           | 0 created, 1,000 duplicates |
 | C: BIFF `.xls`                                     | 400 `INVALID_FILE_TYPE` with "Legacy .xls workbooks are not supported…" | 0 rows                                                                                                                                                               |                             |
 
-No row was written outside the importing tenant. Legacy admission numbers, class and section
-placement and guardian records are still not imported (PRT-T09-9, an owner scope item).
+No row was written outside the importing tenant.
+
+The leg then re-ran over HTTP on the func release, with a gateway image built from this branch
+merged with the two other T9 fix branches (`prt1217/api-gateway:t09fix-68f30c310ac5`, decision
+PRT-T09-D14), each upload as the first admin of a freshly onboarded tenant
+(`import-http-summary.json`, `import-http-rerun.mjs.txt`):
+
+| Upload                                                                                  | Result                                                                            |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A `.xlsx`, synchronous                                                                  | 200 in 11.2 s; 960 + 40 = 1,000; 960/960 hash matches                             |
+| B CSV, `text/csv`                                                                       | 200 in 4.5 s; 1,000/1,000 hash matches                                            |
+| B as `.xlsx` with `async=true`                                                          | 202, job `completed` after 9 s through the queue worker; 1,000/1,000 hash matches |
+| C `.xls`                                                                                | 400 `INVALID_FILE_TYPE` with the legacy-`.xls` message                            | Legacy admission numbers, class and section |
+| placement and guardian records are still not imported (PRT-T09-9, an owner scope item). |
