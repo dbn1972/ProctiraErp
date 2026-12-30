@@ -190,9 +190,14 @@ function tenantReadError(response: GatewayResponse<unknown>): string {
 export interface CreateTenantInput {
   name: string;
   slug: string;
+  /** The tenant's first admin signs in with this address (PRT-T09-1). */
   contactEmail: string;
   plan: string;
   region: string;
+  adminFirstName: string;
+  adminLastName: string;
+  /** Temporary password; Keycloak makes the admin change it at first sign-in. */
+  adminPassword: string;
 }
 
 export interface CreateTenantResult {
@@ -203,9 +208,21 @@ export interface CreateTenantResult {
 
 /** Provision a new tenant via the tenant-service. */
 export async function createTenant(input: CreateTenantInput): Promise<CreateTenantResult> {
+  // PRT-T09-1 / PRC-H099: the gateway provisions the tenant and its first admin together.
   const response = await gatewayFetch<Tenant>('/tenants', {
     method: 'POST',
-    json: input,
+    json: {
+      name: input.name,
+      slug: input.slug,
+      plan: input.plan,
+      region: input.region,
+      admin: {
+        firstName: input.adminFirstName,
+        lastName: input.adminLastName,
+        email: input.contactEmail,
+        password: input.adminPassword,
+      },
+    },
   });
   if (response.ok && response.data) {
     return { ok: true, tenant: response.data };

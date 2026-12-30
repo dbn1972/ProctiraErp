@@ -35,7 +35,12 @@ describe('UATENV-D38 G1: platform-operator writes and the production audit gate'
 
   beforeEach(async () => {
     // Own app per case so a tripped gate cannot leak between cases.
-    app = await buildApp({ config: createTestConfig() });
+    app = await buildApp({
+      config: createTestConfig(),
+      tenantAdminProvisioner: {
+        provisionTenantAdmin: async ({ tenantId }) => ({ adminUserId: `admin-of-${tenantId}` }),
+      },
+    });
     await app.ready();
     recorded = [];
     vi.spyOn(app.auditService, 'recordAudit').mockImplementation(async (input) => {
@@ -116,8 +121,6 @@ describe('UATENV-D38 G1: platform-operator writes and the production audit gate'
   });
 
   it.each([
-    ['POST', '/api/v1/tenants'],
-    ['POST', '/api/v1/tenants/550e8400-e29b-41d4-a716-446655440000/suspend'],
     ['POST', '/api/v1/plugins/plugin-1/approve'],
     ['POST', '/api/v1/break-glass/bg_1/approve'],
     ['DELETE', '/api/v1/tenants/550e8400-e29b-41d4-a716-446655440000'],
@@ -133,5 +136,84 @@ describe('UATENV-D38 G1: platform-operator writes and the production audit gate'
     expect(recorded).toEqual([
       { tenantId: PLATFORM_AUDIT_TENANT_ID, entityType: 'platform_console', operation: 'CREATE' },
     ]);
+  });
+
+  // PRT-T09-1 (decision PRT-T09-D09, confirm at E4): the console's tenant lifecycle writes
+  // are admitted for a full platform_admin and audited under the reserved platform tenant.
+  const newTenant = {
+    name: 'Fresh Install School',
+    slug: 'fresh-install-school',
+    plan: 'pilot',
+    region: 'ap-south-1',
+    admin: {
+      firstName: 'Asha',
+      lastName: 'Rao',
+      email: 'principal@fresh-install.example',
+      password: 'Temporary-Pass-123',
+    },
+  };
+
+  it('a platform operator creates and suspends a tenant; audit rows land under the reserved tenant', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tenants',
+      headers: operatorHeaders(),
+      payload: newTenant,
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({ slug: 'fresh-install-school', status: 'active' });
+    expect(created.headers['x-audit-status']).toBeUndefined();
+    const tenantId = created.json().id as string;
+
+    const suspended = await app.inject({
+      method: 'POST',
+      url: `/api/v1/tenants/${tenantId}/suspend`,
+      headers: operatorHeaders(),
+      payload: { reason: 'T9 suspension check for the fresh install.' },
+    });
+    expect(suspended.statusCode).toBe(200);
+    expect(suspended.json()).toMatchObject({ id: tenantId, status: 'suspended' });
+
+    // The gate did not trip: a school's sensitive write right after still commits.
+    const next = await app.inject({
+      method: 'POST',
+      url: '/api/v1/students',
+      headers: authHeaders(app, { roles: ['admin'] }),
+      payload: student,
+    });
+    expect(next.statusCode).toBe(201);
+    expect(next.headers['x-audit-status']).toBeUndefined();
+    expect(recorded.filter((r) => r.tenantId !== PLATFORM_AUDIT_TENANT_ID)).toEqual([
+      { tenantId: TEST_TENANT_ID, entityType: expect.any(String), operation: 'CREATE' },
+    ]);
+    expect(
+      recorded.filter(
+        (r) => r.tenantId === PLATFORM_AUDIT_TENANT_ID && r.entityType !== 'platform_console',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('a narrower platform role (billing, which may read tenants) is refused on tenant create', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tenants',
+      headers: {
+        ...operatorHeaders(),
+        authorization: `Bearer ${app.jwt.sign({
+          sub: 'uat-platform-billing',
+          tenantId: 'platform',
+          email: 'billing@example.test',
+          displayName: 'Platform Billing',
+          roles: [{ roleId: 'billing', roleName: 'billing', areaId: null }],
+          areas: [],
+          institutions: [],
+          jti: 't09-jti',
+          sessionId: 't09-session',
+        })}`,
+      },
+      payload: newTenant,
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe('TENANT_RESOLUTION_FAILED');
   });
 });

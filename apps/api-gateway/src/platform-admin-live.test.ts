@@ -319,7 +319,9 @@ describe('platform-admin console routes (gateway)', () => {
     expect((await tenantService.getTenantById(tenant.id)).id).toBe(tenant.id);
   });
 
-  it('console create refuses instead of creating a console-only tenant', async () => {
+  it('console create without an initial admin is refused and creates nothing (PRT-T09-1)', async () => {
+    const tenantService = (app as FastifyInstance & { tenantService: TenantService }).tenantService;
+    const before = await tenantService.listTenants({}, { page: 1, pageSize: 100 });
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/tenants',
@@ -332,6 +334,9 @@ describe('platform-admin console routes (gateway)', () => {
         region: 'eu-west-1',
       },
     });
-    expect(res.statusCode).toBe(501);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('VALIDATION_ERROR');
+    const after = await tenantService.listTenants({}, { page: 1, pageSize: 100 });
+    expect(after.meta.totalItems).toBe(before.meta.totalItems);
   });
 });

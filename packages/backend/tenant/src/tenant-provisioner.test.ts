@@ -89,31 +89,45 @@ describe('PRC-H099 tenant provisioner flow', () => {
     expect(await repository.findTenantBySlug('district-b')).toBeNull();
   });
 
-  it('Keycloak provisioner creates a tenant-bound user with a temporary password', async () => {
-    const calls: Array<{ url: string; body?: string }> = [];
+  /**
+   * A Keycloak admin API fake: token, user create (201 + location), the user's
+   * realm role mappings and the roles available to map.
+   */
+  function keycloakFake(options: { available?: Array<{ id: string; name: string }> } = {}) {
+    const calls: Array<{ method: string; url: string; body?: string }> = [];
+    const users = 'https://id.example.com/admin/realms/proctira/users';
+    const reply = (status: number, body: unknown, location?: string) => ({
+      status,
+      ok: status >= 200 && status < 300,
+      headers: { get: (n: string) => (n === 'location' ? (location ?? null) : null) },
+      json: async () => body,
+    });
     const fetchImpl: ProvisionerFetch = async (url, init) => {
-      calls.push({ url, body: init.body });
-      if (url.endsWith('/token')) {
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: () => null },
-          json: async () => ({ access_token: 'svc-token' }),
-        };
+      calls.push({ method: init.method, url, body: init.body });
+      if (url.endsWith('/token')) return reply(200, { access_token: 'svc-token' });
+      if (url === users && init.method === 'POST') return reply(201, {}, `${users}/kc-user-1`);
+      if (url === `${users}/kc-user-1/role-mappings/realm` && init.method === 'GET') {
+        return reply(200, []);
       }
-      return {
-        status: 201,
-        ok: true,
-        headers: { get: (n) => (n === 'location' ? `${url}/kc-user-1` : null) },
-        json: async () => ({}),
-      };
+      if (url === `${users}/kc-user-1/role-mappings/realm/available`) {
+        return reply(200, options.available ?? [{ id: 'role-admin', name: 'admin' }]);
+      }
+      if (url === `${users}/kc-user-1/role-mappings/realm` && init.method === 'POST') {
+        return reply(204, null);
+      }
+      if (url === `${users}/kc-user-1` && init.method === 'DELETE') return reply(204, null);
+      return reply(404, {});
     };
     const config = loadKeycloakAdminConfig({
       KEYCLOAK_ADMIN_URL: 'https://id.example.com/',
       KEYCLOAK_ADMIN_CLIENT_ID: 'provisioner',
       KEYCLOAK_ADMIN_CLIENT_SECRET: 'not-a-real-secret',
     });
-    const kc = new KeycloakTenantAdminProvisioner(config, fetchImpl);
+    return { calls, users, kc: new KeycloakTenantAdminProvisioner(config, fetchImpl) };
+  }
+
+  it('Keycloak provisioner creates a tenant-bound user with a temporary password', async () => {
+    const { calls, users, kc } = keycloakFake();
     const out = await kc.provisionTenantAdmin({
       tenantId: 'tenant-1',
       slug: 'district-b',
@@ -121,10 +135,35 @@ describe('PRC-H099 tenant provisioner flow', () => {
       admin: input.admin,
     });
     expect(out.adminUserId).toBe('kc-user-1');
-    expect(calls[1]!.url).toBe('https://id.example.com/admin/realms/proctira/users');
+    expect(calls[1]!.url).toBe(users);
     const body = JSON.parse(calls[1]!.body!);
     expect(body.attributes.tenant_id).toEqual(['tenant-1']);
     expect(body.credentials[0]).toMatchObject({ type: 'password', temporary: true });
+    expect(body.requiredActions).toEqual(['UPDATE_PASSWORD']);
+  });
+
+  it('creates the admin verified, so its first sign-in can link (PRT-T09-3)', async () => {
+    const { calls, users, kc } = keycloakFake();
+    await kc.provisionTenantAdmin({ tenantId: 't', slug: 's', name: 'n', admin: input.admin });
+    const create = calls.find((c) => c.url === users && c.method === 'POST')!;
+    expect(JSON.parse(create.body!).emailVerified).toBe(true);
+  });
+
+  it('maps the realm role admin to the new user (PRT-T09-4)', async () => {
+    const { calls, users, kc } = keycloakFake();
+    await kc.provisionTenantAdmin({ tenantId: 't', slug: 's', name: 'n', admin: input.admin });
+    const mapping = calls.find(
+      (c) => c.url === `${users}/kc-user-1/role-mappings/realm` && c.method === 'POST',
+    );
+    expect(mapping && JSON.parse(mapping.body!)).toEqual([{ id: 'role-admin', name: 'admin' }]);
+  });
+
+  it('removes the new user and fails when the admin role cannot be mapped (PRT-T09-4)', async () => {
+    const { calls, users, kc } = keycloakFake({ available: [{ id: 'r1', name: 'teacher' }] });
+    await expect(
+      kc.provisionTenantAdmin({ tenantId: 't', slug: 's', name: 'n', admin: input.admin }),
+    ).rejects.toThrow(/realm role 'admin'/);
+    expect(calls.some((c) => c.url === `${users}/kc-user-1` && c.method === 'DELETE')).toBe(true);
   });
 
   it('Keycloak 409 reuses only a user bound to the same tenant', async () => {

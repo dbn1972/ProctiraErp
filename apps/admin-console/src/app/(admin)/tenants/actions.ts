@@ -19,6 +19,13 @@ const createTenantSchema = z.object({
   contactEmail: z.string().email(),
   plan: z.enum(['pilot', 'standard', 'enterprise']),
   region: z.enum(HOSTING_REGION_VALUES, { error: 'Select a hosting region.' }),
+  // PRT-T09-1: the tenant's first admin (gateway CreateTenantSchema.admin).
+  adminFirstName: z.string().trim().min(1).max(100),
+  adminLastName: z.string().trim().min(1).max(100),
+  adminPassword: z
+    .string()
+    .min(12, 'Use at least 12 characters.')
+    .max(128, 'Use at most 128 characters.'),
 });
 
 /** PRC-M004: same minimum as the lifecycle dialog and the gateway. */
@@ -53,6 +60,9 @@ export async function createTenantAction(
     contactEmail: formData.get('contactEmail'),
     plan: formData.get('plan'),
     region: formData.get('region'),
+    adminFirstName: formData.get('adminFirstName'),
+    adminLastName: formData.get('adminLastName'),
+    adminPassword: formData.get('adminPassword'),
   };
 
   const parsed = createTenantSchema.safeParse(raw);

@@ -195,12 +195,23 @@ export class PgTenantRepository implements TenantRepository {
     if (doc && doc.status !== 'provisioning') return false;
     let removedRow = false;
     if (UUID_RE.test(id)) {
-      const res = await withPgTenant(this.assertPool(), id, (client) =>
-        client.query(
+      const res = await withPgTenant(this.assertPool(), id, async (client) => {
+        // PRT-T09-2: documents seeded for the never-active tenant (tenant.settings,
+        // anything a failed seeder left) reference the row through
+        // control_plane_documents_tenant_fk, so they go first, in the same
+        // transaction, and only while the row is still a provisioning tenant.
+        await client.query(
+          `DELETE FROM control_plane_documents
+            WHERE tenant_id = $1::uuid
+              AND EXISTS (SELECT 1 FROM tenants
+                           WHERE id = $1::uuid AND status = 'provisioning' AND NOT is_platform)`,
+          [id],
+        );
+        return client.query(
           `DELETE FROM tenants WHERE id = $1::uuid AND status = 'provisioning' AND NOT is_platform RETURNING id`,
           [id],
-        ),
-      );
+        );
+      });
       removedRow = res.rows.length > 0;
     }
     const removedDoc = doc ? await this.tenants.delete(id, { platform: true }) : false;

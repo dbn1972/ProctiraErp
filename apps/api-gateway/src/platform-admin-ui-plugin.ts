@@ -11,10 +11,10 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import type { TenantService } from '@proctira/backend-tenant';
+import { CreateTenantSchema, type TenantService } from '@proctira/backend-tenant';
 import { AppError } from '@proctira/common';
 import { getSharedPgPool } from '@proctira/database';
-import { resolveOptInPagination, sliceToPage } from '@proctira/validation';
+import { resolveOptInPagination, sliceToPage, validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -357,14 +357,31 @@ export const platformAdminUiPlugin = fp(
 
     fastify.post('/tenants', async (request, reply) => {
       if (tenantService) {
-        // Real provisioning needs an initial admin user (CreateTenantSchema.admin), which the
-        // console form does not collect; see PRC-H099. Refuse rather than create a partial tenant.
-        return reply.status(501).send({
-          code: 'NOT_IMPLEMENTED',
-          message:
-            'Tenant provisioning from the console is not wired to the tenant service yet. Use POST /api/v1/tenant-lifecycle with an initial admin user.',
-          statusCode: 501,
-        });
+        // PRT-T09-1 / PRC-H099: the console provisions through the tenant service, with the
+        // initial admin the form now collects (roles + settings, Keycloak admin, then active).
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const input = {
+          name: body['name'],
+          slug: body['slug'],
+          ...(body['plan'] !== undefined ? { plan: body['plan'] } : {}),
+          ...(body['region'] !== undefined ? { region: body['region'] } : {}),
+          admin: body['admin'],
+        };
+        const parsed = validate(CreateTenantSchema, input);
+        if (!parsed.success) {
+          return reply.status(400).send({
+            code: 'VALIDATION_ERROR',
+            message: 'Validation failed',
+            statusCode: 400,
+            errors: parsed.errors,
+          });
+        }
+        try {
+          const created = await tenantService.createTenant(parsed.data);
+          return reply.status(201).send(toConsoleTenant(created));
+        } catch (error) {
+          return sendDomainError(reply, error);
+        }
       }
       const body = (request.body ?? {}) as Partial<Tenant>;
       if (!body.name || !body.slug || !body.contactEmail || !body.plan || !body.region) {

@@ -76,6 +76,7 @@ import {
   type TenantAdminProvisioner,
   type TenantDefaultsSeeder,
 } from '@proctira/backend-tenant';
+import { PLATFORM_AUDIT_TENANT_ID, PLATFORM_TENANT_CLAIM } from '@proctira/common';
 import { isProductionNodeEnv } from '@proctira/common/node-env';
 import { loggingPlugin } from '@proctira/logging';
 import { observabilityPlugin, registerServiceSLO, SLO_CATALOG } from '@proctira/observability';
@@ -1480,7 +1481,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     const operation = operationForMethod(request.method);
     const { beforeValues, afterValues } = buildAuditValues(operation, request);
     const input = {
-      tenantId: user.tenantId,
+      // PRT-T09-1 / D36: a platform operator's admitted write (tenant claim `platform`) is
+      // audited under the reserved platform audit tenant; `platform` is not a uuid the
+      // audit store can hold (UATENV-D38 review G1).
+      tenantId: user.tenantId === PLATFORM_TENANT_CLAIM ? PLATFORM_AUDIT_TENANT_ID : user.tenantId,
       entityType: entityTypeForPath(path),
       entityId: resolveAuditEntityId(path, payload),
       operation,

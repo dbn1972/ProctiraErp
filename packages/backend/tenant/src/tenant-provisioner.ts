@@ -89,6 +89,9 @@ export type ProvisionerFetch = (
 
 export class TenantAdminProvisioningNotConfiguredError extends Error {}
 
+/** PRT-T09-4: the realm role the gateway RBAC registry grants the tenant admin console. */
+export const TENANT_ADMIN_REALM_ROLE = 'admin';
+
 export class KeycloakTenantAdminProvisioner implements TenantAdminProvisioner {
   constructor(
     private readonly config: KeycloakAdminConfig | undefined,
@@ -124,7 +127,11 @@ export class KeycloakTenantAdminProvisioner implements TenantAdminProvisioner {
         firstName: request.admin.firstName,
         lastName: request.admin.lastName,
         enabled: true,
-        emailVerified: false,
+        // PRT-T09-3 (decision PRT-T09-D10, confirm at E4): the platform operator
+        // vouches for the address and hands over the temporary password, so the
+        // account is created verified. Unverified, PRC-H042 refused its first
+        // sign-in and no realm without SMTP could ever verify it.
+        emailVerified: true,
         attributes: { tenant_id: [request.tenantId] },
         requiredActions: ['UPDATE_PASSWORD'],
         credentials: [{ type: 'password', value: request.admin.password, temporary: true }],
@@ -134,6 +141,17 @@ export class KeycloakTenantAdminProvisioner implements TenantAdminProvisioner {
       const location = res.headers.get('location') ?? '';
       const id = location.split('/').pop();
       if (!id) throw new Error('Keycloak did not return the created user id');
+      try {
+        await this.grantTenantAdminRole(`${usersUrl}/${encodeURIComponent(id)}`, headers);
+      } catch (error) {
+        // Without its role the account is useless, and leaving it would block the
+        // email for the retry (409 for another tenant). Remove it, best effort.
+        await this.fetchImpl(`${usersUrl}/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers,
+        }).catch(() => undefined);
+        throw error;
+      }
       return { adminUserId: id };
     }
     if (res.status === 409) {
@@ -147,10 +165,53 @@ export class KeycloakTenantAdminProvisioner implements TenantAdminProvisioner {
         attributes?: Record<string, string[]>;
       }>;
       const match = users.find((u) => u.attributes?.['tenant_id']?.includes(request.tenantId));
-      if (match?.id) return { adminUserId: match.id };
+      if (match?.id) {
+        await this.grantTenantAdminRole(`${usersUrl}/${encodeURIComponent(match.id)}`, headers);
+        return { adminUserId: match.id };
+      }
       throw new Error('Admin email already exists in the identity provider for another tenant');
     }
     throw new Error(`Keycloak admin user creation failed (HTTP ${res.status})`);
+  }
+
+  /**
+   * PRT-T09-4 (decision PRT-T09-D11, confirm at E4): map the realm role
+   * {@link TENANT_ADMIN_REALM_ROLE} to the tenant's first admin, so it can reach
+   * the tenant-admin console routes. Idempotent: a user that already holds it is
+   * left alone. Needs only `manage-users` on the admin client: the role is read
+   * from the user's own "available" mappings, not from the realm's role list.
+   */
+  private async grantTenantAdminRole(
+    userUrl: string,
+    headers: Record<string, string>,
+  ): Promise<void> {
+    const mappingsUrl = `${userUrl}/role-mappings/realm`;
+    const assigned = await this.fetchImpl(mappingsUrl, { method: 'GET', headers });
+    if (!assigned.ok) {
+      throw new Error(`Keycloak role-mapping read failed (HTTP ${assigned.status})`);
+    }
+    const current = (await assigned.json()) as Array<{ name?: string }>;
+    if (current.some((role) => role.name === TENANT_ADMIN_REALM_ROLE)) return;
+    const available = await this.fetchImpl(`${mappingsUrl}/available`, { method: 'GET', headers });
+    if (!available.ok) {
+      throw new Error(`Keycloak available-role read failed (HTTP ${available.status})`);
+    }
+    const role = ((await available.json()) as Array<{ id?: string; name?: string }>).find(
+      (candidate) => candidate.name === TENANT_ADMIN_REALM_ROLE,
+    );
+    if (!role?.id) {
+      throw new Error(
+        `Keycloak realm role '${TENANT_ADMIN_REALM_ROLE}' does not exist or cannot be mapped by the admin client`,
+      );
+    }
+    const mapped = await this.fetchImpl(mappingsUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify([{ id: role.id, name: role.name }]),
+    });
+    if (mapped.status !== 204 && !mapped.ok) {
+      throw new Error(`Keycloak role mapping failed (HTTP ${mapped.status})`);
+    }
   }
 
   private async serviceToken(config: KeycloakAdminConfig): Promise<string> {
