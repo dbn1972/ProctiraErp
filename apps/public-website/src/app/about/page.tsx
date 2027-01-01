@@ -35,7 +35,7 @@ const VALUES = [
   {
     icon: Accessibility,
     title: 'Locally adaptable',
-    body: 'Different regions, different policies, different languages. Themes, plugins, and translations let each deployment feel like it was built at home.',
+    body: 'Different regions, different policies, different languages. Themes and translations let each deployment feel like it was built at home.',
   },
   {
     icon: Sparkles,

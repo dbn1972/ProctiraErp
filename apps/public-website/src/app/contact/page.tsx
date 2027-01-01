@@ -117,8 +117,7 @@ export default function ContactPage() {
             Prefer to start hands-on?
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-primary-foreground/80">
-            Self-host the open-source platform today — most teams have a working evaluation stack
-            running in under an hour.
+            Self-host the open-source platform today with the Docker Compose evaluation stack.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button asChild variant="accent" size="lg">

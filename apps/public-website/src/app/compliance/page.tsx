@@ -33,7 +33,7 @@ const FRAMEWORKS: ReadonlyArray<Framework> = [
     icon: ShieldCheck,
     title: 'DPDP Act 2023',
     status: 'Control alignment',
-    body: "India's Digital Personal Data Protection Act sets the rules for processing personal data, with special safeguards for children. ProctiraERP includes workflows that support consent, purpose limitation, breach response, and Data Principal requests; deployment-specific evidence is available on request.",
+    body: "India's Digital Personal Data Protection Act sets the rules for processing personal data, with special safeguards for children. ProctiraERP includes workflows that support consent, purpose limitation, and Data Principal requests; deployment-specific evidence is available on request.",
     meaning:
       'Institutions can configure and evidence relevant privacy workflows. Legal obligations, retention choices, and operating procedures remain the responsibility of the institution and deployment operator.',
   },
@@ -49,9 +49,9 @@ const FRAMEWORKS: ReadonlyArray<Framework> = [
     icon: GraduationCap,
     title: 'FERPA-aligned',
     status: 'Aligned',
-    body: 'The US Family Educational Rights and Privacy Act shapes global best practice for student records: records belong to students and parents, disclosure requires consent or a legitimate educational interest, and every access is logged.',
+    body: 'The US Family Educational Rights and Privacy Act shapes global best practice for student records: records belong to students and parents, disclosure requires consent or a legitimate educational interest, and changes are accountable.',
     meaning:
-      'Teachers see only their classes. Clerks see only their modules. Guardians see only their children. Nobody browses student records without an audited reason.',
+      'Teachers see only their classes. Clerks see only their modules. Guardians see only their children. Changes to student records are written to an audit log.',
   },
   {
     icon: Accessibility,
