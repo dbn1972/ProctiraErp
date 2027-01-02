@@ -1,6 +1,8 @@
 /**
  * Fastify Fees Plugin — staff fees routes under `/fees`.
  */
+import { createHash } from 'node:crypto';
+
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
 import { AppError } from '@proctira/common';
 import type { PgQueryable } from '@proctira/database';
@@ -355,6 +357,18 @@ function getTenantId(request: FastifyRequest): string | null {
 }
 
 /** Actor from verified JWT only (G-102 — never trust x-user-id headers). */
+/**
+ * PRT-T10-2: the request's Idempotency-Key scoped to the caller (the gateway's Redis record
+ * is keyed the same way), hashed for storage. Null when there is no key or no subject.
+ */
+export function durableIdempotencyKey(request: FastifyRequest): string | null {
+  const raw = request.headers['idempotency-key'];
+  const key = typeof raw === 'string' ? raw.trim() : '';
+  const sub = (request as FastifyRequest & { user?: { sub?: string } }).user?.sub;
+  if (!key || !sub) return null;
+  return createHash('sha256').update(`${sub}\n${key}`).digest('hex');
+}
+
 function getActorId(request: FastifyRequest): string {
   const user = (request as FastifyRequest & { user?: { sub?: string } }).user;
   return user?.sub ?? 'anonymous';
@@ -1035,6 +1049,7 @@ export const feesPlugin = fp(
             tenantId,
             getActorId(request),
             result.data,
+            { idempotencyKey: durableIdempotencyKey(request) },
           );
           return reply.status(201).send(formatInvoice(invoice));
         } catch (error: unknown) {
