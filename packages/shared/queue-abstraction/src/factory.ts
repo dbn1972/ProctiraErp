@@ -104,7 +104,9 @@ export function createQueueAdapter(config: QueueAdapterConfig): QueueAdapter {
  * - SQS_SECRET_ACCESS_KEY: AWS secret key
  * - SQS_ENDPOINT: custom endpoint (for LocalStack)
  */
-export function createQueueAdapterFromEnv(): QueueAdapter {
+export function createQueueAdapterFromEnv(
+  overrides: { prefetchCount?: number } = {},
+): QueueAdapter {
   const backend = process.env['QUEUE_BACKEND'] as QueueAdapterConfig['backend'] | undefined;
 
   if (!backend) {
@@ -164,9 +166,11 @@ export function createQueueAdapterFromEnv(): QueueAdapter {
             (process.env['RABBITMQ_EXCHANGE_TYPE'] as 'direct' | 'topic' | 'fanout' | 'headers') ??
             'topic',
           deadLetterExchange: process.env['RABBITMQ_DLX'] ?? 'dlx',
-          prefetchCount: process.env['RABBITMQ_PREFETCH']
-            ? parseInt(process.env['RABBITMQ_PREFETCH'], 10)
-            : 10,
+          prefetchCount:
+            overrides.prefetchCount ??
+            (process.env['RABBITMQ_PREFETCH']
+              ? parseInt(process.env['RABBITMQ_PREFETCH'], 10)
+              : 10),
         },
       });
     }

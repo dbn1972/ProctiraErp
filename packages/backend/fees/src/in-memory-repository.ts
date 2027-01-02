@@ -226,9 +226,22 @@ export class InMemoryFeesRepository implements FeesRepository {
   async createInvoice(
     data: Omit<FeeInvoiceEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<FeeInvoiceEntity> {
+    // PRT-T10-2: same rule as uq_parent_fee_invoices_tenant_idempotency (db/sql/398).
+    if (
+      data.idempotencyKey &&
+      this.invoices.some(
+        (i) => i.tenantId === data.tenantId && i.idempotencyKey === data.idempotencyKey,
+      )
+    ) {
+      throw Object.assign(new Error('duplicate invoice idempotency key'), {
+        code: '23505',
+        constraint: 'uq_parent_fee_invoices_tenant_idempotency',
+      });
+    }
     const now = new Date();
     const entity: FeeInvoiceEntity = {
       ...data,
+      idempotencyKey: data.idempotencyKey ?? null,
       invoiceNumber: data.invoiceNumber ?? null,
       structureId: data.structureId ?? null,
       classId: data.classId ?? null,
@@ -242,6 +255,15 @@ export class InMemoryFeesRepository implements FeesRepository {
 
   async listInvoicesForTenant(tenantId: string): Promise<FeeInvoiceEntity[]> {
     return this.invoices.filter((invoice) => invoice.tenantId === tenantId);
+  }
+  async findInvoiceByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<FeeInvoiceEntity | null> {
+    return (
+      this.invoices.find((i) => i.tenantId === tenantId && i.idempotencyKey === idempotencyKey) ??
+      null
+    );
   }
 
   async listInvoicesForStudentIds(
@@ -806,6 +828,16 @@ export class InMemoryFeesRepository implements FeesRepository {
       .filter((i) => i.tenantId === tenantId)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(page.offset, page.offset + page.limit + 1);
+  }
+
+  async listInvoicesOffsetPage(tenantId: string, page: FeesPageRequest & { status?: string }) {
+    const rows = this.invoices
+      .filter((i) => i.tenantId === tenantId && (!page.status || i.status === page.status))
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    return { data: rows.slice(page.offset, page.offset + page.limit), totalItems: rows.length };
   }
 
   async listPaymentsPage(tenantId: string, page: FeesPageRequest) {

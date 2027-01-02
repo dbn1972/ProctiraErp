@@ -37,6 +37,7 @@ import type {
   AttendanceClassMembershipCheck,
   AttendanceRepository,
   AttendanceWriteOp,
+  AttendanceWriteResult,
   StudentAttendanceEntity,
   StaffAttendanceEntity,
   InstitutionAttendanceConfig,
@@ -579,67 +580,125 @@ export class AttendanceService {
     const absentDay = await this.absentAlertDay(tenantId, input.institutionId);
     const absentEvents: StudentMarkedAbsentEvent[] = [];
 
-    for (const record of input.records) {
-      if (!enrolled.has(record.studentId)) {
-        result.errors.push({
-          studentId: record.studentId,
-          message: `Student is not enrolled in class '${input.classId}' for this period and date`,
-        });
-        continue;
+    // PRT-T01-3: read the class/date rows once and write every record in one
+    // call (one transaction, a savepoint per record) instead of a lookup and a
+    // write transaction per student. PRC-M168: a failing record is reported and
+    // left unchanged. A student listed twice is written in a later round, so it
+    // sees the earlier write, as the old one-at-a-time loop did.
+    type Slot =
+      | { kind: 'error'; studentId: string; message: string }
+      | {
+          kind: 'write';
+          studentId: string;
+          existing: StudentAttendanceEntity | null;
+          op: AttendanceWriteOp;
+          result?: AttendanceWriteResult;
+        };
+    let pending = input.records.map((record, index) => ({ record, index }));
+    const slotAt: Slot[] = new Array<Slot>(input.records.length);
+    while (pending.length > 0) {
+      const seen = new Set<string>();
+      const round: typeof pending = [];
+      const later: typeof pending = [];
+      for (const item of pending) {
+        if (seen.has(item.record.studentId)) later.push(item);
+        else {
+          seen.add(item.record.studentId);
+          round.push(item);
+        }
       }
-      try {
-        const existing = await this.repository.findStudentAttendance(
-          tenantId,
-          record.studentId,
-          input.classId,
-          input.date,
-          input.subjectId ?? null,
-          input.periodId ?? null,
-        );
-
-        if (existing) {
-          // PRC-M168: each record's update + audit row is its own transaction;
-          // a failure is reported per student and leaves that row unchanged.
-          const [updated] = await this.repository.applyStudentAttendanceWrites(tenantId, [
-            this.auditedUpdateOp(
+      const existingByStudent = new Map<string, StudentAttendanceEntity>();
+      for (const row of await this.repository.listStudentAttendance(
+        tenantId,
+        input.classId,
+        input.date,
+      )) {
+        if (
+          (row.subjectId ?? null) === (input.subjectId ?? null) &&
+          (row.periodId ?? null) === (input.periodId ?? null)
+        ) {
+          existingByStudent.set(row.studentId, row);
+        }
+      }
+      const writes: Array<Extract<Slot, { kind: 'write' }>> = [];
+      for (const { record, index } of round) {
+        if (!enrolled.has(record.studentId)) {
+          slotAt[index] = {
+            kind: 'error',
+            studentId: record.studentId,
+            message: `Student is not enrolled in class '${input.classId}' for this period and date`,
+          };
+          continue;
+        }
+        const existing = existingByStudent.get(record.studentId) ?? null;
+        const op: AttendanceWriteOp = existing
+          ? this.auditedUpdateOp(
               existing.id,
               record.status as AttendanceStatus,
               record.comment,
               recordedBy,
-            ),
-          ]);
-          if (updated) {
-            result.updated.push(updated);
-            if (this.isNewAbsenceToday(absentDay, input.date, updated, existing.status)) {
-              absentEvents.push(this.absentEvent(tenantId, input, updated));
-            }
-          }
-        } else {
-          const created = await this.repository.createStudentAttendance({
-            id: uuidv4(),
+            )
+          : {
+              kind: 'create',
+              data: {
+                id: uuidv4(),
+                tenantId,
+                studentId: record.studentId,
+                institutionId: input.institutionId,
+                classId: input.classId,
+                academicPeriodId: input.academicPeriodId,
+                date: input.date,
+                subjectId: input.subjectId ?? null,
+                periodId: input.periodId ?? null,
+                status: record.status as AttendanceStatus,
+                comment: record.comment ?? null,
+                recordedBy,
+              },
+              audit: null,
+            };
+        const slot: Extract<Slot, { kind: 'write' }> = {
+          kind: 'write',
+          studentId: record.studentId,
+          existing,
+          op,
+        };
+        slotAt[index] = slot;
+        writes.push(slot);
+      }
+      if (writes.length > 0) {
+        let results: AttendanceWriteResult[];
+        try {
+          results = await this.repository.applyStudentAttendanceWritesEach(
             tenantId,
-            studentId: record.studentId,
-            institutionId: input.institutionId,
-            classId: input.classId,
-            academicPeriodId: input.academicPeriodId,
-            date: input.date,
-            subjectId: input.subjectId ?? null,
-            periodId: input.periodId ?? null,
-            status: record.status as AttendanceStatus,
-            comment: record.comment ?? null,
-            recordedBy,
-          });
-          result.recorded.push(created);
-          if (this.isNewAbsenceToday(absentDay, input.date, created, null)) {
-            absentEvents.push(this.absentEvent(tenantId, input, created));
-          }
+            writes.map((w) => w.op),
+          );
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Unknown error';
+          results = writes.map(() => ({ error: new Error(message) }));
         }
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        result.errors.push({ studentId: record.studentId, message });
+        writes.forEach((w, i) => {
+          w.result = results[i] ?? { error: new Error('Unknown error') };
+        });
+      }
+      pending = later;
+    }
+    for (const slot of slotAt) {
+      if (slot.kind === 'error') {
+        result.errors.push({ studentId: slot.studentId, message: slot.message });
+        continue;
+      }
+      const outcome = slot.result!;
+      if ('error' in outcome) {
+        result.errors.push({ studentId: slot.studentId, message: outcome.error.message });
+        continue;
+      }
+      const saved = outcome.row;
+      if (slot.existing) result.updated.push(saved);
+      else result.recorded.push(saved);
+      if (this.isNewAbsenceToday(absentDay, input.date, saved, slot.existing?.status ?? null)) {
+        absentEvents.push(this.absentEvent(tenantId, input, saved));
       }
     }
-
     this.emitStudentsMarkedAbsent(absentEvents);
     return result;
   }

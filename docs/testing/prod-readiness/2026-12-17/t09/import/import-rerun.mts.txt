@@ -1,0 +1,156 @@
+// T9 lane re-run of the import leg against the PRT-T09-5/6/7/8 fix (not committed;
+// a copy is kept in T/t09-multitenant-import/tooling/10-import-rerun.mts).
+// The route handler, ImportService, CoreRepositoryImportAdapter and
+// PrismaStudentRepository run in-process on the func postgres (runtime role
+// proctira_app), each file into a fresh tenant. Env: DATABASE_URL, LANE.
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import Fastify from 'fastify';
+
+import { createPrismaClient, getSharedPgPool, withPgTenant } from '@proctira/database';
+import { ensurePgTestTenant } from '@proctira/database/test-fixtures';
+
+import { CoreRepositoryImportAdapter } from '../src/import/core-repository-import-adapter.js';
+import { registerImportRoutes } from '../src/import/import-routes.js';
+import { ImportService } from '../src/import/import-service.js';
+import { InMemoryImportQueue } from '../src/import/in-memory-import-queue.js';
+import { PrismaStudentRepository } from '../src/prisma-student-repository.js';
+
+const LANE = process.env.LANE!;
+const DATABASE_URL = process.env.DATABASE_URL!;
+const KEYS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'nationalId', 'nationality', 'contactPhone', 'contactEmail', 'guardianName', 'guardianPhone', 'institutionCode'];
+const rowHash = (r: Record<string, unknown>) =>
+  createHash('sha256').update(JSON.stringify(KEYS.map((k) => r[k] ?? null))).digest('hex').slice(0, 16);
+
+const prisma = createPrismaClient({ datasourceUrl: DATABASE_URL });
+const pool = getSharedPgPool(DATABASE_URL);
+const service = new ImportService({
+  studentRepository: new CoreRepositoryImportAdapter(new PrismaStudentRepository(prisma)),
+  importQueue: new InMemoryImportQueue(),
+});
+
+let currentTenant = '';
+const app = Fastify({ bodyLimit: 120 * 1024 * 1024 });
+app.decorateRequest('tenantId', '');
+app.addHook('onRequest', async (request) => {
+  (request as unknown as { tenantId: string }).tenantId = currentTenant;
+});
+await registerImportRoutes(app, { importService: service });
+await app.ready();
+
+function multipart(buffer: Buffer, filename: string, mimetype: string) {
+  const b = '----t09rerun';
+  const payload = Buffer.concat([
+    Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="duplicateResolution"\r\n\r\nskip\r\n`),
+    Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${mimetype}\r\n\r\n`),
+    buffer,
+    Buffer.from(`\r\n--${b}--\r\n`),
+  ]);
+  return { payload, headers: { 'content-type': `multipart/form-data; boundary=${b}` } };
+}
+
+async function upload(file: string, mimetype: string) {
+  const buffer = readFileSync(join(LANE, 'data/import', file));
+  const started = Date.now();
+  const res = await app.inject({ method: 'POST', url: '/students/import', ...multipart(buffer, file, mimetype) });
+  return { status: res.statusCode, ms: Date.now() - started, json: res.json() as Record<string, any> };
+}
+
+async function tenantRows(tenantId: string) {
+  return withPgTenant(pool, tenantId, async (c) => {
+    const r = await c.query(
+      `SELECT first_name, last_name, to_char(date_of_birth,'YYYY-MM-DD') dob, gender, national_id,
+              admission_number, custom_data FROM students WHERE tenant_id = $1::uuid AND deleted_at IS NULL`,
+      [tenantId],
+    );
+    const counter = await c.query(`SELECT last_value::int AS v FROM student_admission_counters WHERE tenant_id = $1::uuid`, [tenantId]);
+    return { rows: r.rows, counter: counter.rows[0]?.v ?? 0 };
+  });
+}
+
+async function outsideTenant(prefix: string, tenantId: string, since: Date) {
+  const c = new (await import('pg')).default.Client({ connectionString: process.env.BOOTSTRAP_DATABASE_URL });
+  await c.connect();
+  try {
+    const r = await c.query(
+      `SELECT count(*)::int AS n FROM students
+        WHERE national_id LIKE $1 AND tenant_id <> $2::uuid AND created_at >= $3`,
+      [`${prefix}-%`, tenantId, since],
+    );
+    return r.rows[0].n as number;
+  } finally {
+    await c.end();
+  }
+}
+
+function fromDb(row: any) {
+  const cd = row.custom_data ?? {};
+  const p = cd.__profile ?? {};
+  const contact = (type: string) => {
+    const list = (p.contacts ?? []).filter((x: any) => x.type === type);
+    return (list.find((x: any) => x.isPrimary) ?? list[0])?.value ?? null;
+  };
+  const g = (p.guardians ?? [])[0];
+  return {
+    firstName: row.first_name, lastName: row.last_name, dateOfBirth: row.dob, gender: row.gender || null,
+    nationalId: row.national_id, nationality: p.nationality ?? null, contactPhone: contact('phone'),
+    contactEmail: contact('email'), guardianName: g ? `${g.firstName} ${g.lastName}`.trim() : null,
+    guardianPhone: g?.contactPhone ?? null,
+    institutionCode: typeof cd.institutionCode === 'string' ? cd.institutionCode : null,
+    admissionNumber: row.admission_number, admissionNoInCustomData: cd.admissionNo ?? null,
+  };
+}
+
+async function leg(label: string, file: string, mimetype: string, manifest: string, prefix: string) {
+  currentTenant = randomUUID();
+  await ensurePgTestTenant(pool, currentTenant);
+  const since = new Date();
+  const first = await upload(file, mimetype);
+  const m = JSON.parse(readFileSync(join(LANE, 'data/import', manifest), 'utf8'));
+  const { rows, counter } = await tenantRows(currentTenant);
+  const byNid = new Map(rows.map((r: any) => [r.national_id, fromDb(r)]));
+  const expImport = m.rows.filter((r: any) => r.outcome === 'import');
+  const expReject = m.rows.filter((r: any) => r.outcome === 'reject');
+  const hashMatch = expImport.filter((e: any) => {
+    const got = byNid.get(e.expected.nationalId);
+    return got && rowHash(got) === e.expected.hash;
+  }).length;
+  const errRows = new Set((first.json.errors ?? []).map((x: any) => x.rowNumber));
+  const wantReject = new Set(expReject.map((r: any) => r.rowNumber));
+  const rejectFieldOk = expReject.filter((r: any) => {
+    const fields = new Set((first.json.errors ?? []).filter((x: any) => x.rowNumber === r.rowNumber).map((x: any) => x.field));
+    return r.rejectFields.every((f: string) => fields.has(f));
+  }).length;
+  const admissionPairs = [...byNid.values()].filter((x: any) => x.admissionNumber && x.admissionNumber === x.admissionNoInCustomData).length;
+  const again = await upload(file, mimetype);
+  const after = await tenantRows(currentTenant);
+  return {
+    label, file, mimetype, tenantId: currentTenant,
+    upload: { status: first.status, ms: first.ms, totalRows: first.json.totalRows, successCount: first.json.successCount, errorCount: first.json.errorCount, errorRows: errRows.size, duplicateCount: first.json.duplicateCount, transactional: first.json.transactional, code: first.json.code ?? null, message: first.json.message ?? null },
+    inputRows: m.rows.length, expectedImport: expImport.length, expectedReject: expReject.length,
+    importedPlusRejectedEqualsInput: first.json.successCount + errRows.size === m.rows.length,
+    reportedRejectRowsEqualExpected: errRows.size === wantReject.size && [...wantReject].every((r) => errRows.has(r)),
+    rejectsWithExpectedFieldReason: rejectFieldOk,
+    dbRowsInImportingTenant: rows.length,
+    perRowHashMatch: hashMatch,
+    admissionCounter: counter,
+    admissionNumberColumnEqualsCustomData: admissionPairs,
+    rerun: { status: again.status, ms: again.ms, successCount: again.json.successCount, duplicateCount: again.json.duplicateCount, dbRowsAfter: after.rows.length, admissionCounterAfter: after.counter },
+    rowsWrittenOutsideImportingTenant: await outsideTenant(prefix, currentTenant, since),
+  };
+}
+
+const out: Record<string, unknown> = { at: new Date().toISOString(), note: 'in-process route + service on func postgres, fresh tenant per file' };
+out.A = await leg('A legacy xlsx (1,000 rows, 40 bad)', 'legacy-students-A.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'manifest-A.json', 'T9A');
+out.B = await leg('B legacy CSV (1,000 rows) as text/csv', 'legacy-students-B.csv', 'text/csv', 'manifest-B.json', 'T9B');
+currentTenant = randomUUID();
+await ensurePgTestTenant(pool, currentTenant);
+const xls = await upload('legacy-students-C.xls', 'application/vnd.ms-excel');
+out.C = { status: xls.status, code: xls.json.code, message: xls.json.message, dbRows: (await tenantRows(currentTenant)).rows.length };
+writeFileSync(join(LANE, 'evidence/fix-import/import-rerun-summary.json'), JSON.stringify(out, null, 1));
+console.log(JSON.stringify(out, null, 1));
+await app.close();
+await prisma.$disconnect();
+await pool.end();

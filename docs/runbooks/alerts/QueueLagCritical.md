@@ -45,11 +45,13 @@ q() { curl -sG "$PROM_URL/api/v1/query" --data-urlencode "query=$1" | jq -c '.da
    Amazon MQ (production): the queue's `MessageReadyCount` and `ConsumerCount` in the
    provider's metrics console. `consumers = 0` means no consumer is attached.
 3. The consumer and its failures. The gateway consumes the report-card queue; its
-   adapter logs `queue delivery failed; retrying` and `queue delivery dead-lettered`:
+   adapter logs `queue delivery failed; retrying` and `queue delivery dead-lettered`,
+   and `rabbitmq consumer cancelled by broker; re-registering` (with the queue name)
+   when the broker cancels the consumer, for example after the queue was deleted:
    ```bash
    kubectl -n "$NS" get pods -l app.kubernetes.io/name=api-gateway
    kubectl -n "$NS" logs -l app.kubernetes.io/name=api-gateway --since=15m --tail=-1 \
-     | grep -E 'queue delivery (failed; retrying|dead-lettered)|rabbitmq (connection|reconnect)' | tail -n 20
+     | grep -E 'queue delivery (failed; retrying|dead-lettered)|rabbitmq (connection|reconnect|consumer)' | tail -n 20
    ```
    The exam document worker (`tenant.*.exam.document.generate`) has no `/metrics`, so
    its backlog appears only in the broker's view above.
@@ -58,6 +60,14 @@ q() { curl -sG "$PROM_URL/api/v1/query" --data-urlencode "query=$1" | jq -c '.da
 
 - Consumers missing or crash-looping: fix them first (see
   [ServiceDown](ServiceDown.md)).
+- `consumers = 0` while the consumer pods are Running and healthy: the consumer is
+  detached from the queue. Since PRT-T07-3 the adapter re-attaches after a broker
+  cancel by itself; a `rabbitmq consumer re-register failed; reconnecting` line means
+  it is reconnecting. If `consumers` stays 0 for more than a minute (or the build
+  predates PRT-T07-3, which logged nothing), restart the consumer, one replica at a
+  time: `kubectl -n "$NS" rollout restart deploy/proctira-api-gateway` (report cards)
+  or `deploy/proctira-platform-exam-document-worker` (exam documents). The backlog
+  drains once a consumer is attached again.
 - Consumers healthy but slow: a burst after results are published drains on its own;
   watch the lag fall. If it keeps rising, add consumer replicas.
 - Many retries (`disposition="retry"`): a dependency of the consumer is failing;

@@ -45,6 +45,11 @@ export interface FeeInvoiceEntity {
   structureId: string | null;
   classId: string | null;
   gradeId: string | null;
+  /**
+   * PRT-T10-2: SHA-256 of the caller's subject and Idempotency-Key, unique per tenant
+   * (db/sql/398). Null for invoices created without a key (bulk runs, imports).
+   */
+  idempotencyKey?: string | null;
 }
 
 export interface FeePaymentEntity {
@@ -605,6 +610,14 @@ export interface FeesRepository {
   ): Promise<Map<string, number>>;
   /** Newest first; returns up to `page.limit + 1` rows. */
   listInvoicesPage(tenantId: string, page: FeesPageRequest): Promise<FeeInvoiceEntity[]>;
+  /**
+   * PRT-T01-2: one page (newest first) of the tenant's invoices, optionally of one
+   * status, plus the filtered total, for page/pageSize list screens.
+   */
+  listInvoicesOffsetPage(
+    tenantId: string,
+    page: FeesPageRequest & { status?: string },
+  ): Promise<{ data: FeeInvoiceEntity[]; totalItems: number }>;
   listPaymentsPage(tenantId: string, page: FeesPageRequest): Promise<FeePaymentEntity[]>;
   listReceiptsPage(tenantId: string, page: FeesPageRequest): Promise<FeeReceiptEntity[]>;
 
@@ -615,6 +628,11 @@ export interface FeesRepository {
     tenantId: string,
     idempotencyKey: string,
   ): Promise<FeePaymentEntity | null>;
+  /** PRT-T10-2: the invoice a keyed create already stored, if any. */
+  findInvoiceByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<FeeInvoiceEntity | null>;
 
   createReceipt(data: Omit<FeeReceiptEntity, 'createdAt'>): Promise<FeeReceiptEntity>;
   listReceiptsForTenant(tenantId: string): Promise<FeeReceiptEntity[]>;

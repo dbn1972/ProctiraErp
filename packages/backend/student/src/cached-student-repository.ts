@@ -15,6 +15,7 @@ import type {
   StudentBulkWriteResult,
   StudentEntity,
   StudentFilter,
+  StudentImportMatchKeys,
   StudentRepository,
   StudentSearchOptions,
   StudentUpdateOptions,
@@ -39,7 +40,15 @@ export class CachedStudentRepository implements StudentRepository {
         return result;
       };
     }
+    // PRT-T09-6: an uncached read, like findByNationalId's lookups.
+    const matches = delegate.findImportMatches?.bind(delegate);
+    if (matches) this.findImportMatches = matches;
   }
+
+  readonly findImportMatches?: (
+    tenantId: string,
+    keys: StudentImportMatchKeys,
+  ) => Promise<StudentEntity[]>;
 
   /**
    * PRC-M013: transparently inherit the delegate's same-transaction audit

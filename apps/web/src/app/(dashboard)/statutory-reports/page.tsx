@@ -5,7 +5,8 @@
  * is filtered per role), each with its format label. A school picker (plain GET
  * form, works without JavaScript) loads that school's classes and academic
  * periods into the report forms. Roles without institution read (the accounts
- * office) type IDs instead.
+ * office) type IDs instead. PR-C8: when the NSP verification list is offered,
+ * the tenant's scholarship programs fill its program picker.
  */
 import { ScaffoldModeBanner } from '@/components/insights/ScaffoldModeBanner';
 import { RouteAccessDenied } from '@/components/auth/route-access-denied';
@@ -15,6 +16,7 @@ import {
   listInstitutionClasses,
   listInstitutions,
 } from '@/lib/api/institutions';
+import { listScholarshipPrograms } from '@/lib/api/scholarships';
 import { listStatutoryReports } from '@/lib/api/statutory-reports';
 import { hasDashboardDomainRouteAccess } from '@/lib/auth/domain-route-access';
 import { StatutoryGeneratePanel, type PickerOption } from './_components/statutory-generate-panel';
@@ -38,13 +40,18 @@ export default async function StatutoryReportsPage({
     listStatutoryReports(),
     listInstitutions({ pageSize: 100 }),
   ]);
-  const [classes, periods] = institutionId
-    ? await Promise.all([listInstitutionClasses(institutionId), listAcademicPeriods(institutionId)])
-    : [[], []];
+  const needsPrograms = reports.some((r) => r.filters.some((f) => f.key === 'programId'));
+  const [classes, periods, programs] = await Promise.all([
+    institutionId ? listInstitutionClasses(institutionId) : Promise.resolve([]),
+    institutionId ? listAcademicPeriods(institutionId) : Promise.resolve([]),
+    needsPrograms ? listScholarshipPrograms() : Promise.resolve(null),
+  ]);
   const pickers: Record<string, PickerOption[]> = {
     institutionId: institutions.map((i) => ({ value: i.id, label: `${i.name} (${i.code})` })),
     classId: classes.map((c) => ({ value: c.id, label: c.name })),
     academicPeriodId: periods.map((p) => ({ value: p.id, label: p.name })),
+    // A failed program list leaves the field as a typed ID, never an invented list.
+    programId: programs?.ok ? programs.items.map((p) => ({ value: p.id, label: p.name })) : [],
   };
   const defaults: Record<string, string> = institutionId ? { institutionId } : {};
 
@@ -59,7 +66,8 @@ export default async function StatutoryReportsPage({
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Monthly attendance register, tuition fee certificate, UDISE+ DCF workbook, PM POSHAN
-          counts and CBSE registration / List of Candidates data, built from the data already in the
+          counts, CBSE registration / List of Candidates data, APAAR ID data template, RTE
+          reimbursement claim sheet and NSP verification list, built from the data already in the
           system. Each report shows where its layout comes from. None is filed for you: check the
           output and enter or upload it on the official portal yourself. Money figures need your
           accountant&apos;s (CA) verification.

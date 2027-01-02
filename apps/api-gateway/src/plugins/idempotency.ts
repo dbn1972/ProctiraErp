@@ -375,38 +375,51 @@ const idempotencyPluginImpl: FastifyPluginAsync<IdempotencyOptions> = async (
     const lockKey = `${cacheKey}:lock`;
     const fingerprint = idempotencyFingerprint(request.method, request.url, request.body);
 
+    /** Serve a cached response or durable completion marker (never re-execute). */
+    const replayCached = (cached: string) => {
+      const parsed: unknown = JSON.parse(cached);
+      const storedFingerprint = (parsed as { fingerprint?: unknown } | null)?.fingerprint;
+      if (typeof storedFingerprint === 'string' && storedFingerprint !== fingerprint) {
+        return keyReusedReply(reply);
+      }
+      if (isCompletedWithoutBody(parsed)) {
+        // Mutation already completed without a durable body — do not re-execute.
+        reply.header('x-idempotency-replay', 'pending');
+        return replayPendingReply(reply);
+      }
+      if (!isCachedResponse(parsed)) {
+        request.log.error(
+          { cacheKey },
+          'idempotency cache entry unreadable — treating as store unavailable',
+        );
+        return storeUnavailableReply(reply);
+      }
+      // Return the cached response without executing the handler
+      reply.header('x-idempotency-replay', 'true');
+      for (const [key, value] of Object.entries(parsed.headers ?? {})) {
+        reply.header(key, value);
+      }
+      return reply.status(parsed.statusCode).send(JSON.parse(parsed.body));
+    };
+
     try {
       // Check if there's already a cached response or durable completion marker
       const cached = await redis.get(cacheKey);
-      if (cached) {
-        const parsed: unknown = JSON.parse(cached);
-        const storedFingerprint = (parsed as { fingerprint?: unknown } | null)?.fingerprint;
-        if (typeof storedFingerprint === 'string' && storedFingerprint !== fingerprint) {
-          return keyReusedReply(reply);
-        }
-        if (isCompletedWithoutBody(parsed)) {
-          // Mutation already completed without a durable body — do not re-execute.
-          reply.header('x-idempotency-replay', 'pending');
-          return replayPendingReply(reply);
-        }
-        if (!isCachedResponse(parsed)) {
-          request.log.error(
-            { cacheKey },
-            'idempotency cache entry unreadable — treating as store unavailable',
-          );
-          return storeUnavailableReply(reply);
-        }
-        // Return the cached response without executing the handler
-        reply.header('x-idempotency-replay', 'true');
-        for (const [key, value] of Object.entries(parsed.headers ?? {})) {
-          reply.header(key, value);
-        }
-        return reply.status(parsed.statusCode).send(JSON.parse(parsed.body));
-      }
+      if (cached) return replayCached(cached);
 
       // PRC-M019: atomic SET NX is the sole lock acquisition — no get-then-set race.
       const acquired = await redis.set(lockKey, fingerprint, 'EX', lockTtlSeconds, 'NX');
-      if (acquired !== 'OK') {
+      if (acquired === 'OK') {
+        // PRT-T10-1: onSend stores the response and then releases the lock, so a
+        // request that read the cache just before that write can take the lock
+        // just after the release. Re-read the cache while holding the lock: if
+        // the key completed in that window, release the lock and replay.
+        const completed = await redis.get(cacheKey);
+        if (completed) {
+          await redis.del(lockKey);
+          return replayCached(completed);
+        }
+      } else {
         const holder = await redis.get(lockKey).catch(() => null);
         if (holder && holder !== 'processing' && holder !== fingerprint) {
           return keyReusedReply(reply);

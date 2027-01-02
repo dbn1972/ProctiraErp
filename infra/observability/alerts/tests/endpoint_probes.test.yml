@@ -1,0 +1,165 @@
+# promtool unit tests for alerts/endpoint_probes.yml (PRT-T07-2).
+# Run: promtool test rules infra/observability/alerts/tests/*.yml
+# Label shapes: the blackbox-ingress job in prometheus.yml (instance = probe URL,
+# namespace and ingress from Ingress discovery, service = blackbox-exporter).
+# promtool starts at time() = 0, so probe_ssl_earliest_cert_expiry values below
+# are seconds from the start of the test.
+rule_files:
+  - ../endpoint_probes.yml
+evaluation_interval: 1m
+tests:
+  # Healthy: probe succeeds, certificate valid for 90 days. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-ingress",instance="https://api.example.invalid/health/ready",namespace="proctira-production",ingress="proctira-api-gateway",service="blackbox-exporter"}'
+        values: '1x180'
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ingress",instance="https://api.example.invalid/health/ready",namespace="proctira-production",ingress="proctira-api-gateway",service="blackbox-exporter"}'
+        values: '7776000x180'
+      - series: 'up{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics"}'
+        values: '1x180'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: EndpointProbeFailing
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: TLSCertificateExpiryCritical
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: TLSCertificateExpiringSoon
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: EndpointProbesAbsent
+        exp_alerts: []
+  # Certificate valid for 10 more days: warning after 1h, no page.
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ingress",instance="https://app.example.invalid/api/ready",namespace="proctira-production",ingress="proctira-web",service="blackbox-exporter"}'
+        values: '864000x180'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TLSCertificateExpiringSoon
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TLSCertificateExpiryCritical
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TLSCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: ops
+              slo: availability
+              job: blackbox-ingress
+              instance: https://app.example.invalid/api/ready
+              namespace: proctira-production
+              ingress: proctira-web
+              service: blackbox-exporter
+            exp_annotations:
+              summary: 'TLS certificate for https://app.example.invalid/api/ready expires in less than 21 days'
+              description: |
+                The certificate chain served for https://app.example.invalid/api/ready
+                (Ingress proctira-production/proctira-web) expires in 9d 22h 30m 0s.
+                Renewal should have happened by now; check the certificate source
+                before it becomes a page.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiringSoon.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # Certificate valid for 3 more days: page after 10m.
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ingress",instance="https://api.example.invalid/health/ready",namespace="proctira-production",ingress="proctira-api-gateway",service="blackbox-exporter"}'
+        values: '259200x60'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TLSCertificateExpiryCritical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TLSCertificateExpiryCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+              job: blackbox-ingress
+              instance: https://api.example.invalid/health/ready
+              namespace: proctira-production
+              ingress: proctira-api-gateway
+              service: blackbox-exporter
+            exp_annotations:
+              summary: 'TLS certificate for https://api.example.invalid/health/ready expires in less than 7 days'
+              description: |
+                The certificate chain served for https://api.example.invalid/health/ready
+                (Ingress proctira-production/proctira-api-gateway) expires in 2d 23h 45m 0s.
+                When it expires every client fails the TLS handshake. Renew or
+                replace the certificate now.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiryCritical.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # Probe failing (expired certificate, TLS error, 5xx or no ready endpoint
+  # behind the ingress): page after 2m. A probe that recovers does not page.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-ingress",instance="https://api.example.invalid/health/ready",namespace="proctira-production",ingress="proctira-api-gateway",service="blackbox-exporter"}'
+        values: '1 0x20'
+      - series: 'probe_success{job="blackbox-ingress",instance="https://app.example.invalid/api/ready",namespace="proctira-production",ingress="proctira-web",service="blackbox-exporter"}'
+        values: '1 0 1x19'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: EndpointProbeFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: EndpointProbeFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+              job: blackbox-ingress
+              instance: https://api.example.invalid/health/ready
+              namespace: proctira-production
+              ingress: proctira-api-gateway
+              service: blackbox-exporter
+            exp_annotations:
+              summary: 'https://api.example.invalid/health/ready fails its external probe'
+              description: |
+                The blackbox probe of https://api.example.invalid/health/ready (Ingress
+                proctira-production/proctira-api-gateway) has failed for 2 minutes. Clients
+                that reach the service through this host get a TLS error, an error
+                status or a timeout. Causes include an expired or wrong certificate, no
+                ready replica behind the ingress, and an ingress or DNS failure.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbeFailing.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # Kubernetes is monitored (kube-state-metrics scraped) but no probe series
+  # exists: the probe job or the exporter is missing. Without kube-state-metrics
+  # (compose stack) the guard stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: EndpointProbesAbsent
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: EndpointProbesAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: ops
+              slo: availability
+              job: blackbox-ingress
+            exp_annotations:
+              summary: 'No endpoint probe results'
+              description: |
+                Prometheus scrapes kube-state-metrics but has no probe_success series
+                from the blackbox-ingress job for 30 minutes. Certificate expiry and
+                public endpoint failures cannot alert until the blackbox exporter and
+                the probe job are running.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbesAbsent.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api-gateway",instance="api-gateway:3000",service="api-gateway"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: EndpointProbesAbsent
+        exp_alerts: []

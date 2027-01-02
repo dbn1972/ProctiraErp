@@ -1,0 +1,5 @@
+{"pool":"blackbox-ingress","inst":"https://api.prt1217-t07.test/health/ready","health":"up","lastError":""}
+{"pool":"kube-state-metrics","inst":"10.244.1.38:8080","health":"up","lastError":""}
+{"pool":"kubernetes-pods","inst":"10.244.3.39:3000","health":"up","lastError":""}
+{"pool":"kubernetes-pods","inst":"10.244.3.34:3010","health":"up","lastError":""}
+{"pool":"prometheus","inst":"localhost:9090","health":"up","lastError":""}

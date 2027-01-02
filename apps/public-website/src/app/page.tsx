@@ -16,6 +16,11 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  STATUTORY_FILES_POINT,
+  STATUTORY_FILES_SUMMARY,
+  STATUTORY_MINISTRY_LINE,
+} from '@/lib/statutory-claims';
 
 export const dynamic = 'force-static';
 
@@ -37,25 +42,24 @@ const FEATURES = [
     icon: Users,
     title: 'Staff & HR',
     description:
-      'Manage teachers, administrators, and support staff with role-based access, transfers, payroll integration, and complete audit trails.',
+      'Manage teachers, administrators, and support staff with role-based access, leave, payroll, and audit logging.',
   },
   {
     icon: BarChart3,
     title: 'Reporting & analytics',
-    description:
-      'Operational dashboards and exportable reports for schools, districts, and ministries, refreshed in near real time.',
+    description: `Operational dashboards and exportable reports for schools, districts, and ministries, refreshed in near real time. ${STATUTORY_FILES_SUMMARY}`,
   },
   {
     icon: Boxes,
     title: 'Multi-tenant by design',
     description:
-      'One deployment, thousands of institutions. Strict data isolation per tenant with shared infrastructure economics and central policy control.',
+      'One deployment serves many schools. Each tenant’s data is isolated on shared infrastructure, with a platform console for tenants and plans.',
   },
   {
     icon: Package,
-    title: 'Plugins & themes',
+    title: 'Themes & branding',
     description:
-      'Extend without forking. A signed plugin marketplace and theme system keep upgrades safe while you adapt the platform to local needs.',
+      'Publish your school’s theme with version history and one-step rollback, and adapt the look of the platform without changing its code.',
   },
   {
     icon: ShieldCheck,
@@ -84,6 +88,7 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
       'Daily timetables, attendance, and receipts',
       'Parent communication over SMS and messaging channels',
       'Exam scheduling, grading, and report cards',
+      STATUTORY_FILES_POINT,
       'Works on shared devices and low bandwidth',
     ],
     cta: { href: '/product', label: 'Explore for schools' },
@@ -92,12 +97,12 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
     id: 'solutions-districts',
     icon: LayoutGrid,
     title: 'Districts',
-    description: 'Aggregate school data, manage staffing, and monitor outcomes across every block.',
+    description:
+      'Aggregate school data and follow enrolment, attendance and fees across your schools.',
     points: [
-      'Cross-school dashboards and league reports',
-      'Teacher deployment and transfer workflows',
-      'Scholarship and DBT disbursal tracking',
-      'Block- and cluster-level role hierarchies',
+      'Board summary of enrolment, attendance and fees across schools',
+      'Scholarship application and disbursement tracking',
+      'Area hierarchy from state and district down to block and village',
     ],
     cta: { href: '/product', label: 'Explore for districts' },
   },
@@ -105,12 +110,12 @@ const SOLUTIONS: ReadonlyArray<Solution> = [
     id: 'solutions-ministries',
     icon: Landmark,
     title: 'Ministries',
-    description: 'National EMIS reporting, policy rollouts, and sovereign data control at scale.',
+    description: STATUTORY_MINISTRY_LINE,
     points: [
-      'State-wide multi-tenant deployment',
+      'Multi-tenant deployment with Helm charts for Kubernetes',
       'Exportable enrolment and attendance reports',
       'Data residency on your own cloud',
-      'Central policy rollout and audit',
+      'Audit log with data-subject access export',
     ],
     cta: { href: '/contact', label: 'Talk to our public-sector team' },
   },
@@ -285,8 +290,8 @@ export default function HomePage() {
               Built for every level of education
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              From classroom rosters to national policy rollouts, ProctiraERP scales with the shape
-              of your education system.
+              From classroom rosters to board-level roll-ups, ProctiraERP fits schools, districts,
+              and ministries.
             </p>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-3">
@@ -359,7 +364,7 @@ export default function HomePage() {
               },
               {
                 value: 'Open source',
-                label: 'self-host today — see it running in under an hour',
+                label: 'self-host today with Docker Compose',
               },
               {
                 value: 'Attendance to results',
@@ -391,7 +396,7 @@ export default function HomePage() {
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-primary-foreground/80">
             Talk to our team about deployment, training, and support — or self-host the open-source
-            platform today and see it running in under an hour.
+            platform today with Docker Compose.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button asChild variant="accent" size="lg">

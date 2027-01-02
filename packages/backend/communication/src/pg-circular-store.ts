@@ -72,6 +72,7 @@ function mapCircular(row: Record<string, unknown>): CircularRecord {
     sentAt: row.sent_at == null ? null : toDate(row.sent_at),
     createdAt: toDate(row.created_at),
     updatedAt: toDate(row.updated_at),
+    idempotencyKey: row.idempotency_key == null ? null : String(row.idempotency_key),
   };
 }
 
@@ -121,8 +122,8 @@ export class PgCircularStore implements CircularStore {
     return this.run(record.tenantId, async (client) => {
       const { rows } = await client.query(
         `INSERT INTO comms_circulars (
-           id, tenant_id, title, body, audience_type, audience_json, requires_ack, channels, status, created_by, sent_at, created_at, updated_at
-         ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13)
+           id, tenant_id, title, body, audience_type, audience_json, requires_ack, channels, status, created_by, sent_at, created_at, updated_at, idempotency_key
+         ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14)
          RETURNING *`,
         [
           record.id,
@@ -138,6 +139,7 @@ export class PgCircularStore implements CircularStore {
           record.sentAt,
           record.createdAt,
           record.updatedAt,
+          record.idempotencyKey ?? null,
         ],
       );
       return mapCircular(rows[0] as Record<string, unknown>);
@@ -153,8 +155,8 @@ export class PgCircularStore implements CircularStore {
     return this.run(record.tenantId, async (client) => {
       const { rows } = await client.query(
         `INSERT INTO comms_circulars (
-           id, tenant_id, title, body, audience_type, audience_json, requires_ack, channels, status, created_by, sent_at, created_at, updated_at
-         ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13)
+           id, tenant_id, title, body, audience_type, audience_json, requires_ack, channels, status, created_by, sent_at, created_at, updated_at, idempotency_key
+         ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14)
          RETURNING *`,
         [
           record.id,
@@ -170,6 +172,7 @@ export class PgCircularStore implements CircularStore {
           record.sentAt,
           record.createdAt,
           record.updatedAt,
+          record.idempotencyKey ?? null,
         ],
       );
       if (acks.length > 0) {
@@ -236,6 +239,19 @@ export class PgCircularStore implements CircularStore {
     });
   }
 
+  async findCircularByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<CircularRecord | null> {
+    await ensureCircularSchema(this.pool);
+    return this.run(tenantId, async (client) => {
+      const { rows } = await client.query(
+        `SELECT * FROM comms_circulars WHERE tenant_id = $1 AND idempotency_key = $2 LIMIT 1`,
+        [tenantId, idempotencyKey],
+      );
+      return rows[0] ? mapCircular(rows[0] as Record<string, unknown>) : null;
+    });
+  }
   async findCircular(tenantId: string, id: string): Promise<CircularRecord | null> {
     await ensureCircularSchema(this.pool);
     return this.run(tenantId, async (client) => {

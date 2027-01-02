@@ -33,7 +33,11 @@ import type {
 import { registerReportCardRoutes } from './report-card-routes.js';
 import { ReportCardService } from './report-card-service.js';
 import type { TaskQueuePublisher, PdfGenerator } from './report-card-service.js';
-import { createReportCardWorker, type ReportCardWorker } from './report-card-worker.js';
+import {
+  createReportCardWorker,
+  resolveReportCardStaleSweepMs,
+  type ReportCardWorker,
+} from './report-card-worker.js';
 import type { AssessmentResultRepository } from './result-repository.js';
 import { registerResultRoutes } from './result-routes.js';
 import { ResultService, type ResultStudentDirectory } from './result-service.js';
@@ -242,6 +246,7 @@ export const assessmentPlugin = fp(
           queue: reportCardWorkerQueue,
           processor: reportCardService,
           reclaimAllTenants: true,
+          staleSweepIntervalMs: resolveReportCardStaleSweepMs(),
           logger: {
             info: (obj, msg) => fastify.log.info(obj, msg),
             error: (obj, msg) => fastify.log.error(obj, msg),

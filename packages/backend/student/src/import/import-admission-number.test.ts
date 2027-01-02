@@ -99,6 +99,33 @@ describe('import issues admission numbers (PRC-M547)', () => {
     });
   });
 
+  it('a batch that rolls back issues no admission numbers (PRT-T09-7)', async () => {
+    const { core, service } = setup();
+    // The batch's last row reuses a stored admission number, so the batch rolls back.
+    await core.create({
+      id: '00000000-0000-4000-8000-0000000000aa',
+      tenantId: TENANT,
+      firstName: 'Seed',
+      lastName: 'Student',
+      dateOfBirth: '2010-01-01',
+      gender: '',
+      nationalId: 'N0',
+      nationality: null,
+      contacts: [],
+      guardians: [],
+      identityDocuments: [],
+      customData: { admissionNo: 'LEGACY-1' },
+    });
+    const failing = [rows[0]!, { ...rows[1]!, customData: { admissionNo: 'LEGACY-1' } }];
+    await expect(
+      service.processRows(TENANT, failing, { duplicateResolution: 'skip' }),
+    ).rejects.toThrow();
+    expect(core.getAll()).toHaveLength(1);
+    expect(await core.allocateAdmissionNumber(TENANT)).toBe(
+      `ADM-${new Date().getUTCFullYear()}-0001`,
+    );
+  });
+
   it('an update re-import keeps the original admission number', async () => {
     const { core, service } = setup();
     await service.processRows(TENANT, rows, { duplicateResolution: 'skip' });

@@ -1,0 +1,3 @@
+ts=2026-12-29T23:16:46.907Z caller=main.go:87 level=info msg="Starting blackbox_exporter" version="(version=0.25.0, branch=HEAD, revision=ef3ff4fef195333fb8ee0039fb487b2f5007908f)"
+ts=2026-12-29T23:16:46.908Z caller=main.go:88 level=info build_context="(go=go1.22.2, platform=linux/amd64, user=root@47d5b0d99f18, date=20240409-12:58:39, tags=unknown)"
+ts=2026-12-29T23:16:46.908Z caller=main.go:96 level=info msg="Config file is ok exiting..."

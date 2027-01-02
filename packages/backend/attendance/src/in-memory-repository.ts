@@ -8,6 +8,7 @@ import { AttendanceStatus, ConflictError, NotFoundError } from '@proctira/common
 import type {
   AttendanceRepository,
   AttendanceWriteOp,
+  AttendanceWriteResult,
   StudentAttendanceEntity,
   StaffAttendanceEntity,
   StudentRosterEntry,
@@ -159,6 +160,51 @@ export class InMemoryAttendanceRepository implements AttendanceRepository {
 
   /** All-or-nothing (PRC-M168): snapshot, apply, restore on any failure. */
   async applyStudentAttendanceWrites(
+    tenantId: string,
+    ops: AttendanceWriteOp[],
+  ): Promise<StudentAttendanceEntity[]> {
+    return this.applyOpsAtomic(tenantId, ops);
+  }
+
+  /**
+   * PRT-T01-3: each op atomic on its own (savepoint semantics). `beforeOp` is a
+   * test hook that may throw to fail one op.
+   */
+  async applyStudentAttendanceWritesEach(
+    tenantId: string,
+    ops: AttendanceWriteOp[],
+    beforeOp?: (op: AttendanceWriteOp) => void,
+  ): Promise<AttendanceWriteResult[]> {
+    const out: AttendanceWriteResult[] = [];
+    for (const op of ops) {
+      if (op.kind === 'create') {
+        // PRC-H040: the unique identity returns the existing row.
+        const existing = this.studentAttendance.find(
+          (r) =>
+            r.tenantId === tenantId &&
+            r.studentId === op.data.studentId &&
+            r.classId === op.data.classId &&
+            r.date === op.data.date &&
+            (r.subjectId ?? null) === (op.data.subjectId ?? null) &&
+            (r.periodId ?? null) === (op.data.periodId ?? null),
+        );
+        if (existing) {
+          out.push({ row: existing });
+          continue;
+        }
+      }
+      try {
+        beforeOp?.(op);
+        const [row] = await this.applyOpsAtomic(tenantId, [op]);
+        out.push({ row: row! });
+      } catch (error: unknown) {
+        out.push({ error: error instanceof Error ? error : new Error(String(error)) });
+      }
+    }
+    return out;
+  }
+
+  private async applyOpsAtomic(
     tenantId: string,
     ops: AttendanceWriteOp[],
   ): Promise<StudentAttendanceEntity[]> {

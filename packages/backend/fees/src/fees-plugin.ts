@@ -1,6 +1,8 @@
 /**
  * Fastify Fees Plugin — staff fees routes under `/fees`.
  */
+import { createHash } from 'node:crypto';
+
 import { appendAuditEntryOnClient, toCreateAuditLogInput } from '@proctira/backend-audit';
 import { AppError } from '@proctira/common';
 import type { PgQueryable } from '@proctira/database';
@@ -355,6 +357,18 @@ function getTenantId(request: FastifyRequest): string | null {
 }
 
 /** Actor from verified JWT only (G-102 — never trust x-user-id headers). */
+/**
+ * PRT-T10-2: the request's Idempotency-Key scoped to the caller (the gateway's Redis record
+ * is keyed the same way), hashed for storage. Null when there is no key or no subject.
+ */
+export function durableIdempotencyKey(request: FastifyRequest): string | null {
+  const raw = request.headers['idempotency-key'];
+  const key = typeof raw === 'string' ? raw.trim() : '';
+  const sub = (request as FastifyRequest & { user?: { sub?: string } }).user?.sub;
+  if (!key || !sub) return null;
+  return createHash('sha256').update(`${sub}\n${key}`).digest('hex');
+}
+
 function getActorId(request: FastifyRequest): string {
   const user = (request as FastifyRequest & { user?: { sub?: string } }).user;
   return user?.sub ?? 'anonymous';
@@ -766,6 +780,15 @@ function formatPlan(entity: {
   };
 }
 
+/** PRC-M477 / PRT-T01-2: page (>= 1) and pageSize (1-100, default 50) from the query. */
+export function resolveOffsetPage(query: unknown): { page: number; pageSize: number } {
+  const q = (query ?? {}) as Record<string, unknown>;
+  return {
+    page: Math.max(1, Math.floor(Number(q['page'] ?? 1)) || 1),
+    pageSize: Math.min(100, Math.max(1, Math.floor(Number(q['pageSize'] ?? 50)) || 50)),
+  };
+}
+
 /**
  * PRC-M477: opt-in pagination + filters for fee list endpoints. When neither `page`
  * nor `pageSize` is sent the full list is returned (existing consumers); otherwise the
@@ -792,8 +815,7 @@ export function pageFeeList<T>(
   if (studentId && match.studentId)
     filtered = filtered.filter((i) => match.studentId!(i) === studentId);
   if (q['page'] === undefined && q['pageSize'] === undefined) return { data: filtered };
-  const page = Math.max(1, Math.floor(Number(q['page'] ?? 1)) || 1);
-  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(q['pageSize'] ?? 50)) || 50));
+  const { page, pageSize } = resolveOffsetPage(q);
   const totalItems = filtered.length;
   return {
     data: filtered.slice((page - 1) * pageSize, page * pageSize),
@@ -989,8 +1011,27 @@ export const feesPlugin = fp(
       } else if (studentIdFilter) {
         invoices = await feesService.listInvoicesForStudentIds(tenantId, [studentIdFilter]);
       } else if (wantsOffsetPage(request.query)) {
-        // PRC-M477: explicit page/pageSize (web list screens) pages via pageFeeList.
-        invoices = await feesService.listInvoices(tenantId);
+        // PRT-T01-2: explicit page/pageSize (web list screens) is paged and counted in SQL
+        // (PRC-M477 response shape). Invoices carry no institution id, so the
+        // institutionId filter below never removes one and is not needed here.
+        const { page, pageSize } = resolveOffsetPage(request.query);
+        const statusFilter = (request.query as { status?: unknown }).status;
+        const result = await feesService.listInvoicesOffsetPage(tenantId, {
+          limit: pageSize,
+          // A huge ?page stays a valid bigint OFFSET (empty page, as before).
+          offset: Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
+          ...(typeof statusFilter === 'string' && statusFilter ? { status: statusFilter } : {}),
+        });
+        return reply.status(200).send({
+          data: result.data.map(formatInvoice),
+          meta: {
+            page,
+            pageSize,
+            totalItems: result.totalItems,
+            totalPages: Math.ceil(result.totalItems / pageSize),
+          },
+          nextCursor: null,
+        });
       } else {
         // PRC-M248: staff tenant-wide list is paginated in SQL.
         const page = parseFeesPage(request.query);
@@ -1035,6 +1076,7 @@ export const feesPlugin = fp(
             tenantId,
             getActorId(request),
             result.data,
+            { idempotencyKey: durableIdempotencyKey(request) },
           );
           return reply.status(201).send(formatInvoice(invoice));
         } catch (error: unknown) {

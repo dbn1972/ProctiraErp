@@ -1,0 +1,149 @@
+# fixed tree 2026-12-29T23:03:35Z
+$ promtool check config prometheus.yml && promtool check rules alerts/*.yml && promtool test rules alerts/tests/*.yml   (prom/prometheus:v2.54.1, CI placeholder token as in observability-config.yml)
+Checking prometheus.yml
+  SUCCESS: 8 rule files found
+ SUCCESS: prometheus.yml is valid prometheus config file syntax
+
+Checking alerts/availability.yml
+  SUCCESS: 7 rules found
+
+Checking alerts/latency.yml
+  SUCCESS: 2 rules found
+
+Checking alerts/error_rate.yml
+  SUCCESS: 6 rules found
+
+Checking alerts/saturation.yml
+  SUCCESS: 3 rules found
+
+Checking alerts/queue_lag.yml
+  SUCCESS: 4 rules found
+
+Checking alerts/critical_journeys.yml
+  SUCCESS: 3 rules found
+
+Checking alerts/journeys.yml
+  SUCCESS: 36 rules found
+
+Checking alerts/endpoint_probes.yml
+  SUCCESS: 4 rules found
+
+Checking alerts/availability.yml
+  SUCCESS: 7 rules found
+
+Checking alerts/critical_journeys.yml
+  SUCCESS: 3 rules found
+
+Checking alerts/endpoint_probes.yml
+  SUCCESS: 4 rules found
+
+Checking alerts/error_rate.yml
+  SUCCESS: 6 rules found
+
+Checking alerts/journeys.yml
+  SUCCESS: 36 rules found
+
+Checking alerts/latency.yml
+  SUCCESS: 2 rules found
+
+Checking alerts/queue_lag.yml
+  SUCCESS: 4 rules found
+
+Checking alerts/saturation.yml
+  SUCCESS: 3 rules found
+
+Unit Testing:  alerts/tests/availability.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/critical_journeys.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/endpoint_probes.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/error_rate.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/journeys.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/latency.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/queue_lag.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/saturation.test.yml
+  SUCCESS
+
+rc=0
+
+$ render-alertmanager.sh (all receivers) && amtool check-config   (prom/alertmanager:v0.27.0)
+rendered /tmp/prt1217-t07-ci/am-full.yml (critical→pagerduty-critical, warning→slack-warnings, security→slack-security)
+warn: PAGERDUTY_INTEGRATION_KEY unset — severity=critical routes to email
+warn: SLACK_WEBHOOK_URL unset — severity=warning routes to email
+warn: SLACK_SECURITY_WEBHOOK_URL unset — team=security routes to email
+rendered /tmp/prt1217-t07-ci/am-min.yml (critical→default-email, warning→default-email, security→default-email)
+Checking '/c/am-full.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 2 inhibit rules
+ - 4 receivers
+ - 0 templates
+
+Checking '/c/am-min.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 2 inhibit rules
+ - 4 receivers
+ - 0 templates
+
+rc=0
+
+$ blackbox_exporter --config.check --config.file=blackbox/blackbox.yml   (prom/blackbox-exporter:v0.25.0)
+ts=2026-12-29T23:03:40.532Z caller=main.go:87 level=info msg="Starting blackbox_exporter" version="(version=0.25.0, branch=HEAD, revision=ef3ff4fef195333fb8ee0039fb487b2f5007908f)"
+ts=2026-12-29T23:03:40.532Z caller=main.go:88 level=info build_context="(go=go1.22.2, platform=linux/amd64, user=root@47d5b0d99f18, date=20240409-12:58:39, tags=unknown)"
+ts=2026-12-29T23:03:40.535Z caller=main.go:96 level=info msg="Config file is ok exiting..."
+rc=0
+
+$ node tools/scripts/validate-observability.mjs
+yaml  OK: infra/observability/prometheus.yml
+yaml  OK: infra/observability/scrape-lab/lab-services.yml
+yaml  OK: infra/observability/alertmanager.yml.tpl
+yaml  OK: infra/observability/blackbox/blackbox.yml
+yaml  OK: infra/observability/grafana/provisioning/datasources.yml
+yaml  OK: infra/observability/grafana/provisioning/dashboards.yml
+yaml  OK: infra/observability/docker-compose.observability.yml
+yaml  OK: infra/observability/alerts/availability.yml
+yaml  OK: infra/observability/alerts/critical_journeys.yml
+yaml  OK: infra/observability/alerts/endpoint_probes.yml
+yaml  OK: infra/observability/alerts/error_rate.yml
+yaml  OK: infra/observability/alerts/journeys.yml
+yaml  OK: infra/observability/alerts/latency.yml
+yaml  OK: infra/observability/alerts/queue_lag.yml
+yaml  OK: infra/observability/alerts/saturation.yml
+scrape OK: kubernetes-pods uses Secret-backed bearer credentials
+json  OK: infra/observability/grafana/dashboards/service-overview.json
+json  OK: infra/observability/grafana/dashboards/slo-tracking.json
+json  OK: infra/observability/grafana/dashboards/journeys.json
+json  OK: infra/observability/grafana/dashboards/dependencies.json
+all observability artefacts OK
+rc=0
+
+$ node --test tools/scripts/observability-alert-rules.test.mjs
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 597.912432
+rc=0
+
+$ node t07-observability/tooling/am-template-check.mjs <worktree>
+OK: every page and Slack message names the failing object and keeps the runbook line
+rc=0

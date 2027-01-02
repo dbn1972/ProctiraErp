@@ -1,0 +1,8 @@
+Checking '/c.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 1 inhibit rules
+ - 4 receivers
+ - 0 templates
+

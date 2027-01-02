@@ -1470,3 +1470,266 @@ export function expectedBonus(
     eligible,
   };
 }
+
+// ─── PR-C8 Group C files, recomputed independently of @proctira/backend-report ──
+
+const dmyOf = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const nameOf = (first: string | null, last: string | null) =>
+  [first, last]
+    .map((v) => (v ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+const admissionOf = (admissionNumber: string | null, cd: Record<string, unknown>) =>
+  (admissionNumber ?? '').trim() || cbseFirst(cd, ['admissionNo', 'admissionNumber']) || '';
+
+/** Column labels of the APAAR template (APAAR FAQ mandatory details, PR-C8 G1). */
+export const APAAR_HEADER = [
+  'S.No',
+  'Admission no',
+  'Class / section',
+  'PEN (UDISE+ student id)',
+  'Student name (as per school records)',
+  'Date of birth (DD/MM/YYYY)',
+  'Gender',
+  "Mother's name",
+  "Father's name",
+  'APAAR ID (if already generated)',
+  'Parent consent for APAAR',
+  'Name as per Aadhaar (enter on portal)',
+  'Aadhaar number (enter on portal)',
+  'Mobile number (enter on portal)',
+];
+
+export interface ApaarStudentSource {
+  studentId: string;
+  firstName: string | null;
+  lastName: string | null;
+  dob: string | null;
+  gender: string | null;
+  admissionNumber: string | null;
+  gradeName: string;
+  className: string | null;
+  customData: Record<string, unknown> | null;
+}
+
+/**
+ * APAAR consent label from the current versions (valid_to null) of a student's
+ * APAAR consents: none → "consent not recorded"; one distinct status → its
+ * label; several → "Conflicting: a / b" (labels sorted).
+ */
+export function apaarConsentLabel(statuses: readonly string[]): string {
+  const map: Record<string, string> = {
+    approved: 'Given',
+    denied: 'Refused',
+    revoked: 'Withdrawn',
+    pending: 'Pending',
+  };
+  const labels = [...new Set(statuses.map((s) => map[s] ?? s))].sort();
+  if (labels.length === 0) return 'consent not recorded';
+  return labels.length === 1 ? labels[0]! : `Conflicting: ${labels.join(' / ')}`;
+}
+
+export interface GroupCExpectation {
+  /** Rows without S.No, as cell text in header order (from column 2). */
+  rows: string[][];
+  /** [studentId, field, problem] */
+  gaps: Array<[string, string, string]>;
+}
+
+export function expectedApaar(
+  students: readonly ApaarStudentSource[],
+  consents: ReadonlyMap<string, readonly string[]>,
+): GroupCExpectation {
+  const rows: string[][] = [];
+  const gaps: GroupCExpectation['gaps'] = [];
+  for (const s of students) {
+    const cd = s.customData ?? {};
+    const gap = (field: string, problem: string) => gaps.push([s.studentId, field, problem]);
+    const name = nameOf(s.firstName, s.lastName);
+    const pen = cbseFirst(cd, ['pen']);
+    const apaar = cbseFirst(cd, ['apaarId']);
+    const mother = cbseFirst(cd, ['motherName']);
+    const father = cbseFirst(cd, ['fatherName']);
+    const g = (s.gender ?? '').trim();
+    const ug = udiseGender(g);
+    const gender =
+      ug === 'Boys' ? 'Male' : ug === 'Girls' ? 'Female' : ug === 'Transgender' ? ug : g;
+    const consent = apaarConsentLabel(consents.get(s.studentId) ?? []);
+    const apaarOk = apaar !== null && /^\d{12}$/.test(apaar);
+    rows.push([
+      admissionOf(s.admissionNumber, cd),
+      s.className ? `${s.gradeName} / ${s.className}` : s.gradeName,
+      pen ?? '',
+      name,
+      s.dob ? dmyOf(s.dob) : '',
+      gender,
+      mother ?? '',
+      father ?? '',
+      apaar ?? '',
+      consent,
+      '',
+      '',
+      '',
+    ]);
+    if (!pen) gap('PEN', 'Missing');
+    if (!name) gap('Student name', 'Missing');
+    if (!s.dob) gap('Date of birth', 'Missing');
+    if (!g) gap('Gender', 'Missing');
+    else if (ug === 'Not recorded') gap('Gender', 'Invalid');
+    if (!mother) gap("Mother's name", 'Missing');
+    if (!father) gap("Father's name", 'Missing');
+    if (apaar !== null && !apaarOk) gap('APAAR ID', 'Invalid');
+    if (!apaarOk && consent !== 'Given') {
+      gap('Parent consent for APAAR', consent === 'consent not recorded' ? 'Missing' : 'Not given');
+    }
+  }
+  return { rows, gaps };
+}
+
+/** Column labels of the RTE claim sheet (PR-C8 G1). */
+export const RTE_HEADER = [
+  'S.No',
+  'Admission no',
+  'Student name',
+  'Class / section',
+  'Admission date (DD/MM/YYYY)',
+  'Left on (DD/MM/YYYY)',
+  'Enrolment status',
+  'Days present',
+  'Days marked',
+  'Attendance %',
+  'Claim amount (Rs)',
+];
+
+export interface RteChildSource {
+  studentId: string;
+  firstName: string | null;
+  lastName: string | null;
+  admissionNumber: string | null;
+  gradeName: string;
+  className: string | null;
+  status: string;
+  enrolledAt: string | null;
+  exitedAt: string | null;
+  customData: Record<string, unknown> | null;
+}
+
+/** `rteQuota` marks an RTE child when it is JSON true or 1, or the text true/yes/y/1. */
+export function isRteChild(cd: Record<string, unknown> | null): boolean {
+  const v = cd?.['rteQuota'];
+  if (v === true || v === 1) return true;
+  return typeof v === 'string' && ['true', 'yes', 'y', '1'].includes(v.trim().toLowerCase());
+}
+
+/**
+ * Expected RTE rows: per child, day-level marks (latest of a day, holidays
+ * out) → present = P + L + 0.5 × ED over days marked; claim = the per-child
+ * rate in rupees. Gaps: left in the period, no marks, no admission no.
+ */
+export function expectedRteClaim(
+  children: readonly RteChildSource[],
+  marks: ReadonlyArray<{ studentId: string; day: string; status: string }>,
+  holidays: ReadonlySet<string>,
+  rateCents: number,
+): GroupCExpectation & { totalRupees: string } {
+  const latest = new Map<string, string>();
+  for (const m of marks) {
+    if (!holidays.has(m.day)) latest.set(`${m.studentId}|${m.day}`, m.status);
+  }
+  const rows: string[][] = [];
+  const gaps: GroupCExpectation['gaps'] = [];
+  for (const c of children) {
+    let present = 0;
+    let marked = 0;
+    for (const [key, status] of latest) {
+      if (!key.startsWith(`${c.studentId}|`)) continue;
+      marked += 1;
+      if (status === 'PRESENT' || status === 'LATE') present += 1;
+      else if (status === 'EARLY_DEPARTURE') present += 0.5;
+    }
+    const cd = c.customData ?? {};
+    const admission = admissionOf(c.admissionNumber, cd);
+    const exited = c.status !== 'ENROLLED' && c.exitedAt ? c.exitedAt.slice(0, 10) : null;
+    rows.push([
+      admission,
+      nameOf(c.firstName, c.lastName),
+      c.className ? `${c.gradeName} / ${c.className}` : c.gradeName,
+      c.enrolledAt ? dmyOf(c.enrolledAt) : '',
+      exited ? dmyOf(exited) : '',
+      c.status,
+      String(present),
+      String(marked),
+      marked > 0 ? String(Math.round((present / marked) * 1000) / 10) : '',
+      String(rateCents / 100),
+    ]);
+    if (exited) gaps.push([c.studentId, 'Enrolment', 'Left in the period']);
+    if (marked === 0) gaps.push([c.studentId, 'Attendance', 'Missing']);
+    if (!admission) gaps.push([c.studentId, 'Admission no', 'Missing']);
+  }
+  return { rows, gaps, totalRupees: ((rateCents * children.length) / 100).toFixed(2) };
+}
+
+/** Column labels of the NSP verification list (PR-C8 G1). */
+export const NSP_HEADER = [
+  'S.No',
+  'NSP application ID',
+  'ProctiraERP application ID',
+  'Student name',
+  'Admission no',
+  'Class / section',
+  'School',
+  'UDISE code',
+  'Application status',
+  'Submitted on (DD/MM/YYYY)',
+  'Verified by institute (Y/N)',
+  'Remarks',
+];
+
+export interface NspApplicationSource {
+  applicationId: string;
+  status: string;
+  submittedOn: string | null;
+  applicationNspId: string | null;
+  studentId: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  admissionNumber: string | null;
+  customData: Record<string, unknown> | null;
+  gradeName: string | null;
+  className: string | null;
+  schoolName: string;
+  udiseCode: string;
+}
+
+/** Listed: submitted, under_review, approved. NSP id: application, else student custom field. */
+export function expectedNsp(apps: readonly NspApplicationSource[]): GroupCExpectation {
+  const label: Record<string, string> = {
+    submitted: 'Submitted',
+    under_review: 'Under review',
+    approved: 'Approved',
+  };
+  const rows: string[][] = [];
+  const gaps: GroupCExpectation['gaps'] = [];
+  for (const a of apps) {
+    if (!label[a.status]) continue;
+    const cd = a.customData ?? {};
+    const nsp = (a.applicationNspId ?? '').trim() || cbseFirst(cd, ['nspApplicationId']) || '';
+    rows.push([
+      nsp,
+      a.applicationId,
+      nameOf(a.firstName, a.lastName),
+      admissionOf(a.admissionNumber, cd),
+      a.gradeName ? (a.className ? `${a.gradeName} / ${a.className}` : a.gradeName) : '',
+      a.schoolName,
+      a.udiseCode,
+      label[a.status]!,
+      a.submittedOn ? dmyOf(a.submittedOn) : '',
+      '',
+      '',
+    ]);
+    if (!nsp) gaps.push([a.studentId ?? '', 'NSP application ID', 'Missing']);
+    if (!a.studentId) gaps.push(['', 'Student', 'Missing']);
+    else if (!a.gradeName) gaps.push([a.studentId, 'Class / section', 'Missing']);
+  }
+  return { rows, gaps };
+}

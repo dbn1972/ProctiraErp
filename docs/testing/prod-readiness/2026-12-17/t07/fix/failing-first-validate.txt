@@ -1,0 +1,24 @@
+# failing-first, validator expectations only, 2026-12-29T22:56:29Z
+$ node tools/scripts/validate-observability.mjs
+yaml  OK: infra/observability/prometheus.yml
+yaml  OK: infra/observability/scrape-lab/lab-services.yml
+yaml  OK: infra/observability/alertmanager.yml.tpl
+yaml FAIL: infra/observability/blackbox/blackbox.yml: ENOENT: no such file or directory, open '/home/ec2-user/ProctiraErp/.agents/worktrees/prt1217-t07-critical-alerts/infra/observability/blackbox/blackbox.yml'
+yaml  OK: infra/observability/grafana/provisioning/datasources.yml
+yaml  OK: infra/observability/grafana/provisioning/dashboards.yml
+yaml  OK: infra/observability/docker-compose.observability.yml
+yaml  OK: infra/observability/alerts/availability.yml
+yaml  OK: infra/observability/alerts/critical_journeys.yml
+yaml  OK: infra/observability/alerts/error_rate.yml
+yaml  OK: infra/observability/alerts/journeys.yml
+yaml  OK: infra/observability/alerts/latency.yml
+yaml  OK: infra/observability/alerts/queue_lag.yml
+yaml  OK: infra/observability/alerts/saturation.yml
+scrape OK: kubernetes-pods uses Secret-backed bearer credentials
+json  OK: infra/observability/grafana/dashboards/service-overview.json
+json  OK: infra/observability/grafana/dashboards/slo-tracking.json
+json  OK: infra/observability/grafana/dashboards/journeys.json
+json  OK: infra/observability/grafana/dashboards/dependencies.json
+alert FAIL: infra/observability/alerts/availability.yml missing rule DeploymentUnavailable
+alert FAIL: infra/observability/alerts/endpoint_probes.yml: ENOENT: no such file or directory, open '/home/ec2-user/ProctiraErp/.agents/worktrees/prt1217-t07-critical-alerts/infra/observability/alerts/endpoint_probes.yml'
+rc=1

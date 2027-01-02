@@ -39,6 +39,7 @@ rule_files:
   - alerts/queue_lag.yml
   - alerts/critical_journeys.yml
   - alerts/journeys.yml
+  - alerts/endpoint_probes.yml
 
 alerting:
   alertmanagers:
@@ -118,6 +119,47 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         action: replace
         target_label: pod
+
+  # ─── Endpoint and TLS certificate probes (PRT-T07-2) ──────────────────────
+  # Probes every Ingress that opts in with prometheus.io/probe: "true" (the
+  # proctira-service chart sets it on each service's site Ingress, with
+  # prometheus.io/probe-path = the service's readiness path) at
+  # <scheme>://<host><probe-path>, through blackbox-exporter
+  # (blackbox/blackbox.yml, module http_2xx_tls). Requires an operator-installed
+  # blackbox-exporter reachable as blackbox-exporter.monitoring.svc:9115 and
+  # Prometheus RBAC to list/watch networking.k8s.io ingresses (README,
+  # "Endpoint and certificate probes"). `service` is the exporter, so an
+  # unreachable exporter reads "blackbox-exporter is down" in ServiceDown and
+  # never inhibits the probed service's own alerts.
+  - job_name: blackbox-ingress
+    metrics_path: /probe
+    params:
+      module: [http_2xx_tls]
+    kubernetes_sd_configs:
+      - role: ingress
+        namespaces:
+          names: [proctira-staging, proctira-production]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_ingress_annotation_prometheus_io_probe]
+        action: keep
+        regex: 'true'
+      - source_labels:
+          - __meta_kubernetes_ingress_scheme
+          - __address__
+          - __meta_kubernetes_ingress_annotation_prometheus_io_probe_path
+        regex: (.+);(.+);(.+)
+        replacement: ${1}://${2}${3}
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter.monitoring.svc:9115
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_ingress_name]
+        target_label: ingress
+      - target_label: service
+        replacement: blackbox-exporter
 
   # ─── kube-state-metrics (PRC-L473: DrCronJobFailed alert input) ───────────
   # Scrapes the cluster's kube-state-metrics Deployment so kube_job_failed is
