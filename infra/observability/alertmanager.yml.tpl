@@ -28,10 +28,15 @@ global:
 
 route:
   receiver: default-email
+  # PRT-T07-6: kube-state-metrics alerts carry the failing object in
+  # `deployment` / `job_name`, not `service`; grouping on them keeps one
+  # notification per failing Deployment or Job.
   group_by:
     - alertname
     - service
     - tenant_id
+    - deployment
+    - job_name
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
@@ -61,6 +66,12 @@ inhibit_rules:
     target_matchers:
       - alertname =~ "ServiceErrorRate.*|ServiceP95LatencyHigh|ServiceP99LatencyHigh"
     equal: ['service']
+  # PRT-T07-2: the 7-day page supersedes the 21-day warning for the same host.
+  - source_matchers:
+      - alertname = "TLSCertificateExpiryCritical"
+    target_matchers:
+      - alertname = "TLSCertificateExpiringSoon"
+    equal: ['instance']
 
 receivers:
   - name: default-email
@@ -72,8 +83,12 @@ receivers:
     pagerduty_configs:
       - service_key: ${PAGERDUTY_INTEGRATION_KEY}
         send_resolved: true
-        description: '{{ .CommonLabels.alertname }} on {{ .CommonLabels.service }}'
+        # PRT-T07-6: name the failing object from the alert's own summary
+        # (journey alerts have no `service` label; DrCronJobFailed's service is
+        # kube-state-metrics).
+        description: '{{ .CommonLabels.alertname }}: {{ (index .Alerts 0).Annotations.summary }}{{ if gt (len .Alerts) 1 }} ({{ len .Alerts }} alerts in this group){{ end }}'
         details:
+          firing: '{{ range .Alerts.Firing }}{{ .Annotations.summary }}; {{ end }}'
           severity: '{{ .CommonLabels.severity }}'
           team: '{{ .CommonLabels.team }}'
           runbook: '{{ .CommonAnnotations.runbook_url }}'
@@ -84,11 +99,14 @@ receivers:
         channel: '#proctira-alerts'
         send_resolved: true
         title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        # PRT-T07-6: one block per alert, so a group of several deployments
+        # or services still names each one.
         text: |
-          *Service*: {{ .CommonLabels.service }}
-          *Severity*: {{ .CommonLabels.severity }}
-          *Description*: {{ .CommonAnnotations.description }}
-          *Runbook*: {{ .CommonAnnotations.runbook_url }}
+          {{ range .Alerts }}*{{ .Annotations.summary }}*
+          *Severity*: {{ .Labels.severity }}
+          *Description*: {{ .Annotations.description }}
+          *Runbook*: {{ .Annotations.runbook_url }}
+          {{ end }}
 
   - name: slack-security
     slack_configs:
@@ -97,8 +115,9 @@ receivers:
         send_resolved: true
         title: '[SECURITY] {{ .CommonLabels.alertname }}'
         text: |
-          *Service*: {{ .CommonLabels.service }}
-          *Description*: {{ .CommonAnnotations.description }}
-          *Runbook*: {{ .CommonAnnotations.runbook_url }}
+          {{ range .Alerts }}*{{ .Annotations.summary }}*
+          *Description*: {{ .Annotations.description }}
+          *Runbook*: {{ .Annotations.runbook_url }}
+          {{ end }}
 
 templates: []

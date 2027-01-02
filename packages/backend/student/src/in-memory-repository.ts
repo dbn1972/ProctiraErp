@@ -86,12 +86,22 @@ export class InMemoryStudentRepository implements StudentRepository {
   /** PRC-M384: all-or-nothing — restores the pre-batch state on any failure. */
   async bulkWrite(tenantId: string, ops: StudentBulkWrite): Promise<StudentBulkWriteResult> {
     const snapshot = new Map(this.students);
+    const counters = new Map(this.admissionCounters);
     try {
       const created: StudentEntity[] = [];
       const updated: StudentEntity[] = [];
       for (const data of ops.creates) {
         if (data.tenantId !== tenantId) throw new Error('bulkWrite tenant mismatch');
-        created.push(await this.create(data));
+        let row = data;
+        if (ops.allocateAdmissionNumbers && !admissionNoOf(data.customData)) {
+          // PRT-T09-7: numbers are issued with the batch and handed back on rollback.
+          const admissionNo = await this.allocateAdmissionNumber(tenantId);
+          row = {
+            ...data,
+            customData: { ...(data.customData ?? {}), admissionNo, admissionNumber: admissionNo },
+          };
+        }
+        created.push(await this.create(row));
       }
       for (const { id, data, expectedUpdatedAt } of ops.updates) {
         const row = await this.update(
@@ -106,6 +116,7 @@ export class InMemoryStudentRepository implements StudentRepository {
       return { created, updated };
     } catch (error) {
       this.students = snapshot;
+      this.admissionCounters = counters;
       throw error;
     }
   }

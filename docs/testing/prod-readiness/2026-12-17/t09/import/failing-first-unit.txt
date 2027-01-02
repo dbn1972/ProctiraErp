@@ -1,0 +1,30 @@
+   ✓ detectDuplicates > should detect duplicate by national ID 5ms
+   ✓ detectDuplicates > should detect duplicate by name + DOB 1ms
+   ✓ detectDuplicates > should prioritize national ID match over name+DOB 1ms
+   ✓ detectDuplicates > should return empty array when no duplicates found 0ms
+   ✓ detectDuplicates > should not match across different tenants 1ms
+   ✓ detectDuplicates > should detect multiple duplicates in a batch 1ms
+   ✓ detectDuplicates > should handle rows without national ID (only check name+DOB) 1ms
+   × detectDuplicates with a set-based lookup (PRT-T09-6) > looks up the whole batch once and never per row 7ms
+   × detectDuplicates with a set-based lookup (PRT-T09-6) > prefers the national-id match, as the per-row path does 1ms
+   ✓ import issues admission numbers (PRC-M547) > bulk import issues a distinct admission number per created student 22ms
+   ✓ import issues admission numbers (PRC-M547) > adapter.create alone issues one too 0ms
+   ✓ import issues admission numbers (PRC-M547) > keeps an admission number supplied in customData 1ms
+   × import issues admission numbers (PRC-M547) > a batch that rolls back issues no admission numbers (PRT-T09-7) 9ms
+   ✓ import issues admission numbers (PRC-M547) > an update re-import keeps the original admission number 1ms
+   × student import worker failure handling (PRT-T09-5) > acks a domain rejection instead of retrying it 9ms
+   ✓ student import worker failure handling (PRT-T09-5) > rethrows an infrastructure error so the broker retries 2ms
+   × student import worker failure handling (PRT-T09-5) > classifies failures 1ms
+   ✓ PRC-H093 student import routes > multipart upload of a valid xlsx returns 200 and creates students  443ms
+   ✓ PRC-H093 student import routes > POST /students/import/validate is a dry run (no students created) 31ms
+   ✓ PRC-H093 student import routes > legacy JSON variant decodes base64 explicitly 21ms
+   ✓ PRC-H093 student import routes > GET /students/import/template returns an xlsx whose headers equal EXPECTED_HEADERS 33ms
+   ✓ PRC-H093 student import routes > oversize upload returns 413 102ms
+   × PRC-H093 student import routes > a CSV upload (text/csv) imports like the xlsx template (PRT-T09-8) 10ms
+   × PRC-H093 student import routes > a CSV upload (application/vnd.ms-excel) imports like the xlsx template (PRT-T09-8) 4ms
+   × PRC-H093 student import routes > a legacy BIFF .xls upload returns 400 with its own reason (PRT-T09-8) 5ms
+   ✓ PRC-H093 student import routes > wrong-type upload returns 400 5ms
+   ✓ PRC-H093 student import routes > missing file returns 400 FILE_REQUIRED 3ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  4 failed (4)
+      Tests  8 failed | 19 passed (27)

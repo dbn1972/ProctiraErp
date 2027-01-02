@@ -1,0 +1,11 @@
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5045 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+   × student bulk import at school size (live, PRT-T09-5/6/7) > commits 5000 rows in one batch with admission numbers in row order (PRT-T09-5) 145464ms
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5045 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+   × student bulk import at school size (live, PRT-T09-5/6/7) > finds a name + date-of-birth duplicate past the first 100 same-name students (PRT-T09-6) 4704ms
+   × student bulk import at school size (live, PRT-T09-5/6/7) > a batch that rolls back issues no admission numbers (PRT-T09-7) 205ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5045 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+AssertionError: expected [] to deeply equal [ ObjectContaining{…} ]
+AssertionError: expected 4 to be 1 // Object.is equality
+ Test Files  1 failed (1)
+      Tests  3 failed (3)

@@ -1,0 +1,5 @@
+ ✓ packages/backend/student/src/import/prisma-student-bulk-import.live.test.ts (3 tests) 67706ms
+   ✓ student bulk import at school size (live, PRT-T09-5/6/7) > commits 5000 rows in one batch with admission numbers in row order (PRT-T09-5)  67095ms
+   ✓ student bulk import at school size (live, PRT-T09-5/6/7) > finds a name + date-of-birth duplicate past the first 100 same-name students (PRT-T09-6)  468ms
+ Test Files  1 passed (1)
+      Tests  3 passed (3)

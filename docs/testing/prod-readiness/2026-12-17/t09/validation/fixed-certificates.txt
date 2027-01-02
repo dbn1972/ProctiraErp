@@ -1,0 +1,2 @@
+ ✓ src/certificates/routes.test.ts (12 tests) 168ms
+      Tests  12 passed (12)

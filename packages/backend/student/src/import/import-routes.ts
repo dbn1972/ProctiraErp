@@ -1,7 +1,7 @@
 /**
  * Import Routes for Student Bulk Import
  *
- * POST   /students/import           - Upload Excel file for bulk import
+ * POST   /students/import           - Upload an .xlsx or CSV file for bulk import
  * POST   /students/import/validate  - Dry-run validation (no writes)
  * GET    /students/import/template  - Download the .xlsx template (EXPECTED_HEADERS)
  * GET    /students/import/:jobId    - Get import job progress
@@ -19,6 +19,7 @@ import multipart from '@fastify/multipart';
 import { AppError } from '@proctira/common';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
+import { isLegacyXlsBuffer, isXlsxBuffer } from './csv-parser.js';
 import { createExcelWorkbook, EXPECTED_HEADERS } from './excel-parser.js';
 import type { ImportService } from './import-service.js';
 import { MAX_IMPORT_FILE_SIZE } from './types.js';
@@ -32,7 +33,17 @@ export interface ImportRoutesOptions {
 }
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const VALID_MIME_TYPES = new Set([XLSX_MIME, 'application/vnd.ms-excel']);
+/**
+ * PRT-T09-8: .xlsx and CSV. `application/vnd.ms-excel` stays because Windows
+ * browsers send it for `.csv` files; the content decides (see readUpload).
+ */
+const VALID_MIME_TYPES = new Set([
+  XLSX_MIME,
+  'application/vnd.ms-excel',
+  'text/csv',
+  'application/csv',
+]);
+const INVALID_TYPE_MESSAGE = 'Only Excel (.xlsx) or CSV (.csv) files are accepted';
 const VALID_RESOLUTIONS = ['skip', 'update', 'create'] as const;
 type DuplicateResolution = (typeof VALID_RESOLUTIONS)[number];
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -124,17 +135,27 @@ async function readUpload(request: FastifyRequest): Promise<ImportUpload> {
     ? await readMultipartUpload(request)
     : readJsonUpload(request);
   if (!upload || upload.buffer.length === 0) {
-    throw new UploadError(400, 'FILE_REQUIRED', 'An Excel file is required for import');
+    throw new UploadError(400, 'FILE_REQUIRED', 'An Excel or CSV file is required for import');
   }
   if (upload.buffer.length > MAX_IMPORT_FILE_SIZE) {
     throw new UploadError(413, 'FILE_TOO_LARGE', TOO_LARGE_MESSAGE);
   }
   if (upload.mimetype && !VALID_MIME_TYPES.has(upload.mimetype)) {
-    throw new UploadError(400, 'INVALID_FILE_TYPE', 'Only Excel files (.xlsx) are accepted');
+    throw new UploadError(400, 'INVALID_FILE_TYPE', INVALID_TYPE_MESSAGE);
   }
-  // .xlsx is a ZIP container — reject anything without the PK signature.
-  if (upload.buffer.length < 4 || upload.buffer.subarray(0, 2).toString('latin1') !== 'PK') {
-    throw new UploadError(400, 'INVALID_FILE_TYPE', 'Only Excel files (.xlsx) are accepted');
+  // .xlsx is a ZIP container (PK signature). PRT-T09-8: anything else is read as
+  // CSV text, except a legacy BIFF .xls, which is refused with its own reason,
+  // and a body declared as .xlsx that is not one.
+  if (isXlsxBuffer(upload.buffer)) return upload;
+  if (isLegacyXlsBuffer(upload.buffer)) {
+    throw new UploadError(
+      400,
+      'INVALID_FILE_TYPE',
+      'Legacy .xls workbooks are not supported. Save the sheet as .xlsx or .csv and upload that file.',
+    );
+  }
+  if (upload.mimetype === XLSX_MIME) {
+    throw new UploadError(400, 'INVALID_FILE_TYPE', INVALID_TYPE_MESSAGE);
   }
   return upload;
 }
@@ -215,7 +236,7 @@ export async function registerImportRoutes(
 
     /**
      * POST /students/import
-     * multipart/form-data: file (.xlsx), duplicateResolution, async, mode/dryRun.
+     * multipart/form-data: file (.xlsx or .csv), duplicateResolution, async, mode/dryRun.
      */
     scope.post(`${prefix}/import`, async function importHandler(request, reply) {
       return handleUpload(request, reply, false);

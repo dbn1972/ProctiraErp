@@ -1,0 +1,12 @@
+### 2026-12-29T23:29:33.679Z TLSCertificateExpiryCritical.md Diagnosis (PR text; lane: ingress reached on 127.0.0.1:36304 instead of api.prt1217-t07.test:443)
+### 1. served certificate
+subject=CN=ingress-api-shortlived
+issuer=CN=prt1217-t02 lane CA
+notBefore=Dec 29 23:18:42 2026 GMT
+notAfter=Dec 29 23:38:42 2026 GMT
+### 2. Ingress Secret and what it holds
+SECRET=prt1217-t07-tls-api-gateway
+subject=CN=ingress-api-shortlived
+notAfter=Dec 29 23:38:42 2026 GMT
+### 3. cert-manager Certificate
+error: the server doesn't have a resource type "certificate"

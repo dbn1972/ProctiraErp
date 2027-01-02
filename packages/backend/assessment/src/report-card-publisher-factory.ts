@@ -4,6 +4,7 @@
  * onto the durable queue spine. Otherwise returns null (inline processing
  * remains the assessment-plugin default).
  */
+import { resolvePgPoolConfig } from '@proctira/database';
 import type { QueueAdapter } from '@proctira/queue-abstraction';
 import { createQueueAdapter, createQueueAdapterFromEnv } from '@proctira/queue-abstraction';
 
@@ -21,23 +22,52 @@ export interface ReportCardPublisherHandle {
   disconnect(): Promise<void>;
 }
 
-function buildAdapterFromEnv(
-  backend: string | undefined,
-  rabbitUrl: string | undefined,
-): QueueAdapter {
+type Env = Record<string, string | undefined>;
+
+/** PRT-T01-5: default report-card jobs processed at once per consumer. */
+export const DEFAULT_REPORT_CARD_WORKER_PREFETCH = 2;
+
+function positiveInt(raw: string | undefined): number | undefined {
+  if (raw === undefined || !/^\d+$/.test(raw.trim())) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return n > 0 ? n : undefined;
+}
+
+/**
+ * PRT-T01-5: how many report-card jobs the in-process consumer runs at once.
+ * `REPORT_CARD_WORKER_PREFETCH` (default 2), capped at half of the gateway pg
+ * pool (`PG_POOL_MAX`, default {@link PG_POOL_DEFAULTS}.max) and at least 1, so
+ * slow jobs can never hold every connection the API requests need. The generic
+ * `RABBITMQ_PREFETCH` does not apply to this consumer.
+ */
+export function resolveReportCardWorkerPrefetch(env: Env = process.env): number {
+  const requested =
+    positiveInt(env['REPORT_CARD_WORKER_PREFETCH']) ?? DEFAULT_REPORT_CARD_WORKER_PREFETCH;
+  const poolMax = resolvePgPoolConfig(env).max;
+  return Math.max(1, Math.min(requested, Math.floor(poolMax / 2)));
+}
+
+function buildAdapterFromEnv(env: Env, prefetchCount?: number): QueueAdapter {
+  const backend = env['QUEUE_BACKEND'];
   if (backend) {
-    return createQueueAdapterFromEnv();
+    return createQueueAdapterFromEnv(prefetchCount === undefined ? {} : { prefetchCount });
   }
   return createQueueAdapter({
     backend: 'rabbitmq',
     rabbitmq: {
-      url: rabbitUrl!,
-      exchange: process.env['RABBITMQ_EXCHANGE'] ?? 'proctira.events',
+      url: env['RABBITMQ_URL']!,
+      exchange: env['RABBITMQ_EXCHANGE'] ?? 'proctira.events',
       exchangeType: 'topic',
-      deadLetterExchange: process.env['RABBITMQ_DLX'] ?? 'dlx',
+      deadLetterExchange: env['RABBITMQ_DLX'] ?? 'dlx',
       durable: true,
+      ...(prefetchCount === undefined ? {} : { prefetchCount }),
     },
   });
+}
+
+/** PRT-T01-5: the report-card consumer adapter, with its bounded prefetch. */
+export function buildReportCardConsumerAdapter(env: Env = process.env): QueueAdapter {
+  return buildAdapterFromEnv(env, resolveReportCardWorkerPrefetch(env));
 }
 
 /**
@@ -52,12 +82,12 @@ export async function createReportCardPublisherFromEnv(): Promise<ReportCardPubl
     return null;
   }
 
-  const adapter = buildAdapterFromEnv(backend, rabbitUrl);
+  const adapter = buildAdapterFromEnv(process.env);
   await adapter.connect();
   return {
     publisher: new QueueReportCardPublisher(adapter),
     adapter,
-    createConsumerAdapter: () => buildAdapterFromEnv(backend, rabbitUrl),
+    createConsumerAdapter: () => buildReportCardConsumerAdapter(process.env),
     disconnect: () => adapter.disconnect(),
   };
 }

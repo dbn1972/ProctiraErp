@@ -152,11 +152,53 @@ describe('PRC-H093 student import routes', () => {
     expect(repository.getAll()).toHaveLength(0);
   });
 
+  it.each(['text/csv', 'application/vnd.ms-excel'])(
+    'a CSV upload (%s) imports like the xlsx template (PRT-T09-8)',
+    async (mimetype) => {
+      const { payload, headers } = multipartBody(
+        {
+          buffer: Buffer.from(
+            'First Name,Last Name,Date of Birth,National ID\r\nAsha,Rao,2012-04-11,007\r\nRavi,Kumar,2011-09-02,NID-2\r\n',
+          ),
+          filename: 'students.csv',
+          mimetype,
+        },
+        { duplicateResolution: 'skip' },
+      );
+      const res = await app.inject({ method: 'POST', url: '/students/import', payload, headers });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ totalRows: 2, successCount: 2, errorCount: 0 });
+      expect(
+        repository
+          .getAll()
+          .map((s) => s.nationalId)
+          .sort(),
+      ).toEqual(['007', 'NID-2']);
+    },
+  );
+
+  it('a legacy BIFF .xls upload returns 400 with its own reason (PRT-T09-8)', async () => {
+    const ole = Buffer.concat([
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+      Buffer.alloc(504),
+    ]);
+    const { payload, headers } = multipartBody({
+      buffer: ole,
+      filename: 'students.xls',
+      mimetype: 'application/vnd.ms-excel',
+    });
+    const res = await app.inject({ method: 'POST', url: '/students/import', payload, headers });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'INVALID_FILE_TYPE' });
+    expect(res.json().message).toMatch(/Legacy \.xls/);
+    expect(repository.getAll()).toHaveLength(0);
+  });
+
   it('wrong-type upload returns 400', async () => {
     const { payload, headers } = multipartBody({
-      buffer: Buffer.from('first_name,last_name\nA,B\n'),
-      filename: 'students.csv',
-      mimetype: 'text/csv',
+      buffer: Buffer.from('<html></html>'),
+      filename: 'students.html',
+      mimetype: 'text/html',
     });
     const res = await app.inject({ method: 'POST', url: '/students/import', payload, headers });
     expect(res.statusCode).toBe(400);

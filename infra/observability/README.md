@@ -10,14 +10,16 @@ through `@proctira/observability` (`GET /metrics`).
 infra/observability/
 ├── prometheus.yml                    # Scrape config + rule_files + alerting
 ├── alerts/
-│   ├── availability.yml              # 5xx rate, ServiceDown, DR CronJobs, ReadinessProbeFailing
+│   ├── availability.yml              # 5xx rate, ServiceDown, DR CronJobs, DeploymentUnavailable, ReadinessProbeFailing
 │   ├── latency.yml                   # P95 / P99 alerts
 │   ├── error_rate.yml                # Multi-window multi-burn-rate budget
 │   ├── saturation.yml                # CPU, memory vs limit, event loop lag
 │   ├── queue_lag.yml                 # Gateway queue lag, dead letters, metrics-absent guard
 │   ├── critical_journeys.yml         # Route-scoped login / parent portal, auth audit failures
 │   ├── journeys.yml                  # Journey SLIs/SLOs + burn alerts (docs/observability/SLI_SLO_CATALOG.md)
+│   ├── endpoint_probes.yml           # Public endpoint probe + TLS certificate expiry (blackbox-ingress job)
 │   └── tests/                        # promtool unit tests, one per rule file
+├── blackbox/blackbox.yml             # blackbox-exporter modules for the blackbox-ingress job
 ├── alertmanager.yml.tpl              # Routing tree template (PagerDuty / Slack / Email)
 ├── render-alertmanager.sh            # envsubst renderer → alertmanager.yml (git-ignored)
 ├── grafana/
@@ -107,6 +109,37 @@ Set on api-gateway / etl-worker (compose pass-through and Helm `config.tracing`)
 Local/dev: leave endpoints unset — span APIs and Fastify hooks still run against the no-op provider (no network). Production: point at your collector; **no live collector proof is claimed by this repository**.
 
 Evidence pack: `docs/audits/OPS_W1_OPS_13_OTEL.md`.
+
+## Endpoint and certificate probes (PRT-T07-2)
+
+The gateway's metrics only see requests that reach a ready gateway pod. An expired
+certificate, a broken ingress or a Deployment with no ready replica fails every
+client before that point. The `blackbox-ingress` job in `prometheus.yml` probes
+each public host from outside the service, and `alerts/endpoint_probes.yml` pages on
+it (`EndpointProbeFailing`, `TLSCertificateExpiryCritical`) or warns
+(`TLSCertificateExpiringSoon`, `EndpointProbesAbsent`).
+
+- **Targets:** every Ingress in `proctira-staging` / `proctira-production` with the
+  annotation `prometheus.io/probe: "true"`. The proctira-service chart sets it on each
+  service's site Ingress, with `prometheus.io/probe-path` set to that service's
+  readiness path (`/health/ready` for the gateway, `/api/ready` for the Next.js
+  apps). The probe URL is `https://<host><probe-path>`.
+- **Exporter:** install blackbox-exporter in the Prometheus namespace (`monitoring`)
+  so it answers as `blackbox-exporter.monitoring.svc:9115`, with
+  `blackbox/blackbox.yml` as its configuration. With the prometheus-community
+  `prometheus-blackbox-exporter` chart, set `fullnameOverride: blackbox-exporter` and
+  copy the file's `modules:` block under the chart's `config:` value. The exporter
+  needs egress to the public hosts (through the load balancer, as a client would).
+- **Prometheus RBAC:** the job uses Kubernetes Ingress discovery, so the Prometheus
+  service account needs `get`, `list` and `watch` on `ingresses` in the
+  `networking.k8s.io` API group, in addition to `pods`.
+- **Certificate source:** the module verifies the certificate against the system CA
+  bundle, as browsers do. If the certificate is managed by cert-manager, its own
+  `certmanager_certificate_expiration_timestamp_seconds` metric is a useful second
+  signal; it is not scraped here (owner decision PRT-T07-O3).
+
+Check the exporter configuration with
+`blackbox_exporter --config.check --config.file=infra/observability/blackbox/blackbox.yml`.
 
 ## Alertmanager receivers from the environment
 

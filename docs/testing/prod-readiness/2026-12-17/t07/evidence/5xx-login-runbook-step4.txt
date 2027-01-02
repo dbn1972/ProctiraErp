@@ -1,0 +1,8 @@
+### before (Keycloak reachable)
+issuer HTTP 200
+### during (keycloak Endpoints -> closed port)
+issuer HTTP 000
+command terminated with exit code 7
+rc=7
+### after recover
+issuer HTTP 200

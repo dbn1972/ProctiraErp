@@ -7,9 +7,11 @@
  * (InMemoryDurableQueueAdapter for proofs). Ack happens only after the handler
  * succeeds (autoAck: false).
  */
+import { AppError } from '@proctira/common';
 import type { QueueAdapter, QueueMessage } from '@proctira/queue-abstraction';
 import { STUDENT_IMPORT_CONSUME_TOPIC, STUDENT_IMPORT_JOB_TYPE } from '@proctira/queue-abstraction';
 
+import { ImportRollbackError } from './import-service.js';
 import type { StudentImportJobPayload } from './queue-import-queue.js';
 import type { ImportOptions } from './types.js';
 
@@ -51,6 +53,17 @@ function isImportPayload(payload: unknown): payload is StudentImportJobPayload {
   );
 }
 
+/**
+ * PRT-T09-5: a failure that a retry of the same file cannot change: a domain
+ * rejection (4xx AppError such as a unique-violation conflict) or a
+ * non-transactional batch whose compensation failed (a re-run could apply it twice).
+ * Infrastructure errors (connection loss, timeouts) stay retryable.
+ */
+export function isPermanentImportFailure(error: unknown): boolean {
+  if (error instanceof ImportRollbackError) return true;
+  return error instanceof AppError && error.statusCode >= 400 && error.statusCode < 500;
+}
+
 export function createStudentImportWorker(
   options: StudentImportWorkerOptions,
 ): StudentImportWorker {
@@ -89,7 +102,18 @@ export function createStudentImportWorker(
             'student-import worker processing job',
           );
           const fileBuffer = Buffer.from(fileBase64, 'base64');
-          await options.processor.processQueuedImport(tenantId, jobId, fileBuffer, importOptions);
+          try {
+            await options.processor.processQueuedImport(tenantId, jobId, fileBuffer, importOptions);
+          } catch (error: unknown) {
+            if (!isPermanentImportFailure(error)) throw error;
+            // PRT-T09-5: the same file fails the same way on every retry, and the
+            // job's progress already reads `failed`; ack instead of re-running it.
+            options.logger?.error(
+              { tenantId, jobId, err: error },
+              'student-import job failed permanently; not retried',
+            );
+            return;
+          }
           options.logger?.info({ tenantId, jobId }, 'student-import worker completed job');
         },
       );

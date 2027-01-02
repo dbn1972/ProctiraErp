@@ -1,0 +1,16 @@
+   ✓ certificates routes SEC-2 tenant resolution > rejects with 401 (not an empty-tenant pass-through) when no user.tenantId, no request.tenantId, and no header at all 102ms
+   ✓ certificates routes SEC-2 tenant resolution > rejects a request that only supplies x-tenant-id via header when the trust flag is unset (default OFF) 8ms
+   ✓ certificates routes SEC-2 tenant resolution > rejects the same header-only request even when the flag is explicitly disabled 3ms
+   ✓ certificates routes SEC-2 tenant resolution > honors the header only when TRUST_X_TENANT_ID_HEADER=1 is explicitly set (non-default opt-in) 5ms
+   ✓ certificates routes SEC-2 tenant resolution > resolves from request.user.tenantId when set by a trusted hook (baseline sanity check, gateway-mounted shape) 4ms
+   ✓ certificates routes SEC-2 tenant resolution > resolves from request.tenantId when set by a trusted hook (baseline sanity check) 3ms
+   ✓ certificates routes SEC-2 tenant resolution > does not let a header-supplied tenant override a verified request.user.tenantId 4ms
+   ✓ certificate mutations need a registrar/admin role in-plugin (PRC-M545) > a teacher cannot issue a certificate (403) 3ms
+   ✓ certificate mutations need a registrar/admin role in-plugin (PRC-M545) > a caller with no roles cannot revoke a certificate (403) 3ms
+   ✓ certificate mutations need a registrar/admin role in-plugin (PRC-M545) > a registrar issues and revokes; a teacher may still read the list 6ms
+   × certificate issue without a body (PRT-T09-12) > answers 400, not 500, for no body 12ms
+     → expected 500 to be 400 // Object.is equality
+   ✓ certificate issue without a body (PRT-T09-12) > answers 400, not 500, for an empty object 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 500 to be 400 // Object.is equality
+      Tests  1 failed | 11 passed (12)

@@ -77,16 +77,18 @@ export async function registerLifecycleCertificateRoutes(
 
   fastify.post<{
     Params: { studentId: string };
-    Body: { type: LifecycleCertificateType; academicYear?: string; remarks?: string };
+    Body: { type: LifecycleCertificateType; academicYear?: string; remarks?: string } | undefined;
   }>(`${prefix}/:studentId/certificates`, async (request, reply) => {
     const tid = requireTenantId(request as never, reply);
     if (!tid) return;
     if (!denyUnlessStudentWriter(request, reply, 'certificate.write')) return;
+    // PRT-T09-12: a request without a body is validated like `{}` (400), not a TypeError (500).
+    const body = request.body ?? ({} as Partial<NonNullable<typeof request.body>>);
     const cert = await service.issue(tid, actorId(request as never), {
       studentId: request.params.studentId,
-      type: request.body.type,
-      academicYear: request.body.academicYear,
-      remarks: request.body.remarks,
+      type: body.type,
+      academicYear: body.academicYear,
+      remarks: body.remarks,
     });
     return reply.code(201).send(cert);
   });

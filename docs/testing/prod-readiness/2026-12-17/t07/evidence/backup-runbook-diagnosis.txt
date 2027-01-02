@@ -1,0 +1,15 @@
+### kubectl -n prt1217-t07 describe job prt1217-t07-platform-proctira-platform-pg-backup-29976354 | sed -n '/Conditions/,$p'
+### kubectl -n prt1217-t07 logs job/prt1217-t07-platform-proctira-platform-pg-backup-29976354 --tail=200
+Found 2 pods, using pod/prt1217-t07-platform-proctira-platform-pg-backup-29976354-f6sk9
+==> pg_dump → /backups/proctira-20261229T215401Z.dump
+==> Dump OK (1742028 bytes, pg_restore --list verified): /backups/proctira-20261229T215401Z.dump
+==> age encrypt → /backups/proctira-20261229T215401Z.dump.age
+==> Encrypted artifact (1742644 bytes): /backups/proctira-20261229T215401Z.dump.age
+==> offsite sync → s3://prt1217-t07-no-such-bucket/pg-backups/proctira-20261229T215401Z.dump.age
+==> object-lock GOVERNANCE until 2026-12-30T21:54:11Z
+
+An error occurred (InvalidRequest) when calling the PutObject operation: Bucket is missing ObjectLockConfiguration
+### kubectl -n prt1217-t07 get cronjob (LAST_SUCCESS / LAST_RUN)
+NAME                                                   LAST_SUCCESS           LAST_RUN
+prt1217-t07-platform-proctira-platform-pg-backup       2026-12-29T21:48:56Z   2026-12-29T21:54:00Z
+prt1217-t07-platform-proctira-platform-phi-retention   <none>                 <none>

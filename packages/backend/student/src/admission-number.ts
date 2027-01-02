@@ -16,6 +16,11 @@ export function admissionNoOf(
   return null;
 }
 
+/** W2-SIS-01 format of an allocated admission number: ADM-{YYYY}-{seq, at least 4 digits}. */
+export function formatAdmissionNumber(seq: number, now: Date = new Date()): string {
+  return `ADM-${now.getUTCFullYear()}-${String(seq).padStart(4, '0')}`;
+}
+
 /** True for Prisma P2002, Prisma P2010 wrapping pg 23505 (raw SQL), or raw pg 23505. */
 export function isUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; meta?: { code?: string } } | null;

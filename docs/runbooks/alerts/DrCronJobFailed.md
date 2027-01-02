@@ -39,7 +39,10 @@ q() { curl -sG "$PROM_URL/api/v1/query" --data-urlencode "query=$1" | jq -c '.da
 
 ```bash
 JOB=<job_name from the alert>
-kubectl -n "$NS" describe job "$JOB" | sed -n '/Conditions/,$p'
+# Job conditions (`kubectl describe job` has no Conditions section on current kubectl).
+kubectl -n "$NS" get job "$JOB" \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+kubectl -n "$NS" describe job "$JOB" | sed -n '/Pods Statuses/,$p'
 kubectl -n "$NS" logs "job/$JOB" --tail=200
 kubectl -n "$NS" get cronjob proctira-platform-pg-backup proctira-platform-phi-retention \
   -o custom-columns=NAME:.metadata.name,LAST_SUCCESS:.status.lastSuccessfulTime,LAST_RUN:.status.lastScheduleTime
