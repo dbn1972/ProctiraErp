@@ -109,6 +109,38 @@ groups:
           runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ServiceErrorRateCritical.md'
           dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
 
+      # PRT-T07-1: a Deployment with no available replica is an outage even when
+      # every pod is still scraped. With the database down, each gateway pod
+      # fails /health/ready, the Service loses all endpoints and no request
+      # reaches the process, so ServiceDown (scrape health) and the 5xx-ratio
+      # alerts (gateway-side request counts) cannot fire. Same
+      # kube-state-metrics input as ReadinessProbeFailing below; deployments
+      # scaled to zero are ignored.
+      - alert: DeploymentUnavailable
+        expr: |
+          (
+            max by (exported_namespace, deployment) (kube_deployment_status_replicas_available{deployment=~"proctira-.*"}) == 0
+          )
+          and on (exported_namespace, deployment)
+          (
+            max by (exported_namespace, deployment) (kube_deployment_spec_replicas{deployment=~"proctira-.*"}) > 0
+          )
+        for: 2m
+        labels:
+          severity: critical
+          team: ops
+          slo: availability
+        annotations:
+          summary: '{{ $labels.deployment }} has no available replicas'
+          description: |
+            Deployment {{ $labels.exported_namespace }}/{{ $labels.deployment }} has had no
+            available replica for 2 minutes. The Service has no ready
+            endpoint, so every request to it fails or times out at the ingress
+            while the process may still be scraped (up == 1). A shared
+            dependency failing /health/ready (database, Redis) is the usual cause.
+          runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/DeploymentUnavailable.md'
+          dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+
       # Readiness coverage: a Deployment whose pods keep failing their readiness
       # probe (/health/ready, or /api/ready on the Next.js apps) has fewer
       # available replicas than desired, while `up` can still be 1 for the pods

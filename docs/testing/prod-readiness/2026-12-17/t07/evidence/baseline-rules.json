@@ -1,0 +1,98 @@
+[
+  {
+    "name": "availability",
+    "interval": 30,
+    "rules": [
+      { "name": "ServiceErrorRateHigh", "duration": 300, "sev": "warning" },
+      { "name": "GatewayScrapeAbsent", "duration": 300, "sev": "critical" },
+      { "name": "ServiceDown", "duration": 120, "sev": "critical" },
+      { "name": "DrCronJobFailed", "duration": 0, "sev": "critical" },
+      { "name": "ServiceErrorRateCritical", "duration": 300, "sev": "critical" },
+      { "name": "ReadinessProbeFailing", "duration": 600, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "auth_audit",
+    "interval": 30,
+    "rules": [{ "name": "AuthAuditWriteFailing", "duration": 300, "sev": "warning" }]
+  },
+  {
+    "name": "critical_journeys",
+    "interval": 30,
+    "rules": [
+      { "name": "ParentPortalJourneyErrorBudgetBurn", "duration": 600, "sev": "warning" },
+      { "name": "AuthLoginJourneyErrorBudgetBurn", "duration": 300, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "error_budget_burn",
+    "interval": 30,
+    "rules": [
+      { "name": "ErrorBudgetBurnFast", "duration": 120, "sev": "critical" },
+      { "name": "ErrorBudgetBurnSlow", "duration": 900, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "journey_attendance",
+    "interval": 30,
+    "rules": [
+      { "name": "AttendanceJourneyBurnRateFast", "duration": 120, "sev": "critical" },
+      { "name": "AttendanceJourneyBurnRateSlow", "duration": 900, "sev": "warning" },
+      { "name": "AttendanceJourneyLatencyHigh", "duration": 900, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "journey_fees_payment",
+    "interval": 30,
+    "rules": [
+      { "name": "FeesPaymentJourneyBurnRateFast", "duration": 120, "sev": "critical" },
+      { "name": "FeesPaymentJourneyBurnRateSlow", "duration": 900, "sev": "warning" },
+      { "name": "FeesPaymentJourneyLatencyHigh", "duration": 900, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "journey_login",
+    "interval": 30,
+    "rules": [
+      { "name": "LoginJourneyBurnRateFast", "duration": 120, "sev": "critical" },
+      { "name": "LoginJourneyBurnRateSlow", "duration": 900, "sev": "warning" },
+      { "name": "LoginJourneyLatencyHigh", "duration": 900, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "journey_report_cards",
+    "interval": 30,
+    "rules": [
+      { "name": "ReportCardsJourneyBurnRateFast", "duration": 120, "sev": "critical" },
+      { "name": "ReportCardsJourneyBurnRateSlow", "duration": 900, "sev": "warning" },
+      { "name": "ReportCardsJourneyLatencyHigh", "duration": 900, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "latency",
+    "interval": 30,
+    "rules": [
+      { "name": "ServiceP95LatencyHigh", "duration": 300, "sev": "warning" },
+      { "name": "ServiceP99LatencyHigh", "duration": 600, "sev": "critical" }
+    ]
+  },
+  {
+    "name": "queue_lag",
+    "interval": 30,
+    "rules": [
+      { "name": "QueueLagHigh", "duration": 600, "sev": "warning" },
+      { "name": "QueueLagCritical", "duration": 600, "sev": "critical" },
+      { "name": "QueueDeadLetterDeliveries", "duration": 300, "sev": "warning" },
+      { "name": "QueueMetricsAbsent", "duration": 1800, "sev": "warning" }
+    ]
+  },
+  {
+    "name": "saturation",
+    "interval": 30,
+    "rules": [
+      { "name": "ProcessCPUHigh", "duration": 300, "sev": "warning" },
+      { "name": "ProcessMemoryHigh", "duration": 300, "sev": "warning" },
+      { "name": "EventLoopLagHigh", "duration": 300, "sev": "warning" }
+    ]
+  }
+]

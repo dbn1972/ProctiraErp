@@ -1,0 +1,19 @@
+Alertmanager log lines from the first Alertmanager pod (config: repo template rendered with
+PAGERDUTY_INTEGRATION_KEY=<placeholder>, `service_key` + a lane `url:` pointing at the sink).
+That pod was replaced at 2026-12-29T21:46:34Z, so the lines were copied from the session output
+(`kubectl -n prt1217-t07-mon logs deploy/prt1217-t07-alertmanager`, 21:44-21:46Z).
+The sink (which logs every request, including failed parses, after 21:46Z) received none of
+these: Alertmanager 0.27's Events API v1 notifier posts to its fixed
+https://events.pagerduty.com/generic/2010-04-15/create_event.json and ignores `url`.
+PagerDuty answered 400 (the placeholder is not a key).
+
+ts=2026-12-29T21:43:17.919Z caller=dispatch.go:353 level=error component=dispatcher msg="Notify for alerts failed" num_alerts=1 err="pagerduty-critical/pagerduty[0]: notify retry canceled due to unrecoverable error after 1 attempts: unexpected status code 400"
+ts=2026-12-29T21:45:01.071Z caller=dispatch.go:353 level=error component=dispatcher msg="Notify for alerts failed" num_alerts=1 err="pagerduty-critical/pagerduty[0]: notify retry canceled due to unrecoverable error after 1 attempts: unexpected status code 400"
+ts=2026-12-29T21:45:39.094Z caller=dispatch.go:353 level=error component=dispatcher msg="Notify for alerts failed" num_alerts=1 err="pagerduty-critical/pagerduty[0]: notify retry canceled due to unrecoverable error after 1 attempts: unexpected status code 400"
+ts=2026-12-29T21:45:57.919Z caller=dispatch.go:353 level=error component=dispatcher msg="Notify for alerts failed" num_alerts=1 err="pagerduty-critical/pagerduty[0]: notify retry canceled due to unrecoverable error after 1 attempts: unexpected status code 400"
+
+What left the lane: 4 PagerDuty v1 event bodies. One was DrCronJobFailed
+(job_name proctira-platform-pg-backup-29976342, the runbook URL, severity, team). Three were
+lane self-test alerts posted to the Alertmanager API (T07SinkSelfTest, T07SinkSelfTest2, T07SinkSelfTest3,
+service t07-selftest). They carried no tenant data, no personal data and no credentials, and the
+service key was the placeholder string `prt1217-t07-sink-placeholder-not-a-key`.

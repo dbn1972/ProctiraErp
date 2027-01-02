@@ -1,0 +1,9 @@
+{
+  "at": "2026-12-29T21:46:32.081Z",
+  "namespace": "prt1217-t07-mon",
+  "prometheus": "v2.54.1",
+  "alertmanager": "v0.27.0",
+  "kubeStateMetrics": "v2.13.0",
+  "blackbox": "v0.25.0",
+  "ingressIp": "10.96.214.230"
+}

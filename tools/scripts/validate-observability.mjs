@@ -23,6 +23,8 @@ const yamlFiles = [
   'infra/observability/prometheus.yml',
   'infra/observability/scrape-lab/lab-services.yml',
   'infra/observability/alertmanager.yml.tpl',
+  // PRT-T07-2: blackbox-exporter modules for the blackbox-ingress probe job.
+  'infra/observability/blackbox/blackbox.yml',
   'infra/observability/grafana/provisioning/datasources.yml',
   'infra/observability/grafana/provisioning/dashboards.yml',
   'infra/observability/docker-compose.observability.yml',
@@ -43,8 +45,17 @@ const expectedAlertGroups = {
     'ServiceDown',
     'GatewayScrapeAbsent',
     'DrCronJobFailed',
+    // PRT-T07-1: a Deployment with no available replica (database down) pages.
+    'DeploymentUnavailable',
   ],
   'infra/observability/alerts/latency.yml': ['ServiceP95LatencyHigh'],
+  // PRT-T07-2: external probe and TLS certificate expiry.
+  'infra/observability/alerts/endpoint_probes.yml': [
+    'EndpointProbeFailing',
+    'TLSCertificateExpiryCritical',
+    'TLSCertificateExpiringSoon',
+    'EndpointProbesAbsent',
+  ],
   'infra/observability/alerts/error_rate.yml': ['ErrorBudgetBurnFast'],
   'infra/observability/alerts/saturation.yml': ['ProcessCPUHigh', 'ProcessMemoryHigh'],
   // PRC-M312: queue alerts on the gateway's own queue metrics; QueueMetricsAbsent

@@ -1,0 +1,23 @@
+# failing-first, helm-template-check.sh with the PRT-T07-2 assertions and the unchanged chart, 2026-12-29T22:56:14Z
+$ bash tools/scripts/helm-template-check.sh
+==> W1-OPS-21 app probe contract sources
+OK app + Dockerfile probe contracts (W1-OPS-21)
+==> lint ./infrastructure/helm/proctira-service
+==> Linting ./infrastructure/helm/proctira-service
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+==> template proctira-service (deploy.yml shape)
+OK proctira-api-gateway
+OK proctira-web
+OK proctira-student
+==> production profile (HPA + ExternalSecret + authenticated metrics)
+==> W1-SEC-07 production metrics fail-closed render gates
+OK production profile + W1-SEC-07 metrics contract
+==> PRC-H062 deploy.yml secret wiring render
+OK PRC-H062 deploy secret wiring
+==> PRC-M011 gateway auth env (thin chart)
+OK PRC-M011 gateway auth env
+==> thin chart: digest, preStop drain, gateway network env, ingress, ESO v1, datastore egress
+helm-template-check: PRT-T07-2: exactly the public-website site Ingress must carry prometheus.io/probe
+rc=1

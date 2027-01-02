@@ -1,0 +1,9 @@
+{
+  "arguments": {
+    "x-dead-letter-exchange": "dlx",
+    "x-max-priority": 10
+  },
+  "durable": true,
+  "auto_delete": false
+}
+[{"source":"","routing_key":"tenant.report-card-workers.task.tenant.*.report-card.generate"},{"source":"proctira.events","routing_key":"tenant.*.report-card.generate"}]
