@@ -780,6 +780,15 @@ function formatPlan(entity: {
   };
 }
 
+/** PRC-M477 / PRT-T01-2: page (>= 1) and pageSize (1-100, default 50) from the query. */
+export function resolveOffsetPage(query: unknown): { page: number; pageSize: number } {
+  const q = (query ?? {}) as Record<string, unknown>;
+  return {
+    page: Math.max(1, Math.floor(Number(q['page'] ?? 1)) || 1),
+    pageSize: Math.min(100, Math.max(1, Math.floor(Number(q['pageSize'] ?? 50)) || 50)),
+  };
+}
+
 /**
  * PRC-M477: opt-in pagination + filters for fee list endpoints. When neither `page`
  * nor `pageSize` is sent the full list is returned (existing consumers); otherwise the
@@ -806,8 +815,7 @@ export function pageFeeList<T>(
   if (studentId && match.studentId)
     filtered = filtered.filter((i) => match.studentId!(i) === studentId);
   if (q['page'] === undefined && q['pageSize'] === undefined) return { data: filtered };
-  const page = Math.max(1, Math.floor(Number(q['page'] ?? 1)) || 1);
-  const pageSize = Math.min(100, Math.max(1, Math.floor(Number(q['pageSize'] ?? 50)) || 50));
+  const { page, pageSize } = resolveOffsetPage(q);
   const totalItems = filtered.length;
   return {
     data: filtered.slice((page - 1) * pageSize, page * pageSize),
@@ -1003,8 +1011,27 @@ export const feesPlugin = fp(
       } else if (studentIdFilter) {
         invoices = await feesService.listInvoicesForStudentIds(tenantId, [studentIdFilter]);
       } else if (wantsOffsetPage(request.query)) {
-        // PRC-M477: explicit page/pageSize (web list screens) pages via pageFeeList.
-        invoices = await feesService.listInvoices(tenantId);
+        // PRT-T01-2: explicit page/pageSize (web list screens) is paged and counted in SQL
+        // (PRC-M477 response shape). Invoices carry no institution id, so the
+        // institutionId filter below never removes one and is not needed here.
+        const { page, pageSize } = resolveOffsetPage(request.query);
+        const statusFilter = (request.query as { status?: unknown }).status;
+        const result = await feesService.listInvoicesOffsetPage(tenantId, {
+          limit: pageSize,
+          // A huge ?page stays a valid bigint OFFSET (empty page, as before).
+          offset: Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER),
+          ...(typeof statusFilter === 'string' && statusFilter ? { status: statusFilter } : {}),
+        });
+        return reply.status(200).send({
+          data: result.data.map(formatInvoice),
+          meta: {
+            page,
+            pageSize,
+            totalItems: result.totalItems,
+            totalPages: Math.ceil(result.totalItems / pageSize),
+          },
+          nextCursor: null,
+        });
       } else {
         // PRC-M248: staff tenant-wide list is paginated in SQL.
         const page = parseFeesPage(request.query);

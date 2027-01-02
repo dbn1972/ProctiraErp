@@ -610,6 +610,14 @@ export interface FeesRepository {
   ): Promise<Map<string, number>>;
   /** Newest first; returns up to `page.limit + 1` rows. */
   listInvoicesPage(tenantId: string, page: FeesPageRequest): Promise<FeeInvoiceEntity[]>;
+  /**
+   * PRT-T01-2: one page (newest first) of the tenant's invoices, optionally of one
+   * status, plus the filtered total, for page/pageSize list screens.
+   */
+  listInvoicesOffsetPage(
+    tenantId: string,
+    page: FeesPageRequest & { status?: string },
+  ): Promise<{ data: FeeInvoiceEntity[]; totalItems: number }>;
   listPaymentsPage(tenantId: string, page: FeesPageRequest): Promise<FeePaymentEntity[]>;
   listReceiptsPage(tenantId: string, page: FeesPageRequest): Promise<FeeReceiptEntity[]>;
 
