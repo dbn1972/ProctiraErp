@@ -31,6 +31,12 @@ export interface ReportCardJobProcessor {
     reclaimed: number;
     failedTenants: string[];
   }>;
+  /** PRT-T01-6: re-dispatch `processing` jobs abandoned past the stale window. */
+  reclaimStaleProcessingJobsAllTenants?(): Promise<{
+    tenants: number;
+    reclaimed: number;
+    failedTenants: string[];
+  }>;
 }
 
 export interface ReportCardWorkerOptions {
@@ -40,6 +46,11 @@ export interface ReportCardWorkerOptions {
   reclaimTenantId?: string;
   /** PRC-H039: reclaim queued jobs for every tenant after the consumer binds. */
   reclaimAllTenants?: boolean;
+  /**
+   * PRT-T01-6: run the stale-`processing` sweep once after the consumer binds
+   * and then every this many ms (0 or unset: no sweep).
+   */
+  staleSweepIntervalMs?: number;
   topic?: string;
   groupId?: string;
   logger?: ReportCardWorkerLogger;
@@ -59,8 +70,43 @@ function isReportCardPayload(payload: unknown): payload is ReportCardGenerateJob
   );
 }
 
+/** PRT-T01-6: default interval of the stale-`processing` sweep (5 minutes). */
+export const DEFAULT_STALE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * PRT-T01-6: `REPORT_CARD_STALE_SWEEP_MS` (a positive integer; `0` disables),
+ * else {@link DEFAULT_STALE_SWEEP_INTERVAL_MS}.
+ */
+export function resolveReportCardStaleSweepMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = env['REPORT_CARD_STALE_SWEEP_MS']?.trim();
+  if (raw === undefined || !/^\d+$/.test(raw)) return DEFAULT_STALE_SWEEP_INTERVAL_MS;
+  return Number.parseInt(raw, 10);
+}
+
 export function createReportCardWorker(options: ReportCardWorkerOptions): ReportCardWorker {
   let running = false;
+  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  let sweeping = false;
+  const sweepStale = async (): Promise<void> => {
+    const processor = options.processor;
+    if (!processor.reclaimStaleProcessingJobsAllTenants || sweeping) return;
+    sweeping = true;
+    try {
+      const r = await processor.reclaimStaleProcessingJobsAllTenants();
+      if (r.reclaimed > 0 || r.failedTenants.length > 0) {
+        options.logger?.info({ ...r }, 'report-card worker stale-processing sweep');
+      }
+    } catch (err) {
+      options.logger?.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'report-card worker stale-processing sweep failed',
+      );
+    } finally {
+      sweeping = false;
+    }
+  };
 
   return {
     get running() {
@@ -128,9 +174,19 @@ export function createReportCardWorker(options: ReportCardWorkerOptions): Report
           );
         }
       }
+      const interval = options.staleSweepIntervalMs ?? 0;
+      if (interval > 0 && options.processor.reclaimStaleProcessingJobsAllTenants) {
+        await sweepStale();
+        sweepTimer = setInterval(() => void sweepStale(), interval);
+        sweepTimer.unref?.();
+      }
     },
     async stop() {
       if (!running) return;
+      if (sweepTimer) {
+        clearInterval(sweepTimer);
+        sweepTimer = null;
+      }
       await options.queue.disconnect();
       running = false;
       options.logger?.info({}, 'report-card worker stopped');

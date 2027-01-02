@@ -214,6 +214,13 @@ export const DEFAULT_STALE_PROCESSING_MS = 15 * 60 * 1000;
  */
 export const INLINE_BULK_REPORT_CARD_LIMIT = 50;
 
+/** PRT-T01-4: broker confirms awaited together when a bulk batch is published. */
+export const BULK_PUBLISH_CONCURRENCY = 50;
+
+/** PRT-T01-6: error recorded on a `processing` job the stale sweep re-dispatches. */
+export const ABANDONED_PROCESSING_MESSAGE =
+  'Abandoned in processing past the stale window; re-dispatched by the stale-job sweep';
+
 /**
  * PRC-M166: a job still generating the same card (same template + institution;
  * callers match student/period) — `queued`, or `processing` and not abandoned.
@@ -569,69 +576,48 @@ export class ReportCardService {
       }
     }
 
+    // PRT-T01-4: create every missing job in one statement (not one insert per
+    // student), then publish with overlapping broker confirms, so a batch of 500
+    // returns well inside the ingress read timeout.
+    const toCreate: Array<Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>> =
+      [];
     for (const studentId of input.studentIds) {
-      const inFlight = inFlightByStudent.get(studentId);
-      if (inFlight?.status === 'processing') {
-        jobs.push(inFlight);
-        continue;
-      }
+      if (inFlightByStudent.has(studentId)) continue;
+      toCreate.push({
+        id: uuidv4(),
+        tenantId,
+        studentId,
+        academicPeriodId: input.academicPeriodId,
+        templateId,
+        institutionId: input.institutionId,
+        status: 'queued',
+        errorMessage: null,
+        outputUrl: null,
+      });
+    }
+    for (const job of await this.createQueuedJobs(toCreate, staleBefore)) {
+      inFlightByStudent.set(job.studentId, job);
+    }
+    const toPublish: ReportCardJobEntity[] = [];
+    for (const studentId of input.studentIds) {
       // A reused `queued` job is dispatched again, as in the single-job path.
-      const job =
-        inFlight ??
-        (await this.createQueuedJobOrReuse(
-          {
-            id: uuidv4(),
-            tenantId,
-            studentId,
-            academicPeriodId: input.academicPeriodId,
-            templateId,
-            institutionId: input.institutionId,
-            status: 'queued',
-            errorMessage: null,
-            outputUrl: null,
-          },
-          staleBefore,
-        ));
+      const job = inFlightByStudent.get(studentId)!;
       if (job.status === 'processing') {
         jobs.push(job);
         continue;
       }
-
-      // Publish to durable queue (W2-JOB-02: publish failure leaves job queued)
       if (this.taskQueuePublisher) {
-        try {
-          await this.taskQueuePublisher.publish({
-            id: job.id,
-            tenantId,
-            type: 'report-card.generate',
-            payload: {
-              jobId: job.id,
-              studentId,
-              academicPeriodId: input.academicPeriodId,
-              templateId,
-              institutionId: input.institutionId,
-            },
-            options: {
-              priority: 3, // Lower priority for bulk operations
-              delay: 0,
-              maxRetries: 3,
-              retryCount: 0,
-            },
-          });
-        } catch (error: unknown) {
-          // Leave status=queued for reclaimQueuedJobs (PRC-M165: but log it).
-          this.logPublishFailure(tenantId, job.id, error);
-        }
+        toPublish.push(job);
       } else if (processAfterResponse) {
         deferredJobIds.push(job.id);
       } else if (this.options.processInline) {
         jobs.push(await this.processReportCardJob(tenantId, job.id));
         continue;
       }
-
       jobs.push(job);
     }
-
+    // Publish to durable queue (W2-JOB-02: publish failure leaves job queued)
+    await this.publishBulkJobs(tenantId, toPublish);
     await this.audit({
       tenantId,
       action: 'report_card.bulk_generate',
@@ -702,6 +688,74 @@ export class ReportCardService {
   }
 
   /**
+   * PRT-T01-4: batch create through `createMany` when the repository has it. A row
+   * skipped for an existing `queued` job (db/sql/268) goes through the
+   * single-row reuse path, as does every row on a repository without batching.
+   */
+  private async createQueuedJobs(
+    rows: ReadonlyArray<Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>>,
+    staleBefore: Date,
+  ): Promise<ReportCardJobEntity[]> {
+    if (rows.length === 0) return [];
+    if (!this.jobRepo.createMany) {
+      const out: ReportCardJobEntity[] = [];
+      for (const row of rows) out.push(await this.createQueuedJobOrReuse(row, staleBefore));
+      return out;
+    }
+    const created = await this.jobRepo.createMany(rows);
+    const createdIds = new Set(created.map((j) => j.id));
+    const out = [...created];
+    for (const row of rows) {
+      if (!createdIds.has(row.id)) out.push(await this.createQueuedJobOrReuse(row, staleBefore));
+    }
+    return out;
+  }
+
+  /**
+   * PRT-T01-4: publish bulk jobs with up to {@link BULK_PUBLISH_CONCURRENCY}
+   * confirms in flight. A failed publish is logged and leaves its job `queued`
+   * for reclaim (W2-JOB-02); it does not fail the batch.
+   */
+  private async publishBulkJobs(
+    tenantId: string,
+    jobsToPublish: readonly ReportCardJobEntity[],
+  ): Promise<void> {
+    const publisher = this.taskQueuePublisher;
+    if (!publisher) return;
+    for (let i = 0; i < jobsToPublish.length; i += BULK_PUBLISH_CONCURRENCY) {
+      const chunk = jobsToPublish.slice(i, i + BULK_PUBLISH_CONCURRENCY);
+      const results = await Promise.allSettled(
+        chunk.map((job) =>
+          publisher.publish({
+            id: job.id,
+            tenantId,
+            type: 'report-card.generate',
+            payload: {
+              jobId: job.id,
+              studentId: job.studentId,
+              academicPeriodId: job.academicPeriodId,
+              templateId: job.templateId,
+              institutionId: job.institutionId,
+            },
+            options: {
+              priority: 3, // Lower priority for bulk operations
+              delay: 0,
+              maxRetries: 3,
+              retryCount: 0,
+            },
+          }),
+        ),
+      );
+      results.forEach((result, index) => {
+        // Leave status=queued for reclaimQueuedJobs (PRC-M165: but log it).
+        if (result.status === 'rejected') {
+          this.logPublishFailure(tenantId, chunk[index]!.id, result.reason);
+        }
+      });
+    }
+  }
+
+  /**
    * Get the status of a report card generation job.
    *
    * @throws NotFoundError if job not found
@@ -741,6 +795,68 @@ export class ReportCardService {
     return { tenants: tenantIds.length, reclaimed, failedTenants };
   }
 
+  /**
+   * PRT-T01-6: periodic recovery for `processing` jobs whose worker or broker
+   * message is gone (for example the `failed` write itself timed out, so the
+   * redelivery found a fresh `processing` row and was acked as a no-op). Each
+   * job past the stale window is moved to `failed` in one CAS statement, so one
+   * sweeper takes it, then re-dispatched; the consumer claims `failed` jobs.
+   * Tenants with no stale job are untouched. A failing tenant does not block
+   * the others.
+   */
+  async reclaimStaleProcessingJobsAllTenants(): Promise<{
+    tenants: number;
+    reclaimed: number;
+    failedTenants: string[];
+  }> {
+    const repo = this.jobRepo;
+    if (!repo.failStaleProcessing || !repo.listTenantIdsWithStatus) {
+      return { tenants: 0, reclaimed: 0, failedTenants: [] };
+    }
+    const staleBefore = this.staleBefore();
+    const tenantIds = await repo.listTenantIdsWithStatus('processing');
+    let tenants = 0;
+    let reclaimed = 0;
+    const failedTenants: string[] = [];
+    for (const tenantId of tenantIds) {
+      try {
+        const stale = await repo.failStaleProcessing(
+          tenantId,
+          staleBefore,
+          ABANDONED_PROCESSING_MESSAGE,
+        );
+        if (stale.length === 0) continue;
+        tenants += 1;
+        let dispatchFailed = false;
+        for (const job of stale) {
+          this.options.logger?.warn(
+            { tenantId, jobId: job.id },
+            'report-card job abandoned in processing; re-dispatching',
+          );
+          try {
+            await this.redispatch(job);
+            reclaimed += 1;
+          } catch (error: unknown) {
+            // The job stays `failed` with the abandonment reason (reprocess route).
+            dispatchFailed = true;
+            this.options.logger?.error(
+              {
+                tenantId,
+                jobId: job.id,
+                err: error instanceof Error ? error.message : String(error),
+              },
+              'report-card stale job re-dispatch failed; left failed',
+            );
+          }
+        }
+        if (dispatchFailed) failedTenants.push(tenantId);
+      } catch {
+        failedTenants.push(tenantId);
+      }
+    }
+    return { tenants, reclaimed, failedTenants };
+  }
+
   async reclaimQueuedJobs(tenantId: string): Promise<number> {
     // PRC-M165: also reclaim `processing` rows abandoned by a crashed worker.
     const staleBefore = this.staleBefore();
@@ -752,31 +868,36 @@ export class ReportCardService {
     ];
     let count = 0;
     for (const job of orphaned) {
-      if (this.taskQueuePublisher) {
-        await this.taskQueuePublisher.publish({
-          id: job.id,
-          tenantId: job.tenantId,
-          type: 'report-card.generate',
-          payload: {
-            jobId: job.id,
-            studentId: job.studentId,
-            academicPeriodId: job.academicPeriodId,
-            templateId: job.templateId,
-            institutionId: job.institutionId,
-          },
-          options: {
-            priority: 5,
-            delay: 0,
-            maxRetries: 3,
-            retryCount: 0,
-          },
-        });
-      } else if (this.options.processInline) {
-        await this.processReportCardJob(job.tenantId, job.id);
-      }
+      await this.redispatch(job);
       count += 1;
     }
     return count;
+  }
+
+  /** Publish (or inline-process) an existing job again; the claim CAS dedupes. */
+  private async redispatch(job: ReportCardJobEntity): Promise<void> {
+    if (this.taskQueuePublisher) {
+      await this.taskQueuePublisher.publish({
+        id: job.id,
+        tenantId: job.tenantId,
+        type: 'report-card.generate',
+        payload: {
+          jobId: job.id,
+          studentId: job.studentId,
+          academicPeriodId: job.academicPeriodId,
+          templateId: job.templateId,
+          institutionId: job.institutionId,
+        },
+        options: {
+          priority: 5,
+          delay: 0,
+          maxRetries: 3,
+          retryCount: 0,
+        },
+      });
+    } else if (this.options.processInline) {
+      await this.processReportCardJob(job.tenantId, job.id);
+    }
   }
 
   /**
