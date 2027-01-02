@@ -91,6 +91,6 @@ describe.skipIf(!DATABASE_URL)('UP-P0-02 runtime schema readiness (live)', () =>
     expect(REQUIRED_RUNTIME_MIGRATIONS).toContain('092_hostel_assignment_uniqueness.sql');
     expect(REQUIRED_RUNTIME_MIGRATIONS).toContain('334_payroll_posted_current_chain.sql');
     expect(REQUIRED_RUNTIME_MIGRATIONS).toContain('350_privacy_consent_retention_purge.sql');
-    expect(REQUIRED_RUNTIME_MIGRATIONS.at(-1)).toBe('385_staff_statutory_profiles.sql');
+    expect(REQUIRED_RUNTIME_MIGRATIONS.at(-1)).toBe('398_write_idempotency_keys.sql');
   });
 });

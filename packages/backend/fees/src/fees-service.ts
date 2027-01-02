@@ -613,7 +613,17 @@ export class FeesService {
     return plan;
   }
 
-  async createInvoice(tenantId: string, actorId: string, input: CreateInvoiceInput) {
+  /**
+   * PRT-T10-2: `options.idempotencyKey` (the caller-scoped key from the route) is stored on
+   * the invoice in the same transaction. A retry with the same key returns the stored
+   * invoice instead of issuing a second one; a different request with that key is refused.
+   */
+  async createInvoice(
+    tenantId: string,
+    actorId: string,
+    input: CreateInvoiceInput,
+    options: { idempotencyKey?: string | null } = {},
+  ) {
     let title = input.title;
     let description = input.description ?? '';
     let amountCents = input.amountCents;
@@ -639,26 +649,82 @@ export class FeesService {
       throw new BusinessRuleError('Invoice amountCents must be a non-negative integer');
     }
 
+    const idempotencyKey = options.idempotencyKey ?? null;
+    const dueAt = input.dueAt ? new Date(input.dueAt) : null;
+    const replay = (stored: FeeInvoiceEntity): FeeInvoiceEntity => {
+      const same =
+        stored.studentId === input.studentId &&
+        stored.planId === planId &&
+        stored.title === title &&
+        stored.description === description &&
+        stored.amountCents === amountCents &&
+        stored.currency === currency &&
+        (stored.dueAt?.getTime() ?? null) === (dueAt?.getTime() ?? null);
+      if (!same) {
+        throw new BusinessRuleError('Idempotency key already used for a different invoice');
+      }
+      return stored;
+    };
+    if (idempotencyKey) {
+      const existing = await this.repository.findInvoiceByIdempotencyKey(tenantId, idempotencyKey);
+      if (existing) return replay(existing);
+    }
+    try {
+      return await this.issueInvoice(tenantId, actorId, input.studentId, {
+        planId,
+        title,
+        description,
+        amountCents,
+        currency,
+        dueAt,
+        idempotencyKey,
+      });
+    } catch (err) {
+      // A concurrent request with the same key won the unique index: return its invoice.
+      if (idempotencyKey && isIdempotencyUniqueViolation(err)) {
+        const winner = await this.repository.findInvoiceByIdempotencyKey(tenantId, idempotencyKey);
+        if (winner) return replay(winner);
+      }
+      throw err;
+    }
+  }
+
+  private async issueInvoice(
+    tenantId: string,
+    actorId: string,
+    studentId: string,
+    resolved: {
+      planId: string | null;
+      title: string;
+      description: string;
+      amountCents: number;
+      currency: string;
+      dueAt: Date | null;
+      idempotencyKey: string | null;
+    },
+  ): Promise<FeeInvoiceEntity> {
+    const { planId, title, description, currency } = resolved;
     const invoiceId = uuidv4();
-    const faceCents = amountCents;
+    const faceCents = resolved.amountCents;
     // PRC-H058: invoice row + issuance journal commit together.
     return this.repository.runInTransaction(tenantId, async (tx) => {
       const invoice = await tx.createInvoice({
         id: invoiceId,
         tenantId,
-        studentId: input.studentId,
+        studentId,
         planId,
         title,
         description,
         amountCents: faceCents,
         currency,
         status: 'open',
-        dueAt: input.dueAt ? new Date(input.dueAt) : null,
+        dueAt: resolved.dueAt,
         createdBy: actorId,
         invoiceNumber: invoiceNumberFor(await tx.nextDocumentNumber(tenantId, 'invoice')),
         structureId: null,
         classId: null,
         gradeId: null,
+        idempotencyKey: resolved.idempotencyKey,
       });
 
       // G-718: DR accounts_receivable / CR fee_revenue
