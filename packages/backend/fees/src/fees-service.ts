@@ -870,6 +870,11 @@ export class FeesService {
   async listInvoicesPage(tenantId: string, page: FeesPageRequest) {
     return feesPage(await this.repository.listInvoicesPage(tenantId, page), page);
   }
+  /** PRT-T01-2: page/pageSize invoice list paged and counted in the repository. */
+  async listInvoicesOffsetPage(tenantId: string, page: FeesPageRequest & { status?: string }) {
+    return this.repository.listInvoicesOffsetPage(tenantId, page);
+  }
+
   async listPaymentsPage(tenantId: string, page: FeesPageRequest) {
     return feesPage(await this.repository.listPaymentsPage(tenantId, page), page);
   }
