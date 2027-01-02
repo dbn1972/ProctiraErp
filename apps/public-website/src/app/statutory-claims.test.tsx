@@ -119,3 +119,38 @@ describe('statutory website claims (AIT-T13-012)', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/**
+ * Website claims match built code (owner decision C8-g, follow-up to PR-C8).
+ * Feature claims with no code path on main (biometric/RFID attendance,
+ * drop-out signals, league boards, signed plugins, air-gapped installs, scale
+ * and timing claims, ...) were removed or reworded; this pattern names each
+ * removed wording so it cannot come back. The claim-by-claim ledger with the
+ * code path behind every kept claim is in the PR body.
+ */
+const UNBUILT_FEATURES =
+  /biometric|\brfid\b|paper-sync|under a minute|drop-?out|league|FA\/SA|section, and teacher|scheduled email|teacher deployment|cluster-level|signed plugin|plugin marketplace|themes, plugins|air-gapped|offline-bundle|get\.proctira\.org|charts\.proctira\.org|bare metal|thousands of institutions|state-wide|state[ -]scale|central policy|policy rollout|under an hour|breach response|nobody browses|every access is logged|inclusion program|offline-?first|national ministry|re-procuring|full set of data-subject/i;
+
+describe('feature claims match built code (C8-g)', () => {
+  it('renders no removed feature claim on the home, product, about or compliance page', () => {
+    for (const [name, text] of Object.entries(pages)) {
+      expect(text, name).not.toMatch(UNBUILT_FEATURES);
+    }
+  });
+
+  it('names no removed feature claim in the source of any page, component or lib file', () => {
+    const files = [
+      ...sourceFiles(resolve(__dirname)),
+      ...sourceFiles(resolve(__dirname, '../components')),
+      ...sourceFiles(resolve(__dirname, '../lib')),
+    ];
+    expect(files.some((f) => f.endsWith(join('installation', 'page.tsx')))).toBe(true);
+    const every = new RegExp(UNBUILT_FEATURES.source, 'gi');
+    const offenders = files.flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(every)].map(
+        (hit) => `${relative(repoRoot, file)}: ${hit[0]}`,
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

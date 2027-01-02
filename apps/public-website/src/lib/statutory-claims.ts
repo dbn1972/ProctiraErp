@@ -149,7 +149,7 @@ export const STATUTORY_FILES_POINT =
 
 /** Ministries solution line on the home page (UDISE+ is per school, not a national roll-up). */
 export const STATUTORY_MINISTRY_LINE =
-  'UDISE+ data capture workbooks per school, policy rollouts, and sovereign data control at scale.';
+  'UDISE+ data capture workbooks per school, and control over where your data is hosted.';
 
 /** Short form for cards that cannot hold the whole list. */
 export const STATUTORY_FILES_SUMMARY =
