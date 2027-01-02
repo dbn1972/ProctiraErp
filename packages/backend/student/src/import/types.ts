@@ -207,6 +207,18 @@ export interface StudentRepository {
    * `transactional: false`.
    */
   bulkImport?(tenantId: string, ops: ImportBulkOps): Promise<{ createdIds: string[] }>;
+
+  /**
+   * PRT-T09-6: all duplicate candidates for a batch in one set-based lookup
+   * (national id exact; trimmed, lower-cased first + last name and date of
+   * birth). When absent, duplicate detection queries once per row.
+   */
+  findImportMatches?(tenantId: string, keys: ImportMatchKeys): Promise<StudentRecord[]>;
+}
+
+export interface ImportMatchKeys {
+  nationalIds: string[];
+  nameDob: Array<{ firstName: string; lastName: string; dateOfBirth: string }>;
 }
 
 export type ImportCreateInput = Omit<StudentRecord, 'id' | 'tenantId' | 'createdAt' | 'updatedAt'>;

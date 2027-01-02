@@ -41,14 +41,17 @@ export function LoginForm(): JSX.Element {
   const oauthError = searchParams.get('error');
   const wasReset = searchParams.get('reset') === 'true';
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // PRT-T08-3: the inputs are uncontrolled and read here, so text typed (or
+    // autofilled) before React hydrated the form is submitted, not reset to ''.
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') ?? '');
+    const password = String(form.get('password') ?? '');
     setError(null);
     setIsSubmitting(true);
 
@@ -129,8 +132,6 @@ export function LoginForm(): JSX.Element {
               required
               disabled={isSubmitting}
               placeholder="admin@school.edu"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
               className="h-12 min-h-12"
             />
           </div>
@@ -145,8 +146,6 @@ export function LoginForm(): JSX.Element {
                 autoComplete="current-password"
                 required
                 disabled={isSubmitting}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
                 className="h-12 min-h-12 pe-10"
               />
               <button

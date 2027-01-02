@@ -1,0 +1,7 @@
+[
+  { "job": "blackbox-ingress-tls", "service": "ingress-api", "health": "up" },
+  { "job": "kube-state-metrics", "service": "kube-state-metrics", "health": "up" },
+  { "job": "kubernetes-pods", "service": "api-gateway", "health": "up" },
+  { "job": "kubernetes-pods", "service": "etl-worker", "health": "up" },
+  { "job": "prometheus", "service": "prometheus", "health": "up" }
+]

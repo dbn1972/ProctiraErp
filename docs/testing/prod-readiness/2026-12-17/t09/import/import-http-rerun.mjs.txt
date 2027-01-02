@@ -1,0 +1,89 @@
+// T9 re-run of the import leg over HTTP on the func release running the fix image
+// (decision PRT-T09-D14). Each upload goes to its own freshly onboarded tenant (t09-r-*),
+// as that tenant's first admin, through POST /api/v1/students/import like the web panel.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { dbRows, fromDb, rowHash } from './recon.mjs';
+import { LANE, gw, passwordLogin, record, sleep, uploadImport, utc, writeJson } from './t09lib.mjs';
+
+const E = join(LANE, 'evidence/fix-onboarding');
+const EV = join(E, 'import-http.jsonl');
+const D = join(LANE, 'data/import');
+const admins = JSON.parse(readFileSync(join(LANE, 'secrets/tenant-admins-rerun.json'), 'utf8'));
+const summary = JSON.parse(readFileSync(join(E, 'rerun-summary.json'), 'utf8'));
+const tenantIds = Object.fromEntries(
+  readFileSync(join(E, 'rerun.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+    .filter((r) => r.step === 'create' && r.id)
+    .map((r) => [r.slug, r.id]),
+);
+void summary;
+
+async function tokenOf(slug) {
+  const l = await passwordLogin(admins[slug].email, admins[slug].final);
+  if (!l.token) throw new Error(`${slug} login ${l.status}`);
+  return l.token;
+}
+
+async function reconcile(slug, manifestFile, prefix, result) {
+  const m = JSON.parse(readFileSync(join(D, manifestFile), 'utf8'));
+  const rows = await dbRows(prefix);
+  const tenantId = tenantIds[slug];
+  const mine = rows.filter((r) => r.tenant_id === tenantId);
+  const byNid = new Map(mine.map((r) => [r.national_id, fromDb(r)]));
+  const expImport = m.rows.filter((r) => r.outcome === 'import');
+  const errRows = new Set((result?.errors ?? []).map((x) => x.rowNumber));
+  return {
+    inputRows: m.rows.length,
+    expectedImport: expImport.length,
+    reported: result ? { totalRows: result.totalRows, successCount: result.successCount, errorRows: errRows.size, duplicateCount: result.duplicateCount } : null,
+    importedPlusRejectedEqualsInput: result ? result.successCount + errRows.size === m.rows.length : null,
+    dbRowsInImportingTenant: mine.length,
+    perRowHashMatch: expImport.filter((e) => {
+      const got = byNid.get(e.expected.nationalId);
+      return got && rowHash(got) === e.expected.hash;
+    }).length,
+  };
+}
+
+const out = { at: utc() };
+
+// A: the legacy .xlsx (1,000 rows, 40 bad) as one synchronous upload
+{
+  const slug = 't09-r-01';
+  const r = await uploadImport(await tokenOf(slug), '/api/v1/students/import', join(D, 'legacy-students-A.xlsx'), { fields: { duplicateResolution: 'skip' } });
+  out.A = { slug, status: r.status, ms: r.ms, code: r.json?.code ?? null, reconcile: await reconcile(slug, 'manifest-A.json', 'T9A', r.json) };
+  record(EV, { at: utc(), leg: 'A', ...out.A });
+}
+// B: the legacy CSV register as text/csv
+{
+  const slug = 't09-r-02';
+  const r = await uploadImport(await tokenOf(slug), '/api/v1/students/import', join(D, 'legacy-students-B.csv'), { mimetype: 'text/csv', fields: { duplicateResolution: 'skip' } });
+  out.B = { slug, status: r.status, ms: r.ms, code: r.json?.code ?? null, reconcile: await reconcile(slug, 'manifest-B.json', 'T9B', r.json) };
+  record(EV, { at: utc(), leg: 'B', ...out.B });
+}
+// B async: the same register as .xlsx with async=true, through the queue worker
+{
+  const slug = 't09-r-03';
+  const token = await tokenOf(slug);
+  const r = await uploadImport(token, '/api/v1/students/import', join(D, 'legacy-students-B-converted.xlsx'), { fields: { duplicateResolution: 'skip', async: 'true' } });
+  let job = r.json;
+  const t0 = Date.now();
+  while (r.status === 202 && job?.status !== 'completed' && job?.status !== 'failed' && Date.now() - t0 < 600_000) {
+    await sleep(3000);
+    job = (await gw('GET', `/api/v1/students/import/${r.json.jobId}`, { token })).json;
+  }
+  out.Basync = { slug, status: r.status, jobStatus: job?.status ?? null, waitedMs: Date.now() - t0, errorMessage: job?.errorMessage ?? null, reconcile: await reconcile(slug, 'manifest-B.json', 'T9B', job?.result) };
+  record(EV, { at: utc(), leg: 'Basync', ...out.Basync });
+}
+// C: a real BIFF .xls
+{
+  const slug = 't09-r-04';
+  const r = await uploadImport(await tokenOf(slug), '/api/v1/students/import', join(D, 'legacy-students-C.xls'), { mimetype: 'application/vnd.ms-excel' });
+  out.C = { slug, status: r.status, code: r.json?.code ?? null, message: r.json?.message ?? null };
+  record(EV, { at: utc(), leg: 'C', ...out.C });
+}
+writeJson(join(E, 'import-http-summary.json'), out);
+console.log(JSON.stringify(out, null, 1));

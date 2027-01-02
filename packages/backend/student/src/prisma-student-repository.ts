@@ -20,9 +20,13 @@
 import type { PaginationOptions, PaginatedResult } from '@proctira/common';
 import { NotFoundError } from '@proctira/common';
 import { withTenantTransaction } from '@proctira/database';
-import type { Prisma, PrismaClient } from '@proctira/database';
+import type { Prisma, PrismaClient, TenantTransactionOptions } from '@proctira/database';
 
-import { admissionNoOf, rethrowUniqueViolation } from './admission-number.js';
+import {
+  admissionNoOf,
+  formatAdmissionNumber,
+  rethrowUniqueViolation,
+} from './admission-number.js';
 import type {
   StudentAuditDirective,
   StudentContact,
@@ -33,6 +37,7 @@ import type {
   IdentityDocument,
   StudentBulkWrite,
   StudentBulkWriteResult,
+  StudentImportMatchKeys,
   StudentRepository,
   StudentSearchOptions,
   StudentTxnAuditClient,
@@ -44,6 +49,29 @@ import { StaleStudentUpdateError, updatedAtMatches } from './student-repository.
 
 /** Reserved key under `custom_data` that holds structured profile fields. */
 const PROFILE_KEY = '__profile';
+
+/** PRT-T09-5: rows per set-based INSERT / UPDATE (8 bind parameters per row). */
+const BULK_INSERT_CHUNK = 500;
+const BULK_TX_BASE_TIMEOUT_MS = 15_000;
+const BULK_TX_PER_ROW_MS = 50;
+const BULK_TX_MAX_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * PRT-T09-5: a bulk transaction's timeout grows with the batch (15 s plus 50 ms
+ * per row, at most 10 minutes) instead of Prisma's fixed 5 s default.
+ */
+export function bulkWriteTransactionOptions(rows: number): TenantTransactionOptions {
+  return {
+    maxWait: 10_000,
+    timeout: Math.min(BULK_TX_MAX_TIMEOUT_MS, BULK_TX_BASE_TIMEOUT_MS + rows * BULK_TX_PER_ROW_MS),
+  };
+}
+
+function chunked<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
 
 /** Scalar columns that may be used for `ORDER BY` in list queries. */
 const SORTABLE_COLUMNS = new Set([
@@ -259,35 +287,178 @@ export class PrismaStudentRepository implements StudentRepository {
   /**
    * PRC-M384: all-or-nothing import batch in a single tenant transaction —
    * any unique violation or missing update target rolls back every row.
+   *
+   * PRT-T09-5: creates are inserted set-based (one INSERT per
+   * {@link BULK_INSERT_CHUNK} rows, then one admission-number UPDATE per chunk)
+   * and the transaction timeout is sized to the batch. One statement pair per
+   * row under Prisma's default 5 s interactive timeout failed at about 400 rows.
    */
   async bulkWrite(tenantId: string, ops: StudentBulkWrite): Promise<StudentBulkWriteResult> {
+    for (const data of ops.creates) {
+      if (data.tenantId !== tenantId) throw new Error('bulkWrite tenant mismatch');
+    }
     try {
-      return await withTenantTransaction(this.prisma, tenantId, async (tx) => {
-        const created: StudentEntity[] = [];
-        const updated: StudentEntity[] = [];
-        for (const data of ops.creates) {
-          if (data.tenantId !== tenantId) throw new Error('bulkWrite tenant mismatch');
-          created.push(await this.createWith(tx, data));
-        }
-        for (const { id, data, expectedUpdatedAt } of ops.updates) {
-          const row = await this.updateWith(
-            tx,
-            id,
-            tenantId,
-            data,
-            expectedUpdatedAt ? { expectedUpdatedAt } : undefined,
-          );
-          if (!row) throw new NotFoundError(`Student with id '${id}' not found`);
-          updated.push(row);
-        }
-        return { created, updated };
-      });
+      return await withTenantTransaction(
+        this.prisma,
+        tenantId,
+        async (tx) => {
+          const created = await this.createManyWith(tx, tenantId, ops);
+          const updated: StudentEntity[] = [];
+          for (const { id, data, expectedUpdatedAt } of ops.updates) {
+            const row = await this.updateWith(
+              tx,
+              id,
+              tenantId,
+              data,
+              expectedUpdatedAt ? { expectedUpdatedAt } : undefined,
+            );
+            if (!row) throw new NotFoundError(`Student with id '${id}' not found`);
+            updated.push(row);
+          }
+          return { created, updated };
+        },
+        bulkWriteTransactionOptions(ops.creates.length + ops.updates.length),
+      );
     } catch (err) {
       rethrowUniqueViolation(
         err,
         'Student with this admission number or national ID already exists',
       );
     }
+  }
+
+  /**
+   * PRT-T09-5 / PRT-T09-7: insert the batch's creates set-based, then write every
+   * admission number (given, or allocated here) in one UPDATE per chunk. The
+   * tenant's admission counter is advanced once, after the inserts, by the number
+   * of creates that need one, so its row lock is held only until the commit and a
+   * rolled-back batch issues no numbers.
+   */
+  private async createManyWith(
+    tx: StudentTx,
+    tenantId: string,
+    ops: StudentBulkWrite,
+  ): Promise<StudentEntity[]> {
+    if (ops.creates.length === 0) return [];
+    const created: StudentEntity[] = [];
+    for (const chunk of chunked(ops.creates, BULK_INSERT_CHUNK)) {
+      const rows = (await tx.student.createManyAndReturn({
+        data: chunk.map((data) => ({
+          id: data.id,
+          tenantId: data.tenantId,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          dateOfBirth: new Date(data.dateOfBirth),
+          gender: data.gender,
+          nationalId: data.nationalId,
+          customData: buildCustomData(data) as Prisma.InputJsonValue,
+        })),
+      })) as StudentRow[];
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      for (const data of chunk) {
+        const row = byId.get(data.id);
+        if (!row) throw new Error(`bulkWrite: student '${data.id}' was not inserted`);
+        created.push(toEntity(row));
+      }
+    }
+
+    const needNumbers = ops.allocateAdmissionNumbers
+      ? created.filter((entity) => !admissionNoOf(entity.customData))
+      : [];
+    if (needNumbers.length > 0) {
+      const counter = await tx.$queryRaw<Array<{ last_value: bigint | number }>>`
+        INSERT INTO student_admission_counters (tenant_id, last_value, updated_at)
+        VALUES (${tenantId}::uuid, ${needNumbers.length}, now())
+        ON CONFLICT (tenant_id) DO UPDATE
+          SET last_value = student_admission_counters.last_value + ${needNumbers.length},
+              updated_at = now()
+        RETURNING last_value
+      `;
+      const last = Number(counter[0]?.last_value ?? needNumbers.length);
+      const first = last - needNumbers.length + 1;
+      needNumbers.forEach((entity, index) => {
+        const admissionNo = formatAdmissionNumber(first + index);
+        entity.customData = {
+          ...(entity.customData ?? {}),
+          admissionNo,
+          admissionNumber: admissionNo,
+        };
+      });
+    }
+
+    const numbered = created.flatMap((entity) => {
+      const admissionNo = admissionNoOf(entity.customData);
+      return admissionNo ? [{ id: entity.id, admissionNo }] : [];
+    });
+    for (const chunk of chunked(numbered, BULK_INSERT_CHUNK)) {
+      // Migration 063 is applied: never swallow (a failed statement aborts the tx).
+      // custom_data keeps the number too, as StudentService.create writes it.
+      await tx.$executeRaw`
+        UPDATE students AS s
+           SET admission_number = v.admission_no,
+               custom_data = COALESCE(s.custom_data, '{}'::jsonb)
+                 || jsonb_build_object('admissionNo', v.admission_no, 'admissionNumber', v.admission_no)
+          FROM unnest(${chunk.map((n) => n.id)}::uuid[], ${chunk.map((n) => n.admissionNo)}::text[])
+               AS v(id, admission_no)
+         WHERE s.id = v.id AND s.tenant_id = ${tenantId}::uuid
+      `;
+    }
+    return created;
+  }
+
+  /**
+   * PRT-T09-6: the import's duplicate candidates in one transaction, with one
+   * national-id query and one name + date-of-birth join per chunk of keys.
+   */
+  async findImportMatches(
+    tenantId: string,
+    keys: StudentImportMatchKeys,
+  ): Promise<StudentEntity[]> {
+    const nationalIds = [...new Set(keys.nationalIds)];
+    const nameDob = keys.nameDob.map((k) => ({
+      firstName: k.firstName.trim().toLowerCase(),
+      lastName: k.lastName.trim().toLowerCase(),
+      dateOfBirth: k.dateOfBirth,
+    }));
+    if (nationalIds.length === 0 && nameDob.length === 0) return [];
+    return withTenantTransaction(
+      this.prisma,
+      tenantId,
+      async (tx) => {
+        const rows = new Map<string, StudentRow>();
+        for (const chunk of chunked(nationalIds, BULK_INSERT_CHUNK)) {
+          const found = (await tx.student.findMany({
+            where: { tenantId, deletedAt: null, nationalId: { in: chunk } },
+          })) as StudentRow[];
+          for (const row of found) rows.set(row.id, row);
+        }
+        for (const chunk of chunked(nameDob, BULK_INSERT_CHUNK)) {
+          const ids = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT DISTINCT s.id::text AS id
+              FROM students AS s
+              JOIN unnest(
+                     ${chunk.map((k) => k.firstName)}::text[],
+                     ${chunk.map((k) => k.lastName)}::text[],
+                     ${chunk.map((k) => k.dateOfBirth)}::date[]
+                   ) AS k(first_name, last_name, date_of_birth)
+                ON lower(btrim(s.first_name)) = k.first_name
+               AND lower(btrim(s.last_name)) = k.last_name
+               AND s.date_of_birth = k.date_of_birth
+             WHERE s.tenant_id = ${tenantId}::uuid AND s.deleted_at IS NULL
+          `;
+          const missing = ids.map((r) => r.id).filter((id) => !rows.has(id));
+          if (missing.length === 0) continue;
+          const found = (await tx.student.findMany({
+            where: { tenantId, deletedAt: null, id: { in: missing } },
+          })) as StudentRow[];
+          for (const row of found) rows.set(row.id, row);
+        }
+        return [...rows.values()]
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+          .map(toEntity);
+      },
+      bulkWriteTransactionOptions(nationalIds.length + nameDob.length),
+    );
   }
 
   private async createWith(
@@ -515,9 +686,7 @@ export class PrismaStudentRepository implements StudentRepository {
               updated_at = now()
         RETURNING last_value
       `;
-      const seq = Number(rows[0]?.last_value ?? 1);
-      const year = new Date().getUTCFullYear();
-      return `ADM-${year}-${String(seq).padStart(4, '0')}`;
+      return formatAdmissionNumber(Number(rows[0]?.last_value ?? 1));
     });
   }
 }

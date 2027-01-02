@@ -365,6 +365,12 @@ grep -q 'name: proctira-public-website-contact$' "$thin_out" || die "missing pub
   || die "both public-website Ingresses must use the per-release TLS Secret <prefix>-public-website"
 [[ "$(grep -c 'cert-manager.io/cluster-issuer: "letsencrypt-prod"' "$thin_out")" -eq 1 ]] \
   || die "only the site Ingress may carry the cluster-issuer annotation (not /api/contact)"
+# PRT-T07-2: the site Ingress opts into the blackbox-ingress probe at the
+# readiness path; the POST-only /api/contact Ingress is not probed.
+[[ "$(grep -c 'prometheus.io/probe: "true"' "$thin_out")" -eq 1 ]] \
+  || die "PRT-T07-2: exactly the public-website site Ingress must carry prometheus.io/probe"
+grep -q 'prometheus.io/probe-path: "/api/ready"$' "$thin_out" \
+  || die "PRT-T07-2: public-website probe path must be its readiness path /api/ready"
 for cidr_port in '10.20.1.0/24:5432' '10.20.2.0/24:6379'; do
   grep -q "cidr: ${cidr_port%%:*}$" "$thin_out" || die "PRC-M522: datastore egress ${cidr_port%%:*} missing"
   grep -q "port: ${cidr_port##*:}$" "$thin_out" || die "PRC-M522: datastore egress port ${cidr_port##*:} missing"
@@ -375,6 +381,9 @@ grep -q 'secretName: proctira-example-tls-web$' "$thin_out" || die "web Ingress 
 web_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
 thin_render api-gateway --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"
 gw_tls="$(grep -o 'secretName: proctira-example-tls.*' "$thin_out" || true)"
+grep -q 'prometheus.io/probe: "true"$' "$thin_out" || die "PRT-T07-2: api-gateway Ingress must opt into the endpoint probe"
+grep -q 'prometheus.io/probe-path: "/health/ready"$' "$thin_out" \
+  || die "PRT-T07-2: api-gateway probe path must be its readiness path /health/ready"
 [[ -n "$gw_tls" && "$gw_tls" != "$web_tls" ]] \
   || die "two services must render different TLS Secret names (cert-manager: one Certificate per Secret)"
 thin_render web --values "${SERVICE_CHART}/values-production.yaml" --values "$example" >"$thin_out"

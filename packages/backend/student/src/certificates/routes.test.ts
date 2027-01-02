@@ -225,3 +225,29 @@ describe('certificate mutations need a registrar/admin role in-plugin (PRC-M545)
     expect(list.statusCode).toBe(200);
   });
 });
+
+describe('certificate issue without a body (PRT-T09-12)', () => {
+  let app: FastifyInstance;
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['an empty object', {}],
+  ])('answers 400, not 500, for %s', async (_label, payload) => {
+    app = await buildApp((request) => {
+      (request as FastifyRequest & { user: unknown }).user = {
+        tenantId: TENANT,
+        sub: 'actor-1',
+        roles: ['registrar'],
+      };
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/students/${STUDENT}/certificates`,
+      ...(payload === undefined ? {} : { payload }),
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});

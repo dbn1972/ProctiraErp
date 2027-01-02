@@ -1,0 +1,20 @@
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses another tenant staff id and stores no job 21ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses another tenant section and stores no job 2ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses an unknown section and stores no job 1ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses a section of another institution and stores no job 1ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses an institution the sections are not in and stores no job 2ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses an unknown bell schedule and stores no job 3ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses an unknown preferred room and stores no job 2ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   × generation job ids stay in the caller tenant (PRT-T09-11) > refuses an unknown unavailable period and stores no job 2ms
+     → promise resolved "{ …(22) }" instead of rejecting
+   ✓ generation job ids stay in the caller tenant (PRT-T09-11) > still runs a job whose ids are all the tenant own 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: promise resolved "{ …(22) }" instead of rejecting
+      Tests  8 failed | 1 passed (9)

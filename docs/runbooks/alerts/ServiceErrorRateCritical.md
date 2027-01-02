@@ -46,11 +46,18 @@ q() { curl -sG "$PROM_URL/api/v1/query" --data-urlencode "query=$1" | jq -c '.da
 2. The error lines:
 
 ```bash
-# Kubernetes: 5xx responses the gateway logged in the last 15 minutes ("request failed").
+# Kubernetes: 5xx responses the gateway logged in the last 15 minutes ("request failed":
+# route and status only).
 kubectl -n "$NS" logs -l app.kubernetes.io/name=api-gateway --since=15m --tail=-1 --prefix \
   | grep '"statusCode":5' | tail -n 50
+# The cause: "Request error" lines carry err.message (for example
+# "fetch failed: connect ECONNREFUSED <host>:<port>"). Most frequent first.
+kubectl -n "$NS" logs -l app.kubernetes.io/name=api-gateway --since=15m --tail=-1 \
+  | grep '"msg":"Request error"' | grep -oE '"message":"[^"]*"' | sort | uniq -c | sort -rn | head
 # Compose (repository root):
 docker compose logs --since 15m api-gateway | grep '"statusCode":5' | tail -n 50
+docker compose logs --since 15m api-gateway | grep '"msg":"Request error"' \
+  | grep -oE '"message":"[^"]*"' | sort | uniq -c | sort -rn | head
 ```
 
 3. Readiness, then the database:
@@ -64,13 +71,22 @@ curl -s -w '\nHTTP %{http_code}\n' http://127.0.0.1:3000/health/ready
 ```
 
 ```bash
-# Connect with your operator (read-only) database role. Do not paste query text
+# OPERATOR_DATABASE_URL: the operator read-only role, provisioned outside the
+# migrations (README.md, "Operator database access"). Do not paste query text
 # that contains literal values into tickets or chat.
 psql "$OPERATOR_DATABASE_URL" -c "select state, wait_event_type, count(*) from pg_stat_activity where datname = current_database() group by 1, 2 order by 3 desc"
 psql "$OPERATOR_DATABASE_URL" -c "select pid, now() - query_start as age, wait_event_type, left(query, 60) as query from pg_stat_activity where state <> 'idle' and datname = current_database() order by age desc limit 10"
 ```
 
-4. Did it start with a deploy?
+Keycloak (login, refresh and token exchange call the issuer in `KEYCLOAK_ISSUER`;
+`ECONNREFUSED` or a timeout to it in the cause lines above points here):
+
+```bash
+kubectl -n "$NS" exec deploy/proctira-api-gateway -- sh -c \
+  'curl -s -o /dev/null -w "issuer HTTP %{http_code}\n" "$KEYCLOAK_ISSUER/.well-known/openid-configuration"'
+```
+
+`issuer HTTP 200` is healthy; `000` means the gateway cannot reach Keycloak. 4. Did it start with a deploy?
 
 ```bash
 # Did this start with a deploy? Compare the alert start time with the last revisions.
