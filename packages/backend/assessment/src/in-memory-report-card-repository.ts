@@ -218,6 +218,34 @@ export class InMemoryReportCardJobRepository implements ReportCardJobRepository 
     return entity;
   }
 
+  /** PRT-T01-4: mirrors the db/sql/268 one-`queued`-job-per-card rule. */
+  async createMany(
+    rows: ReadonlyArray<Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>>,
+  ): Promise<ReportCardJobEntity[]> {
+    const created: ReportCardJobEntity[] = [];
+    for (const data of rows) {
+      const duplicate = this.jobs.some(
+        (j) =>
+          j.status === 'queued' &&
+          j.tenantId === data.tenantId &&
+          j.studentId === data.studentId &&
+          j.academicPeriodId === data.academicPeriodId &&
+          j.templateId === data.templateId &&
+          j.institutionId === data.institutionId,
+      );
+      if (duplicate) continue;
+      const entity: ReportCardJobEntity = {
+        ...data,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+      };
+      this.jobs.push(entity);
+      created.push(entity);
+    }
+    return created;
+  }
+
   async findById(id: string, tenantId: string): Promise<ReportCardJobEntity | null> {
     return this.jobs.find((j) => j.id === id && j.tenantId === tenantId) ?? null;
   }
@@ -265,6 +293,28 @@ export class InMemoryReportCardJobRepository implements ReportCardJobRepository 
     };
     this.jobs[index] = updated;
     return updated;
+  }
+
+  async failStaleProcessing(
+    tenantId: string,
+    staleBefore: Date,
+    errorMessage: string,
+  ): Promise<ReportCardJobEntity[]> {
+    const out: ReportCardJobEntity[] = [];
+    this.jobs = this.jobs.map((j) => {
+      if (j.tenantId !== tenantId || j.status !== 'processing' || j.updatedAt >= staleBefore) {
+        return j;
+      }
+      const updated: ReportCardJobEntity = {
+        ...j,
+        status: 'failed',
+        errorMessage,
+        updatedAt: new Date(),
+      };
+      out.push(updated);
+      return updated;
+    });
+    return out;
   }
 
   async findByStudentAndPeriod(

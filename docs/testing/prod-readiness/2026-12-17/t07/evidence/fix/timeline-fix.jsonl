@@ -1,0 +1,9 @@
+{"at":"2026-12-29T23:17:22.572Z","ms":1798586242573,"leg":"setup","event":"monitoring-reloaded","prHead":"db0d081d12b32a9b68656c76c62613da55b23884"}
+{"at":"2026-12-29T23:18:42.872Z","ms":1798586322873,"leg":"cert","event":"inject","notAfter":"Dec 29 23:38:42 2026 GMT"}
+{"at":"2026-12-29T23:41:29.857Z","ms":1798587689859,"leg":"cert","event":"recover"}
+{"at":"2026-12-29T23:42:33.459Z","ms":1798587753461,"leg":"db","event":"stopped"}
+{"at":"2026-12-29T23:45:37.985Z","ms":1798587937987,"leg":"db","event":"runbook-diagnosis"}
+{"at":"2026-12-29T23:54:50.525Z","ms":1798588490531,"leg":"db","event":"started"}
+{"at":"2026-12-29T23:55:05.674Z","ms":1798588505676,"leg":"db","event":"healthy"}
+{"at":"2026-12-29T23:55:05.787Z","ms":1798588505789,"leg":"db","event":"gateway-ready"}
+{"at":"2026-12-29T23:59:30.408Z","ms":1798588770410,"leg":"snapshot","event":"final"}

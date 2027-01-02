@@ -187,6 +187,10 @@ tests:
       - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="kube-system",deployment="coredns"}'
         values: '0x20'
     alert_rule_test:
+      # 2 of 3 available is degraded, not unavailable (PRT-T07-1).
+      - eval_time: 15m
+        alertname: DeploymentUnavailable
+        exp_alerts: []
       - eval_time: 9m
         alertname: ReadinessProbeFailing
         exp_alerts: []
@@ -207,4 +211,55 @@ tests:
                 66.67%). Pods are failing their readiness probe or
                 cannot start.
               runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/ReadinessProbeFailing.md'
+              dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'
+  # PRT-T07-1: database down. Every gateway replica fails /health/ready, so the
+  # Deployment has 0 available replicas while the process is still scraped
+  # (up == 1) and no request reaches it. DeploymentUnavailable pages after 2m;
+  # a partly available deployment, one scaled to zero and a non-proctira
+  # deployment do not.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubernetes-pods",service="api-gateway",namespace="proctira-production",pod="proctira-api-gateway-0"}'
+        values: '1x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-api-gateway"}'
+        values: '3x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-api-gateway"}'
+        values: '3 3 0x18'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-web"}'
+        values: '2x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-production",deployment="proctira-web"}'
+        values: '1x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-staging",deployment="proctira-etl-worker"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="proctira-staging",deployment="proctira-etl-worker"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="kube-system",deployment="coredns"}'
+        values: '2x20'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="kube-state-metrics",service="kube-state-metrics",exported_namespace="kube-system",deployment="coredns"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DeploymentUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DeploymentUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: ops
+              slo: availability
+              exported_namespace: proctira-production
+              deployment: proctira-api-gateway
+            exp_annotations:
+              summary: 'proctira-api-gateway has no available replicas'
+              description: |
+                Deployment proctira-production/proctira-api-gateway has had no
+                available replica for 2 minutes. The Service has no ready
+                endpoint, so every request to it fails or times out at the ingress
+                while the process may still be scraped (up == 1). A shared
+                dependency failing /health/ready (database, Redis) is the usual cause.
+              runbook_url: 'https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/DeploymentUnavailable.md'
               dashboard_url: 'https://grafana.proctira.org/d/proctira-service-overview'

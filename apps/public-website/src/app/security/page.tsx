@@ -34,7 +34,7 @@ const CONTROLS = [
   {
     icon: Clock,
     title: 'Configurable data residency',
-    body: 'Cloud tenants run in designated regions; self-hosted deployments keep data wherever your policy requires — including air-gapped environments.',
+    body: 'Cloud tenants run in designated regions; self-hosted deployments keep data wherever your policy requires.',
   },
   {
     icon: ShieldCheck,

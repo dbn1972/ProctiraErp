@@ -17,15 +17,17 @@ So a gateway pod holds **up to ~20 connections** to the primary with defaults
 
 ## 2. Environment variables
 
-| Variable                                        | Default | Effect                                                           |
-| ----------------------------------------------- | ------- | ---------------------------------------------------------------- |
-| `PG_POOL_MAX` (`DATABASE_POOL_SIZE`)            | 10      | max clients per shared node-pg pool (1–100)                      |
-| `PG_POOL_IDLE_TIMEOUT_MS`                       | 30000   | close idle clients                                               |
-| `PG_POOL_CONNECTION_TIMEOUT_MS`                 | 10000   | fail acquisition instead of waiting forever                      |
-| `PG_STATEMENT_TIMEOUT_MS`                       | 30000   | server-side `statement_timeout` per session (`0` disables)       |
-| `PG_QUERY_TIMEOUT_MS`                           | 30000   | client-side query timeout (`0` disables)                         |
-| `PG_IDLE_IN_TX_TIMEOUT_MS`                      | 60000   | server-side `idle_in_transaction_session_timeout` (`0` disables) |
-| `connection_limit`, `pool_timeout` (URL params) | 10, 30  | Prisma pool, set in `DATABASE_URL`                               |
+| Variable                                        | Default | Effect                                                                                                                                     |
+| ----------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PG_POOL_MAX` (`DATABASE_POOL_SIZE`)            | 10      | max clients per shared node-pg pool (1–100)                                                                                                |
+| `PG_POOL_IDLE_TIMEOUT_MS`                       | 30000   | close idle clients                                                                                                                         |
+| `PG_POOL_CONNECTION_TIMEOUT_MS`                 | 10000   | fail acquisition instead of waiting forever                                                                                                |
+| `PG_STATEMENT_TIMEOUT_MS`                       | 30000   | server-side `statement_timeout` per session (`0` disables)                                                                                 |
+| `PG_QUERY_TIMEOUT_MS`                           | 30000   | client-side query timeout (`0` disables)                                                                                                   |
+| `PG_IDLE_IN_TX_TIMEOUT_MS`                      | 60000   | server-side `idle_in_transaction_session_timeout` (`0` disables)                                                                           |
+| `connection_limit`, `pool_timeout` (URL params) | 10, 30  | Prisma pool, set in `DATABASE_URL`                                                                                                         |
+| `REPORT_CARD_WORKER_PREFETCH`                   | 2       | report-card jobs the gateway's in-process consumer runs at once; capped at `PG_POOL_MAX / 2` so jobs never hold the whole pool (PRT-T01-5) |
+| `REPORT_CARD_STALE_SWEEP_MS`                    | 300000  | interval of the sweep that re-dispatches report-card jobs stuck in `processing` past the 15 min stale window (`0` disables; PRT-T01-6)     |
 
 Set them per workload in the thin chart (`infrastructure/helm/proctira-service/values-<env>.yaml`
 → `env.PG_POOL_MAX`, …). Long-running workers (reports, ETL, privacy executor) that

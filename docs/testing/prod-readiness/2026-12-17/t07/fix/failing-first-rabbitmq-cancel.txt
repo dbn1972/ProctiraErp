@@ -1,0 +1,47 @@
+# failing-first PRT-T07-3, test only, adapter unchanged (origin/main 2f98faee4), 2026-12-29T23:20:42Z
+$ pnpm --filter @proctira/queue-abstraction exec vitest run src/__tests__/rabbitmq-consumer-cancel.test.ts
+
+ RUN  v3.2.7 /home/ec2-user/ProctiraErp/.agents/worktrees/prt1217-t07-rabbitmq-cancel/packages/shared/queue-abstraction
+
+ ❯ src/__tests__/rabbitmq-consumer-cancel.test.ts (3 tests | 2 failed) 2030ms
+   × RabbitMQAdapter broker consumer cancel (PRT-T07-3) > logs the cancel with the queue name and re-registers the consumer 1017ms
+     → timed out
+   × RabbitMQAdapter broker consumer cancel (PRT-T07-3) > falls back to a full reconnect when re-registration fails 1008ms
+     → timed out
+   ✓ RabbitMQAdapter broker consumer cancel (PRT-T07-3) > does not re-register after disconnect() 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/rabbitmq-consumer-cancel.test.ts > RabbitMQAdapter broker consumer cancel (PRT-T07-3) > logs the cancel with the queue name and re-registers the consumer
+Error: timed out
+ ❯ waitFor src/__tests__/rabbitmq-consumer-cancel.test.ts:95:33
+     93|   const end = Date.now() + ms;
+     94|   while (!check()) {
+     95|     if (Date.now() > end) throw new Error('timed out');
+       |                                 ^
+     96|     await new Promise((resolve) => setTimeout(resolve, 5));
+     97|   }
+ ❯ src/__tests__/rabbitmq-consumer-cancel.test.ts:124:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/__tests__/rabbitmq-consumer-cancel.test.ts > RabbitMQAdapter broker consumer cancel (PRT-T07-3) > falls back to a full reconnect when re-registration fails
+Error: timed out
+ ❯ waitFor src/__tests__/rabbitmq-consumer-cancel.test.ts:95:33
+     93|   const end = Date.now() + ms;
+     94|   while (!check()) {
+     95|     if (Date.now() > end) throw new Error('timed out');
+       |                                 ^
+     96|     await new Promise((resolve) => setTimeout(resolve, 5));
+     97|   }
+ ❯ src/__tests__/rabbitmq-consumer-cancel.test.ts:147:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  23:20:43
+   Duration  3.07s (transform 273ms, setup 0ms, collect 433ms, tests 2.03s, environment 0ms, prepare 240ms)
+
+rc=1

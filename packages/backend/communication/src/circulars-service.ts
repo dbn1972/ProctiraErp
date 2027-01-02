@@ -75,7 +75,16 @@ export class CircularsService {
     this.staffRecipients = options.staffRecipients ?? null;
   }
 
-  async createCircular(tenantId: string, input: CreateCircularInput): Promise<CircularView> {
+  /**
+   * PRT-T10-2: `options.idempotencyKey` (the caller-scoped key from the route) is stored on
+   * the circular in the same transaction as its acks. A retry with the same key returns the
+   * stored circular; a different request with that key is refused (422).
+   */
+  async createCircular(
+    tenantId: string,
+    input: CreateCircularInput,
+    options: { idempotencyKey?: string | null } = {},
+  ): Promise<CircularView> {
     if (input.requiresAck && (!input.recipientIds || input.recipientIds.length === 0)) {
       throw new ValidationError('requiresAck circulars need at least one recipientId');
     }
@@ -83,26 +92,86 @@ export class CircularsService {
     // PRC-M193: de-duplicate recipients; circular + acks commit in one transaction.
     const recipientIds = [...new Set(input.recipientIds ?? [])];
     const labels = input.recipientLabels ?? {};
+    const channels = input.channels && input.channels.length > 0 ? input.channels : ['in_app'];
+    const audienceJson = {
+      type: input.audienceType,
+      ids: input.audienceIds ?? [],
+      recipientIds,
+    };
+    const idempotencyKey = options.idempotencyKey ?? null;
+    const replay = (stored: CircularRecord): Promise<CircularView> => {
+      const same =
+        stored.title === input.title &&
+        stored.body === input.body &&
+        stored.audienceType === input.audienceType &&
+        stored.requiresAck === (input.requiresAck ?? false) &&
+        JSON.stringify(stored.channels) === JSON.stringify(channels) &&
+        // T10-R2: compare fields, not the serialised object. audience_json is JSONB, which
+        // returns keys in its own order ({ids, type, recipientIds}).
+        stored.audienceJson['type'] === audienceJson.type &&
+        JSON.stringify(stored.audienceJson['ids'] ?? []) === JSON.stringify(audienceJson.ids) &&
+        JSON.stringify(stored.audienceJson['recipientIds'] ?? []) ===
+          JSON.stringify(audienceJson.recipientIds);
+      if (!same) {
+        throw new BusinessRuleError('Idempotency key already used for a different circular');
+      }
+      return this.toView(tenantId, stored);
+    };
+    if (idempotencyKey) {
+      const existing = await this.store.findCircularByIdempotencyKey(tenantId, idempotencyKey);
+      if (existing) return replay(existing);
+    }
+    let record: CircularRecord;
+    try {
+      record = await this.insertCircular(tenantId, input, {
+        now,
+        recipientIds,
+        labels,
+        channels,
+        audienceJson,
+        idempotencyKey,
+      });
+    } catch (err) {
+      // A concurrent request with the same key won the unique index: return its circular.
+      if (idempotencyKey && (err as { code?: string } | null)?.code === '23505') {
+        const winner = await this.store.findCircularByIdempotencyKey(tenantId, idempotencyKey);
+        if (winner) return replay(winner);
+      }
+      throw err;
+    }
+    return this.toView(tenantId, record);
+  }
+
+  private insertCircular(
+    tenantId: string,
+    input: CreateCircularInput,
+    p: {
+      now: Date;
+      recipientIds: string[];
+      labels: Record<string, string>;
+      channels: string[];
+      audienceJson: Record<string, unknown>;
+      idempotencyKey: string | null;
+    },
+  ): Promise<CircularRecord> {
+    const { now, recipientIds, labels } = p;
     const circularId = randomUUID();
-    const record = await this.store.createCircularWithAcks(
+    return this.store.createCircularWithAcks(
       {
         id: circularId,
         tenantId,
         title: input.title,
         body: input.body,
         audienceType: input.audienceType,
-        audienceJson: {
-          type: input.audienceType,
-          ids: input.audienceIds ?? [],
-          recipientIds,
-        },
+        audienceJson: p.audienceJson,
         requiresAck: input.requiresAck ?? false,
-        channels: input.channels && input.channels.length > 0 ? input.channels : ['in_app'],
+        channels: p.channels,
         status: 'draft',
         createdBy: input.createdBy ?? null,
         sentAt: null,
         createdAt: now,
         updatedAt: now,
+        idempotencyKey: p.idempotencyKey,
       },
       recipientIds.map((recipientId) => ({
         id: randomUUID(),
@@ -114,8 +183,6 @@ export class CircularsService {
         createdAt: now,
       })),
     );
-
-    return this.toView(tenantId, record);
   }
 
   /**

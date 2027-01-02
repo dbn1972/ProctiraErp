@@ -1,0 +1,68 @@
+# failing-first, tests only (no rule/chart/template change), base origin/main 2f98faee4506aaa31f8ca4e0d0e3c71d77082f5a, 2026-12-29T22:56:03Z
+$ promtool test rules alerts/tests/*.yml   (prom/prometheus:v2.54.1)
+Unit Testing:  alerts/tests/availability.test.yml
+  FAILED:
+    alertname: DeploymentUnavailable, time: 6m, 
+        exp:[
+            0:
+              Labels:{alertname="DeploymentUnavailable", deployment="proctira-api-gateway", exported_namespace="proctira-production", severity="critical", slo="availability", team="ops"}
+              Annotations:{dashboard_url="https://grafana.proctira.org/d/proctira-service-overview", description="Deployment proctira-production/proctira-api-gateway wants 3 replicas and\nhas had none available for 2 minutes. The Service has no ready\nendpoint, so every request to it fails or times out at the ingress\nwhile the process may still be scraped (up == 1). A shared\ndependency failing /health/ready (database, Redis) is the usual cause.\n", runbook_url="https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/DeploymentUnavailable.md", summary="proctira-api-gateway has no available replicas"}
+            ], 
+        got:[]
+
+
+Unit Testing:  alerts/tests/critical_journeys.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/endpoint_probes.test.yml
+  WARNING: no file match pattern alerts/endpoint_probes.yml
+
+
+
+
+
+Unit Testing:  alerts/tests/error_rate.test.yml
+  FAILED:
+    alertname: TLSCertificateExpiringSoon, time: 1h30m, 
+        exp:[
+            0:
+              Labels:{alertname="TLSCertificateExpiringSoon", ingress="proctira-web", instance="https://app.example.invalid/api/ready", job="blackbox-ingress", namespace="proctira-production", service="blackbox-exporter", severity="warning", slo="availability", team="ops"}
+              Annotations:{dashboard_url="https://grafana.proctira.org/d/proctira-service-overview", description="The certificate chain served for https://app.example.invalid/api/ready\n(Ingress proctira-production/proctira-web) expires in 8d 22h 30m 0s.\nRenewal should have happened by now; check the certificate source\nbefore it becomes a page.\n", runbook_url="https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiringSoon.md", summary="TLS certificate for https://app.example.invalid/api/ready expires in less than 21 days"}
+            ], 
+        got:[]
+    alertname: TLSCertificateExpiryCritical, time: 15m, 
+        exp:[
+            0:
+              Labels:{alertname="TLSCertificateExpiryCritical", ingress="proctira-api-gateway", instance="https://api.example.invalid/health/ready", job="blackbox-ingress", namespace="proctira-production", service="blackbox-exporter", severity="critical", slo="availability", team="ops"}
+              Annotations:{dashboard_url="https://grafana.proctira.org/d/proctira-service-overview", description="The certificate chain served for https://api.example.invalid/health/ready\n(Ingress proctira-production/proctira-api-gateway) expires in 2d 23h 45m 0s.\nWhen it expires every client fails the TLS handshake. Renew or\nreplace the certificate now.\n", runbook_url="https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/TLSCertificateExpiryCritical.md", summary="TLS certificate for https://api.example.invalid/health/ready expires in less than 7 days"}
+            ], 
+        got:[]
+    alertname: EndpointProbeFailing, time: 5m, 
+        exp:[
+            0:
+              Labels:{alertname="EndpointProbeFailing", ingress="proctira-api-gateway", instance="https://api.example.invalid/health/ready", job="blackbox-ingress", namespace="proctira-production", service="blackbox-exporter", severity="critical", slo="availability", team="ops"}
+              Annotations:{dashboard_url="https://grafana.proctira.org/d/proctira-service-overview", description="The blackbox probe of https://api.example.invalid/health/ready (Ingress\nproctira-production/proctira-api-gateway) has failed for 2 minutes. Clients\nthat reach the service through this host get a TLS error, an error\nstatus or a timeout. Causes include an expired or wrong certificate, no\nready replica behind the ingress, and an ingress or DNS failure.\n", runbook_url="https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbeFailing.md", summary="https://api.example.invalid/health/ready fails its external probe"}
+            ], 
+        got:[]
+    alertname: EndpointProbesAbsent, time: 45m, 
+        exp:[
+            0:
+              Labels:{alertname="EndpointProbesAbsent", job="blackbox-ingress", severity="warning", slo="availability", team="ops"}
+              Annotations:{dashboard_url="https://grafana.proctira.org/d/proctira-service-overview", description="Prometheus scrapes kube-state-metrics but has no probe_success series\nfrom the blackbox-ingress job for 30 minutes. Certificate expiry and\npublic endpoint failures cannot alert until the blackbox exporter and\nthe probe job are running.\n", runbook_url="https://github.com/dbn1972/ProctiraErp/blob/main/docs/runbooks/alerts/EndpointProbesAbsent.md", summary="No endpoint probe results"}
+            ], 
+        got:[]
+  SUCCESS
+
+Unit Testing:  alerts/tests/journeys.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/latency.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/queue_lag.test.yml
+  SUCCESS
+
+Unit Testing:  alerts/tests/saturation.test.yml
+  SUCCESS
+
+rc=1

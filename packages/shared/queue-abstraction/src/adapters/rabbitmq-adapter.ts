@@ -516,6 +516,16 @@ export class RabbitMQAdapter implements QueueAdapter {
     const channel = this.channel!;
     if (register) this.registrations.push({ queueName, options, handler });
 
+    await this.declareAndBind(channel, queueName, options);
+    this.startDepthSampler(queueName, options.topic);
+    await this.attachConsumer(channel, queueName, options, handler);
+  }
+
+  private async declareAndBind(
+    channel: ConfirmChannel,
+    queueName: string,
+    options: SubscribeOptions,
+  ): Promise<void> {
     // Assert queue with dead-letter exchange
     await channel.assertQueue(queueName, {
       durable: this.config.durable ?? true,
@@ -527,18 +537,62 @@ export class RabbitMQAdapter implements QueueAdapter {
 
     // Bind queue to exchange with the topic as routing key pattern
     await channel.bindQueue(queueName, this.config.exchange, options.topic);
+  }
 
-    this.startDepthSampler(queueName, options.topic);
+  private async attachConsumer(
+    channel: ConfirmChannel,
+    queueName: string,
+    options: SubscribeOptions,
+    handler: MessageHandler,
+  ): Promise<void> {
     const autoAck = options.autoAck ?? false;
 
     await channel.consume(
       queueName,
       (msg: ConsumeMessage | null) => {
-        if (!msg) return;
+        if (!msg) {
+          this.handleBrokerCancel(channel, queueName, options, handler);
+          return;
+        }
         void this.handleDelivery(channel, queueName, msg, handler, autoAck);
       },
       { noAck: autoAck },
     );
+  }
+
+  /**
+   * PRT-T07-3: amqplib delivers `null` when the broker cancels the consumer
+   * (basic.cancel: the queue was deleted or re-declared, or a node is being
+   * drained). The channel stays open, so no close event and no reconnect
+   * follow. Log it, re-declare the queue and consume again on the same
+   * channel; if that fails, fall back to the PRC-M364 reconnect, which
+   * re-creates every consumer.
+   */
+  private handleBrokerCancel(
+    channel: ConfirmChannel,
+    queueName: string,
+    options: SubscribeOptions,
+    handler: MessageHandler,
+  ): void {
+    // disconnect() or a replaced channel: the close/reconnect path owns it.
+    if (this.closing || this.channel !== channel) return;
+    this.logger?.warn?.(
+      { queue: queueName },
+      'rabbitmq consumer cancelled by broker; re-registering',
+    );
+    void (async () => {
+      try {
+        await this.declareAndBind(channel, queueName, options);
+        await this.attachConsumer(channel, queueName, options, handler);
+      } catch (err: unknown) {
+        if (this.closing || this.channel !== channel) return;
+        this.logger?.error?.(
+          { queue: queueName, err: errorMessage(err) },
+          'rabbitmq consumer re-register failed; reconnecting',
+        );
+        this.handleUnexpectedClose('consumer re-register failed');
+      }
+    })();
   }
 
   private async handleDelivery(

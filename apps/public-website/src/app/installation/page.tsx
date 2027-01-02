@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Boxes, Cloud, Code2, Layers, Server } from 'lucide-react';
+import { ArrowRight, BookOpen, Boxes, Cloud, Code2, Layers } from 'lucide-react';
 
 import { PageHero } from '@/components/layout/page-hero';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ export const dynamic = 'force-static';
 export const metadata: Metadata = {
   title: 'Installation and developer resources',
   description:
-    'Deployment options for ProctiraERP — Docker Compose, Kubernetes Helm, managed cloud, and bare metal — plus system requirements and developer resources.',
+    'Deployment options for ProctiraERP — Docker Compose, Kubernetes Helm, and managed cloud — plus system requirements and developer resources.',
   alternates: { canonical: '/installation' },
 };
 
@@ -44,13 +44,13 @@ const REQUIREMENTS: ReadonlyArray<{
     component: 'Network',
     minimum: 'TLS 1.2 termination',
     recommended: 'TLS 1.3, reverse proxy, private DB subnet',
-    notes: 'Outbound SMS gateway and eKYC access',
+    notes: 'Outbound SMS gateway access',
   },
   {
     component: 'Operating system',
     minimum: 'Ubuntu 22.04 / Debian 12',
     recommended: 'Any OCI-compatible container host',
-    notes: 'Air-gapped installs supported',
+    notes: 'Docker Compose or Kubernetes with the Helm chart',
   },
 ];
 
@@ -78,13 +78,12 @@ $ docker compose up -d`,
   {
     icon: Layers,
     title: 'Kubernetes Helm',
-    badge: 'District & state scale',
+    badge: 'Kubernetes clusters',
     description:
       'Production-grade, horizontally scalable deployment with managed PostgreSQL and Redis. HPA, PodDisruptionBudgets, and probes included.',
-    code: `$ helm repo add proctira https://charts.proctira.org
-$ helm install erp proctira/proctira-erp \\
-    --namespace education --create-namespace \\
-    --set tenancy.mode="multi"`,
+    code: `# From a clone of the repository
+$ helm install erp ./infrastructure/helm/proctira-platform \\
+    --namespace education --create-namespace`,
   },
   {
     icon: Cloud,
@@ -96,16 +95,6 @@ $ helm install erp proctira/proctira-erp \\
 # and receive your workspace shortly:
 
   https://cloud.proctira.org/request`,
-  },
-  {
-    icon: Server,
-    title: 'Bare metal',
-    badge: 'Air-gapped ready',
-    description:
-      'For data centres without container platforms, or fully offline installations in restricted networks.',
-    code: `$ curl -fsSL https://get.proctira.org | sudo bash
-$ proctira setup --offline-bundle ./erp-bundle.tar
-$ proctira migrate && proctira start`,
   },
 ];
 
@@ -124,13 +113,13 @@ const DEVELOPER_RESOURCES: ReadonlyArray<{
     id: 'api',
     icon: Code2,
     title: 'API reference',
-    body: 'OpenAPI-described endpoints with permission requirements, rate limits, and example payloads.',
+    body: 'OpenAPI 3 description generated from the API gateway routes.',
   },
   {
     id: 'sdk',
     icon: Code2,
     title: 'Plugin SDK',
-    body: 'Build signed plugins, custom themes, and event handlers without forking the platform.',
+    body: 'Manifest, hook and event-handler types with a local test harness for plugin authors. The platform does not load third-party plugins yet.',
   },
 ];
 
@@ -155,7 +144,7 @@ function CodeCard({ code }: { code: string }) {
 /**
  * Installation and developer resources hub.
  *
- * System requirements table, four deployment options with code samples, an
+ * System requirements table, three deployment options with code samples, an
  * architecture overview, developer-resource cards (with #api and #sdk
  * anchors used by the footer), and a navy call-to-action.
  */
@@ -266,14 +255,14 @@ export default function InstallationPage() {
               id="options-heading"
               className="text-3xl font-extrabold tracking-tight text-foreground md:text-4xl"
             >
-              Four ways to deploy
+              Three ways to deploy
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              From a single-server pilot to a state-scale cluster — pick the path that matches your
+              From a single-server pilot to a Kubernetes cluster — pick the path that matches your
               team.
             </p>
           </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2">
+          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {OPTIONS.map((option) => {
               const Icon = option.icon;
               return (

@@ -10,6 +10,18 @@ import { getSharedPgPool, withPgTenant, type PgQueryable } from '@proctira/datab
 
 import type { ResultStudentDirectory } from './result-service.js';
 
+/**
+ * PRT-T01-1: ids are compared as uuid so the primary-key / tenant indexes
+ * apply (`id::text = $1` forced a full scan per card). A value that is not a
+ * uuid cannot match a row, so it resolves to not-found without a query instead
+ * of failing the `$n::uuid` cast.
+ */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
 export interface ReportCardDirectory {
   /** Full display name, or null when the student does not exist in the tenant. */
   findStudentName(tenantId: string, studentId: string): Promise<string | null>;
@@ -27,22 +39,24 @@ export class PgReportCardDirectory implements ReportCardDirectory, ResultStudent
     tenantId: string,
     studentIds: readonly string[],
   ): Promise<Set<string>> {
-    if (studentIds.length === 0) return new Set();
+    const ids = studentIds.filter(isUuid);
+    if (ids.length === 0 || !isUuid(tenantId)) return new Set();
     return withPgTenant(this.pool, tenantId, async (client) => {
       const result = await client.query(
         `SELECT id::text AS id FROM students
-          WHERE tenant_id::text = $1 AND id::text = ANY($2::text[]) AND deleted_at IS NULL`,
-        [tenantId, [...studentIds]],
+          WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+        [tenantId, ids],
       );
       return new Set((result.rows as Array<{ id: string }>).map((r) => r.id));
     });
   }
 
   async findStudentName(tenantId: string, studentId: string): Promise<string | null> {
+    if (!isUuid(studentId) || !isUuid(tenantId)) return null;
     return withPgTenant(this.pool, tenantId, async (client) => {
       const result = await client.query(
         `SELECT first_name, last_name FROM students
-          WHERE id::text = $1 AND tenant_id::text = $2 AND deleted_at IS NULL
+          WHERE id = $1::uuid AND tenant_id = $2::uuid AND deleted_at IS NULL
           LIMIT 1`,
         [studentId, tenantId],
       );
@@ -56,12 +70,13 @@ export class PgReportCardDirectory implements ReportCardDirectory, ResultStudent
     tenantId: string,
     subjectIds: readonly string[],
   ): Promise<Map<string, string>> {
-    if (subjectIds.length === 0) return new Map();
+    const ids = subjectIds.filter(isUuid);
+    if (ids.length === 0 || !isUuid(tenantId)) return new Map();
     return withPgTenant(this.pool, tenantId, async (client) => {
       const result = await client.query(
         `SELECT id::text AS id, name FROM subjects
-          WHERE tenant_id::text = $1 AND id::text = ANY($2::text[]) AND deleted_at IS NULL`,
-        [tenantId, [...subjectIds]],
+          WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+        [tenantId, ids],
       );
       return new Map(
         (result.rows as Array<{ id: string; name: string }>).map((r) => [r.id, r.name]),
@@ -70,9 +85,10 @@ export class PgReportCardDirectory implements ReportCardDirectory, ResultStudent
   }
 
   async findAcademicPeriodName(tenantId: string, academicPeriodId: string): Promise<string | null> {
+    if (!isUuid(academicPeriodId) || !isUuid(tenantId)) return null;
     return withPgTenant(this.pool, tenantId, async (client) => {
       const result = await client.query(
-        `SELECT name FROM academic_periods WHERE id::text = $1 AND tenant_id::text = $2 LIMIT 1`,
+        `SELECT name FROM academic_periods WHERE id = $1::uuid AND tenant_id = $2::uuid LIMIT 1`,
         [academicPeriodId, tenantId],
       );
       const row = result.rows[0] as { name: string } | undefined;

@@ -66,7 +66,8 @@ curl -s -w '\nHTTP %{http_code}\n' http://127.0.0.1:3000/health/ready
 ```
 
 ```bash
-# Connect with your operator (read-only) database role. Do not paste query text
+# OPERATOR_DATABASE_URL: the operator read-only role, provisioned outside the
+# migrations (README.md, "Operator database access"). Do not paste query text
 # that contains literal values into tickets or chat.
 psql "$OPERATOR_DATABASE_URL" -c "select state, wait_event_type, count(*) from pg_stat_activity where datname = current_database() group by 1, 2 order by 3 desc"
 psql "$OPERATOR_DATABASE_URL" -c "select pid, now() - query_start as age, wait_event_type, left(query, 60) as query from pg_stat_activity where state <> 'idle' and datname = current_database() order by age desc limit 10"
