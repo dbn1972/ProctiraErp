@@ -163,6 +163,15 @@ export interface ReportCardJobRepository {
     data: Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>,
   ): Promise<ReportCardJobEntity>;
 
+  /**
+   * PRT-T01-4: insert many `queued` jobs of one tenant in one statement. A row
+   * that collides with an existing `queued` job for the same card (db/sql/268)
+   * is skipped, not raised; the caller reuses the existing job. Returns the
+   * inserted rows only.
+   */
+  createMany?(
+    rows: ReadonlyArray<Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>>,
+  ): Promise<ReportCardJobEntity[]>;
   /** Find a job by ID */
   findById(id: string, tenantId: string): Promise<ReportCardJobEntity | null>;
 
@@ -204,6 +213,17 @@ export interface ReportCardJobRepository {
     staleBefore: Date,
   ): Promise<ReportCardJobEntity | null>;
 
+  /**
+   * PRT-T01-6: atomically move this tenant's `processing` jobs last touched
+   * before `staleBefore` to `failed` with `errorMessage`, and return them. One
+   * statement, so concurrent sweepers (one per gateway pod) each get a job at
+   * most once. `failed` is claimable, so a re-dispatched message processes it.
+   */
+  failStaleProcessing?(
+    tenantId: string,
+    staleBefore: Date,
+    errorMessage: string,
+  ): Promise<ReportCardJobEntity[]>;
   /**
    * FKB-082: the subset of `studentIds` that are live students of this tenant. Another
    * tenant's student and an unknown id are both absent.
