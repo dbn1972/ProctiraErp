@@ -129,7 +129,7 @@ describe('statutory website claims (AIT-T13-012)', () => {
  * code path behind every kept claim is in the PR body.
  */
 const UNBUILT_FEATURES =
-  /biometric|\brfid\b|paper-sync|under a minute|drop-?out|league|FA\/SA|section, and teacher|scheduled email|teacher deployment|cluster-level|signed plugin|plugin marketplace|themes, plugins|air-gapped|offline-bundle|get\.proctira\.org|charts\.proctira\.org|bare metal|thousands of institutions|state-wide|state[ -]scale|central policy|policy rollout|under an hour|breach response|nobody browses|every access is logged|inclusion program/i;
+  /biometric|\brfid\b|paper-sync|under a minute|drop-?out|league|FA\/SA|section, and teacher|scheduled email|teacher deployment|cluster-level|signed plugin|plugin marketplace|themes, plugins|air-gapped|offline-bundle|get\.proctira\.org|charts\.proctira\.org|bare metal|thousands of institutions|state-wide|state[ -]scale|central policy|policy rollout|under an hour|breach response|nobody browses|every access is logged|inclusion program|offline-?first|national ministry|re-procuring|full set of data-subject/i;
 
 describe('feature claims match built code (C8-g)', () => {
   it('renders no removed feature claim on the home, product, about or compliance page', () => {

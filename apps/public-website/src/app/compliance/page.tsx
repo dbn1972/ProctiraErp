@@ -41,7 +41,7 @@ const FRAMEWORKS: ReadonlyArray<Framework> = [
     icon: Globe,
     title: 'GDPR',
     status: 'Ready',
-    body: "For deployments that touch EU residents, the platform supports GDPR's lawful-basis model: data minimisation, the full set of data-subject rights, processor agreements, and standard clauses for cross-border transfer.",
+    body: 'For deployments that touch EU residents, the platform supports the data-subject rights of access (audit log export), rectification (correction requests), and erasure (erasure requests). Processor agreements and cross-border transfer clauses are contractual and agreed with each deployment operator.',
     meaning:
       'If your institution serves international students or partners with EU organisations, export, rectification, and erasure tooling is built in — no parallel privacy programme required.',
   },
