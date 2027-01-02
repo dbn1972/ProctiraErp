@@ -9,6 +9,8 @@
  * GET      /communication/delivery-log
  * POST     /communication/delivery-log/:id/retry
  */
+import { createHash } from 'node:crypto';
+
 import { AppError } from '@proctira/common';
 import { validate } from '@proctira/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -161,6 +163,18 @@ function formatLog(entity: {
   };
 }
 
+/**
+ * PRT-T10-2: the request's Idempotency-Key scoped to the caller (the gateway's Redis record
+ * is keyed the same way), hashed for storage. Null when there is no key or no subject.
+ */
+function durableIdempotencyKey(request: FastifyRequest): string | null {
+  const raw = request.headers['idempotency-key'];
+  const key = typeof raw === 'string' ? raw.trim() : '';
+  const sub = (request as FastifyRequest & { user?: { sub?: string } }).user?.sub;
+  if (!key || !sub) return null;
+  return createHash('sha256').update(`${sub}\n${key}`).digest('hex');
+}
+
 export async function registerCircularRoutes(
   fastify: FastifyInstance,
   options: CircularRoutesOptions,
@@ -206,7 +220,9 @@ export async function registerCircularRoutes(
       const tenantId = getTenantId(request);
       if (!tenantId) return tenantRequired(reply);
       try {
-        const row = await circularsService.createCircular(tenantId, result.data);
+        const row = await circularsService.createCircular(tenantId, result.data, {
+          idempotencyKey: durableIdempotencyKey(request),
+        });
         return reply.status(201).send(formatCircular(row));
       } catch (error: unknown) {
         if (error instanceof AppError) return reply.status(error.statusCode).send(error.toJSON());

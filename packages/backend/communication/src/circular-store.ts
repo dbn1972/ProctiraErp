@@ -22,6 +22,11 @@ export interface CircularRecord {
   sentAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * PRT-T10-2: SHA-256 of the caller's subject and Idempotency-Key, unique per tenant
+   * (db/sql/398). Null when the create carried no key.
+   */
+  idempotencyKey?: string | null;
 }
 
 export interface CircularAckRecord {
@@ -93,7 +98,11 @@ export interface CircularStore {
     record: CircularRecord,
     acks: CircularAckRecord[],
   ): Promise<CircularRecord>;
-
+  /** PRT-T10-2: the circular a keyed create already stored, if any. */
+  findCircularByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<CircularRecord | null>;
   createAck(record: CircularAckRecord): Promise<CircularAckRecord>;
   listAcks(tenantId: string, circularId: string): Promise<CircularAckRecord[]>;
   findAck(
@@ -215,6 +224,18 @@ export class InMemoryCircularStore implements CircularStore {
     acks: CircularAckRecord[],
   ): Promise<CircularRecord> {
     if (this.failAckInsert && acks.length > 0) throw new Error('injected ack failure');
+    // PRT-T10-2: same rule as uq_comms_circulars_tenant_idempotency (db/sql/398).
+    if (
+      record.idempotencyKey &&
+      [...this.circulars.values()].some(
+        (c) => c.tenantId === record.tenantId && c.idempotencyKey === record.idempotencyKey,
+      )
+    ) {
+      throw Object.assign(new Error('duplicate circular idempotency key'), {
+        code: '23505',
+        constraint: 'uq_comms_circulars_tenant_idempotency',
+      });
+    }
     this.circulars.set(record.id, clone(record));
     const seen = new Set<string>();
     for (const ack of acks) {
@@ -225,6 +246,15 @@ export class InMemoryCircularStore implements CircularStore {
     return clone(record);
   }
 
+  async findCircularByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<CircularRecord | null> {
+    const row = [...this.circulars.values()].find(
+      (c) => c.tenantId === tenantId && c.idempotencyKey === idempotencyKey,
+    );
+    return row ? clone(row) : null;
+  }
   async createAck(record: CircularAckRecord): Promise<CircularAckRecord> {
     this.acks.set(record.id, clone(record));
     return clone(record);

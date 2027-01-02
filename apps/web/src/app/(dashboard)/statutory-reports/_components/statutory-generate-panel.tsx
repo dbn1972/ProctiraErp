@@ -5,7 +5,7 @@
  * academic period) render a labelled select; the rest are labelled text inputs
  * with the expected format. Errors are announced (role="alert") and tied to
  * their field (aria-describedby). PR-CBSE: a report that lists custom fields
- * shows them under its heading.
+ * shows them under its heading (PR-C8: an empty list is not shown).
  */
 import { useId, useState, useTransition } from 'react';
 import { Download } from 'lucide-react';
@@ -115,13 +115,17 @@ export function StatutoryGeneratePanel({
               Define these custom fields so the export can fill them (missing values are listed on
               the gaps sheet):
             </p>
-            <p>
-              Student: <span className="font-mono">{report.customFields.student.join(', ')}</span>
-            </p>
-            <p>
-              School:{' '}
-              <span className="font-mono">{report.customFields.institution.join(', ')}</span>
-            </p>
+            {report.customFields.student.length > 0 ? (
+              <p>
+                Student: <span className="font-mono">{report.customFields.student.join(', ')}</span>
+              </p>
+            ) : null}
+            {report.customFields.institution.length > 0 ? (
+              <p>
+                School:{' '}
+                <span className="font-mono">{report.customFields.institution.join(', ')}</span>
+              </p>
+            ) : null}
           </div>
         ) : null}
       </CardHeader>
