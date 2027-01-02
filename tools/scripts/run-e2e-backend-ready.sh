@@ -48,6 +48,10 @@
 #                    missing report or any skip not on
 #                    tools/scripts/e2e-backend-ready-skip-allowlist.json (UAT-ENV-007).
 #                    Shard mode with PLAYWRIGHT_SHARD, merged mode without.
+#   E2E_PW_PROJECTS  Space-separated Playwright projects (PRT-T08-4). Default
+#                    chromium, or "chromium firefox webkit" when
+#                    PLAYWRIGHT_ALL_BROWSERS is set (playwright.config.ts only
+#                    defines firefox and webkit then). CI sets neither.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -309,6 +313,17 @@ PW_SHARD_ARGS=()
 if [[ -n "$PW_SHARD" ]]; then
   PW_SHARD_ARGS=(--shard="$PW_SHARD")
 fi
+# PRT-T08-4 projects: was a fixed --project=chromium, so PLAYWRIGHT_ALL_BROWSERS=1
+# still ran Chromium only.
+PW_PROJECTS_DEFAULT=chromium
+if [[ -n "${PLAYWRIGHT_ALL_BROWSERS:-}" ]]; then
+  PW_PROJECTS_DEFAULT="chromium firefox webkit"
+fi
+PW_PROJECT_ARGS=()
+for project in ${E2E_PW_PROJECTS:-$PW_PROJECTS_DEFAULT}; do
+  PW_PROJECT_ARGS+=(--project="$project")
+done
+# PRT-T08-4 end
 # UAT-ENV-007: playwright.config.ts adds the JSON reporter when this is set.
 # Remove a stale report first so a run that writes none fails the skip gate.
 PW_JSON_REPORT="${E2E_PLAYWRIGHT_JSON_REPORT:-$ROOT/apps/web/test-results/e2e-backend-ready-report.json}"
@@ -328,7 +343,7 @@ fi
 # shellcheck disable=SC2086
 NODE_OPTIONS="$PW_NODE_OPTIONS" \
 PLAYWRIGHT_JSON_OUTPUT_FILE="$PW_JSON_REPORT" \
-  pnpm --filter @proctira/web exec playwright test ${SPECS} --project=chromium --workers="${PW_WORKERS}" "${PW_SHARD_ARGS[@]}" "${PW_GREP_ARGS[@]}"
+  pnpm --filter @proctira/web exec playwright test ${SPECS} "${PW_PROJECT_ARGS[@]}" --workers="${PW_WORKERS}" "${PW_SHARD_ARGS[@]}" "${PW_GREP_ARGS[@]}"
 PW_EXIT=$?
 # An unsharded run holds every selected test, so use merged mode: it also fails
 # when an allowlisted test is missing although its spec file ran (rename).

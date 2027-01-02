@@ -280,6 +280,75 @@ test('campus staff roles spec 72 runs nightly and is not in PR_SPECS', () => {
   assert.ok(!pr.includes(`e2e/${file}`), `PR_SPECS must not have e2e/${file}`);
 });
 
+// PRT-T08-2: the critical journeys J1-J4, J9 and J10 (T8 browser matrix) had no CI run,
+// so their specs went stale against the UI. Nightly only: the PR shard time budget is
+// used up. Moving them into PR_SPECS is a visible change here. J4 (03) is not in the
+// nightly set: its report card needs a psql-seeded board scale and the UAT nightly runs
+// NIGHTLY_SPECS without database credentials (spec 113 W1-W7 covers those screens).
+const NIGHTLY_JOURNEY_SPECS = [
+  '01-login-and-create-student.spec.ts',
+  '02-attendance.spec.ts',
+  '05-bulk-import.spec.ts',
+  '06-language-and-rtl.spec.ts',
+];
+const CRITICAL_JOURNEY_SPECS = [...NIGHTLY_JOURNEY_SPECS, '03-assessment-and-report-card.spec.ts'];
+test('critical journey specs run nightly and are not in PR_SPECS (PRT-T08-2)', () => {
+  const wf = yaml.parse(readFileSync(workflowPath, 'utf8'));
+  const nightly = wf.env.NIGHTLY_SPECS.split(/\s+/);
+  const pr = wf.env.PR_SPECS.split(/\s+/);
+  for (const file of NIGHTLY_JOURNEY_SPECS) {
+    assert.ok(existsSync(join(e2eDir, file)), `apps/web/e2e/${file} exists`);
+    assert.ok(nightly.includes(`e2e/${file}`), `NIGHTLY_SPECS has e2e/${file}`);
+    assert.ok(!pr.includes(`e2e/${file}`), `PR_SPECS must not have e2e/${file}`);
+  }
+});
+// CI has no password users (no IdP in the harness), so a journey spec that signs in via
+// the /login form would fail there. They use the HS256 gateway session instead.
+test('critical journey specs do not depend on the password login (PRT-T08-2)', () => {
+  for (const file of CRITICAL_JOURNEY_SPECS) {
+    const text = readFileSync(join(e2eDir, file), 'utf8');
+    assert.doesNotMatch(text, /loginAsTenantAdmin|\blogin\(/, `${file} uses the gateway session`);
+    assert.match(text, /signInWithGatewaySession/, `${file} signs in with the gateway session`);
+  }
+});
+// PRT-T08-4: the harness hard-coded `--project=chromium`, so PLAYWRIGHT_ALL_BROWSERS=1
+// still ran only Chromium. E2E_PW_PROJECTS picks the projects; CI keeps chromium.
+test('harness takes the Playwright projects from E2E_PW_PROJECTS (PRT-T08-4)', () => {
+  const text = readFileSync(script, 'utf8');
+  const run = text.slice(text.search(/playwright test /));
+  assert.doesNotMatch(run.split('\n')[0], /--project=chromium/, 'no hard-coded project');
+  assert.match(run.split('\n')[0], /"\$\{PW_PROJECT_ARGS\[@\]\}"/);
+  const resolve = (env) => {
+    const snippet = text.slice(
+      text.indexOf('# PRT-T08-4 projects'),
+      text.indexOf('# PRT-T08-4 end'),
+    );
+    assert.ok(snippet.length > 0, 'project resolution block present');
+    const r = spawnSync(
+      'bash',
+      ['-c', `set -euo pipefail\n${snippet}\nprintf '%s\\n' "\${PW_PROJECT_ARGS[@]}"`],
+      {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, ...env },
+      },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim().split('\n');
+  };
+  assert.deepEqual(resolve({}), ['--project=chromium'], 'CI default stays chromium');
+  assert.deepEqual(resolve({ E2E_PW_PROJECTS: 'webkit' }), ['--project=webkit']);
+  assert.deepEqual(resolve({ PLAYWRIGHT_ALL_BROWSERS: '1' }), [
+    '--project=chromium',
+    '--project=firefox',
+    '--project=webkit',
+  ]);
+  assert.deepEqual(resolve({ PLAYWRIGHT_ALL_BROWSERS: '1', E2E_PW_PROJECTS: 'firefox' }), [
+    '--project=firefox',
+  ]);
+  // The workflow does not set either variable, so CI runs stay Chromium-only.
+  const wfText = readFileSync(workflowPath, 'utf8');
+  assert.doesNotMatch(wfText, /E2E_PW_PROJECTS|PLAYWRIGHT_ALL_BROWSERS/);
+});
 // UAT-ENV-015: upload-artifact skips hidden files by default, so a step that lists a
 // dotfile (gateway / portal logs) must set include-hidden-files or the log is dropped.
 test('upload steps that list a dotfile set include-hidden-files (UAT-ENV-015)', () => {
