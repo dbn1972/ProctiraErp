@@ -1114,6 +1114,31 @@ export class PgFeesRepository implements FeesRepository {
     });
   }
 
+  async listInvoicesOffsetPage(
+    tenantId: string,
+    page: FeesPageRequest & { status?: string },
+  ): Promise<{ data: FeeInvoiceEntity[]; totalItems: number }> {
+    await this.ensureSchema();
+    const status = page.status ?? null;
+    return this.withTenant(tenantId, async (client) => {
+      const rows = await client.query(
+        `SELECT * FROM parent_fee_invoices
+          WHERE tenant_id = $1 AND ($2::text IS NULL OR status = $2)
+          ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`,
+        [tenantId, status, page.limit, page.offset],
+      );
+      const count = await client.query(
+        `SELECT count(*)::int AS total FROM parent_fee_invoices
+          WHERE tenant_id = $1 AND ($2::text IS NULL OR status = $2)`,
+        [tenantId, status],
+      );
+      return {
+        data: rows.rows.map((row) => mapInvoice(row as Record<string, unknown>)),
+        totalItems: Number((count.rows[0] as { total: number | string }).total),
+      };
+    });
+  }
+
   async listPaymentsPage(tenantId: string, page: FeesPageRequest): Promise<FeePaymentEntity[]> {
     await this.ensureSchema();
     return this.withTenant(tenantId, async (client) => {

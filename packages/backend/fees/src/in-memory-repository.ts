@@ -808,6 +808,16 @@ export class InMemoryFeesRepository implements FeesRepository {
       .slice(page.offset, page.offset + page.limit + 1);
   }
 
+  async listInvoicesOffsetPage(tenantId: string, page: FeesPageRequest & { status?: string }) {
+    const rows = this.invoices
+      .filter((i) => i.tenantId === tenantId && (!page.status || i.status === page.status))
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    return { data: rows.slice(page.offset, page.offset + page.limit), totalItems: rows.length };
+  }
+
   async listPaymentsPage(tenantId: string, page: FeesPageRequest) {
     return this.payments
       .filter((p) => p.tenantId === tenantId)
