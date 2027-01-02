@@ -247,10 +247,29 @@ export interface StudentRepository {
    * when an implementation does not provide it.
    */
   bulkWrite?(tenantId: string, ops: StudentBulkWrite): Promise<StudentBulkWriteResult>;
+
+  /**
+   * PRT-T09-6: every live student of the tenant whose national id is one of
+   * `nationalIds`, or whose trimmed, lower-cased first and last name and date of
+   * birth equal one of `nameDob`. One set-based lookup per batch instead of one
+   * search per import row. Optional: the importer falls back to per-row lookups.
+   */
+  findImportMatches?(tenantId: string, keys: StudentImportMatchKeys): Promise<StudentEntity[]>;
+}
+
+export interface StudentImportMatchKeys {
+  nationalIds: string[];
+  nameDob: Array<{ firstName: string; lastName: string; dateOfBirth: string }>;
 }
 
 export interface StudentBulkWrite {
   creates: Array<Omit<StudentEntity, 'createdAt' | 'updatedAt'>>;
+  /**
+   * PRT-T09-7: creates whose customData carries no admission number get the
+   * tenant's next numbers, in create order, inside the batch's own transaction,
+   * so a batch that rolls back issues none.
+   */
+  allocateAdmissionNumbers?: boolean;
   /**
    * `expectedUpdatedAt` (M1-I2/I3): the `updatedAt` the caller merged over; a
    * row changed since then throws `StaleStudentUpdateError` and the whole

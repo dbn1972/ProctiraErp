@@ -7,7 +7,7 @@
  * - Priority: national ID match takes precedence over name+DOB
  * - No duplicates when records don't match
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { detectDuplicates } from './duplicate-detector.js';
 import { InMemoryStudentRepository } from './in-memory-student-repository.js';
@@ -199,5 +199,67 @@ describe('detectDuplicates', () => {
 
     expect(duplicates).toHaveLength(1);
     expect(duplicates[0]!.matchType).toBe('name_dob');
+  });
+});
+
+describe('detectDuplicates with a set-based lookup (PRT-T09-6)', () => {
+  function batchRepository(candidates: StudentRecord[]) {
+    const repository = new InMemoryStudentRepository();
+    const perRow = vi.fn(() => {
+      throw new Error('per-row lookup used');
+    });
+    repository.findByNationalId = perRow;
+    repository.findByNameAndDob = perRow;
+    const findImportMatches = vi.fn(async () => candidates);
+    return Object.assign(repository, { findImportMatches });
+  }
+
+  it('looks up the whole batch once and never per row', async () => {
+    const repository = batchRepository([
+      existingStudent({ id: 'by-nid', nationalId: 'NID-001' }),
+      existingStudent({ id: 'by-name', nationalId: null, firstName: 'Jane', lastName: 'Roe' }),
+    ]);
+    const rows = [
+      validRow({ rowNumber: 2, nationalId: 'NID-001' }),
+      validRow({ rowNumber: 3, firstName: ' jane ', lastName: 'ROE' }),
+      validRow({ rowNumber: 4, firstName: 'Nobody', nationalId: 'NID-404' }),
+    ];
+    const duplicates = await detectDuplicates(TENANT_ID, rows, repository);
+    expect(repository.findImportMatches).toHaveBeenCalledTimes(1);
+    expect(repository.findImportMatches).toHaveBeenCalledWith(TENANT_ID, {
+      nationalIds: ['NID-001', 'NID-404'],
+      nameDob: rows.map((r) => ({
+        firstName: r.firstName,
+        lastName: r.lastName,
+        dateOfBirth: r.dateOfBirth,
+      })),
+    });
+    expect(duplicates).toEqual([
+      expect.objectContaining({
+        rowNumber: 2,
+        existingStudentId: 'by-nid',
+        matchType: 'national_id',
+      }),
+      expect.objectContaining({
+        rowNumber: 3,
+        existingStudentId: 'by-name',
+        matchType: 'name_dob',
+      }),
+    ]);
+  });
+
+  it('prefers the national-id match, as the per-row path does', async () => {
+    const repository = batchRepository([
+      existingStudent({ id: 'same-name', nationalId: 'OTHER' }),
+      existingStudent({ id: 'same-nid', nationalId: 'NID-7', firstName: 'X', lastName: 'Y' }),
+    ]);
+    const duplicates = await detectDuplicates(
+      TENANT_ID,
+      [validRow({ nationalId: 'NID-7' })],
+      repository,
+    );
+    expect(duplicates).toEqual([
+      expect.objectContaining({ existingStudentId: 'same-nid', matchType: 'national_id' }),
+    ]);
   });
 });

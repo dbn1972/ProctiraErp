@@ -1,0 +1,67 @@
+{
+  "at": "2026-12-30T01:04:36.217Z",
+  "A": {
+    "slug": "t09-r-01",
+    "status": 200,
+    "ms": 11171,
+    "code": null,
+    "reconcile": {
+      "inputRows": 1000,
+      "expectedImport": 960,
+      "reported": {
+        "totalRows": 1000,
+        "successCount": 960,
+        "errorRows": 40,
+        "duplicateCount": 0
+      },
+      "importedPlusRejectedEqualsInput": true,
+      "dbRowsInImportingTenant": 960,
+      "perRowHashMatch": 960
+    }
+  },
+  "B": {
+    "slug": "t09-r-02",
+    "status": 200,
+    "ms": 4479,
+    "code": null,
+    "reconcile": {
+      "inputRows": 1000,
+      "expectedImport": 1000,
+      "reported": {
+        "totalRows": 1000,
+        "successCount": 1000,
+        "errorRows": 0,
+        "duplicateCount": 0
+      },
+      "importedPlusRejectedEqualsInput": true,
+      "dbRowsInImportingTenant": 1000,
+      "perRowHashMatch": 1000
+    }
+  },
+  "Basync": {
+    "slug": "t09-r-03",
+    "status": 202,
+    "jobStatus": "completed",
+    "waitedMs": 9026,
+    "errorMessage": null,
+    "reconcile": {
+      "inputRows": 1000,
+      "expectedImport": 1000,
+      "reported": {
+        "totalRows": 1000,
+        "successCount": 1000,
+        "errorRows": 0,
+        "duplicateCount": 0
+      },
+      "importedPlusRejectedEqualsInput": true,
+      "dbRowsInImportingTenant": 1000,
+      "perRowHashMatch": 1000
+    }
+  },
+  "C": {
+    "slug": "t09-r-04",
+    "status": 400,
+    "code": "INVALID_FILE_TYPE",
+    "message": "Legacy .xls workbooks are not supported. Save the sheet as .xlsx or .csv and upload that file."
+  }
+}
