@@ -282,16 +282,23 @@ export async function fetchSession(
  * Performs logout by calling the logout route. The server invalidates the
  * session and clears all auth cookies. The browser is then redirected to
  * /login.
+ *
+ * PRT-T08-5: when the POST does not succeed (CSRF 403, 5xx, network error) the
+ * session was neither revoked nor were the httpOnly cookies cleared, so the
+ * browser goes to the GET logout route instead. That route revokes the session
+ * upstream, clears the cookies and redirects to /login.
  */
 export async function signOut(redirectTo: string = '/login'): Promise<void> {
+  let loggedOut = false;
   try {
-    await fetch(AUTH_ENDPOINTS.LOGOUT, {
+    const response = await fetch(AUTH_ENDPOINTS.LOGOUT, {
       method: 'POST',
       credentials: 'include',
       headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
     });
+    loggedOut = response.ok;
   } catch {
-    // Even if the API call fails, we redirect to login.
+    // Network error: the GET fallback below ends the session.
   }
   // PRC-H026 / PRC-H032: never leave this user's cached responses behind.
   await purgeServiceWorkerCaches();
@@ -300,7 +307,7 @@ export async function signOut(redirectTo: string = '/login'): Promise<void> {
   setSyncIdentity(null);
   await clearSyncQueue();
   if (typeof window !== 'undefined') {
-    window.location.href = redirectTo;
+    window.location.href = loggedOut ? redirectTo : AUTH_ENDPOINTS.LOGOUT;
   }
 }
 
