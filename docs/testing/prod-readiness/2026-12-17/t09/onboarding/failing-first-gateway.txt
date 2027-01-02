@@ -1,0 +1,24 @@
+   ✓ probePostgres > reports down (not up) when the database probe fails 2ms
+   ✓ probePostgres > reports healthy only after a successful round-trip 0ms
+   ✓ probePostgres > reports unknown when no database is configured 0ms
+   ✓ queryPlatformAudit > returns only rows read from audit_log_entries 1ms
+   ✓ queryPlatformAudit > hides school actor names and reasons; keeps platform audit tenant rows as stored 1ms
+   ✓ platform-admin console routes (gateway) > health does not claim postgres is up when no database was probed 25ms
+   ✓ platform-admin console routes (gateway) > audit feed contains no fabricated rows 9ms
+   ✓ platform-admin console routes (gateway) > console suspend changes the real tenant status 37ms
+   ✓ platform-admin console routes (gateway) > requires a reason for suspend and decommission (same rule as /tenant-lifecycle) 14ms
+   ✓ platform-admin console routes (gateway) > decommission honours retainDataDays and reports honest placeholders 3ms
+   ✓ platform-admin console routes (gateway) > does not permanently delete a tenant from the console 2ms
+   × platform-admin console routes (gateway) > console create without an initial admin is refused and creates nothing (PRT-T09-1) 10ms
+     → expected 501 to be 400 // Object.is equality
+   ✓ UATENV-D38 G1: platform-operator writes and the production audit gate > a valid platform POST /api/v1/break-glass is refused before the handler and does not trip the gate  616ms
+   ✓ UATENV-D38 G1: platform-operator writes and the production audit gate > the platform operator token is refused on POST /api/v1/plugins/plugin-1/approve 253ms
+   ✓ UATENV-D38 G1: platform-operator writes and the production audit gate > the platform operator token is refused on POST /api/v1/break-glass/bg_1/approve 185ms
+   ✓ UATENV-D38 G1: platform-operator writes and the production audit gate > the platform operator token is refused on DELETE /api/v1/tenants/550e8400-e29b-41d4-a716-446655440000 132ms
+   × UATENV-D38 G1: platform-operator writes and the production audit gate > a platform operator creates and suspends a tenant; audit rows land under the reserved tenant 145ms
+     → expected 401 to be 201 // Object.is equality
+   ✓ UATENV-D38 G1: platform-operator writes and the production audit gate > a narrower platform role (billing, which may read tenants) is refused on tenant create 135ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 501 to be 400 // Object.is equality
+AssertionError: expected 401 to be 201 // Object.is equality
+      Tests  2 failed | 16 passed (18)

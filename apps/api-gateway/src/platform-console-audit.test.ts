@@ -171,11 +171,13 @@ describe('D36: platform console audit rows under the reserved platform audit ten
       headers: operatorHeaders(),
     });
     expect(read.statusCode).toBe(200);
+    // A write family still refused at tenant resolution (PRT-T09-1 admits only the
+    // tenant lifecycle writes).
     const write = await app.inject({
       method: 'POST',
-      url: '/api/v1/tenants',
+      url: '/api/v1/plugins/plugin-1/approve',
       headers: operatorHeaders(),
-      payload: { name: 'x' },
+      payload: { reason: 'D36 audit failure check, no state change.' },
     });
     expect(write.statusCode).toBe(401);
     expect(consoleRows()).toEqual([]);

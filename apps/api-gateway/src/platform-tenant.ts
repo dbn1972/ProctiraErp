@@ -20,6 +20,8 @@
  * write would trip the production audit gate for every tenant and lose its own
  * audit row. Until a reserved platform audit tenant exists (owner decision),
  * platform-operator writes stay refused at tenant resolution, as before D38.
+ * D36 added that tenant (db/sql/360); PRT-T09-1 admits exactly the console's
+ * tenant lifecycle writes ({@link PLATFORM_OPERATOR_WRITE_PATHS}), audited there.
  *
  * UATENV-D38 review G2: only the admin console's five read families skip
  * tenant resolution: /tenants, /plugins, /break-glass, /health/system and
@@ -59,13 +61,37 @@ function isPlatformConsoleFamily(segments: readonly string[]): boolean {
   return head === 'health' && rest.length === 1 && rest[0] === 'system';
 }
 
+/**
+ * PRT-T09-1 (decision PRT-T09-D09, confirm at E4; closes the owner approval named in
+ * review G1/G2 above): the admin console's tenant lifecycle writes. A fresh install
+ * holds only the reserved platform audit tenant, so without these no product path
+ * could create the first school. Only `POST`, only a full `platform_admin` (not the
+ * narrower platform roles), and only these exact paths. The mutation audit row goes
+ * to the reserved platform audit tenant (app.ts), which db/sql/360 added for this.
+ */
+const PLATFORM_OPERATOR_WRITE_PATHS: readonly RegExp[] = [
+  /^\/api\/v1\/tenants$/,
+  /^\/api\/v1\/tenants\/[0-9a-f-]{36}\/(?:suspend|reactivate|decommission)$/i,
+];
+
+function isPlatformOperatorWrite(method: string, url: string, roles: unknown[]): boolean {
+  return (
+    method === 'POST' &&
+    hasPlatformAdminRole(roles) &&
+    PLATFORM_OPERATOR_WRITE_PATHS.some((pattern) => pattern.test(url))
+  );
+}
+
 export function isPlatformOperatorControlPlaneRequest(request: FastifyRequest): boolean {
   const user = request.user as { tenantId?: unknown; roles?: unknown } | null | undefined;
   if (!user || user.tenantId !== PLATFORM_TENANT_ID) return false;
   const roles = Array.isArray(user.roles) ? user.roles : [];
   if (!hasPlatformAdminRole(roles) && !isAnyPlatformRole(roles)) return false;
-  if (!PLATFORM_OPERATOR_READ_METHODS.has(request.method.toUpperCase())) return false;
+  const method = request.method.toUpperCase();
   const url = request.url.split('?')[0] ?? request.url;
+  if (!PLATFORM_OPERATOR_READ_METHODS.has(method)) {
+    return isPlatformOperatorWrite(method, url, roles);
+  }
   if (!url.startsWith('/api/v1/')) return false;
   // UATENV-D38: the tenant audit-log API binds every row to the caller's tenant
   // (PRC-L280), so it is tenant-scoped data even though the coarse segment map

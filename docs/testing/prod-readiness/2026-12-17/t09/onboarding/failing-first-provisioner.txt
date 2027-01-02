@@ -1,0 +1,16 @@
+   ✓ PRC-H099 tenant provisioner flow > seeds roles + settings, provisions the admin, then activates 19ms
+   ✓ PRC-H099 tenant provisioner flow > rolls back seeded defaults and the tenant when admin provisioning fails 8ms
+   ✓ PRC-H099 tenant provisioner flow > Keycloak provisioner fails closed when not configured 3ms
+   ✓ PRC-H099 tenant provisioner flow > Keycloak provisioner creates a tenant-bound user with a temporary password 1ms
+   × PRC-H099 tenant provisioner flow > creates the admin verified, so its first sign-in can link (PRT-T09-3) 4ms
+     → expected false to be true // Object.is equality
+   × PRC-H099 tenant provisioner flow > maps the realm role admin to the new user (PRT-T09-4) 3ms
+     → expected undefined to deeply equal [ { id: 'role-admin', name: 'admin' } ]
+   × PRC-H099 tenant provisioner flow > removes the new user and fails when the admin role cannot be mapped (PRT-T09-4) 4ms
+     → promise resolved "{ adminUserId: 'kc-user-1' }" instead of rejecting
+   ✓ PRC-H099 tenant provisioner flow > Keycloak 409 reuses only a user bound to the same tenant 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected false to be true // Object.is equality
+AssertionError: expected undefined to deeply equal [ { id: 'role-admin', name: 'admin' } ]
+AssertionError: promise resolved "{ adminUserId: 'kc-user-1' }" instead of rejecting
+      Tests  3 failed | 5 passed (8)

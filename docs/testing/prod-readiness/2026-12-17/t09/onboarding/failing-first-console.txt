@@ -1,0 +1,9 @@
+   ✓ tenant server actions with an unreachable gateway (PRC-H002) > createTenantAction returns an error state and does not redirect 20ms
+   × tenant server actions with an unreachable gateway (PRC-H002) > createTenantAction sends the first admin with the tenant (PRT-T09-1) 9ms
+     → expected "spy" to be called with arguments: [ '/tenants', …(1) ][90m
+   × tenant server actions with an unreachable gateway (PRC-H002) > createTenantAction refuses a short temporary password before calling the gateway 1ms
+     → .toMatch() expects to receive a string, but got undefined
+   ✓ tenant server actions with an unreachable gateway (PRC-H002) > tenantLifecycleAction throws instead of silently revalidating 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected "spy" to be called with arguments: [ '/tenants', …(1) ][90m
+      Tests  2 failed | 2 passed (4)

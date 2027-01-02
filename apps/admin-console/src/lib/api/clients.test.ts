@@ -45,6 +45,9 @@ describe('admin API clients', () => {
       contactEmail: 'a@b.c',
       plan: 'pilot',
       region: 'eu-west-1',
+      adminFirstName: 'Asha',
+      adminLastName: 'Rao',
+      adminPassword: 'Temporary-Pass-123',
     });
     expect(created).toEqual(unreachable);
     expect(created.tenant).toBeUndefined();
@@ -178,6 +181,9 @@ describe('admin API clients', () => {
           contactEmail: 'a@b.c',
           plan: 'standard',
           region: 'us-east-1',
+          adminFirstName: 'Asha',
+          adminLastName: 'Rao',
+          adminPassword: 'Temporary-Pass-123',
         })
       ).tenant?.id,
     ).toBe('tnt_live');
@@ -209,6 +215,9 @@ describe('admin API clients', () => {
           contactEmail: 'a@b.c',
           plan: 'pilot',
           region: 'us-west-2',
+          adminFirstName: 'Asha',
+          adminLastName: 'Rao',
+          adminPassword: 'Temporary-Pass-123',
         })
       ).ok,
     ).toBe(false);

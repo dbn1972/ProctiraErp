@@ -40,11 +40,71 @@ describe('tenant server actions with an unreachable gateway (PRC-H002)', () => {
         contactEmail: 'ops@example.org',
         plan: 'pilot',
         region: 'eu-west-1',
+        adminFirstName: 'Asha',
+        adminLastName: 'Rao',
+        adminPassword: 'Temporary-Pass-123',
       }),
     );
     expect(state.error).toBe('Gateway unreachable (test)');
     expect(redirect).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('createTenantAction sends the first admin with the tenant (PRT-T09-1)', async () => {
+    gatewayFetch.mockResolvedValue({
+      status: 201,
+      ok: true,
+      data: { id: '0b5c3a2e-1d4f-4a8b-9c7d-6e5f4a3b2c1d', slug: 'new-school' },
+    });
+    await createTenantAction(
+      {},
+      form({
+        name: 'New School',
+        slug: 'new-school',
+        contactEmail: 'principal@new-school.example',
+        plan: 'pilot',
+        region: 'eu-west-1',
+        adminFirstName: 'Asha',
+        adminLastName: 'Rao',
+        adminPassword: 'Temporary-Pass-123',
+      }),
+    );
+    expect(gatewayFetch).toHaveBeenCalledWith('/tenants', {
+      method: 'POST',
+      json: {
+        name: 'New School',
+        slug: 'new-school',
+        plan: 'pilot',
+        region: 'eu-west-1',
+        admin: {
+          firstName: 'Asha',
+          lastName: 'Rao',
+          email: 'principal@new-school.example',
+          password: 'Temporary-Pass-123',
+        },
+      },
+    });
+    expect(redirect).toHaveBeenCalledWith(
+      '/tenants/0b5c3a2e-1d4f-4a8b-9c7d-6e5f4a3b2c1d?provisioned=1',
+    );
+  });
+
+  it('createTenantAction refuses a short temporary password before calling the gateway', async () => {
+    const state = await createTenantAction(
+      {},
+      form({
+        name: 'New School',
+        slug: 'new-school',
+        contactEmail: 'principal@new-school.example',
+        plan: 'pilot',
+        region: 'eu-west-1',
+        adminFirstName: 'Asha',
+        adminLastName: 'Rao',
+        adminPassword: 'short',
+      }),
+    );
+    expect(state.fieldErrors?.adminPassword).toMatch(/12 characters/);
+    expect(gatewayFetch).not.toHaveBeenCalled();
   });
 
   it('tenantLifecycleAction throws instead of silently revalidating', async () => {

@@ -10,13 +10,18 @@ import { randomUUID } from 'node:crypto';
 
 import {
   assertInMemoryFallbackAllowed,
+  DocumentOwnershipConflictError,
   getSharedPgPool,
   PgDocumentCollection,
   type PgPoolWithConnect,
   type PgQueryable,
 } from '@proctira/database';
 
-import { InMemoryKeycloakIdentityStore, type KeycloakIdentityStore } from './identity.js';
+import {
+  InMemoryKeycloakIdentityStore,
+  KeycloakIdentityError,
+  type KeycloakIdentityStore,
+} from './identity.js';
 
 interface IdentityDoc {
   id: string;
@@ -55,6 +60,26 @@ export const PLATFORM_OPERATOR_TENANT_ID = 'platform';
 /** Document owner for a projected tenant id: NULL (platform-owned) for platform operators. */
 function documentOwner(tenantId: string): string | null {
   return tenantId === PLATFORM_OPERATOR_TENANT_ID ? null : tenantId;
+}
+
+/**
+ * PRT-T09-10: a token whose `tenant_id` has no `tenants` row (the document's tenant FK
+ * fails) or names the reserved platform audit tenant (its restrictive RLS guard refuses the
+ * row, reported as an ownership conflict) is a rejected mapping: 401
+ * `IDENTITY_LINK_REJECTED`. It used to surface as a store outage (503 `IDENTITY_UNAVAILABLE`).
+ */
+async function refuseUnknownTenant<T>(tenantId: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    const pgError = error as { code?: unknown; constraint?: unknown } | null;
+    const missingTenant =
+      pgError?.code === '23503' && pgError.constraint === 'control_plane_documents_tenant_fk';
+    if (missingTenant || error instanceof DocumentOwnershipConflictError) {
+      throw new KeycloakIdentityError(`Unknown tenant_id in Keycloak token: ${tenantId}`);
+    }
+    throw error;
+  }
 }
 
 export interface PgKeycloakIdentityStoreOptions {
@@ -175,10 +200,12 @@ export class PgKeycloakIdentityStore implements KeycloakIdentityStore {
       countryCode: input.countryCode,
     };
     // PRC-L283: concurrent first logins converge on one user row.
-    const winner = await this.users.insertIfAbsent(
-      `${user.tenantId}:${user.email}`,
-      user,
-      documentOwner(user.tenantId),
+    const winner = await refuseUnknownTenant(user.tenantId, () =>
+      this.users.insertIfAbsent(
+        `${user.tenantId}:${user.email}`,
+        user,
+        documentOwner(user.tenantId),
+      ),
     );
     return this.publicUser(winner);
   }
@@ -200,7 +227,9 @@ export class PgKeycloakIdentityStore implements KeycloakIdentityStore {
       lastUsedAt: new Date(),
     };
     // PRC-L283: first writer wins; a racing login cannot repoint the subject.
-    await this.identities.insertIfAbsent(input.externalId, doc, documentOwner(input.tenantId));
+    await refuseUnknownTenant(input.tenantId, () =>
+      this.identities.insertIfAbsent(input.externalId, doc, documentOwner(input.tenantId)),
+    );
   }
 
   private publicUser(user: UserDoc) {

@@ -40,12 +40,24 @@ export function NewTenantForm() {
         state={state}
         hint="Lowercase letters, digits, hyphens. Used in URLs."
       />
+      <Field name="adminFirstName" label="Tenant admin first name" required state={state} />
+      <Field name="adminLastName" label="Tenant admin last name" required state={state} />
       <Field
         name="contactEmail"
-        label="Primary contact email"
+        label="Tenant admin email"
         type="email"
         required
         state={state}
+        hint="The school's first administrator signs in with this address."
+      />
+      <Field
+        name="adminPassword"
+        label="Temporary password"
+        type="password"
+        autoComplete="new-password"
+        required
+        state={state}
+        hint="At least 12 characters. Share it with the admin securely; it must be changed at first sign-in."
       />
       <PlanField state={state} />
       <RegionField state={state} />
@@ -64,6 +76,7 @@ function Field({
   required,
   defaultValue,
   hint,
+  autoComplete,
   state,
 }: {
   name: string;
@@ -72,6 +85,7 @@ function Field({
   required?: boolean;
   defaultValue?: string;
   hint?: string;
+  autoComplete?: string;
   state: CreateTenantState;
 }) {
   const error = state.fieldErrors?.[name];
@@ -87,6 +101,7 @@ function Field({
         type={type}
         required={required}
         defaultValue={defaultValue}
+        autoComplete={autoComplete}
         aria-invalid={Boolean(error)}
       />
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
