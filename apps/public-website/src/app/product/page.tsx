@@ -4,13 +4,20 @@ import { Award, BarChart3, CalendarCheck, ClipboardList, GraduationCap } from 'l
 
 import { PageHero } from '@/components/layout/page-hero';
 import { Button } from '@/components/ui/button';
+import {
+  STATUTORY_ATTENDANCE_POINT,
+  STATUTORY_CBSE_POINT,
+  STATUTORY_CLAIMS,
+  STATUTORY_CLAIMS_NOTE,
+  STATUTORY_NSP_POINT,
+} from '@/lib/statutory-claims';
 
 export const dynamic = 'force-static';
 
 export const metadata: Metadata = {
   title: 'Product overview',
   description:
-    'Explore the ProctiraERP modules: students, attendance, assessments, scholarships, analytics, and integrations across schools, districts, and ministries.',
+    'Explore the ProctiraERP modules: students, attendance, assessments, scholarships, analytics, and statutory files across schools, districts, and ministries.',
   alternates: { canonical: '/product' },
   openGraph: {
     title: 'ProctiraERP Product Overview',
@@ -39,20 +46,21 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     points: [
       'Online admissions with merit lists and seat matrices',
       'Bulk promotion and inter-school transfer certificates',
-      'Special education and inclusion program tagging',
+      'Special needs assessments and accommodation plans',
     ],
   },
   {
     id: 'attendance',
     icon: CalendarCheck,
     kicker: 'Attendance',
-    title: 'Attendance that works offline-first',
+    title: 'Attendance that keeps working offline',
     description:
-      'Teachers mark a full class in under a minute — on shared tablets, low-end phones, or paper-sync mode for no-network days. Data reconciles automatically when connectivity returns.',
+      'Teachers mark a class on the web or in the mobile app. The mobile app saves marks on the device first and sends them when the connection returns; the web form keeps a draft in the browser.',
     points: [
-      'One-tap class marking with biometric and RFID options',
+      'One-tap “all present” marking, and an API for punches from registered attendance devices',
       'SMS alerts to guardians for unexplained absences',
       'Attendance summaries by grade from the same register',
+      STATUTORY_ATTENDANCE_POINT,
     ],
   },
   {
@@ -63,22 +71,23 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     description:
       'Plan exams across boards and terms, capture marks in bulk, moderate grades with full audit history, and publish report cards parents can actually read.',
     points: [
-      'CBSE, ICSE, and state-board grading schemes built in',
-      'Continuous assessment (FA/SA) with weighted aggregation',
-      'Result analytics by subject, section, and teacher',
+      'CBSE, ICSE, and Maharashtra State Board grading schemes built in',
+      'Weighted assessment items per subject, with weighted averages and grades',
+      'Result analysis with pass rate, mean score and score distribution by subject, centre, gender and area',
+      STATUTORY_CBSE_POINT,
     ],
   },
   {
     id: 'scholarships',
     icon: Award,
-    kicker: 'Scholarships & DBT',
+    kicker: 'Scholarships',
     title: 'Scholarships that reach the right students',
     description:
-      'Eligibility engines match students to central and state schemes. Applications, verification, sanction, and disbursal are tracked end to end — with duplicate-payout safeguards.',
+      'Eligibility rules match students to the scholarship programs you set up. Applications, review, approval, and disbursement are tracked end to end, with one live application per student and program.',
     points: [
-      'Pre-Matric, Post-Matric, and state schemes pre-configured',
-      'eKYC and bank-seeding validation before sanction',
-      'Disbursal files and reconciliation reports',
+      STATUTORY_NSP_POINT,
+      'Utilization report per program',
+      'Disbursement records with payment status',
     ],
   },
   {
@@ -87,21 +96,12 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     kicker: 'Analytics',
     title: 'Decisions backed by live data',
     description:
-      'Pre-built dashboards roll attendance, results, and finance up from classroom to ministry. Slice by district, block, gender, or scheme — and export to standard formats.',
+      'Role dashboards for principals, teachers, staff and parents, and a board roll-up of schools, enrolment, attendance, fees collected and LMS progress. Catalogue reports export as PDF, XLSX or CSV.',
     points: [
-      'Drop-out risk signals from attendance and result trends',
-      'District league boards with drill-down to each school',
-      'Scheduled email and PDF reports for review meetings',
+      'Board summary with enrolment for each school',
+      'Scheduled report runs in PDF, XLSX or CSV',
     ],
   },
-];
-
-const INTEGRATIONS: ReadonlyArray<{ label: string; color: string }> = [
-  { label: 'DigiLocker', color: 'bg-accent' },
-  { label: 'Aadhaar eKYC', color: 'bg-yellow-500' },
-  { label: 'SMS gateways', color: 'bg-sky-500' },
-  { label: 'PFMS / DBT', color: 'bg-violet-500' },
-  { label: 'DIKSHA content', color: 'bg-emerald-500' },
 ];
 
 function CheckItem({ children }: { children: React.ReactNode }) {
@@ -131,8 +131,9 @@ function CheckItem({ children }: { children: React.ReactNode }) {
 /**
  * Product tour page.
  *
- * A bold hero followed by alternating feature rows (one per module), an
- * integrations strip, and a navy call-to-action band.
+ * A bold hero followed by alternating feature rows (one per module), the
+ * statutory files list (src/lib/statutory-claims.ts, AIT-T13-012), and a navy
+ * call-to-action band.
  */
 export default function ProductPage() {
   return (
@@ -140,7 +141,7 @@ export default function ProductPage() {
       <PageHero
         eyebrow="Product tour"
         title="One platform, every education workflow"
-        description="ProctiraERP combines proven modules for students, staff, institutions, finance, and reporting — with the integrations and governance you need to run education at scale."
+        description="ProctiraERP combines proven modules for students, staff, institutions, finance, and reporting — with SMS alerts, statutory files, and the governance you need to run education at scale."
       />
 
       <section className="border-b border-border bg-background">
@@ -198,7 +199,7 @@ export default function ProductPage() {
         })}
       </section>
 
-      {/* Integrations */}
+      {/* Statutory files (AIT-T13-012: only reports that are built) */}
       <section
         id="integrations"
         className="border-t border-border bg-secondary/30 py-20"
@@ -208,33 +209,21 @@ export default function ProductPage() {
         <div className="container">
           <div className="mx-auto max-w-2xl text-center">
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-primary">
-              Integrations
+              Statutory files
             </p>
             <h2
               id="integrations-heading"
               className="text-3xl font-extrabold tracking-tight text-foreground md:text-4xl"
             >
-              Plays well with public digital infrastructure
+              Files for the portals you already use
             </h2>
-            <p className="mt-4 text-lg text-muted-foreground">
-              First-class connectors keep ProctiraERP in sync with the systems your government
-              already runs.
-            </p>
+            <p className="mt-4 text-lg text-muted-foreground">{STATUTORY_CLAIMS_NOTE}</p>
           </div>
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
-            {INTEGRATIONS.map((integration) => (
-              <span
-                key={integration.label}
-                className="inline-flex items-center gap-2.5 rounded-full border border-border bg-card px-5 py-2.5 text-base font-semibold text-muted-foreground shadow-sm"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2.5 w-2.5 rounded-sm ${integration.color}`}
-                />
-                {integration.label}
-              </span>
+          <ul className="mx-auto mt-10 grid max-w-4xl gap-3 md:grid-cols-2">
+            {STATUTORY_CLAIMS.map((claim) => (
+              <CheckItem key={claim.id}>{claim.text}</CheckItem>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 

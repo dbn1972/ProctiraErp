@@ -412,6 +412,62 @@ export class PgReportCardJobRepository extends PgReportCardBase implements Repor
     });
   }
 
+  /**
+   * PRT-T01-4: one INSERT for the whole batch (all rows share `tenantId`).
+   * `ON CONFLICT ... DO NOTHING` targets the db/sql/268 partial unique index, so
+   * a card that already has a `queued` job is skipped and the caller reuses it.
+   */
+  async createMany(
+    rows: ReadonlyArray<Omit<ReportCardJobEntity, 'createdAt' | 'updatedAt' | 'completedAt'>>,
+  ): Promise<ReportCardJobEntity[]> {
+    if (rows.length === 0) return [];
+    const tenantId = rows[0]!.tenantId;
+    if (rows.some((r) => r.tenantId !== tenantId || r.status !== 'queued')) {
+      throw new Error('createMany: every row must be a queued job of one tenant');
+    }
+    return this.run(tenantId, async (c) => {
+      const res = await c
+        .query(
+          `INSERT INTO report_card_jobs
+             (id, tenant_id, student_id, academic_period_id, template_id, institution_id,
+              status, error_message, output_url)
+           SELECT r.id, $1::uuid, r.student_id, r.academic_period_id, r.template_id,
+                  r.institution_id, 'queued', NULL, NULL
+             FROM unnest($2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[], $6::uuid[])
+                  AS r(id, student_id, academic_period_id, template_id, institution_id)
+           ON CONFLICT (tenant_id, student_id, academic_period_id, template_id, institution_id)
+             WHERE status = 'queued'
+             DO NOTHING
+           RETURNING *`,
+          [
+            tenantId,
+            rows.map((r) => r.id),
+            rows.map((r) => r.studentId),
+            rows.map((r) => r.academicPeriodId),
+            rows.map((r) => r.templateId),
+            rows.map((r) => r.institutionId),
+          ],
+        )
+        .catch((error: unknown) => {
+          const pgError = error as { code?: unknown; constraint?: unknown } | null;
+          // FKB-082: a student deleted after the service check is the same 404.
+          if (
+            pgError?.code === '23503' &&
+            /^report_card_jobs_student_id_(fkey|tenant_fk)$/.test(String(pgError.constraint ?? ''))
+          ) {
+            throw new NotFoundError('One or more students in the batch were not found');
+          }
+          throw error;
+        });
+      const byId = new Map((res.rows as Row[]).map((row) => [String(row.id), mapJob(row)]));
+      // Keep the caller's order.
+      return rows.flatMap((r) => {
+        const job = byId.get(r.id);
+        return job ? [job] : [];
+      });
+    });
+  }
+
   async findExistingStudentIds(
     tenantId: string,
     studentIds: readonly string[],
@@ -486,6 +542,24 @@ export class PgReportCardJobRepository extends PgReportCardBase implements Repor
       );
       const row = res.rows[0] as Row | undefined;
       return row ? mapJob(row) : null;
+    });
+  }
+
+  /** PRT-T01-6: single-statement CAS, so each stale job goes to one sweeper. */
+  async failStaleProcessing(
+    tenantId: string,
+    staleBefore: Date,
+    errorMessage: string,
+  ): Promise<ReportCardJobEntity[]> {
+    return this.run(tenantId, async (c) => {
+      const res = await c.query(
+        `UPDATE report_card_jobs
+            SET status = 'failed', error_message = $3, updated_at = NOW()
+          WHERE tenant_id = $1 AND status = 'processing' AND updated_at < $2
+          RETURNING *`,
+        [tenantId, staleBefore, errorMessage],
+      );
+      return (res.rows as Row[]).map(mapJob);
     });
   }
 

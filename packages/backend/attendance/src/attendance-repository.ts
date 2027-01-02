@@ -146,6 +146,9 @@ export type AttendanceWriteOp =
       audit?: AttendanceWriteAudit | null;
     };
 
+/** PRT-T01-3: outcome of one op in {@link AttendanceRepository.applyStudentAttendanceWritesEach}. */
+export type AttendanceWriteResult = { row: StudentAttendanceEntity } | { error: Error };
+
 /**
  * Query parameters for attendance percentage calculation.
  */
@@ -316,6 +319,19 @@ export interface AttendanceRepository {
     tenantId: string,
     ops: AttendanceWriteOp[],
   ): Promise<StudentAttendanceEntity[]>;
+
+  /**
+   * PRT-T01-3: apply independent writes (bulk class attendance) in ONE tenant
+   * transaction, each op under its own savepoint. A failing op is rolled back to
+   * its savepoint and returned as `{ error }`; the others commit (PRC-M168:
+   * per-student failure leaves that row unchanged). A `create` that hits the
+   * unique identity (db/sql/123) returns the existing row (PRC-H040). Results
+   * are in op order. Throws only when the transaction itself fails.
+   */
+  applyStudentAttendanceWritesEach(
+    tenantId: string,
+    ops: AttendanceWriteOp[],
+  ): Promise<AttendanceWriteResult[]>;
 
   // Attendance records by date range (for percentage calculation)
   listStudentAttendanceByDateRange(

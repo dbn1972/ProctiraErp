@@ -27,6 +27,10 @@ const BUILT = [
   'esi-contribution',
   'tds-24q-form16',
   'gratuity-bonus',
+  // PR-C8: Group C files only (no portal integration).
+  'apaar-id',
+  'rte-reimbursement',
+  'nsp-scholarship',
 ];
 const FAMILIES = [
   'statutory-attendance-register',
@@ -35,6 +39,9 @@ const FAMILIES = [
   'statutory-pm-poshan',
   'statutory-cbse-registration',
   'statutory-cbse-loc',
+  'statutory-apaar',
+  'statutory-rte',
+  'statutory-nsp',
 ];
 
 describe('t13 discover on the repository tree', () => {

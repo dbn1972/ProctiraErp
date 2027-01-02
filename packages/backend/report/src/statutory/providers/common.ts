@@ -6,8 +6,49 @@
 import { NotFoundError } from '@proctira/common';
 import type { PgQueryable } from '@proctira/database';
 
-import { INSTITUTION_FIELD_KEYS, readCustomText } from '../field-keys.js';
+import type { ReportColumn } from '../../generators.js';
+import { INSTITUTION_FIELD_KEYS, readCustomText, STUDENT_FIELD_KEYS } from '../field-keys.js';
 import type { StatutorySchoolScope } from '../types.js';
+
+/** Export-gaps columns for gaps that name a student (PR-C8; same columns as PR-CBSE). */
+export const STUDENT_GAP_COLUMNS: ReportColumn[] = [
+  { name: 'studentId', label: 'Student ID' },
+  { name: 'admissionNo', label: 'Admission no' },
+  { name: 'field', label: 'Field' },
+  { name: 'problem', label: 'Problem' },
+  { name: 'detail', label: 'Detail' },
+  { name: 'capture', label: 'Where to capture it' },
+];
+
+const JSON_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
+
+/**
+ * PR-C8 PII minimisation: a SQL expression that projects only `keys` out of a
+ * `custom_data` column, so keys a school added for other purposes (an Aadhaar
+ * number, income) never leave the database. Keys are code constants from
+ * field-keys.ts; anything that is not a plain identifier is refused.
+ */
+export function customDataSubset(column: string, keys: readonly string[]): string {
+  const unique = [...new Set(keys)];
+  for (const key of unique) {
+    if (!JSON_KEY.test(key)) throw new Error(`custom_data key '${key}' is not a plain identifier`);
+  }
+  return `jsonb_build_object(${unique.map((k) => `'${k}', ${column}->'${k}'`).join(', ')})`;
+}
+
+/** `students.admission_number` when set, else the documented custom_data key. */
+export function admissionNoOf(admissionNumber: string | null, customData: unknown): string {
+  return (
+    (admissionNumber ?? '').trim() ||
+    readCustomText(customData, STUDENT_FIELD_KEYS.admissionNo) ||
+    ''
+  );
+}
+
+/** ISO date `YYYY-MM-DD` as `DD/MM/YYYY`. */
+export function dmy(iso: string): string {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
 
 /**
  * PR-A review S-1: 404 when a school-bound caller addresses a record of a school
