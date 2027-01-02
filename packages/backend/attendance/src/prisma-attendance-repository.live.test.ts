@@ -16,7 +16,7 @@ import { createPrismaClient, getSharedPgPool, withPgTenant } from '@proctira/dat
 import type { PrismaClient } from '@proctira/database';
 import { ensurePgTestStudent, ensurePgTestTenant } from '@proctira/database/test-fixtures';
 import { requireLiveDatabaseUrl } from '@proctira/testing/live-database';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { PrismaAttendanceRepository } from './prisma-attendance-repository.js';
 
@@ -415,6 +415,10 @@ describe('PrismaAttendanceRepository.applyStudentAttendanceWritesEach (live) —
         recordedBy: actor,
       });
       const repo = new PrismaAttendanceRepository(sharedPrisma());
+      const fallback = vi.spyOn(
+        repo as unknown as { applyEachWithSavepoints: (...a: unknown[]) => Promise<unknown> },
+        'applyEachWithSavepoints',
+      );
       const results = await repo.applyStudentAttendanceWritesEach(fx.tenantId, [
         {
           kind: 'update',
@@ -465,6 +469,38 @@ describe('PrismaAttendanceRepository.applyStudentAttendanceWritesEach (live) —
         ),
       );
       expect(audit.rows).toEqual([{ previous_status: 'PRESENT', new_status: 'ABSENT' }]);
+      // The failing op forced the savepoint pass; the fast attempt left nothing behind.
+      expect(fallback).toHaveBeenCalledTimes(1);
+      // A clean batch commits on the fast path (no savepoint pass).
+      fallback.mockClear();
+      const clean = await repo.applyStudentAttendanceWritesEach(fx.tenantId, [
+        {
+          kind: 'update',
+          id: existingA,
+          data: { status: AttendanceStatus.LATE, comment: null, recordedBy: actor },
+          audit: {
+            id: randomUUID(),
+            previousStatus: null,
+            newStatus: AttendanceStatus.LATE,
+            changedBy: actor,
+            changedAt: new Date(),
+          },
+          auditOnlyOnStatusChange: true,
+        },
+      ]);
+      expect(clean.map((r) => ('row' in r ? r.row.status : r.error.message))).toEqual(['LATE']);
+      expect(fallback).not.toHaveBeenCalled();
+      const audit2 = await withPgTenant(pool!, fx.tenantId, (client) =>
+        client.query(
+          `SELECT previous_status, new_status FROM attendance_audit WHERE attendance_id = $1
+            ORDER BY changed_at`,
+          [existingA],
+        ),
+      );
+      expect(audit2.rows).toEqual([
+        { previous_status: 'PRESENT', new_status: 'ABSENT' },
+        { previous_status: 'ABSENT', new_status: 'LATE' },
+      ]);
     },
   );
 });

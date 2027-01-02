@@ -321,11 +321,35 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
   }
 
   /**
-   * PRT-T01-3: bulk class attendance in ONE tenant transaction with a savepoint
-   * per op, instead of a lookup transaction plus a write transaction per student.
-   * A failing op rolls back to its savepoint and is reported; the others commit.
+   * PRT-T01-3: bulk class attendance without a lookup transaction and a write
+   * transaction per student. Fast path: every op in ONE tenant transaction. If any
+   * op fails, that attempt rolls back as a whole and the batch is applied again
+   * with a savepoint per op, so a failing op is reported and the others commit.
    */
   async applyStudentAttendanceWritesEach(
+    tenantId: string,
+    ops: AttendanceWriteOp[],
+  ): Promise<AttendanceWriteResult[]> {
+    if (ops.length === 0) return [];
+    try {
+      const rows = await withTenantTransaction(
+        this.prisma,
+        tenantId,
+        async (tx) => {
+          const out: StudentAttendanceEntity[] = [];
+          for (const op of ops) out.push(await this.applyOp(tx, tenantId, op));
+          return out;
+        },
+        { timeout: EACH_WRITE_TX_TIMEOUT_MS },
+      );
+      return rows.map((row) => ({ row }));
+    } catch {
+      return this.applyEachWithSavepoints(tenantId, ops);
+    }
+  }
+
+  /** PRT-T01-3: one tenant transaction, a savepoint per op (PRC-M168 / PRC-H040). */
+  private async applyEachWithSavepoints(
     tenantId: string,
     ops: AttendanceWriteOp[],
   ): Promise<AttendanceWriteResult[]> {
