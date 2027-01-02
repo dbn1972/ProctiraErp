@@ -46,18 +46,18 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     points: [
       'Online admissions with merit lists and seat matrices',
       'Bulk promotion and inter-school transfer certificates',
-      'Special education and inclusion program tagging',
+      'Special needs assessments and accommodation plans',
     ],
   },
   {
     id: 'attendance',
     icon: CalendarCheck,
     kicker: 'Attendance',
-    title: 'Attendance that works offline-first',
+    title: 'Attendance that keeps working offline',
     description:
-      'Teachers mark a full class in under a minute — on shared tablets, low-end phones, or paper-sync mode for no-network days. Data reconciles automatically when connectivity returns.',
+      'Teachers mark a class on the web or in the mobile app. The mobile app saves marks on the device first and sends them when the connection returns; the web form keeps a draft in the browser.',
     points: [
-      'One-tap class marking with biometric and RFID options',
+      'One-tap “all present” marking, and an API for punches from registered attendance devices',
       'SMS alerts to guardians for unexplained absences',
       'Attendance summaries by grade from the same register',
       STATUTORY_ATTENDANCE_POINT,
@@ -72,8 +72,8 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
       'Plan exams across boards and terms, capture marks in bulk, moderate grades with full audit history, and publish report cards parents can actually read.',
     points: [
       'CBSE, ICSE, and Maharashtra State Board grading schemes built in',
-      'Continuous assessment (FA/SA) with weighted aggregation',
-      'Result analytics by subject, section, and teacher',
+      'Weighted assessment items per subject, with weighted averages and grades',
+      'Result analysis with pass rate, mean score and score distribution by subject, centre, gender and area',
       STATUTORY_CBSE_POINT,
     ],
   },
@@ -96,11 +96,10 @@ const FEATURE_ROWS: ReadonlyArray<FeatureRow> = [
     kicker: 'Analytics',
     title: 'Decisions backed by live data',
     description:
-      'Pre-built dashboards roll attendance, results, and finance up from classroom to ministry. Slice by district, block, gender, or scheme — and export to standard formats.',
+      'Role dashboards for principals, teachers, staff and parents, and a board roll-up of schools, enrolment, attendance, fees collected and LMS progress. Catalogue reports export as PDF, XLSX or CSV.',
     points: [
-      'Drop-out risk signals from attendance and result trends',
-      'District league boards with drill-down to each school',
-      'Scheduled email and PDF reports for review meetings',
+      'Board summary with enrolment for each school',
+      'Scheduled report runs in PDF, XLSX or CSV',
     ],
   },
 ];
