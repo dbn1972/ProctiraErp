@@ -1,0 +1,2 @@
+ ✓ src/generation-input-scope.test.ts (9 tests) 22ms
+      Tests  9 passed (9)

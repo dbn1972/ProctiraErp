@@ -526,7 +526,7 @@ describe('timetable access', () => {
 
 describe('G-917 generation jobs + absences', () => {
   it('runs a generation job to done with 0 hard clashes', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = repoWithSections();
     const service = new TimetableService(repo);
     const schedule = await service.createBellSchedule(tenantId, {
       institutionId,

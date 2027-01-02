@@ -37,6 +37,22 @@ function jobRow(overrides: Partial<GenerationJobRecord>): GenerationJobRecord {
   };
 }
 
+/**
+ * PRT-T09-11: a generation job now refuses a demand whose section is not this tenant's.
+ * These cases are about the job lifecycle, so every section they name exists in the job's
+ * institution and academic period (generation-input-scope.test.ts covers the refusals).
+ */
+function sectionsInJobScope(repo = new InMemoryTimetableRepository()): InMemoryTimetableRepository {
+  const getSection = repo.getSection.bind(repo);
+  repo.getSection = async (tenant, id) => {
+    if (!(await getSection(tenant, id))) {
+      repo.seedSection({ id, tenantId: tenant, institutionId, academicPeriodId });
+    }
+    return getSection(tenant, id);
+  };
+  return repo;
+}
+
 const demandInput = {
   institutionId,
   academicPeriodId,
@@ -71,7 +87,7 @@ async function waitForJobFinished(service: TimetableService, id: string) {
 describe('generation jobs (PRC-M401)', () => {
   it('sweeper marks a crashed running job failed', async () => {
     const ops = new InMemoryTimetableOpsStore();
-    const service = new TimetableService(new InMemoryTimetableRepository(), ops);
+    const service = new TimetableService(sectionsInJobScope(), ops);
     const old = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const stuck = await ops.createJob(
       jobRow({ status: 'running', startedAt: old, createdAt: old, finishedAt: null }),
@@ -84,7 +100,7 @@ describe('generation jobs (PRC-M401)', () => {
 
   it('list is bounded and omits input/result blobs', async () => {
     const ops = new InMemoryTimetableOpsStore();
-    const service = new TimetableService(new InMemoryTimetableRepository(), ops);
+    const service = new TimetableService(sectionsInJobScope(), ops);
     for (let i = 0; i < 120; i += 1) await ops.createJob(jobRow({}));
     const page = await service.listGenerationJobs(tenantId, { limit: 10 });
     expect(page).toHaveLength(10);
@@ -95,7 +111,7 @@ describe('generation jobs (PRC-M401)', () => {
   });
 
   it('internal errors are not leaked into errorMessage', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = sectionsInJobScope();
     repo.listBellSchedules = async () => {
       throw new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2');
     };
@@ -106,14 +122,14 @@ describe('generation jobs (PRC-M401)', () => {
   });
 
   it('validation failures keep their message', async () => {
-    const service = new TimetableService(new InMemoryTimetableRepository());
+    const service = new TimetableService(sectionsInJobScope());
     const job = await service.runGenerationJob(tenantId, demandInput, null);
     expect(job.status).toBe('failed');
     expect(job.errorMessage).toMatch(/bell schedule/i);
   });
 
   it('async mode returns a queued job and completes off the request path', async () => {
-    const service = new TimetableService(new InMemoryTimetableRepository());
+    const service = new TimetableService(sectionsInJobScope());
     const queued = await service.runGenerationJob(tenantId, demandInput, null, { async: true });
     expect(queued.status).toBe('queued');
     const after = await waitForJobFinished(service, queued.id);
@@ -121,7 +137,7 @@ describe('generation jobs (PRC-M401)', () => {
   });
 
   it('concurrency cap rejects with 429 while a run is in flight', async () => {
-    const service = new TimetableService(new InMemoryTimetableRepository(), undefined, {
+    const service = new TimetableService(sectionsInJobScope(), undefined, {
       maxConcurrentGenerations: 1,
     });
     const inFlight = await service.runGenerationJob(tenantId, demandInput, null, { async: true });
@@ -132,7 +148,7 @@ describe('generation jobs (PRC-M401)', () => {
     await expect(service.runGenerationJob(tenantId, demandInput, null)).resolves.toBeTruthy();
   });
   it('subject codes group demands but are never persisted as meeting subject ids (#554)', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = sectionsInJobScope();
     const service = new TimetableService(repo);
     const schedule = await service.createBellSchedule(tenantId, {
       institutionId,
@@ -173,7 +189,7 @@ describe('generation jobs (PRC-M401)', () => {
    * repeated generation runs the inactive room's id must never be chosen.
    */
   it('never assigns an inactive room (PRC-M550c)', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = sectionsInJobScope();
     const service = new TimetableService(repo);
     const schedule = await service.createBellSchedule(tenantId, {
       institutionId,
@@ -240,7 +256,7 @@ describe('generation jobs (PRC-M401)', () => {
    * convention (ValidationError -> failed job record, not a thrown rejection).
    */
   it('rejects duplicate demand ids with a failed job (PRC-L374 part 2)', async () => {
-    const service = new TimetableService(new InMemoryTimetableRepository());
+    const service = new TimetableService(sectionsInJobScope());
     const job = await service.runGenerationJob(
       tenantId,
       {
@@ -264,7 +280,7 @@ describe('generation jobs (PRC-M401)', () => {
    * agree.
    */
   it('persistMeetings drives repo.createMeetingAtomic once per assignment (mocked atomic path)', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = sectionsInJobScope();
     const service = new TimetableService(repo);
     const schedule = await service.createBellSchedule(tenantId, {
       institutionId,
@@ -311,7 +327,7 @@ describe('generation jobs (PRC-M401)', () => {
    * `persistSkipped: 1`, i.e. a silently partial timetable).
    */
   it('a persist-time clash fails the job and persists no generated meeting (PRC-M550b)', async () => {
-    const repo = new InMemoryTimetableRepository();
+    const repo = sectionsInJobScope();
     const service = new TimetableService(repo);
     const schedule = await service.createBellSchedule(tenantId, {
       institutionId,

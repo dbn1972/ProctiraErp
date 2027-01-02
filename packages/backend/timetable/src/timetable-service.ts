@@ -249,6 +249,58 @@ export class TimetableService {
     }
   }
 
+  /**
+   * PRT-T09-11: every id a generation job names must be this tenant's before the job (and
+   * its `input`) is stored: each demand's section in the job's institution and academic
+   * period, the bell schedule likewise, rooms and bell periods in the tenant, and staff at
+   * the institution (PRC-M101). Another tenant's id and an unknown id give the same 404 /
+   * 422 as the meeting routes. Subject refs are free-form codes, not foreign keys.
+   */
+  private async assertGenerationInputInTenant(
+    tenantId: string,
+    input: CreateGenerationJobInput,
+  ): Promise<void> {
+    const inJobScope = (row: { institutionId: string; academicPeriodId: string }) =>
+      row.institutionId === input.institutionId && row.academicPeriodId === input.academicPeriodId;
+    if (input.bellScheduleId) {
+      const schedule = await this.repo.getBellSchedule(tenantId, input.bellScheduleId);
+      if (!schedule) {
+        throw new NotFoundError(`Bell schedule with id '${input.bellScheduleId}' not found`);
+      }
+      if (!inJobScope(schedule)) {
+        throw new ValidationError(
+          'Bell schedule does not belong to the job institution and academic period',
+        );
+      }
+    }
+    const unique = <T>(values: Array<T | null | undefined>) =>
+      [...new Set(values)].filter((v): v is T => v !== null && v !== undefined);
+    for (const sectionId of unique(input.demands.map((d) => d.sectionId))) {
+      const section = await this.repo.getSection(tenantId, sectionId);
+      if (!section) throw new NotFoundError(`Section with id '${sectionId}' not found`);
+      if (!inJobScope(section)) {
+        throw new ValidationError(
+          `Section '${sectionId}' does not belong to the job institution and academic period`,
+        );
+      }
+    }
+    for (const roomId of unique(input.demands.map((d) => d.preferredRoomId))) {
+      await this.assertRoomInTenant(tenantId, roomId);
+    }
+    for (const periodId of unique((input.unavailable ?? []).map((u) => u.periodId))) {
+      if (!(await this.repo.getPeriod(tenantId, periodId))) {
+        throw new NotFoundError(`Bell period with id '${periodId}' not found`);
+      }
+    }
+    const staffIds = unique([
+      ...input.demands.map((d) => d.staffId),
+      ...(input.unavailable ?? []).map((u) => u.staffId),
+    ]);
+    for (const staffId of staffIds) {
+      await this.assertStaffAtInstitution(tenantId, staffId, input.institutionId);
+    }
+  }
+
   /** FKB-092/FKB-096: a meeting room or section default room must be this tenant's. */
   private async assertRoomInTenant(tenantId: string, roomId: string): Promise<void> {
     if (!(await this.repo.getRoom(tenantId, roomId))) {
@@ -1313,6 +1365,7 @@ export class TimetableService {
         429,
       );
     }
+    await this.assertGenerationInputInTenant(tenantId, input);
     await this.sweepStaleGenerationJobs(tenantId);
     const now = nowIso();
     const job = await this.ops.createJob({
