@@ -216,6 +216,38 @@ SELECT 'board:' || id FROM boards WHERE id = :'board'::uuid;
 COMMIT;
 `;
 
+const BOARD_STATE_SQL = `
+SELECT set_config('app.tenant_id', :'tenant', true);
+SELECT 'live:' || count(*) FROM grading_scales
+ WHERE id = :'scale'::uuid AND tenant_id = :'tenant'::uuid AND deleted_at IS NULL;
+`;
+
+const BOARD_RETIRE_SQL = `
+BEGIN;
+SELECT set_config('app.tenant_id', :'tenant', true);
+UPDATE grading_scales SET deleted_at = now(), is_default = FALSE
+ WHERE id = :'scale'::uuid AND tenant_id = :'tenant'::uuid;
+UPDATE boards SET deleted_at = now() WHERE id = :'board'::uuid AND tenant_id = :'tenant'::uuid;
+SELECT 'live:' || count(*) FROM grading_scales
+ WHERE id = :'scale'::uuid AND tenant_id = :'tenant'::uuid AND deleted_at IS NULL;
+COMMIT;
+`;
+
+/** True when tenant A's fixed board scale (ensureGradingBoard) is live. */
+export function gradingBoardLive(): boolean {
+  return psql(BOARD_STATE_SQL, { tenant: TENANT_A, scale: SCALE_A }).includes('live:1');
+}
+
+/**
+ * Soft-deletes the fixed board and scale again. For a spec that seeded the board only for
+ * itself: with a live scale, grades get a letter, and specs that expect the numeric score
+ * (57, 60) fail when they run later on the same database. ensureGradingBoard restores it.
+ */
+export function retireGradingBoard(): void {
+  const lines = psql(BOARD_RETIRE_SQL, { tenant: TENANT_A, board: BOARD_A, scale: SCALE_A });
+  if (!lines.includes('live:0')) throw new Error(`Board retire failed: ${lines.join('|')}`);
+}
+
 /** Idempotent: one board, one default scale and three bands in tenant A (fixed ids). */
 export function ensureGradingBoard(): void {
   const vars: Record<string, string> = { tenant: TENANT_A, board: BOARD_A, scale: SCALE_A };

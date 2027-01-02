@@ -55,6 +55,33 @@ export async function login(page: Page, credentials: LoginCredentials): Promise<
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
 }
 
+/** Tenant the HS256 / Keycloak gateway session signs in to (the E2E seed's Tenant A). */
+export const E2E_TENANT_A_ID =
+  process.env.E2E_TENANT_A_ID ?? '00000000-0000-4000-8000-000000000001';
+
+/**
+ * Signs in with the gateway session cookie (HS256, or Keycloak under
+ * E2E_SESSION_MODE=keycloak) and opens the dashboard, so the page ends where
+ * `login()` leaves it: signed in, on the app shell.
+ *
+ * PRT-T08-1: this path used to add the cookies only. The page stayed on
+ * about:blank, so the journey specs' first axe checkpoint scanned an empty
+ * document and the language switcher was never found.
+ */
+export async function signInWithGatewaySession(
+  page: Page,
+  session: NonNullable<Parameters<typeof setupGatewayTenantSession>[1]> = {},
+): Promise<void> {
+  await setupGatewayTenantSession(page, {
+    ...session,
+    email: session.email ?? TENANT_A_ADMIN.email,
+    tenantId: session.tenantId ?? E2E_TENANT_A_ID,
+  });
+  await page.goto('/');
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
+  await page.locator('[data-shell]').first().waitFor({ state: 'visible', timeout: 30_000 });
+}
+
 /**
  * Convenience wrapper that signs in as the seeded Tenant A admin user.
  */
@@ -70,10 +97,7 @@ export async function loginAsTenantAdmin(
     (process.env.E2E_HS256_SESSION === '1' || isKeycloakSessionMode()) &&
     !overrides.tenantSubdomain
   ) {
-    await setupGatewayTenantSession(page, {
-      email: overrides.email ?? TENANT_A_ADMIN.email,
-      tenantId: process.env.E2E_TENANT_A_ID ?? '00000000-0000-4000-8000-000000000001',
-    });
+    await signInWithGatewaySession(page, { email: overrides.email });
     return;
   }
   await login(page, { ...TENANT_A_ADMIN, ...overrides });
