@@ -24,8 +24,8 @@ const VALUES = [
   },
   {
     icon: Layers,
-    title: 'Designed for scale',
-    body: 'From a single classroom to a national ministry — the same platform, engineered to grow without rewriting, re-procuring, or re-training.',
+    title: 'One multi-tenant platform',
+    body: 'A single school or a group of institutions runs as tenants of the same platform, deployed with Docker Compose or the Kubernetes Helm chart in the repository.',
   },
   {
     icon: ShieldCheck,
@@ -35,7 +35,7 @@ const VALUES = [
   {
     icon: Accessibility,
     title: 'Locally adaptable',
-    body: 'Different regions, different policies, different languages. Themes, plugins, and translations let each deployment feel like it was built at home.',
+    body: 'Different regions, different policies, different languages. Themes and translations let each deployment feel like it was built at home.',
   },
   {
     icon: Sparkles,

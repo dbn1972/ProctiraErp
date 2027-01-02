@@ -45,6 +45,11 @@ export interface FeeInvoiceEntity {
   structureId: string | null;
   classId: string | null;
   gradeId: string | null;
+  /**
+   * PRT-T10-2: SHA-256 of the caller's subject and Idempotency-Key, unique per tenant
+   * (db/sql/398). Null for invoices created without a key (bulk runs, imports).
+   */
+  idempotencyKey?: string | null;
 }
 
 export interface FeePaymentEntity {
@@ -615,6 +620,11 @@ export interface FeesRepository {
     tenantId: string,
     idempotencyKey: string,
   ): Promise<FeePaymentEntity | null>;
+  /** PRT-T10-2: the invoice a keyed create already stored, if any. */
+  findInvoiceByIdempotencyKey(
+    tenantId: string,
+    idempotencyKey: string,
+  ): Promise<FeeInvoiceEntity | null>;
 
   createReceipt(data: Omit<FeeReceiptEntity, 'createdAt'>): Promise<FeeReceiptEntity>;
   listReceiptsForTenant(tenantId: string): Promise<FeeReceiptEntity[]>;

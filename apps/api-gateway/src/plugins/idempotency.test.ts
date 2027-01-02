@@ -237,6 +237,91 @@ describe('idempotencyPlugin', () => {
       expect(body.code).toBe('IDEMPOTENCY_CONFLICT');
       expect(body.message).toContain('already being processed');
     });
+
+    it('replays (does not re-execute) when the first request completes between the cache read and the lock (PRT-T10-1)', async () => {
+      // Interleaving from the t05 race: request B reads the cache just before
+      // request A stores its response, then takes the lock just after A releases it.
+      const key = 'race-window-key';
+      const cacheKey = `idempotency:global:anon:${key}`;
+      let staleReads = 0;
+      const racing: RedisClient = {
+        get: async (k) => {
+          if (k === cacheKey && staleReads > 0) {
+            staleReads -= 1;
+            return null; // B's read happened before A's onSend write
+          }
+          return redis.get(k);
+        },
+        set: (k, v, ...args) => redis.set(k, v, ...args),
+        del: (k) => redis.del(k),
+      };
+      await app.register(idempotencyPlugin, { redis: racing, storeMode: 'redis' });
+      let executions = 0;
+      app.post('/test', async (_req, reply) => {
+        executions += 1;
+        return reply.status(201).send({ id: `row-${executions}` });
+      });
+      const first = await app.inject({
+        method: 'POST',
+        url: '/test',
+        headers: { 'idempotency-key': key },
+        payload: { name: 'x' },
+      });
+      expect(first.statusCode).toBe(201);
+      staleReads = 1;
+      const second = await app.inject({
+        method: 'POST',
+        url: '/test',
+        headers: { 'idempotency-key': key },
+        payload: { name: 'x' },
+      });
+      expect(executions).toBe(1);
+      expect(second.statusCode).toBe(201);
+      expect(second.headers['x-idempotency-replay']).toBe('true');
+      expect(second.json()).toEqual({ id: 'row-1' });
+      // The replaying request must not leave its lock behind.
+      expect(await redis.get(`${cacheKey}:lock`)).toBeNull();
+    });
+
+    it('answers 422 when the key completed for a different request inside the race window (PRT-T10-1)', async () => {
+      const key = 'race-window-reuse';
+      const cacheKey = `idempotency:global:anon:${key}`;
+      let staleReads = 0;
+      const racing: RedisClient = {
+        get: async (k) => {
+          if (k === cacheKey && staleReads > 0) {
+            staleReads -= 1;
+            return null;
+          }
+          return redis.get(k);
+        },
+        set: (k, v, ...args) => redis.set(k, v, ...args),
+        del: (k) => redis.del(k),
+      };
+      await app.register(idempotencyPlugin, { redis: racing, storeMode: 'redis' });
+      let executions = 0;
+      app.post('/test', async (_req, reply) => {
+        executions += 1;
+        return reply.status(201).send({ id: `row-${executions}` });
+      });
+      await app.inject({
+        method: 'POST',
+        url: '/test',
+        headers: { 'idempotency-key': key },
+        payload: { amount: 100 },
+      });
+      staleReads = 1;
+      const reused = await app.inject({
+        method: 'POST',
+        url: '/test',
+        headers: { 'idempotency-key': key },
+        payload: { amount: 200 },
+      });
+      expect(executions).toBe(1);
+      expect(reused.statusCode).toBe(422);
+      expect(reused.json().code).toBe('IDEMPOTENCY_KEY_REUSED');
+      expect(await redis.get(`${cacheKey}:lock`)).toBeNull();
+    });
   });
 
   describe('tenant scoping', () => {
