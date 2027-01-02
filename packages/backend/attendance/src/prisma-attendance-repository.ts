@@ -22,7 +22,12 @@ import { createHash } from 'node:crypto';
 
 import { ConflictError, NotFoundError, type AttendanceStatus } from '@proctira/common';
 import { getSharedPgPool, withPgTenant, withTenantTransaction } from '@proctira/database';
-import type { Prisma, PrismaClient, PgQueryable } from '@proctira/database';
+import type {
+  Prisma,
+  PrismaClient,
+  PgQueryable,
+  TenantTransactionClient,
+} from '@proctira/database';
 
 import type {
   AbsenceThresholdConfig,
@@ -32,6 +37,7 @@ import type {
   AttendanceRepository,
   AttendanceStatusCount,
   AttendanceWriteOp,
+  AttendanceWriteResult,
   InstitutionAttendanceConfig,
   RecordingMode,
   StaffAttendanceEntity,
@@ -53,6 +59,11 @@ function fromDateOnly(date: Date): string {
  * PRC-H040: detect a unique-constraint violation from either the Prisma client
  * (code 'P2002') or a raw Postgres error (SQLSTATE '23505').
  */
+/** PRT-T01-3: savepoint around each op of a bulk write (fixed identifier). */
+const EACH_WRITE_SAVEPOINT = 'attendance_each_write';
+/** PRT-T01-3: a bulk class write may run past Prisma's 5 s interactive default. */
+const EACH_WRITE_TX_TIMEOUT_MS = 30_000;
+
 /** D1-F2: savepoint around the student attendance insert (fixed identifier). */
 const CREATE_ATTENDANCE_SAVEPOINT = 'attendance_create';
 
@@ -304,78 +315,133 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
   ): Promise<StudentAttendanceEntity[]> {
     return withTenantTransaction(this.prisma, tenantId, async (tx) => {
       const out: StudentAttendanceEntity[] = [];
-      for (const op of ops) {
-        if (op.kind === 'create') {
-          const row = (await tx.studentAttendance.create({
-            data: {
-              id: op.data.id,
-              tenantId,
-              studentId: op.data.studentId,
-              institutionId: op.data.institutionId,
-              classId: op.data.classId,
-              academicPeriodId: op.data.academicPeriodId,
-              date: toDateOnly(op.data.date),
-              subjectId: op.data.subjectId,
-              periodId: op.data.periodId,
-              status: op.data.status,
-              comment: op.data.comment,
-              recordedBy: actorUuid(op.data.recordedBy),
-            },
-          })) as StudentAttendanceRow;
-          if (op.audit) {
-            await tx.attendanceAudit.create({
-              data: {
-                id: op.audit.id,
-                attendanceId: row.id,
-                previousStatus: null,
-                newStatus: op.audit.newStatus,
-                changedBy: actorUuid(op.audit.changedBy),
-                changedAt: op.audit.changedAt,
-              },
-            });
-          }
-          out.push(toStudentEntity(row));
-          continue;
-        }
-        if (!UUID_RE.test(op.id)) throw new NotFoundError(`Attendance record '${op.id}' not found`);
-        const locked = await tx.$queryRaw<Array<{ status: string }>>`
-          SELECT status FROM student_attendance
-           WHERE id = ${op.id}::uuid AND tenant_id = ${tenantId}::uuid
-           FOR UPDATE`;
-        const current = locked[0];
-        if (!current) throw new NotFoundError(`Attendance record '${op.id}' not found`);
-        if (op.expectedStatus !== undefined && current.status !== String(op.expectedStatus)) {
-          throw new ConflictError(
-            `Attendance record '${op.id}' changed since the request (now ${current.status})`,
-          );
-        }
-        const updateData: Prisma.StudentAttendanceUpdateInput = {};
-        if (op.data.status !== undefined) updateData.status = op.data.status;
-        if (op.data.comment !== undefined) updateData.comment = op.data.comment;
-        if (op.data.subjectId !== undefined) updateData.subjectId = op.data.subjectId;
-        if (op.data.periodId !== undefined) updateData.periodId = op.data.periodId;
-        if (op.data.recordedBy !== undefined) updateData.recordedBy = actorUuid(op.data.recordedBy);
-        const row = (await tx.studentAttendance.update({
-          where: { id: op.id },
-          data: updateData,
-        })) as StudentAttendanceRow;
-        const statusChanged = current.status !== row.status;
-        if (op.audit && (!op.auditOnlyOnStatusChange || statusChanged)) {
-          await tx.attendanceAudit.create({
-            data: {
-              id: op.audit.id,
-              attendanceId: op.id,
-              previousStatus: current.status,
-              newStatus: op.audit.newStatus,
-              changedBy: actorUuid(op.audit.changedBy),
-              changedAt: op.audit.changedAt,
-            },
-          });
-        }
-        out.push(toStudentEntity(row));
-      }
+      for (const op of ops) out.push(await this.applyOp(tx, tenantId, op));
       return out;
     });
+  }
+
+  /**
+   * PRT-T01-3: bulk class attendance in ONE tenant transaction with a savepoint
+   * per op, instead of a lookup transaction plus a write transaction per student.
+   * A failing op rolls back to its savepoint and is reported; the others commit.
+   */
+  async applyStudentAttendanceWritesEach(
+    tenantId: string,
+    ops: AttendanceWriteOp[],
+  ): Promise<AttendanceWriteResult[]> {
+    return withTenantTransaction(
+      this.prisma,
+      tenantId,
+      async (tx) => {
+        const out: AttendanceWriteResult[] = [];
+        for (const op of ops) {
+          await tx.$executeRawUnsafe(`SAVEPOINT ${EACH_WRITE_SAVEPOINT}`);
+          try {
+            const row = await this.applyOp(tx, tenantId, op);
+            await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${EACH_WRITE_SAVEPOINT}`);
+            out.push({ row });
+          } catch (err) {
+            await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${EACH_WRITE_SAVEPOINT}`);
+            await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${EACH_WRITE_SAVEPOINT}`);
+            if (op.kind === 'create' && isUniqueViolation(err)) {
+              // PRC-H040: a concurrent writer created the row first; return it.
+              const existing = (await tx.studentAttendance.findFirst({
+                where: {
+                  tenantId,
+                  studentId: op.data.studentId,
+                  classId: op.data.classId,
+                  date: toDateOnly(op.data.date),
+                  subjectId: op.data.subjectId ?? null,
+                  periodId: op.data.periodId ?? null,
+                },
+              })) as StudentAttendanceRow | null;
+              if (existing) {
+                out.push({ row: toStudentEntity(existing) });
+                continue;
+              }
+            }
+            out.push({ error: err instanceof Error ? err : new Error(String(err)) });
+          }
+        }
+        return out;
+      },
+      { timeout: EACH_WRITE_TX_TIMEOUT_MS },
+    );
+  }
+
+  /** One write op (+ audit row) on an open tenant transaction (PRC-M168 / M170). */
+  private async applyOp(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    op: AttendanceWriteOp,
+  ): Promise<StudentAttendanceEntity> {
+    if (op.kind === 'create') {
+      const row = (await tx.studentAttendance.create({
+        data: {
+          id: op.data.id,
+          tenantId,
+          studentId: op.data.studentId,
+          institutionId: op.data.institutionId,
+          classId: op.data.classId,
+          academicPeriodId: op.data.academicPeriodId,
+          date: toDateOnly(op.data.date),
+          subjectId: op.data.subjectId,
+          periodId: op.data.periodId,
+          status: op.data.status,
+          comment: op.data.comment,
+          recordedBy: actorUuid(op.data.recordedBy),
+        },
+      })) as StudentAttendanceRow;
+      if (op.audit) {
+        await tx.attendanceAudit.create({
+          data: {
+            id: op.audit.id,
+            attendanceId: row.id,
+            previousStatus: null,
+            newStatus: op.audit.newStatus,
+            changedBy: actorUuid(op.audit.changedBy),
+            changedAt: op.audit.changedAt,
+          },
+        });
+      }
+      return toStudentEntity(row);
+    }
+    if (!UUID_RE.test(op.id)) throw new NotFoundError(`Attendance record '${op.id}' not found`);
+    const locked = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT status FROM student_attendance
+       WHERE id = ${op.id}::uuid AND tenant_id = ${tenantId}::uuid
+       FOR UPDATE`;
+    const current = locked[0];
+    if (!current) throw new NotFoundError(`Attendance record '${op.id}' not found`);
+    if (op.expectedStatus !== undefined && current.status !== String(op.expectedStatus)) {
+      throw new ConflictError(
+        `Attendance record '${op.id}' changed since the request (now ${current.status})`,
+      );
+    }
+    const updateData: Prisma.StudentAttendanceUpdateInput = {};
+    if (op.data.status !== undefined) updateData.status = op.data.status;
+    if (op.data.comment !== undefined) updateData.comment = op.data.comment;
+    if (op.data.subjectId !== undefined) updateData.subjectId = op.data.subjectId;
+    if (op.data.periodId !== undefined) updateData.periodId = op.data.periodId;
+    if (op.data.recordedBy !== undefined) updateData.recordedBy = actorUuid(op.data.recordedBy);
+    const row = (await tx.studentAttendance.update({
+      where: { id: op.id },
+      data: updateData,
+    })) as StudentAttendanceRow;
+    const statusChanged = current.status !== row.status;
+    if (op.audit && (!op.auditOnlyOnStatusChange || statusChanged)) {
+      await tx.attendanceAudit.create({
+        data: {
+          id: op.audit.id,
+          attendanceId: op.id,
+          previousStatus: current.status,
+          newStatus: op.audit.newStatus,
+          changedBy: actorUuid(op.audit.changedBy),
+          changedAt: op.audit.changedAt,
+        },
+      });
+    }
+    return toStudentEntity(row);
   }
 
   async listStudentAttendanceByDateRange(

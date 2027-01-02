@@ -367,3 +367,104 @@ describe('PrismaAttendanceRepository.createStudentAttendance race (live) — D1-
     },
   );
 });
+
+describe('PrismaAttendanceRepository.applyStudentAttendanceWritesEach (live) — PRT-T01-3', () => {
+  it.skipIf(!live)(
+    'one transaction, a savepoint per op: a failing op is reported, the others commit',
+    async () => {
+      const fx = await seedRosterFixture();
+      const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+      for (const s of [a, b, c]) await seedEnrollment(fx, s, '2026-04-01', null);
+      const date = '2026-06-16';
+      const insert = (id: string, studentId: string) =>
+        withPgTenant(pool!, fx.tenantId, (client) =>
+          client.query(
+            `INSERT INTO student_attendance
+               (id, tenant_id, student_id, institution_id, class_id, academic_period_id,
+                date, status, recorded_by, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::date, 'PRESENT', $8, now(), now())`,
+            [
+              id,
+              fx.tenantId,
+              studentId,
+              fx.institutionId,
+              fx.classId,
+              fx.academicPeriodId,
+              date,
+              randomUUID(),
+            ],
+          ),
+        );
+      const existingA = randomUUID();
+      const racedC = randomUUID();
+      await insert(existingA, a);
+      await insert(racedC, c); // the "concurrent writer" for c's create
+      const actor = randomUUID();
+      const createData = (studentId: string) => ({
+        id: randomUUID(),
+        tenantId: fx.tenantId,
+        studentId,
+        institutionId: fx.institutionId,
+        classId: fx.classId,
+        academicPeriodId: fx.academicPeriodId,
+        date,
+        subjectId: null,
+        periodId: null,
+        status: AttendanceStatus.ABSENT,
+        comment: null,
+        recordedBy: actor,
+      });
+      const repo = new PrismaAttendanceRepository(sharedPrisma());
+      const results = await repo.applyStudentAttendanceWritesEach(fx.tenantId, [
+        {
+          kind: 'update',
+          id: existingA,
+          data: { status: AttendanceStatus.ABSENT, comment: null, recordedBy: actor },
+          audit: {
+            id: randomUUID(),
+            previousStatus: null,
+            newStatus: AttendanceStatus.ABSENT,
+            changedBy: actor,
+            changedAt: new Date(),
+          },
+          auditOnlyOnStatusChange: true,
+        },
+        // A missing update target fails inside its savepoint only.
+        { kind: 'update', id: randomUUID(), data: { status: AttendanceStatus.LATE } },
+        { kind: 'create', data: createData(b), audit: null },
+        { kind: 'create', data: createData(c), audit: null },
+      ]);
+      expect(results.map((r) => ('row' in r ? r.row.status : r.error.name))).toEqual([
+        'ABSENT',
+        'NotFoundError',
+        'ABSENT',
+        'PRESENT',
+      ]);
+      expect('row' in results[3]! && results[3].row.id).toBe(racedC);
+      const rows = await withPgTenant(pool!, fx.tenantId, (client) =>
+        client.query(
+          `SELECT student_id::text AS s, status FROM student_attendance
+            WHERE tenant_id = $1 AND date = $2::date ORDER BY student_id`,
+          [fx.tenantId, date],
+        ),
+      );
+      const byStudent = new Map(
+        (rows.rows as Array<{ s: string; status: string }>).map((r) => [r.s, r.status]),
+      );
+      expect(byStudent).toEqual(
+        new Map([
+          [a, 'ABSENT'],
+          [b, 'ABSENT'],
+          [c, 'PRESENT'],
+        ]),
+      );
+      const audit = await withPgTenant(pool!, fx.tenantId, (client) =>
+        client.query(
+          `SELECT previous_status, new_status FROM attendance_audit WHERE attendance_id = $1`,
+          [existingA],
+        ),
+      );
+      expect(audit.rows).toEqual([{ previous_status: 'PRESENT', new_status: 'ABSENT' }]);
+    },
+  );
+});
